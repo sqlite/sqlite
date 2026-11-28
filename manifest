@@ -1,5 +1,5 @@
-C QRF\scosmetic\stweak:\srelocate\sa\sC-style\scomment.\sAddresses\s[bugs:dcea3be3b4|(non-)bug\sreport\s2026-11-28T10:36:34Z].
-D 2026-11-28T22:42:13.115
+C The\ssqlite3_incomplete\ssymbol\sis\snot\savailable\swith\sSQLITE_OMIT_COMPLETE.\n[bugs:/info/2026-11-28T21:44:46Z|Bug\s2026-11-28T21:44:46Z]
+D 2026-11-28T22:58:48.462
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -775,7 +775,7 @@ F src/in-operator.md 10cd8f4bcd225a32518407c2fb2484089112fd71
 F src/insert.c d0559c180401258bc9eb20eb9c248cff05c7aeadf5769c1da230c8204cf911dd
 F src/json.c 59688ec730e844f379e9c3b7ac01aef34d924d6ff00ccb307454d7d0c9d5f85d
 F src/legacy.c d7874bc885906868cd51e6c2156698f2754f02d9eee1bae2d687323c3ca8e5aa
-F src/loadext.c c6c1cce7e0bff84544eb73fbedb2d04287779601594c1e13b04913d38596559e
+F src/loadext.c d18bc3502dd6ae009766d177ca7c1fc90fe48225640011aaee282ee02bc9f03b
 F src/main.c ae01ae7affeb142dd6843dcff37bc33ca20bb95c92b2767679fa17a7b9ce1b36
 F src/malloc.c 422f7e0498e1c9ef967f06283b6f2c0b16db6b905d8e06f6dbc8baaa3e4e6c5a
 F src/mem0.c 6a55ebe57c46ca1a7d98da93aaa07f99f1059645
@@ -2324,8 +2324,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 8c9c8797bd8b9f101554c55420f0c39110578afd24c07886ef8710b2d808bf42
-R 943c5e48034f273f24e5b9dc0c7cf4ed
-U stephan
-Z 2eb0d9b6c6af8b53dbcf51adccdaeee9
+P a95656416b1b9eabcb94bc957a11a731e442249f04eafa011affda105f1064ed
+R ae404d25d27308024234b9c6817ff7b8
+U drh
+Z 8f7538692fdb1062fba43dfa62e13f49
 # Remove this line to create a well-formed Fossil manifest.
