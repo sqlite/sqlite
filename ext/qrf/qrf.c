@@ -3063,6 +3063,13 @@ qrf_reinit:
       break;
     }
   }
+  if( p->spec.zFpFmt==0
+   && (p->spec.eText==QRF_TEXT_Sql || p->spec.eText==QRF_TEXT_Json)
+  ){
+    /* If the output mode is quoted SQL or Json, add the zero-pad flag
+    ** so that infinity is rendered as "9.0e+999" and NaN as "null" */
+    p->spec.zFpFmt = "%!0.17g";
+  }
   if( p->spec.eEsc==QRF_Auto ){
     if( p->spec.eText==QRF_TEXT_Csv ){
       p->spec.eEsc = QRF_ESC_Off;
