@@ -3290,8 +3290,10 @@ int sqlite3_format_query_result(
                                 qrf.nRow, zPlural);
             break;
           case QRF_STYLE_Insert:
-            sqlite3_str_appendf(qrf.pOut,"/* %lld row%s inserted */\n",
-                                qrf.nRow, zPlural);
+            /* Terminate any pending multi-row INSERT first */
+            sqlite3_str_appendf(qrf.pOut,"%s/* %lld row%s inserted */\n",
+                                qrf.u.nIns ? ";\n" : "", qrf.nRow, zPlural);
+            qrf.u.nIns = 0;
             break;
         }
       }
