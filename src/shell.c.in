@@ -9513,7 +9513,7 @@ static int dotCmdMode(ShellState *p){
       p->mode.spec.nWidth = nWidth;
       chng = 1;
     }else if( optionMatch(z,"wrap") ){
-      int w;
+      i64 w;
       if( i+1>=nArg ){
         dotCmdError(p, i, "missing argument", 0);
         return 1;
@@ -9521,7 +9521,7 @@ static int dotCmdMode(ShellState *p){
       w = integerValue(azArg[++i]);
       if( w<(-QRF_MAX_WIDTH) ) w = -QRF_MAX_WIDTH;
       if( w>QRF_MAX_WIDTH ) w = QRF_MAX_WIDTH;
-      p->mode.spec.nWrap = w;
+      p->mode.spec.nWrap = (int)w;
       chng = 1;
     }else if( optionMatch(z,"ww") ){
       p->mode.spec.bWordWrap = QRF_Yes;
@@ -9623,13 +9623,13 @@ static int dotCmdMode(ShellState *p){
       sqlite3_str_appendf(pDesc, " --null ");
       append_c_string(pDesc, p->mode.spec.zNull);
     }
-    if( bAll 
+    if( bAll
      || (pI->eText!=p->mode.spec.eText && (pI->eText>1 || p->mode.spec.eText>1))
     ){
       sqlite3_str_appendf(pDesc," --quote %s",
                           qrfQuoteNames[p->mode.spec.eText]);
     }
-    if( bAll 
+    if( bAll
      || ((p->mode.spec.bRowCount==QRF_Yes) != ((pI->mFlg&4)!=0))
     ){
       sqlite3_str_appendf(pDesc," --rowcount %s",
