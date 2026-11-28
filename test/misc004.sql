@@ -1393,3 +1393,28 @@ SELECT rowid, a FROM t1;
 UPDATE t1 SET rowid = t2.new_id, a = t2.val||'2' FROM t2 WHERE t1.rowid=t2.id;
 SELECT rowid, a FROM t1;
 .check 99,world2
+
+# https://sqlite.org/bugs/forumpost/1346907a2a
+# FTS4 offsets() leaves the cursor unpositioned (and the row is later
+# returned a second time) if the first matching row has docid=0 and the
+# query uses a deferred/MSR phrase such as a NOT operand.
+#
+.if capable('fts4')
+.open :memory:
+CREATE VIRTUAL TABLE ft USING fts4(x);
+INSERT INTO ft(docid,x) VALUES(0,'apple cherry'),(1,'apple banana'),
+                              (2,'apple date');
+.testcase 2900
+SELECT docid, offsets(ft) FROM ft WHERE ft MATCH 'apple -banana'
+ ORDER BY docid;
+.check <<END
+0,0 0 0 5
+2,0 0 0 5
+END
+.testcase 2910
+SELECT docid, offsets(ft) FROM ft WHERE ft MATCH 'apple -banana';
+.check <<END
+0,0 0 0 5
+2,0 0 0 5
+END
+.endif /* capable('fts4') */
