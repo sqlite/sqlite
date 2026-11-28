@@ -2639,6 +2639,16 @@ static int modeFind(ShellState *p, const char *zName){
 }
 
 /*
+** Perform a very basic scan of whether zName is suitable as a mode
+** tag.
+*/
+static int modeTagIsValid(const char * zName){
+  if( !zName || !zName[0] || '-'==zName[0] ) return 0;
+  /* bugs:59fb5fe67f Potential TODO is also reject spaces. */
+  return 1;
+}
+
+/*
 ** Save or restore the current output mode
 */
 static void modePush(ShellState *p){
@@ -9387,6 +9397,10 @@ static int dotCmdMode(ShellState *p){
         return 1;
       }
       zTag = azArg[++i];
+      if( !modeTagIsValid(zTag) ){
+        dotCmdError(p, i, "invalid mode tag", 0);
+        return 1;
+      }
       if( modeFind(p, zTag)>=0 ){
         dotCmdError(p, i, "mode already exists", 0);
         return 1;
