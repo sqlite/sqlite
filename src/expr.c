@@ -4206,10 +4206,18 @@ int sqlite3CodeSubselect(Parse *pParse, Expr *pExpr){
   }
   sqlite3VdbeScanStatusRange(v, addrExplain, addrExplain, -1);
 
-  if( dest.eDest==SRT_Mem 
-   && sqlite3ExprCanReturnSubtype(pParse, pSel->pEList->a[0].pExpr) 
-  ){
-    sqlite3VdbeAddOp1(v, OP_ClrSubtype, rReg);
+  if( dest.eDest==SRT_Mem ){
+    if( pSel->pPrior!=0 /* <-- see note 1      see note 2 --v          */
+     || sqlite3ExprCanReturnSubtype(pParse, pSel->pEList->a[0].pExpr)
+    ){
+      /*  1.  Always run OP_ClrSubtype on a compound.  The cost is minimal,
+      **      it doesn't happen that often, and it is easier than checking
+      **      sqlite3ExprCanReturnSubtype() for every arm of the compound.
+      **  2.  We only check the first column, because functions cannot take
+      **      row-values as an argument and hence other subtypes don't matter
+      */
+      sqlite3VdbeAddOp1(v, OP_ClrSubtype, rReg);
+    }
   }
 
   /* Subroutine return */

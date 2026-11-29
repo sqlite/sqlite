@@ -1433,3 +1433,19 @@ CREATE TABLE t1(x);
 CREATE VIEW v1 AS WITH t3 AS(SELECT 1 FROM t2 WHERE(SELECT 1 FROM t1 JOIN t1 USING(x)))SELECT 1;
 ALTER TABLE t1 RENAME x TO y;
 .check
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-29T00:13:40Z sqlite.org/bugs/info/dc9a77b6bec5f510
+# A subtype must not cross the boundary of a scalar subquery, even when the
+# row comes from an arm of a compound SELECT other than the last one.
+#
+.testcase 3100
+SELECT subtype(json('[]')), subtype((SELECT json('[]'))),
+       subtype((SELECT json('[]') UNION ALL SELECT 'plain'));
+.check 74,0,0
+.testcase 3110
+SELECT subtype((SELECT 'x' WHERE 0 UNION ALL SELECT json('[]')
+                UNION ALL SELECT 'plain')),
+       subtype((SELECT json('[]') UNION SELECT 'plain')),
+       subtype((SELECT json('[]') EXCEPT SELECT 'plain'));
+.check 0,0,0
