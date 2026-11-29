@@ -1449,3 +1449,56 @@ SELECT subtype((SELECT 'x' WHERE 0 UNION ALL SELECT json('[]')
        subtype((SELECT json('[]') UNION SELECT 'plain')),
        subtype((SELECT json('[]') EXCEPT SELECT 'plain'));
 .check 0,0,0
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-29T00:09:37Z sqlite.org/bugs/info/b41be8d6b25fc313
+# A compound SELECT with a COLLATE on its ORDER BY is converted into a
+# subquery so that the COLLATE does not change which rows the compound
+# operator keeps.  This conversion was skipped inside a recursive CTE.
+#
+CREATE TABLE ct1(a TEXT);
+CREATE TABLE ct2(a TEXT);
+INSERT INTO ct1 VALUES('def');
+INSERT INTO ct2 VALUES('DEF');
+.testcase 3200
+WITH RECURSIVE c(x) AS (
+  SELECT a FROM (
+    SELECT a FROM ct1 EXCEPT SELECT a FROM ct2 ORDER BY a COLLATE nocase
+  )
+  UNION ALL
+  SELECT x FROM c WHERE 0
+)
+SELECT x FROM c;
+.check def
+.testcase 3210
+WITH RECURSIVE c(x) AS (
+  SELECT 1 WHERE 'def' IN (
+    SELECT a FROM ct1 EXCEPT SELECT a FROM ct2 ORDER BY a COLLATE nocase
+  )
+  UNION ALL
+  SELECT x FROM c WHERE 0
+)
+SELECT count(*) FROM c;
+.check 1
+.testcase 3220
+WITH RECURSIVE c(x) AS (
+  SELECT 1
+  UNION ALL
+  SELECT x+1 FROM c WHERE x<2 AND 'def' IN (
+    SELECT a FROM ct1 EXCEPT SELECT a FROM ct2 ORDER BY a COLLATE nocase
+  )
+)
+SELECT count(*) FROM c;
+.check 2
+
+# The ORDER BY of the recursive compound itself is not converted.  It
+# orders the queue.
+#
+.testcase 3230
+WITH RECURSIVE c(x) AS (
+  SELECT 'b' AS x
+  UNION
+  SELECT x||'a' AS x FROM c WHERE length(x)<3 ORDER BY x COLLATE nocase DESC
+)
+SELECT group_concat(x) FROM c;
+.check b,ba,baa
