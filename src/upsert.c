@@ -201,12 +201,12 @@ int sqlite3UpsertAnalyzeTarget(
         ** Continue the search with the next index. */
         continue;
       }
-      if( nn<BMS && mTarget!=(MASKBIT(nn)-1) ){
+      if( mTarget!=(nn<BMS ? MASKBIT(nn)-1 : ALLBITS) ){
         /* Every column of the index matches a term of the conflict target,
         ** but some term of the target matches no column of the index.  This
         ** can happen if the index contains the same column twice, as in
         ** UNIQUE(b,b) versus a conflict target of (b,c).  Not a match.
-        ** Targets with BMS or more terms are not checked this way. */
+        ** Only the first BMS terms of the target are checked this way. */
         continue;
       }
       pUpsert->pUpsertIdx = pIdx;

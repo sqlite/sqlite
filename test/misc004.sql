@@ -1502,3 +1502,57 @@ WITH RECURSIVE c(x) AS (
 )
 SELECT group_concat(x) FROM c;
 .check b,ba,baa
+
+#-----------------------------------------------------------------------------
+# Bugs 2026-11-29T00:20:32Z sqlite.org/bugs/info/d857900bc9835e5d and
+#      2026-11-29T00:28:21Z sqlite.org/bugs/info/e6a0253f0afd5ae5
+# An ON CONFLICT target must be rejected if one of its terms does not
+# match any column of the unique index.  This check also applies to a
+# target with 64 terms.  A target that is the same set of columns as the
+# index, though with different repetition counts, is accepted, because it
+# names the same uniqueness constraint.
+#
+CREATE TABLE ut(c0, c1, v);
+CREATE UNIQUE INDEX ui ON ut(
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0
+);
+INSERT INTO ut VALUES(1,1,0);
+.testcase 3300
+INSERT INTO ut VALUES(1,2,5) ON CONFLICT(
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c1
+) DO UPDATE SET v=99;
+.check --glob '*ON CONFLICT clause does not match any PRIMARY KEY*'
+.testcase 3310
+INSERT INTO ut VALUES(1,2,5) ON CONFLICT(
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0
+) DO UPDATE SET v=99;
+SELECT v FROM ut;
+.check 99
+CREATE TABLE ut1(a, b, marker);
+CREATE UNIQUE INDEX ut1_idx ON ut1(a, a, b);
+INSERT INTO ut1 VALUES(1, 2, 0);
+.testcase 3320
+INSERT INTO ut1 VALUES(1, 2, 9) ON CONFLICT(a, b, b) DO UPDATE SET marker=101;
+SELECT marker FROM ut1;
+.check 101
