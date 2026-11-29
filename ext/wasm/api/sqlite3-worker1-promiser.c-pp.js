@@ -275,14 +275,11 @@ sqlite3Worker1Promiser.defaultConfig = {
       //sqlite3.config.warn("promiser globalThis.location =",globalThis.location);
       const s = urlParams.get('sqlite3.dir');
       if( s ){
-        if( s.indexOf(':')<0 && s.indexOf('//')<0 ){
-          theJs = s + '/' + theJs;
-        }else{
+        if( s.indexOf(':')>=0 || s.indexOf('//')>=0 || s.indexOf('\\')>=0 ){
           console.warn("Invalid sqlite3.dir value:",s);
+        }else{
+          theJs = s + '/' + theJs;
         }
-      }
-      if(urlParams.has('sqlite3.dir')){
-        theJs = urlParams.get('sqlite3.dir') + '/' + theJs;
       }
     }
     return new Worker(theJs + globalThis.location.search);

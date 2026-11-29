@@ -1,5 +1,5 @@
-C The\ssqlite3_incomplete\ssymbol\sis\snot\savailable\swith\sSQLITE_OMIT_COMPLETE.\n[bugs:/info/2026-11-28T21:44:46Z|Bug\s2026-11-28T21:44:46Z]
-D 2026-11-28T22:58:48.462
+C JS:\sin\snon-ESM\sbuilds\sextend\svalidation\sof\sthe\ssqlite3.dir\sURL\sargument\sto\sreject\sany\svalues\swhich\sbackslashes.\s[bugs:78b868e6d7|Bug\sreport\s2026-11-29T00:17:11Z].
+D 2026-11-29T00:37:27.906
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -663,7 +663,7 @@ F ext/wasm/SQLTester/index.html 64f3435084c7d6139b08d1f2a713828a73f68de2ae6a3112
 F ext/wasm/SQLTester/touint8array.c 2d5ece04ec1393a6a60c4bf96385bda5e1a10ad49f3038b96460fc5e5aa7e536
 F ext/wasm/api/EXPORTED_FUNCTIONS.c-pp 0b0eee602791286ab18e07eadd38a531389285681bd3dbe92c5520ff81ca769a
 F ext/wasm/api/README.md 9ef12ed0ca5c3e731809f6b99308efc996ef46ece709e04348a1240d7aa59072
-F ext/wasm/api/extern-post-js.c-pp.js 1a080420b8f6ae031a097b1e757a2396e5dd079ea792e241fd8a3d7d3f1e4d75
+F ext/wasm/api/extern-post-js.c-pp.js 75a1e03e754a4ab03eaeb211f85b11a43ef23dc6d72a23ebb65b34657c02eb2e
 F ext/wasm/api/extern-pre-js.js cc61c09c7a24a07dbecb4c352453c3985170cec12b4e7e7e7a4d11d43c5c8f41
 F ext/wasm/api/opfs-common-inline.c-pp.js 1b515ea715e5d12f4abd2c80d9f9718c0a6ecbe1576017e2eb815689a9eba6d5
 F ext/wasm/api/opfs-common-shared.c-pp.js da5f7d4083ec20c28faa02d29228ed2a73a41da856006a414850abde7f93258b
@@ -683,8 +683,8 @@ F ext/wasm/api/sqlite3-vfs-opfs-wl.c-pp.js e423549c0e0d3c1f4527487809cab2bc7a3c9
 F ext/wasm/api/sqlite3-vfs-opfs.c-pp.js c554f6ce5f79a362d4ea31ced5983f4f044141e8d4c64c55a17452c4a3d33379
 F ext/wasm/api/sqlite3-vtab-helper.c-pp.js 094a01171d1ddea9d408fc49aedbe6b42654536ff1cb7c2af856f4b364c00452
 F ext/wasm/api/sqlite3-wasm.c 66b04a455d0257c5797363bf212dcd09d8cb7533864f475f8f73b9f3a6478b8a
-F ext/wasm/api/sqlite3-worker1-promiser.c-pp.js 46b02d5b10412f624d71b4573eccd5adfa5e7709eb9425242977fa8ceeba88d0
-F ext/wasm/api/sqlite3-worker1.c-pp.js d274d5eb7f43f4f3b35a4d1f9213a1e34aa5ae27df7af9e74df9f89a50ee7bda
+F ext/wasm/api/sqlite3-worker1-promiser.c-pp.js a80d7a3b6d9cc27449b69c1534c231e6612e27658c80684b4fbf9797ac096fc0
+F ext/wasm/api/sqlite3-worker1.c-pp.js 462c237605f8ea1c1dc56c5169b96f98ceb756164dbf437a4dcfbe08439f1f3f
 F ext/wasm/common/SqliteTestUtil.js dae753b95e72248c4395d8de8359e0d055cd9928488e8dd84aef89e46d23b32e
 F ext/wasm/common/emscripten.css 11bd104b6c0d597c67d40cc8ecc0a60dae2b965151e3b6a37fa5708bac3acd15
 F ext/wasm/common/testing.css e97549bab24126c24e0daabfe2de9bb478fb0a69fdb2ddd0a73a992c091aad6f
@@ -2324,8 +2324,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P a95656416b1b9eabcb94bc957a11a731e442249f04eafa011affda105f1064ed
-R ae404d25d27308024234b9c6817ff7b8
-U drh
-Z 8f7538692fdb1062fba43dfa62e13f49
+P fa8c1360478b005ce412e262dbbaed5314684baa8e98ae770f8815fc0b1258db
+R 88fb60aaff126ecf516966e853f72b24
+U stephan
+Z df6d76e206f91ad37663df7e507afcc7
 # Remove this line to create a well-formed Fossil manifest.

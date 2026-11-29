@@ -45,10 +45,12 @@ import sqlite3InitModule from './sqlite3.mjs';
   let theJs = 'sqlite3.js';
   if(urlParams.has('sqlite3.dir')){
     const s = urlParams.get('sqlite3.dir');
-    if( s && s.indexOf(':')<0 && s.indexOf('//')<0 ){
-      theJs = s + '/' + theJs;
-    }else{
-      console.warn("Invalid sqlite3.dir value:",s);
+    if( s ){
+      if( s.indexOf(':')>=0 || s.indexOf('//')>=0 || s.indexOf('\\')>=0 ){
+        console.warn("Invalid sqlite3.dir value:",s);
+      }else{
+        theJs = s + '/' + theJs;
+      }
     }
   }
   //console.warn("worker1 theJs =",theJs);
