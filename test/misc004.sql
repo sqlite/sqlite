@@ -1556,3 +1556,21 @@ INSERT INTO ut1 VALUES(1, 2, 0);
 INSERT INTO ut1 VALUES(1, 2, 9) ON CONFLICT(a, b, b) DO UPDATE SET marker=101;
 SELECT marker FROM ut1;
 .check 101
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-29T00:31:53Z sqlite.org/bugs/info/a86f5a363d1c49c2
+# A JSON5-style floating-point value in a JSONB blob (type 6) must not have
+# a leading zero, just like a JSON-style floating-point value (type 5).
+#
+.testcase 3400
+SELECT json_valid(x'4630312e32',8),     -- float5 01.2
+       json_valid(x'562d30312e32',8),   -- float5 -01.2
+       json_valid(x'4630306535',8),     -- float5 00e5
+       json_valid(x'26302e',8),         -- float5 0.
+       json_valid(x'362d302e',8),       -- float5 -0.
+       json_valid(x'4530312e32',8),     -- float  01.2
+       json_valid(x'45302e3535',8);     -- float  0.55
+.check 0,0,0,1,1,0,1
+.testcase 3410
+SELECT json_error_position(x'4630312e32')>0, json_error_position(x'26302e');
+.check 1,0

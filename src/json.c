@@ -1450,10 +1450,14 @@ static u32 jsonbValidityCheck(
         if( !sqlite3Isdigit(z[j+1]) ) return j+1;
         j += 2;
         seen = 1;
-      }else if( z[j]=='0' && x==JSONB_FLOAT ){
-        if( j+3>k ) return j+1;
-        if( z[j+1]!='.' && z[j+1]!='e' && z[j+1]!='E' ) return j+1;
-        j++;
+      }else if( z[j]=='0' ){
+        if( x==JSONB_FLOAT ){
+          if( j+3>k ) return j+1;
+          if( z[j+1]!='.' && z[j+1]!='e' && z[j+1]!='E' ) return j+1;
+          j++;
+        }else if( sqlite3Isdigit(z[j+1]) ){
+          return j+1;   /* A leading zero is not allowed, even in JSON5 */
+        }
       }
       for(; j<k; j++){
         if( sqlite3Isdigit(z[j]) ) continue;
