@@ -1,5 +1,5 @@
-C Apply\sthe\sCOLLATE-on-ORDER-BY\scompound\sconversion\sinside\srecursive\sCTEs.\s\n[bugs:/info/b41be8d6b25fc313|Bug\s2026-11-29T00:09:37Z]
-D 2026-11-29T16:52:14.402
+C Fix\sa\sharmless\scompiler\swarning.
+D 2026-11-29T17:46:44.012
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -115,7 +115,7 @@ F ext/fts5/fts5_buffer.c dcc3f0352339fe79c9d8abbc1c2009bc3469206467880bf43558447
 F ext/fts5/fts5_config.c 2ad35f7fb979aeeca1a53f7328362655f628c2ddb3ce23a48b215a0a1b7830e9
 F ext/fts5/fts5_expr.c 77e1a5e4aa11209d38f488afeb7ee8a96b92c782154d67dedd5ec3c8a36f45aa
 F ext/fts5/fts5_hash.c 587541a3c13c126cfcc52f9b591fc89212f335a6979e4c70ade8613f28a48ed0
-F ext/fts5/fts5_index.c d9160a10bbdfe45d705ce0fcc7a485f6fcf6c7af7301fe21b57a9f50a3300216
+F ext/fts5/fts5_index.c a3e2f2a205201f5a0ac29fc1e781861ac501f0bcbae690de0da77e7170ce006a
 F ext/fts5/fts5_main.c f70153840fc0d4651e8f88921f51931a10093ea971def40c98829213c207ca54
 F ext/fts5/fts5_storage.c 02b93a4ca44b02c98623894a0ac523ef48795d9340faa7760b137c29f7c228c1
 F ext/fts5/fts5_tcl.c aed8905b1a3c6ecc94da15e9cc54d889045b9eacecc7a17b6fcc1294225f7716
@@ -2324,8 +2324,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P b078877baf1a677bddf3445b60f84345a7e041e0882ef025bea9cc27975b5be9
-R c489a4c8340bff9556e7cd0735404d1c
+P bdfb057710919877f28101efd936688096504f747b5469b47abc530102b163a2
+R ac7534116ea3f2014849d4325ad871a6
 U drh
-Z 7b4f4a223ebf294af6c92b6b9f5082be
+Z 9951f02a751657acfc8e98610e761425
 # Remove this line to create a well-formed Fossil manifest.

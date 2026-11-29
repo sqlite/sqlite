@@ -8106,7 +8106,7 @@ int sqlite3Fts5IndexReadCookie(Fts5Index *p, int *piCookie){
     rc = SQLITE_OK;
   }else if( rc==SQLITE_OK ){
     u8 aCookie[4];
-    if( sqlite3_blob_bytes(pBlob)>=sizeof(aCookie) ){
+    if( sqlite3_blob_bytes(pBlob)>=(int)sizeof(aCookie) ){
       rc = sqlite3_blob_read(pBlob, aCookie, sizeof(aCookie), 0);
       if( rc==SQLITE_OK ) *piCookie = sqlite3Fts5Get32(aCookie);
     }
