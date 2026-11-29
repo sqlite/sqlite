@@ -95,10 +95,7 @@ static void clearSelect(sqlite3 *db, Select *p, int bFree){
     if( OK_IF_ALWAYS_TRUE(p->pWinDefn) ){
       sqlite3WindowListDelete(db, p->pWinDefn);
     }
-    /* p->pWin is always NULL here, as far as anyone knows.  But a subtle
-    ** elsewhere might change that.  It was sometimes non-NULL in
-    ** check-in 2026-11-26T23:17:14.966Z, for example. */
-    while( NEVER(p->pWin) ){
+    while( p->pWin ){
       assert( p->pWin->ppThis==&p->pWin );
       sqlite3WindowUnlinkFromSelect(p->pWin);
     }

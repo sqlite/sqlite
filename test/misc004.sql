@@ -1418,3 +1418,18 @@ SELECT docid, offsets(ft) FROM ft WHERE ft MATCH 'apple -banana';
 2,0 0 0 5
 END
 .endif /* capable('fts4') */
+
+# 2026-11-29 dbsqlfuzz finds
+#
+.open :memory:
+.testcase 3000
+CREATE TABLE t1(c);
+CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN UPDATE t1 SET c=max(c) OVER ();END;
+ALTER TABLE t1 RENAME TO t2;
+.check
+.open :memory:
+.testcase 3010
+CREATE TABLE t1(x);
+CREATE VIEW v1 AS WITH t3 AS(SELECT 1 FROM t2 WHERE(SELECT 1 FROM t1 JOIN t1 USING(x)))SELECT 1;
+ALTER TABLE t1 RENAME x TO y;
+.check

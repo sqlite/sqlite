@@ -1110,9 +1110,9 @@ static void renameColumnJoinCheck(
       if( 0==sqlite3_stricmp(pUsing->a[k].zName, zOld) ) break;
     }
     if( k>=pUsing->nId ) continue;
-    for(j=0; ALWAYS(j<i); j++){
+    for(j=0; j<i; j++){
       pLeft = pSrc->a[j].pSTab;
-      if( ALWAYS(pLeft) && sqlite3ColumnIndex(pLeft, zOld)>=0 ) break;
+      if( pLeft && sqlite3ColumnIndex(pLeft, zOld)>=0 ) break;
     }
     if( pItem->pSTab==pCtx->pTab || pLeft==pCtx->pTab ){
       int isNat = pItem->fg.isSynthUsing;
