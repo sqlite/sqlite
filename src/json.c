@@ -1470,7 +1470,7 @@ static u32 jsonbValidityCheck(
           continue;
         }
         if( z[j]=='e' || z[j]=='E' ){
-          if( seen==2 || j==i+n ) return j+1;
+          if( seen==2 || j==i+n || (j==i+n+1 && z[i+n]=='-') ) return j+1;
           if( j==k-1 ) return j+1;
           if( z[j+1]=='+' || z[j+1]=='-' ){
             j++;

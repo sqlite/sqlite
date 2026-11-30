@@ -1574,6 +1574,24 @@ SELECT json_valid(x'4630312e32',8),     -- float5 01.2
 .testcase 3410
 SELECT json_error_position(x'4630312e32')>0, json_error_position(x'26302e');
 .check 1,0
+# An exponent must be preceded by a significand, even if the number is
+# negative.  Bug 2026-11-30T11:41:30Z sqlite.org/bugs/info/39df41426d582f06
+#
+.testcase 3420
+SELECT json_valid(x'256531',8),        -- float   e1
+       json_valid(x'352d6531',8),      -- float   -e1
+       json_valid(x'452d316531',8),    -- float   -1e1
+       json_valid(x'35316531',8),      -- float   1e1
+       json_valid(x'266531',8),        -- float5  e1
+       json_valid(x'362d6531',8),      -- float5  -e1
+       json_valid(x'462d316531',8),    -- float5  -1e1
+       json_valid(x'36316531',8),      -- float5  1e1
+       json_valid(x'562d312e6531',8);  -- float5  -1.e1
+.check 0,0,1,1,0,0,1,1,1
+.testcase 3430
+SELECT json_error_position(x'352d6531')>0, json_error_position(x'362d6531')>0,
+       json_error_position(x'452d316531');
+.check 1,1,0
 
 
 #-----------------------------------------------------------------------------
