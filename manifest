@@ -1,5 +1,5 @@
-C Consider\sany\sfts3\srecord\sthat\srepresents\sthat\smore\sthan\s2^48\sbytes\sof\sdata\shave\sbeen\swritten\sto\sa\ssegment\sto\sbe\scorrupt.\sReport\s[bugs:/info/2026-11-29T00:24:24Z\s|\s2026-11-29T00:24:24Z].
-D 2026-11-30T11:27:22.328
+C Enhance\ssqlite3_recover_step(),\s_run(),\sand\s_finish()\sreturn\sSQLITE_MISUSE,\s\nwithout\sdoing\sanything,\sif\scalled\sfrom\swithin\sthe\sxSql\scallback.\s\n[bugs:/info/d0e1adb6869b3007|Bug\s2026-11-30T03:29:39Z]
+D 2026-11-30T11:31:34.752
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -498,10 +498,10 @@ F ext/recover/recoverold.test 68db3d6f85dd2b98e785b6c4da4f5eea4bbe52ccf6674d9a94
 F ext/recover/recoverpgsz.test 275ca0037068416fc99f4b0065257929f4bc3896666b34ec96136b8b4ecd7dbb
 F ext/recover/recoverrowid.test 8a28c8dc060199360025e1e25d71f3e775a8a600091db4905ffd21f5f26c031d
 F ext/recover/recoverslowidx.test c90d59c46bb8924a973ac6fbc38f3163cee38cc240256addcab1cf1a322c37dc
-F ext/recover/recoversql.test e66d01f95302a223bcd3fd42b5ee58dc2b53d70afa90b0d00e41e4b8eab20486
-F ext/recover/sqlite3recover.c c5d85dc35bc74eb973a6ad75a4109d878180284dd7a69c03f66ce6735963b47a
-F ext/recover/sqlite3recover.h 011c799f02deb70ab685916f6f538e6bb32c4e0025e79bfd0e24ff9c74820959
-F ext/recover/test_recover.c 3d0fb1df7823f5bc22a0b93955034d16a2dfa2eb1e443e9a0123a77f120599a3
+F ext/recover/recoversql.test 9507b9465bc18370dff428a87080784e423d6089e9a3ed10e7414ccf5e3d6edf
+F ext/recover/sqlite3recover.c 04aef89619d9b8987f8ce96b2176236d236500db7e95d0d156af2fe11e985cac
+F ext/recover/sqlite3recover.h 0f6d76b7fccd6cf05429e90007cb0d05bde488df1344b1e0ac65aa55fc1d8fc1
+F ext/recover/test_recover.c 1cadc7c0561646624527755877b24f97af439af28375754b1f5c6e054beb0ec6
 F ext/rtree/README 734aa36238bcd2dee91db5dba107d5fcbdb02396612811377a8ad50f1272b1c1
 F ext/rtree/geopoly.c 0bac00bd2e8bc5431a1414650d4912f6b977781f60f5e204aec2d9c795607d28
 F ext/rtree/rtree.c e93fc4c185fcf365686d2d5c7049bf9982e1aba795ac544e9e4d14bb039118ad
@@ -2324,8 +2324,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P a6eb305e50f5bc2a24b9c78cfbf58399db4d751c4f9c263bbe5721f0b96219ac
-R c611d57a614b82f1c38b264d18c21b80
-U dan
-Z 8ed9edc69abe7d5dea9ac4cb345defd2
+P 94afca69d876534e32e810d694fa9575cf5828b382c3cecb0a68956bb5cd2970
+R b47ffb6a0e4112a270481c9dc5bb5b37
+U drh
+Z eda2715abc98102a5d6295336137c471
 # Remove this line to create a well-formed Fossil manifest.
