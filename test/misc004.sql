@@ -1678,3 +1678,11 @@ SELECT count(*) FROM p;
 SELECT count(*) FROM c;
 SELECT count(*) FROM pragma_foreign_key_check;
 .check 1 2 0
+
+#-----
+# Bug 2026-11-30T15:07:45Z sqlite.org/bugs/info/9ce8ee00221a03d7
+.testcase 3800
+.open :memory:
+CREATE VIRTUAL TABLE vt_vcheck USING fts5(c0);
+EXPLAIN PRAGMA integrity_check;
+.check --glob '*VCheck*vt_vcheck*'

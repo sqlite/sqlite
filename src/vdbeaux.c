@@ -2038,7 +2038,9 @@ char *sqlite3VdbeDisplayP4(sqlite3 *db, Op *pOp){
       zP4 = "program";
       break;
     }
+    case P4_TABLEREF:
     case P4_TABLE: {
+      testcase( pOp->p4type==P4_TABLEREF );
       zP4 = pOp->p4.pTab->zName;
       break;
     }
