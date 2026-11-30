@@ -1,5 +1,5 @@
-C If\sGENERATE\sALWAYS\shas\sa\scomment\sin\sthe\smiddle,\sdo\snot\sconfuse\sit\sfor\sa\ndatatype.\s[bugs:/info/2026-11-30T11:44:55Z|Bug\s2026-11-30T11:44:55Z]
-D 2026-11-30T13:51:25.170
+C Change\sthe\sdefault\svalue\sof\sSQLITE_MAX_MMAP_SIZE\son\s64-bit\shosts\sto\s64GiB.
+D 2026-11-30T13:52:16.695
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -817,7 +817,7 @@ F src/shell.c.in abcb258f8b10d6065376a9fea8482d56e69106d74883d1b420ccefa20101b93
 F src/sqlite.h.in ab4f67e59483976d5b31e64eb5de02b0b4a5db78d5a2c3d6ebee770c67eb26f8
 F src/sqlite3.rc 015537e6ac1eec6c7050e17b616c2ffe6f70fca241835a84a4f0d5937383c479
 F src/sqlite3ext.h 5e113c4c0442f2f1b3345d44cbe4b82fad45f2fc0c35f0ed4eef27fb8f1cb394
-F src/sqliteInt.h 5526c6d5657e823a392887384b8da5e173008e2bb8d33ff943250496c768463f
+F src/sqliteInt.h f11c8485ddd6a977c5549bcb774481af5a736b33869fa61deecf6953af71cc01
 F src/sqliteLimit.h a905209cea2a167391382f64ecd42f944863ae44eabd540ef24a70361182f5ae
 F src/status.c 7565d63a79aa2f326339a24a0461a60096d0bd2bce711fefb50b5c89335f3592
 F src/table.c 0f141b58a16de7e2fbe81c308379e7279f4c6b50eb08efeec5892794a0ba30d1
@@ -2324,8 +2324,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 4a0b335b72d67436f16f8165a83579fd3517c985fa0add5106ab336850b8e3ca
-R 8e7f368e17d43595c5eab6c61710a3c8
-U drh
-Z 52ec2c072bab9548fde6920063235732
+P 928ef5aca81333df3c1617d6699da7549ed0a03487deb29833c68c61c445348f
+R 6ae212ea41d8388fc7079f5ec32a7528
+U dan
+Z f886c809f11d78e044aed4a48767cfbb
 # Remove this line to create a well-formed Fossil manifest.
