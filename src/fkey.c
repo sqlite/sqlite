@@ -1009,19 +1009,17 @@ static int isSetNullAction(Parse *pParse, FKey *pFKey){
 
 /*
 ** Return true if the child table of FK constraint pFKey has one or
-** more BEFORE triggers that could interfere with the action (either
+** more triggers that could interfere with the action (either
 ** a CASCADE or SET NULL) caused by either a DELETE (if bUpdate==0)
 ** or UPDATE (if bUpdate==1) of the parent table. Or false otherwise.
 */
-static int fkBeforeTriggersExist(
+static int fkTriggersExist(
   Parse *pParse,                  /* Parse context */
   FKey *pFKey,                    /* Foreign key constraint */
   int bUpdate                     /* True for ON UPDATE, false ON DELETE */
 ){
-  int mask = 0;
   int op = (!bUpdate && pFKey->aAction[0]==OE_Cascade) ? TK_DELETE : TK_UPDATE;
-  sqlite3TriggersExist(pParse, pFKey->pFrom, op, 0, &mask);
-  return (mask & TRIGGER_BEFORE)!=0;
+  return sqlite3TriggersExist(pParse, pFKey->pFrom, op, 0, 0)!=0;
 }
 
 /*
@@ -1234,9 +1232,13 @@ void sqlite3FkCheck(
         ** foreign key violations will be rectified by the action trigger. So
         ** do not set the "may-abort" flag in this case.
         **
-        ** Except - if there are BEFORE triggers on the child table, then
-        ** one of them may use RAISE(IGNORE) to prevent the SET NULL or
-        ** CASCADE action from taking place. Do set the "may-abort" flag then.
+        ** Except - if there are any triggers on the child table, then
+        ** a BEFORE trigger may use RAISE(IGNORE) to prevent the SET NULL or
+        ** CASCADE action from taking place. Or, if more than one row in
+        ** the child table is mapped to the deleted or updated parent row,
+        ** a RAISE(FAIL) (or other) may halt the VM before the change is
+        ** cascaded to the second or subsequent child rows. So do set the
+        ** "may-abort" flag in these cases as well.
         **
         ** Note 1: If the FK is declared "ON UPDATE CASCADE", then the
         ** may-abort flag will eventually be set on this statement anyway
@@ -1252,7 +1254,7 @@ void sqlite3FkCheck(
         ** omitted.  */
         if( !pFKey->isDeferred && (
             (eAction!=OE_Cascade && eAction!=OE_SetNull)
-         || fkBeforeTriggersExist(pParse, pFKey, aChange!=0)
+         || fkTriggersExist(pParse, pFKey, aChange!=0)
         )){
           sqlite3MayAbort(pParse);
         }

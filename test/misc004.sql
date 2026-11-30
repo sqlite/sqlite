@@ -1648,3 +1648,33 @@ SELECT typeof(g1.g), quote(g1.g), typeof(g2.g), quote(g2.g) FROM g1, g2;
 SELECT group_concat(format('[%s]', type), ' ') FROM pragma_table_xinfo
  WHERE schema='main' AND arg IN ('g1','g2','g3','g4','g5','g6') AND name='g';
 .check [] [] [TEXT] [VARCHAR(10)] [generated always always] [generated xalways]
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-27T17:55:01Z https://sqlite.org/bugs/forumpost/6ca2c31b54
+#
+# ON DELETE CASCADE with an AFTER DELETE trigger on the child table that
+# does RAISE(FAIL) causes the parent DELETE to fail with "FOREIGN KEY
+# constraint failed", but the statement is not rolled back. The parent
+# row is left deleted along with only some of the child rows.
+#
+.open :memory:
+.testcase 3700
+PRAGMA foreign_keys = ON;
+CREATE TABLE p(id INT PRIMARY KEY);
+CREATE TABLE c(id INT PRIMARY KEY, pid INT REFERENCES p(id) ON DELETE CASCADE);
+CREATE TRIGGER c_ad AFTER DELETE ON c BEGIN
+  SELECT RAISE(FAIL, 'stop');
+END;
+INSERT INTO p VALUES(1);
+INSERT INTO c VALUES(1, 1), (2, 1);
+BEGIN;
+.check
+.testcase 3701
+DELETE FROM p WHERE id = 1;
+.check --glob '*FOREIGN KEY constraint failed*'
+.testcase 3702
+COMMIT;
+SELECT count(*) FROM p;
+SELECT count(*) FROM c;
+SELECT count(*) FROM pragma_foreign_key_check;
+.check 1 2 0
