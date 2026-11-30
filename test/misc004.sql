@@ -1622,3 +1622,29 @@ SELECT count(*) FROM l JOIN r
 SELECT json_array(CAST(CAST(json(a) AS TEXT) COLLATE nocase AS TEXT)),
        json_array(json(a)) FROM l;
 .check [[]],[[]]
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-30T11:44:55Z https://sqlite.org/bugs/info/d06659c8fb71cb3a
+#
+# Comments between GENERATED and ALWAYS (or before GENERATED) are ignored
+# and do not become part of the declared type of a generated column.
+#
+.open :memory:
+.testcase 3600
+CREATE TABLE g1(x INT, g GENERATED ALWAYS AS ('01'));
+CREATE TABLE g2(x INT, g GENERATED /* gap */ ALWAYS AS ('01'));
+CREATE TABLE g3(x INT, g TEXT /* a */ GENERATED -- b
+  ALWAYS AS ('01'));
+CREATE TABLE g4(x INT, g VARCHAR(10) GENERATED /* a */ ALWAYS /* b */ AS ('01'));
+CREATE TABLE g5(x INT, g generated always always AS ('01'));
+CREATE TABLE g6(x INT, g generated xalways AS ('01'));
+INSERT INTO g1(x) VALUES(1);
+INSERT INTO g2(x) VALUES(1);
+.check
+.testcase 3601
+SELECT typeof(g1.g), quote(g1.g), typeof(g2.g), quote(g2.g) FROM g1, g2;
+.check text,'01',text,'01'
+.testcase 3610
+SELECT group_concat(format('[%s]', type), ' ') FROM pragma_table_xinfo
+ WHERE schema='main' AND arg IN ('g1','g2','g3','g4','g5','g6') AND name='g';
+.check [] [] [TEXT] [VARCHAR(10)] [generated always always] [generated xalways]
