@@ -984,7 +984,10 @@ static SQLITE_NOINLINE void resolveSetExprSubtypeArg(ExprList *pList){
         resolveSetExprSubtypeArg(pExpr->x.pSelect->pEList);
         break;
       }
-      if( pExpr->op==TK_UPLUS ){
+      if( pExpr->op==TK_UPLUS
+       || pExpr->op==TK_CAST
+       || pExpr->op==TK_COLLATE
+      ){
         pExpr = pExpr->pLeft;
         assert( pExpr!=0 );
       }else if( pExpr->op==TK_CASE ){

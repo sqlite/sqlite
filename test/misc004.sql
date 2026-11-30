@@ -1574,3 +1574,33 @@ SELECT json_valid(x'4630312e32',8),     -- float5 01.2
 .testcase 3410
 SELECT json_error_position(x'4630312e32')>0, json_error_position(x'26302e');
 .check 1,0
+
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-30T11:48:23Z sqlite.org/bugs/info/238f87fc799b1a1e
+# An expression index on json(a) must not be used in place of json(a)
+# when the argument of a function that reads subtypes is wrapped in
+# a CAST or COLLATE operator, since the value read from the index has no
+# subtype.
+#
+.testcase 3500
+DROP TABLE IF EXISTS l;
+DROP TABLE IF EXISTS r;
+CREATE TABLE l(a TEXT);
+CREATE TABLE r(a TEXT);
+INSERT INTO l VALUES('[]');
+INSERT INTO r VALUES('[]');
+CREATE INDEX li ON l(json(a));
+.check
+.testcase 3501
+SELECT count(*) FROM l FULL OUTER JOIN r
+  ON json_array(CAST(json(l.a) AS TEXT)) = json_array(CAST(json(r.a) AS TEXT));
+.check 1
+.testcase 3510
+SELECT count(*) FROM l JOIN r
+  ON json_array(json(l.a) COLLATE binary) = json_array(json(r.a) COLLATE binary);
+.check 1
+.testcase 3520
+SELECT json_array(CAST(CAST(json(a) AS TEXT) COLLATE nocase AS TEXT)),
+       json_array(json(a)) FROM l;
+.check [[]],[[]]
