@@ -1687,16 +1687,58 @@ CREATE VIRTUAL TABLE vt_vcheck USING fts5(c0);
 EXPLAIN PRAGMA integrity_check;
 .check --glob '*VCheck*vt_vcheck*'
 
-#-----
-# Bug 2026-11-30 sqlite.org/bugs/forumpost/167d037d55
+#---------------------------------------------------------------
+# Bug 2026-11-30T15:06:34Z sqlite.org/bugs/info/a62ee291957dba1d
+#
+# Do not allow CREATE INDEX on a shadow table with defensive on.
+#
+.if capable('rtree')
+.open -new test.db
+.testcase 3900
+CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1);
+.dbconfig defensive on
+.check defensive on
+.testcase 3910
+CREATE INDEX rt_i1 ON rt_node(data);
+.check --glob table rt_node may not be indexed
+.testcase 3911
+CREATE TEMP TABLE t1(a);
+CREATE INDEX t1a ON t1(a);
+CREATE TABLE main.t2(a UNIQUE, b);
+CREATE INDEX t2b ON t2(b);
+SELECT count(*) FROM sqlite_schema WHERE type='index';
+.check 2
+.testcase 3912
+.dbconfig defensive off
+CREATE INDEX rt_i1 ON rt_node(data);
+SELECT name FROM sqlite_schema WHERE name='rt_i1';
+.check defensive off rt_i1
+.open test.db
+.testcase 3913
+.dbconfig defensive on
+SELECT count(*) FROM rt;
+SELECT name FROM sqlite_schema WHERE name='rt_i1';
+.check defensive on 0 rt_i1
+.testcase 3914
+DROP INDEX rt_i1;
+SELECT count(*) FROM sqlite_schema WHERE name='rt_i1';
+.check 0
+.open :memory:
+.endif /* capable('rtree') */
+
+#-----------------------------------------------------------------------
+# Bug 2026-11-30T15:10:39Z sqlite.org/bugs/forumpost/167d037d55
+#
 # Heap use-after-free in fts3SegReaderNext() if a view that replaces the
 # %_stat shadow table runs optimize() on the same FTS4 table while a
 # MATCH query is reading pending terms.
 #
 .if capable('unsafe') AND capable('fts4') AND capable('rtree')
 .open :memory:
+.testcase 4000
 .dbconfig defensive off
-.testcase 3900
+.check defensive off
+.testcase 4001
 PRAGMA trusted_schema=ON;
 CREATE TABLE flag(go INT);
 INSERT INTO flag VALUES(0);
@@ -1724,7 +1766,7 @@ END;
 BEGIN;
 INSERT INTO ft VALUES('aaaa bbbb');
 .check
-.testcase 3901
+.testcase 4010
 SELECT * FROM ft WHERE ft MATCH 'aaaa bbbb';
 COMMIT;
 SELECT 'ok';

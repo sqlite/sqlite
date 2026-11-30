@@ -4182,12 +4182,13 @@ void sqlite3CreateIndex(
   pDb = &db->aDb[iDb];
 
   assert( pTab!=0 );
-  if( sqlite3StrNICmp(pTab->zName, "sqlite_", 7)==0
-       && db->init.busy==0
-       && pTblName!=0
-  ){
-    sqlite3ErrorMsg(pParse, "table %s may not be indexed", pTab->zName);
-    goto exit_create_index;
+  if( db->init.busy==0 ){
+    if( (sqlite3StrNICmp(pTab->zName, "sqlite_", 7)==0 && pTblName!=0)
+     || (pTab->tabFlags & TF_Shadow)!=0 && sqlite3ReadOnlyShadowTables(db)
+    ){
+      sqlite3ErrorMsg(pParse, "table %s may not be indexed", pTab->zName);
+      goto exit_create_index;
+    }
   }
 #ifndef SQLITE_OMIT_VIEW
   if( IsView(pTab) ){
