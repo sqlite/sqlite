@@ -237,4 +237,35 @@ do_test 5.4 {
 } {1 SQLITE_ERROR_SNAPSHOT}
 
 
+#-------------------------------------------------------------------------
+# Forum post 2d6aa21899. sqlite3_snapshot_cmp() must order snapshots
+# correctly across WAL restarts, including restarts where the
+# big-endian aSalt[0] value carries out of its least significant byte.
+# Since the initial salt is random, 300 restarts are guaranteed to
+# include at least one such carry.
+#
+reset_db
+do_execsql_test 6.0 {
+  PRAGMA journal_mode = wal;
+  PRAGMA wal_autocheckpoint = 1;
+  CREATE TABLE t1(x);
+  INSERT INTO t1 VALUES(0);
+} {wal 1}
+
+do_test 6.1 {
+  set nBad 0
+  set prev ""
+  for {set i 0} {$i < 300} {incr i} {
+    execsql { UPDATE t1 SET x=x+1 }
+    execsql BEGIN
+    set cur [sqlite3_snapshot_get_blob db main]
+    execsql COMMIT
+    if {$prev!="" && [sqlite3_snapshot_cmp_blob $prev $cur]!=-1} {
+      incr nBad
+    }
+    set prev $cur
+  }
+  set nBad
+} {0}
+
 finish_test
