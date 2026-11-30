@@ -62,4 +62,37 @@ do_eqp_test 1.5 {
   SELECT * FROM f1 WHERE rank MATCH ?
 } {SCAN f1 VIRTUAL TABLE INDEX 0:r}
 
+#-------------------------------------------------------------------------
+# Forum post a0e6d139a1. A LEFT JOIN with a constant-false ON clause
+# plus a GROUP BY should not cause the FTS5 MATCH scan to be moved to
+# an inner loop.
+#
+reset_db
+do_execsql_test 2.0 {
+  CREATE TABLE t1(a TEXT PRIMARY KEY);
+  CREATE TABLE t2(b TEXT);
+  CREATE VIRTUAL TABLE ft USING fts5(term, ref UNINDEXED);
+}
+
+do_eqp_test 2.1 {
+  SELECT t1.a FROM t1 JOIN ft ON t1.a=ft.ref
+  WHERE ft.term MATCH 'w1*' GROUP BY t1.a
+} {
+  QUERY PLAN
+  |--SCAN ft VIRTUAL TABLE INDEX 0:M0
+  |--SEARCH t1 USING COVERING INDEX sqlite_autoindex_t1_1 (a=?)
+  `--USE TEMP B-TREE FOR GROUP BY
+}
+
+do_eqp_test 2.2 {
+  SELECT t1.a FROM t1 JOIN ft ON t1.a=ft.ref LEFT JOIN t2 ON 0
+  WHERE ft.term MATCH 'w1*' GROUP BY t1.a
+} {
+  QUERY PLAN
+  |--SCAN ft VIRTUAL TABLE INDEX 0:M0
+  |--SEARCH t1 USING COVERING INDEX sqlite_autoindex_t1_1 (a=?)
+  |--SCAN t2 LEFT-JOIN
+  `--USE TEMP B-TREE FOR GROUP BY
+}
+
 finish_test
