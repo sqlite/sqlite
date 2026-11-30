@@ -3400,7 +3400,9 @@ static int fts3FilterMethod(
       return rc;
     }
 
+    p->bLock++;
     rc = fts3EvalStart(pCsr);
+    p->bLock--;
     sqlite3Fts3SegmentsClose(p);
     if( rc!=SQLITE_OK ) return rc;
     pCsr->pNextId = pCsr->aDoclist;

@@ -1686,3 +1686,47 @@ SELECT count(*) FROM pragma_foreign_key_check;
 CREATE VIRTUAL TABLE vt_vcheck USING fts5(c0);
 EXPLAIN PRAGMA integrity_check;
 .check --glob '*VCheck*vt_vcheck*'
+
+#-----
+# Bug 2026-11-30 sqlite.org/bugs/forumpost/167d037d55
+# Heap use-after-free in fts3SegReaderNext() if a view that replaces the
+# %_stat shadow table runs optimize() on the same FTS4 table while a
+# MATCH query is reading pending terms.
+#
+.if capable('unsafe') AND capable('fts4') AND capable('rtree')
+.open :memory:
+.dbconfig defensive off
+.testcase 3900
+PRAGMA trusted_schema=ON;
+CREATE TABLE flag(go INT);
+INSERT INTO flag VALUES(0);
+CREATE VIRTUAL TABLE rt USING rtree(id, x1, x2);
+DROP TABLE rt_node;
+CREATE VIEW rt_node AS
+  SELECT 1 AS nodeno,
+         CASE WHEN (SELECT optimize(ft) FROM ft LIMIT 1) IS NOT NULL
+              THEN X'00000000' ELSE X'00000000' END AS data;
+CREATE VIRTUAL TABLE ft USING fts4(x);
+INSERT INTO ft VALUES(replace(hex(zeroblob(5000)), '00', 'z'));
+INSERT INTO ft_segments(blockid, block)
+  SELECT 1, root FROM ft_segdir WHERE level = 0 AND idx = 0;
+UPDATE ft_segdir SET start_block = 1, leaves_end_block = 1, end_block = 1,
+       root = X'0101' WHERE level = 0 AND idx = 0;
+DROP TABLE ft_stat;
+CREATE VIEW ft_stat AS
+  SELECT 0 AS id,
+         CASE WHEN (SELECT go FROM flag) THEN
+           CASE WHEN rtreecheck('rt') IS NOT NULL THEN X'0204' ELSE X'0204' END
+         ELSE X'0204' END AS value;
+CREATE TRIGGER tr_stat INSTEAD OF INSERT ON ft_stat BEGIN
+  UPDATE flag SET go = 1;
+END;
+BEGIN;
+INSERT INTO ft VALUES('aaaa bbbb');
+.check
+.testcase 3901
+SELECT * FROM ft WHERE ft MATCH 'aaaa bbbb';
+COMMIT;
+SELECT 'ok';
+.check --glob '*ok'
+.endif /* capable('unsafe') AND capable('fts4') AND capable('rtree') */

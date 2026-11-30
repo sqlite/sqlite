@@ -5736,6 +5736,10 @@ int sqlite3Fts3UpdateMethod(
   int nChng = 0;                  /* Net change in number of documents */
   int bInsertDone = 0;
 
+  if( p->bLock ){
+    return SQLITE_ERROR;
+  }
+
   /* Any open cursors on this table may now refer to rows that have been
   ** deleted. See fts3CursorSeek(). */
   p->nWrite++;
