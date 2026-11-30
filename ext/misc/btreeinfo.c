@@ -144,6 +144,7 @@ static int binfoConnect(
   assert( rc==SQLITE_OK || pTab==0 );
   if( pTab ){
     pTab->db = db;
+    sqlite3_vtab_config(db, SQLITE_VTAB_DIRECTONLY);
   }
   *ppVtab = (sqlite3_vtab*)pTab;
   return rc;
