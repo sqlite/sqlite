@@ -319,6 +319,40 @@ breakpoint
   }]
 }
 
+#-------------------------------------------------------------------------
+# Test that -ignorenoop works with table and column names that must
+# be quoted.
+#
+foreach {tn wo} {
+  1 ""
+  2 " WITHOUT ROWID "
+} {
+  reset_db
+  catch { db2 close }
+  forcedelete test.db2
+  sqlite3 db2 test.db2
+  set schema "CREATE TABLE \"group\"(a PRIMARY KEY, \"order\", \"b c\") $wo"
+  execsql $schema
+  execsql $schema db2
+
+  set C [changeset_from_sql {
+    INSERT INTO "group" VALUES(1, 2, 3);
+  }]
+
+  do_test 7.$tn.1 {
+    set ::conflict_list [list]
+    sqlite3changeset_apply_v2 -ignorenoop db2 $C xConflict
+    list [execsql { SELECT * FROM "group" } db2] $::conflict_list
+  } {{1 2 3} {}}
+
+  do_test 7.$tn.2 {
+    set ::conflict_list [list]
+    sqlite3changeset_apply_v2 -ignorenoop db2 $C xConflict
+    set ::conflict_list
+  } {}
+
+  db2 close
+}
 
 finish_test
 

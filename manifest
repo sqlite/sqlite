@@ -1,5 +1,5 @@
-C Enhance\ssqlite3_recover_step(),\s_run(),\sand\s_finish()\sreturn\sSQLITE_MISUSE,\s\nwithout\sdoing\sanything,\sif\scalled\sfrom\swithin\sthe\sxSql\scallback.\s\n[bugs:/info/d0e1adb6869b3007|Bug\s2026-11-30T03:29:39Z]
-D 2026-11-30T11:31:34.752
+C Fix\sa\scase\sin\sthe\ssessions\smodule\swhere\stable\snames\swere\snot\sbeing\squoted\scorrectly.\sReport\s[bugs:/info/2026-11-30T03:13:17Z\s|\s2026-11-30T03:13:17Z].
+D 2026-11-30T12:00:14.745
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -581,14 +581,14 @@ F ext/session/sessioninvert.test 7ccb7609a2c11e4e13e606df439bf3d484ba8e455d0bd3a
 F ext/session/sessionmem.test f2a735db84a3e9e19f571033b725b0b2daf847f3f28b1da55a0c1a4e74f1de09
 F ext/session/sessionnoact.test 2cf060c12a7a23e663f0ec796561e58638c5c10a846653d37be886414b06ddc9
 F ext/session/sessionnoop.test a9366a36a95ef85f8a3687856ebef46983df399541174cb1ede2ee53b8011bc7
-F ext/session/sessionnoop2.test 2d8146321785bdc7cee8966d984560184cfca83fd46da2ff81ea883d6e977b36
+F ext/session/sessionnoop2.test d04828b23d2ed6a97c9444ae8b9f83180a2228737fc860e0d70bb766dfb85db5
 F ext/session/sessionrebase.test 702378bdcb5062f1106e74457beca8797d09c113a81768734a58b197b5b334e2
 F ext/session/sessionrebase2.test 6946c5df7ab15f8cf792b36418da2777dca9781e0dac8296c674c3096ffed3b2
 F ext/session/sessionrowid.test 85187c2f1b38861a5844868126f69f9ec62223a03449a98a80600a44396f7363
 F ext/session/sessionsize.test 8fcf4685993c3dbaa46a24183940ab9f5aa9ed0d23e5fb63bfffbdb56134b795
 F ext/session/sessionstat1.test 5e718d5888c0c49bbb33a7a4f816366db85f59f6a4f97544a806421b85dc2dec
 F ext/session/sessionwor.test 6fd9a2256442cebde5b2284936ae9e0d54bde692d0f5fd009ecef8511f4cf3fc
-F ext/session/sqlite3session.c 3241ed29aa01a3a60e769fcb7dffdff91f2ff46cddb2c873dc86e619d0ac9a8a
+F ext/session/sqlite3session.c 322fc5977d29fca720f02a8b8aa874ddec63528ba2c800b0a7c8f0e2a65a433f
 F ext/session/sqlite3session.h ca7c4422c1514a95056cc8d333217df6b1829d39058126b1de85d10cd62d7a9c
 F ext/session/test_session.c b30b1ecbb042d08f42406eb4fcfb2efef9609507e1b6b04b0a1ea4cb0a3cffe3
 F ext/vec1/Makefile 791bd52e40d5b65026c63c8778dbdfc6d66083457ee50cf873d6483d98f43437
@@ -2324,8 +2324,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 94afca69d876534e32e810d694fa9575cf5828b382c3cecb0a68956bb5cd2970
-R b47ffb6a0e4112a270481c9dc5bb5b37
-U drh
-Z eda2715abc98102a5d6295336137c471
+P e759d0af30787aa0a3248af88f04134b36de0840447f64c5b6e61bc03cc9fa06
+R 7f4e001e1c87c2013226dbd03fb72f95
+U dan
+Z def12db9f2db5ff6fc2a88f2089109b2
 # Remove this line to create a well-formed Fossil manifest.
