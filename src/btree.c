@@ -9383,6 +9383,9 @@ static SQLITE_NOINLINE int btreeOverwriteOverflowCell(
   pBt = pPage->pBt;
   ovflPageSize = pBt->usableSize - 4;
   do{
+    if( ovflPgno>btreePagecount(pBt) ){
+      return SQLITE_CORRUPT_BKPT;
+    }
     rc = btreeGetPage(pBt, ovflPgno, &pPage, 0);
     if( rc ) return rc;
     if( sqlite3PagerPageRefcount(pPage->pDbPage)!=1 || pPage->isInit ){
@@ -9421,7 +9424,11 @@ static int btreeOverwriteCell(BtCursor *pCur, const BtreePayload *pX){
     return btreeOverwriteContent(pPage, pCur->info.pPayload, pX,
                                  0, pCur->info.nLocal);
   }else{
-    /* The cell contains overflow content */
+    /* The cell contains overflow content.  Make sure the 4-byte pointer
+    ** to the first overflow page lies within the page. */
+    if( pCur->info.pPayload + pCur->info.nLocal + 4 > pPage->aDataEnd ){
+      return SQLITE_CORRUPT_PAGE(pPage);
+    }
     return btreeOverwriteOverflowCell(pCur, pX);
   }
 }
