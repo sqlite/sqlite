@@ -344,3 +344,53 @@ UPDATE ft_phr_segdir SET root = X'00'
 SELECT rowid FROM ft_phr WHERE ft_phr MATCH 'a NEAR/10 b';
 .check ''
 .endif
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-01 sqlite.org/bugs/forumpost/fde4dc22e6 issue 7
+#
+# Heap use-after-free in the rtree module.  The corrupt tree has node 1
+# (the root) listed as a child of node 3, which is itself a child of node
+# 1.  During UPDATE OR REPLACE, reinserting cells makes the root node its
+# own parent.  An error is detected, but rtreeUpdate() goes on to call
+# rtreeDeleteRowid() anyway, which frees the root node and then uses it.
+#
+# Each node blob is 820 bytes, the node size used by a new 1-dimensional
+# rtree table, so that the nodes can be loaded without reopening the db.
+#
+.if capable('rtree')
+.open :memory:
+.dbconfig defensive off
+.testcase 900
+CREATE VIRTUAL TABLE rt USING rtree(id, x1, x2);
+INSERT INTO rt VALUES(1, 0, 10);
+INSERT INTO rt VALUES(2, 0, 10);
+DELETE FROM rt_node;
+DELETE FROM rt_rowid;
+DELETE FROM rt_parent;
+INSERT INTO rt_node VALUES(1, unhex(
+   '00010003' ||
+   '00000000000000030000000000000000' ||
+   '00000000000000040000000000000000' ||
+   '00000000000000010000000000000000' ||
+   hex(zeroblob(768))
+));
+INSERT INTO rt_node VALUES(3, unhex(
+   '00000002' ||
+   '00000000000000020000000000000000' ||
+   '00000000000000010000000000000000' ||
+   hex(zeroblob(784))
+));
+INSERT INTO rt_node VALUES(2, unhex(
+   '00000001' ||
+   '00000000000000020000000000000000' ||
+   hex(zeroblob(800))
+));
+INSERT INTO rt_parent VALUES(2, 3);
+INSERT INTO rt_parent VALUES(3, 1);
+INSERT INTO rt_rowid VALUES(2, 2);
+INSERT INTO rt_rowid VALUES(1, 1);
+.check ''
+.testcase 910
+UPDATE OR REPLACE rt SET id = 2 WHERE id = 1;
+.check -glob "*rror near line *: database disk image is malformed*"
+.endif
