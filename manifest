@@ -1,5 +1,5 @@
-C More\saftershocks\sfrom\sthe\s[fda1ef97ba5678a3]\sRETURNING\strigger\sbug\sfix.
-D 2026-12-01T17:28:34.094
+C Fix\sa\ssmall\sbuffer\soverrun\sin\sfts3\swhen\shandling\scorrupt\srecords.\sIssue\s5\sof\sreport\s[bugs:/info/2026-12-01T10:50:37Z\s|\s2026-12-01T10:50:37Z].
+D 2026-12-01T18:03:25.492
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -81,7 +81,7 @@ F ext/fts3/README.content b9078d0843a094d86af0d48dffbff13c906702b4c3558012e67b9c
 F ext/fts3/README.syntax b72477722e9b4fe43f8403227d790a1c94221bfad15c27863a4b36d1052e892b
 F ext/fts3/README.tokenizers b92bdeb8b46503f0dd301d364efc5ef59ef9fa8e2758b8e742f39fa93a2e422d
 F ext/fts3/README.txt 8c18f41574404623b76917b9da66fcb0ab38328d
-F ext/fts3/fts3.c 38ea25226bbbad96acd4838f18bdea4d0533d6b5e0428d5031014f19be9e3b6a
+F ext/fts3/fts3.c d1dd1654dd1f03e671d199acbe5d25711f58b52b66e52540062fe1e475ee2bb1
 F ext/fts3/fts3.h 3a10a0af180d502cecc50df77b1b22df142817fe
 F ext/fts3/fts3Int.h 27e3851211037ecf1fd3ff1c3419bf996a5540c98d1067c2f87ac40f51ddc479
 F ext/fts3/fts3_aux.c 16c6144485eb37afd96c6207a54b8070dab5f102d16ece5b189662413ca23b44
@@ -1539,7 +1539,7 @@ F test/misc001.sql fd0012dfad0385437c8b979a4723a8525eb1cc82cdf3b77a0d6edcfd2b9b2
 F test/misc002.sql c9bfcd7282e9c2888bf498a755bf9b7c165f730c9b56bbb489dd512ab088f720
 F test/misc003.sql 913d7ed1773d2452f2154e1633f05672d3561f5d35d42b27cd0710e934d70cd6
 F test/misc004.sql a4574ebfe61c6b046f08d9503802e24852e3ff4f0bde1219cf8ba9bce8a08762
-F test/misc005.sql 537ec316fdc5e26e233ac6b7f24f7c809a265c591bc0916387b8c68dbb85ecb7
+F test/misc005.sql 8ba1185729b0773b9f4ad0a4a11143554c6967ef9ccf7bd8e86d41aa5e5ed7d9
 F test/misc1.test e3e36262aff1bd9b8b9bf1eeb3af04adb3fc1e23f0a92dbff708bba9e939ace1
 F test/misc2.test a1a3573cc02662becd967766021d6f16c54684d56df5f227481c7ef0d9df0bd0
 F test/misc3.test 252118219f59672835c93da66679500f251e474f43e6aaecdc59a0794bb9c65b
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 6ed662e2d36ae2574ef21168dc6cbc4d3f2e62a793df124faf4f49ab1a4c9875
-R e7ccefd7474cfecebdbbf3e9b6e367b8
-U drh
-Z 843b9958ce0489b6398c408a475fcb93
+P 5072bffc12561e6ede168a1b7635d3d6d4f7d048b230838cf1b9206c8ece7d2e
+R c45360724dde394d87a28b44c939cb11
+U dan
+Z 0524f522c72c76692f940ef7a461c743
 # Remove this line to create a well-formed Fossil manifest.

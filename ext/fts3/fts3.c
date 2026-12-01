@@ -4496,17 +4496,23 @@ static int fts3EvalDeferredPhrase(Fts3Cursor *pCsr, Fts3Phrase *pPhrase){
       char *p1;
       char *p2;
       char *aOut;
-      i64 nAlloc = (i64)nPoslist*2 + FTS3_BUFFER_PADDING;
+      i64 nAlloc;
 
+      /* The output of fts3PoslistPhraseMerge() with isSaveLeft==0 is a
+      ** subset of the positions in the right-hand list, p2. So size the
+      ** output buffer based on the size of that list. */
       if( nMaxUndeferred>iPrev ){
         p1 = aPoslist;
         p2 = pPhrase->doclist.pList;
         nDistance = nMaxUndeferred - iPrev;
+        nAlloc = pPhrase->doclist.nList;
       }else{
         p1 = pPhrase->doclist.pList;
         p2 = aPoslist;
         nDistance = iPrev - nMaxUndeferred;
+        nAlloc = nPoslist;
       }
+      nAlloc = nAlloc*2 + FTS3_BUFFER_PADDING;
 
       aOut = (char *)sqlite3Fts3MallocZero(nAlloc);
       if( !aOut ){

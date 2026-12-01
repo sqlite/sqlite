@@ -262,3 +262,35 @@ INSERT INTO temp.t4 VALUES(4) RETURNING a;
 .testcase 680
 SELECT x FROM log ORDER BY rowid;
 .check "main.t4\ntemp.t4\n"
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-01 sqlite.org/bugs/forumpost/fde4dc22e6 issue 5
+#
+# Heap-buffer-overflow write in fts3EvalDeferredPhrase().  The output
+# buffer for merging a deferred token's position list with the
+# undeferred part of a phrase is sized from the deferred token's position
+# list alone.  A corrupt position list for the undeferred token ("tok2")
+# made of repeated 0x02 bytes produces one output entry for each one,
+# overflowing the buffer.
+#
+.if capable('fts4')
+.open :memory:
+.dbconfig defensive off
+.testcase 700
+CREATE VIRTUAL TABLE ft USING fts4(a, b);
+INSERT INTO ft(docid, a, b) VALUES(1, 'tok1 tok2', 'x');
+DELETE FROM ft_segdir;
+DELETE FROM ft_segments;
+INSERT INTO ft_segdir(level, idx, start_block, leaves_end_block, end_block,
+                      root)
+  VALUES(0, 0, 1, 2, 2, X'010104746F6B32');
+INSERT INTO ft_segments(blockid, block)
+  VALUES(1, X'0004746F6B3103010200' || zeroblob(10000));
+INSERT INTO ft_segments(blockid, block)
+  VALUES(2, X'0004746F6B32420103' ||
+         unhex(replace(hex(zeroblob(63)), '00', '02')) || X'00');
+.check ''
+.testcase 710
+SELECT docid FROM ft WHERE ft MATCH '"tok1 tok2"';
+.check 1
+.endif
