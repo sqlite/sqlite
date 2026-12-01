@@ -1,0 +1,109 @@
+#!sqlite3
+#
+# 2026-11-30
+#
+# The author disclaims copyright to this source code.  In place of
+# a legal notice, here is a blessing:
+#
+#    May you do good and not evil.
+#    May you find forgiveness for yourself and forgive others.
+#    May you share freely, never taking more than you give.
+#
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-30T15:08:52Z sqlite.org/bugs/info/1dc82378d5a9c505
+#
+# Out-of-bounds read on aXRef in sqlite3Update after mid-compile TEMP
+# VIEW reset
+#
+.if capable('rtree') AND capable('fts5') AND capable('bytecode')
+.open :memory:
+.mode list --colsep ,
+.testcase 100
+.dbconfig defensive off
+PRAGMA trusted_schema=ON;
+.check defensive off
+.testcase 110
+ATTACH ':memory:' AS aux;
+CREATE VIEW main.t_back AS SELECT
+  1 AS c1,1 AS c2,1 AS c3,1 AS c4,1 AS c5,1 AS c6,1 AS c7,1 AS c8,
+  1 AS c9,1 AS c10,1 AS c11,1 AS c12,1 AS c13,1 AS c14,1 AS c15,1 AS c16,
+  1 AS c17,1 AS c18,1 AS c19,1 AS c20,1 AS c21,1 AS c22,1 AS c23,1 AS c24,
+  1 AS c25,1 AS c26,1 AS c27,1 AS c28,1 AS c29,1 AS c30,1 AS c31,1 AS c32;
+CREATE TABLE aux.t_back(
+  c1,c2,c3,c4,c5,c6,c7,c8,c9,c10,c11,c12,c13,c14,c15,c16,
+  c17,c18,c19,c20,c21,c22,c23,c24,c25,c26,c27,c28,c29,c30,c31,c32,
+  c33,c34,c35,c36,c37,c38,c39,c40,c41,c42,c43,c44,c45,c46,c47,c48,
+  c49,c50,c51,c52,c53,c54,c55,c56,c57,c58,c59,c60
+);
+CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1);
+CREATE VIEW my_view AS
+  SELECT 1 AS rowid, 'rt_rowid' AS tbl, '10' AS stat
+  WHERE (
+    (SELECT count(*) FROM bytecode('DROP VIEW temp.v_dummy')) +
+    (SELECT count(*) FROM bytecode('SELECT * FROM v0'))
+  ) >= 0;
+PRAGMA writable_schema=ON;
+CREATE VIRTUAL TABLE sqlite_stat1 USING fts5(tbl, stat, content="my_view");
+PRAGMA writable_schema=RESET;
+WITH RECURSIVE c(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM c WHERE n<59)
+  SELECT count(tryeval(format('CREATE TABLE td%d(x)',n)) IS NULL) FROM c;
+.check 60
+.testcase 120
+CREATE TEMP VIEW v0 AS SELECT * FROM t_back;
+CREATE TEMP VIEW v_dummy AS SELECT 1;
+CREATE TEMP TRIGGER tr INSTEAD OF UPDATE ON v0 BEGIN SELECT 1; END;
+SELECT * FROM v0;
+.check 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+.testcase 130
+DROP VIEW main.t_back;
+UPDATE v0 SET c1 = 1 FROM (SELECT 1)
+WHERE EXISTS(SELECT 1 FROM rt)
+  AND (1,2,3,4,5) = (1,2,3,4,5)
+  AND (1,2,3,4,5) = (1,2,3,4,5)
+  AND (1,2,3,4,5) = (1,2,3,4,5)
+  AND (1,2,3,4,5) = (1,2,3,4,5)
+  AND (1,2,3,4,5) = (1,2,3,4,5)
+  AND (1,2,3,4,5) = (1,2,3,4,5)
+  AND (1,2,3,4,5) = (1,2,3,4,5)
+  AND (1,2,3,4,5) = (1,2,3,4,5);
+.check --glob argument to bytecode() is not a valid SQL statement
+.endif
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-30T15:11:05Z sqlite.org/bugs/info/c0a1c7b1b18838ea
+#
+# NULL pointer dereference on pTab->aCol in selectExpander after
+# mid-walk view reset
+#
+.if capable('rtree') AND capable('fts5') AND capable('bytecode')
+.open :memory:
+.mode list --colsep ,
+.testcase 200
+.dbconfig defensive off
+.check defensive off
+.testcase 210
+PRAGMA trusted_schema=ON;
+ATTACH ':memory:' AS aux;
+CREATE VIRTUAL TABLE aux.t_back USING rtree(id, x0, x1);
+CREATE VIEW aux.my_view AS
+  SELECT 1 AS rowid, 't_back_rowid' AS tbl, '10' AS stat
+  WHERE (SELECT count(*) FROM bytecode('DROP VIEW temp.v_dummy')) >= 0;
+PRAGMA writable_schema = ON;
+CREATE VIRTUAL TABLE aux.sqlite_stat1 USING fts5(tbl, stat, content="my_view");
+PRAGMA writable_schema = RESET;
+CREATE TABLE main.t_back(
+  c1 INT, c2 INT, c3 INT, c4 INT, c5 INT,
+  c6 INT, c7 INT, c8 INT, c9 INT, c10 INT,
+  c11 INT, c12 INT, c13 INT, c14 INT, c15 INT,
+  c16 INT, c17 INT, c18 INT, c19 INT, c20 INT
+);
+CREATE TEMP VIEW v_dummy AS SELECT 1;
+CREATE TEMP VIEW v0 AS SELECT * FROM t_back;
+SELECT * FROM v0;
+.check
+.testcase 220
+DROP TABLE main.t_back;
+SELECT * FROM v0;
+.check --glob "expected 20 columns for 'v0' but got 3"
+.endif
