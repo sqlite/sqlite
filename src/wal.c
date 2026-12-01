@@ -4077,10 +4077,23 @@ static int walWriteOneFrame(
   u8 aFrame[WAL_FRAME_HDRSIZE];   /* Buffer to assemble frame-header in */
   pData = pPage->pData;
   walEncodeFrame(p->pWal, pPage->pgno, nTruncate, pData, aFrame);
-  rc = walWriteToLog(p, aFrame, sizeof(aFrame), iOffset);
-  if( rc ) return rc;
-  /* Write the page data */
-  rc = walWriteToLog(p, pData, p->szPage, iOffset+sizeof(aFrame));
+  if( iOffset<p->iSyncPoint
+   && iOffset+WAL_FRAME_HDRSIZE+p->szPage>=p->iSyncPoint
+  ){
+    /* This padding frame reaches the sync point.  Write it in order, so
+    ** that nothing ahead of the sync point is written after the sync. */
+    rc = walWriteToLog(p, aFrame, sizeof(aFrame), iOffset);
+    if( rc ) return rc;
+    rc = walWriteToLog(p, pData, p->szPage, iOffset+sizeof(aFrame));
+  }else{
+    /* Write the page data before the frame header, so that we do not rely
+    ** on the checksum to detect stale pages on a process exit.  (The cksum
+    ** still comes into play on a power-loss/system-crash but the probability
+    ** of cksum failure is vanishingly small so that is an acceptable risk.) */
+    rc = walWriteToLog(p, pData, p->szPage, iOffset+sizeof(aFrame));
+    if( rc ) return rc;
+    rc = walWriteToLog(p, aFrame, sizeof(aFrame), iOffset);
+  }
   return rc;
 }
 

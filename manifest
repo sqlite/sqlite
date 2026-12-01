@@ -1,5 +1,5 @@
-C Enhance\stestrunner.tcl\sto\sprocess\sits\ssubprocess\sreplies\sas\sUTF8.
-D 2026-12-01T18:16:20.560
+C When\swriting\sto\sWAL,\swrite\spage\sdata\sbefore\sthe\sframe\sheader\sin\smost\scases.
+D 2026-12-01T18:44:51.574
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -891,7 +891,7 @@ F src/vdbetrace.c 49e689f751505839742f4a243a1a566e57d5c9eaf0d33bbaa26e2de3febf7b
 F src/vdbevtab.c c169e332f0e7756f5a98835c09efd4a0e1cd5cde7b2586eec99c4c9ffba8a90b
 F src/vtab.c dbae45dc6eb40fb4d7d42c91b9421375f9f48c52217a0b2e42ee291a9cf3dfcc
 F src/vxworks.h 9d18819c5235b49c2340a8a4d48195ec5d5afb637b152406de95a9436beeaeab
-F src/wal.c 03c71aa24486ce07547774786cb6924bda200c19f03c132149344771b40df36f
+F src/wal.c 238d05fec434c81d8f403086c101c8056e2a25d70d2be2d6f668a800f83e67e0
 F src/wal.h c6251cfc1950643a976625ca452e46dc9b466b4f5dd2e85f244f29f79bf68ace
 F src/walker.c 7af241c7394be7c72f1ad1e8f95f3eca00fd04c77b9b0d62cbbd2726abae1ae3
 F src/where.c 746942783ab3fc44cbf73e6c0ec58f3f5ada1fa260ccd64f11fd12699bf60502
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P ae0ebc20d29bad74019d8eca3feb7ac3eb6032598f1e644c47a28165a0c0f143
-R 3b55c9b49355c1ffbbdd8c3e2823f5cb
+P 8f4435cf0baa851c45aaf5b1a9d471f97e9122e917e1ca617a0b62db7c925a61
+R 9c04dd5e58f250133a75fbb97d52871d
 U drh
-Z f146a957707b34d1ecaa2acf9fae7c0c
+Z a949a90840329705dbc46c58db9120c8
 # Remove this line to create a well-formed Fossil manifest.
