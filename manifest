@@ -1,5 +1,5 @@
-C Fix\sa\ssmall\sbuffer\soverrun\sin\sfts3\swhen\shandling\scorrupt\srecords.\sIssue\s5\sof\sreport\s[bugs:/info/2026-12-01T10:50:37Z\s|\s2026-12-01T10:50:37Z].
-D 2026-12-01T18:03:25.492
+C Enhance\stestrunner.tcl\sto\sprocess\sits\ssubprocess\sreplies\sas\sUTF8.
+D 2026-12-01T18:16:20.560
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1835,7 +1835,7 @@ F test/temptrigfault.test a52cf8e33e32af8bfff7b2554488c450412fde9870118de0561947
 F test/temptrigger.test a00f258ed8d21a0e8fd4f322f15e8cfb5cef2e43655670e07a753e3fb4769d61
 F test/tester.tcl dfd8dd05b54bc493a8db6cc1263ee364c36e3c27fab258dad7305cd79b948f3f
 F test/testloadext.c 862b848783eaed9985fbce46c65cd214664376b549fae252b364d5d1ef350a27
-F test/testrunner.tcl bb14b535f336cf3d4657ee20eae365eb337b1a7fa4ad95748c7d4d800e1b4315 x
+F test/testrunner.tcl 1b6aabb1cc05daea5e45f9f68e5714e0f515e6f7e36fa6801e080483c447cd05 x
 F test/testrunner_data.tcl 0432a09767947c19fbf39ba567cdfeac442441b27bfa8285c72647d05e0bcf27
 F test/testrunner_estwork.tcl 81e2ae10238f50540f42fbf2d94913052a99bfb494b69e546506323f195dcff9
 F test/thread001.test a0985c117eab62c0c65526e9fa5d1360dd1cac5b03bde223902763274ce21899
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 5072bffc12561e6ede168a1b7635d3d6d4f7d048b230838cf1b9206c8ece7d2e
-R c45360724dde394d87a28b44c939cb11
-U dan
-Z 0524f522c72c76692f940ef7a461c743
+P ae0ebc20d29bad74019d8eca3feb7ac3eb6032598f1e644c47a28165a0c0f143
+R 3b55c9b49355c1ffbbdd8c3e2823f5cb
+U drh
+Z f146a957707b34d1ecaa2acf9fae7c0c
 # Remove this line to create a well-formed Fossil manifest.
