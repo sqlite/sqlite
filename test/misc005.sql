@@ -133,3 +133,21 @@ INSERT INTO rt VALUES(1, 2, 3);
 SELECT * FROM rt;
 .check 1,2.0,3.0
 .endif
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-01 sqlite.org/bugs/forumpost/2ad4f31f64
+#
+# Data race on SortSubtask.nSpill in sqlite3VdbeSorterClose() causes
+# SQLITE_DBSTATUS_TEMPBUF_SPILL to under-report bytes written by sorter
+# worker threads when a sort ends early (e.g. due to LIMIT).
+#
+.open :memory:
+PRAGMA threads=2;
+.if capable('generate_series') AND (SELECT threads FROM pragma_threads)=2
+.stats on
+.testcase 400
+SELECT count(*) FROM generate_series(1,6000)
+ GROUP BY printf('%0500d', value) LIMIT 1;
+.check --glob '*Temporary data spilled to disk: 8107276*'
+.stats off
+.endif
