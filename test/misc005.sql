@@ -135,6 +135,36 @@ SELECT * FROM rt;
 .endif
 
 #-----------------------------------------------------------------------------
+# Bug 2026-11-30T15:10:10Z sqlite.org/bugs/info/817e25dc3c87f39e
+#
+# Heap use-after-free in sqlite3TriggerList() when a nested prepare of a
+# statement with RETURNING links in the RETURNING trigger of an outer
+# statement whose compile is still underway
+#
+.if capable('rtree') AND capable('fts5') AND capable('bytecode')
+.open :memory:
+.mode list --colsep ,
+.testcase 400
+.dbconfig defensive off
+PRAGMA trusted_schema=ON;
+.check defensive off
+.testcase 410
+CREATE TABLE t_ret(a INT);
+CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1);
+INSERT INTO rt VALUES(5, 1, 2);
+CREATE VIEW my_view AS
+  SELECT 1 AS rowid, 'rt_rowid' AS tbl, '10' AS stat
+   WHERE (SELECT count(*)
+            FROM bytecode('INSERT INTO t_ret SELECT 1 RETURNING *'))>=0;
+PRAGMA writable_schema=ON;
+CREATE VIRTUAL TABLE sqlite_stat1 USING fts5(tbl, stat, content="my_view");
+PRAGMA writable_schema=RESET;
+INSERT INTO t_ret SELECT id FROM rt RETURNING *;
+SELECT * FROM t_ret;
+.check 5 5
+.endif
+
+#-----------------------------------------------------------------------------
 # Bug 2026-12-01 sqlite.org/bugs/forumpost/2ad4f31f64
 #
 # Data race on SortSubtask.nSpill in sqlite3VdbeSorterClose() causes
@@ -142,10 +172,12 @@ SELECT * FROM rt;
 # worker threads when a sort ends early (e.g. due to LIMIT).
 #
 .open :memory:
+.testcase 500
 PRAGMA threads=2;
+.check 2
 .if capable('generate_series') AND (SELECT threads FROM pragma_threads)=2
 .stats on
-.testcase 400
+.testcase 510
 SELECT count(*) FROM generate_series(1,6000)
  GROUP BY printf('%0500d', value) LIMIT 1;
 .check --glob '*Temporary data spilled to disk: 8107276*'
