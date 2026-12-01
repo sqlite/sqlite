@@ -29,10 +29,14 @@ register_tcl_module db
 # if any, and records the outcome in $::nestrc and $::nestmsg.
 #
 set ::nested {}
+set ::nestprep {}
 set ::nestapi xBestIndex
 proc vtab_command {method args} {
   if {$method==$::nestapi && $::nested!=""} {
     set ::nestrc [catch {db eval $::nested} ::nestmsg]
+  }
+  if {$method==$::nestapi && $::nestprep!=""} {
+    sqlite3_finalize [sqlite3_prepare_v2 db $::nestprep -1 dummy]
   }
   switch -- $method {
     xConnect {
@@ -126,5 +130,40 @@ foreach {tn sql} {
     PRAGMA integrity_check;
   } {ok}
 }
+
+# Prepare an INSERT on t1 from within xBestIndex while an INSERT on t1
+# is being compiled.  The nested prepare must not corrupt the list of
+# triggers of the outer statement, which includes a TEMP trigger and
+# possibly a RETURNING trigger.
+#
+set ::nestapi xBestIndex
+do_execsql_test 3.0 {
+  CREATE TEMP TRIGGER tr3 AFTER INSERT ON t1 BEGIN
+    INSERT INTO log VALUES('temp');
+  END;
+} {}
+foreach {tn outer inner res} {
+  1 "RETURNING a" "RETURNING *"  {5}
+  2 "RETURNING a" ""             {5}
+  3 ""            "RETURNING *"  {}
+} {
+  set ::nestprep "INSERT INTO t1 VALUES(99) $inner"
+  do_execsql_test 3.$tn.1 "
+    DELETE FROM log;
+    INSERT INTO t1 SELECT a FROM x1 $outer;
+  " $res
+  set ::nestprep {}
+  do_execsql_test 3.$tn.2 {
+    SELECT x FROM log ORDER BY rowid;
+  } {temp 5}
+}
+
+# The RETURNING clause is evaluated before any AFTER trigger runs.
+#
+do_execsql_test 3.4 {
+  DELETE FROM log;
+  INSERT INTO t1 VALUES(7) RETURNING a, (SELECT count(*) FROM log);
+  SELECT x FROM log ORDER BY rowid;
+} {7 0 temp 7}
 
 finish_test

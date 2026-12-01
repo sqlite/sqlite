@@ -64,26 +64,37 @@ Trigger *sqlite3TriggerList(Parse *pParse, Table *pTab){
   pList = pTab->pTrigger;
   while( p ){
     Trigger *pTrig = (Trigger *)sqliteHashData(p);
-    if( pTrig->bReturning && pTrig!=pRetTrig ){
-      /* Ignore a RETURNING trigger that belongs to some other statement,
-      ** such as an outer statement whose compile is still underway. */
+    if( pTrig->bReturning ){
+      /* RETURNING triggers are added below */
     }else if( pTrig->pTabSchema==pTab->pSchema
-     && pTrig->table
-     && 0==sqlite3StrICmp(pTrig->table, pTab->zName)
-     && (pTrig->pTabSchema!=pTmpSchema || pTrig->bReturning)
+     && 0==sqlite3_stricmp(pTrig->table, pTab->zName)
+     && pTrig->pTabSchema!=pTmpSchema
     ){
       pTrig->pNext = pList;
       pList = pTrig;
-    }else if( pTrig->op==TK_RETURNING ){
-      assert( pParse->bReturning );
+    }
+    p = sqliteHashNext(p);
+  }
+
+  /* Put the RETURNING trigger for this statement, if any, at the head of
+  ** the list.  TEMP triggers are shared by all statements on the connection,
+  ** so a TEMP trigger must never point to a RETURNING trigger, which is
+  ** private to one statement.  Otherwise a nested prepare on the same
+  ** table, such as from a virtual table xBestIndex method, could relink
+  ** the TEMP triggers and corrupt the list of this statement. */
+  if( pRetTrig ){
+    if( pRetTrig->op==TK_RETURNING ){
+      assert( pParse==pTop );
       assert( !pParse->isCreate );
-      assert( &(pParse->u1.d.pReturning->retTrig) == pTrig );
-      pTrig->table = pTab->zName;
-      pTrig->pTabSchema = pTab->pSchema;
-      pTrig->pNext = pList;
-      pList = pTrig;
-    }        
-    p = sqliteHashNext(p);    
+      pRetTrig->table = pTab->zName;
+      pRetTrig->pTabSchema = pTab->pSchema;
+    }
+    if( pRetTrig->pTabSchema==pTab->pSchema
+     && 0==sqlite3StrICmp(pRetTrig->table, pTab->zName)
+    ){
+      pRetTrig->pNext = pList;
+      pList = pRetTrig;
+    }
   }
 #if 0
   if( pList ){
@@ -1081,7 +1092,7 @@ static void codeReturningTrigger(
   } uSrc;
 
   assert( v!=0 );
-  if( !pParse->bReturning ){
+  if( NEVER(!pParse->bReturning) ){
     /* This RETURNING trigger must be for a different statement as
     ** this statement lacks a RETURNING clause. */
     return;
@@ -1089,7 +1100,7 @@ static void codeReturningTrigger(
   assert( db->pParse==pParse );
   assert( !pParse->isCreate );
   pReturning = pParse->u1.d.pReturning;
-  if( pTrigger != &(pReturning->retTrig) ){
+  if( NEVER(pTrigger != &(pReturning->retTrig)) ){
     /* This RETURNING trigger is for a different statement */
     return;
   }

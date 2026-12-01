@@ -183,3 +183,82 @@ SELECT count(*) FROM generate_series(1,6000)
 .check --glob '*Temporary data spilled to disk: 8107276*'
 .stats off
 .endif
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-30T15:10:10Z sqlite.org/bugs/info/817e25dc3c87f39e
+#
+# The RETURNING trigger is at the head of the trigger list.  A trigger body
+# that writes some other table must not see the RETURNING trigger of the
+# outer statement, even if that table has the same name in another schema.
+#
+.open :memory:
+.mode list --colsep ,
+.testcase 600
+CREATE TABLE log(x);
+CREATE TEMP TABLE t1(a);
+CREATE TEMP TRIGGER tr1 AFTER INSERT ON t1 BEGIN
+  INSERT INTO main.log VALUES(new.a);
+END;
+INSERT INTO t1 VALUES(1) RETURNING a, (SELECT count(*) FROM log);
+.check 1,0
+.testcase 610
+SELECT x FROM log;
+.check 1
+.testcase 620
+CREATE TABLE main.t2(a);
+CREATE TRIGGER main.tr2 AFTER INSERT ON main.t2 BEGIN
+  INSERT INTO log VALUES('main.t2');
+END;
+CREATE TEMP TABLE t2(a);
+CREATE TEMP TRIGGER tr3 AFTER INSERT ON temp.t2 BEGIN
+  INSERT INTO main.t2 VALUES(new.a);
+  INSERT INTO log VALUES('temp.t2');
+END;
+DELETE FROM log;
+INSERT INTO temp.t2 VALUES(7) RETURNING a;
+.check 7
+.testcase 630
+SELECT x FROM log ORDER BY rowid;
+.check "main.t2\ntemp.t2\n"
+.testcase 640
+SELECT (SELECT group_concat(a) FROM main.t2), (SELECT group_concat(a) FROM temp.t2);
+.check 7,7
+#
+# Repeat with BEFORE triggers that write some other table, so that the
+# AFTER triggers are coded after that table's trigger list was built.
+#
+.testcase 650
+CREATE TABLE t3(a);
+CREATE TABLE log2(x);
+CREATE TRIGGER t3b BEFORE INSERT ON t3 BEGIN
+  INSERT INTO log VALUES('t3-before');
+END;
+CREATE TRIGGER t3a AFTER INSERT ON t3 BEGIN
+  INSERT INTO log VALUES('t3-after');
+END;
+CREATE TRIGGER loga AFTER INSERT ON log BEGIN
+  INSERT INTO log2 VALUES(new.x);
+END;
+INSERT INTO t3 VALUES(3) RETURNING a;
+.check 3
+.testcase 660
+SELECT x FROM log2 ORDER BY rowid;
+.check "t3-before\nt3-after\n"
+.testcase 670
+CREATE TABLE main.t4(a);
+CREATE TRIGGER main.t4m AFTER INSERT ON main.t4 BEGIN
+  INSERT INTO log VALUES('main.t4');
+END;
+CREATE TEMP TABLE t4(a);
+CREATE TEMP TRIGGER t4b BEFORE INSERT ON temp.t4 BEGIN
+  INSERT INTO main.t4 VALUES(new.a);
+END;
+CREATE TEMP TRIGGER t4a AFTER INSERT ON temp.t4 BEGIN
+  INSERT INTO log VALUES('temp.t4');
+END;
+DELETE FROM log;
+INSERT INTO temp.t4 VALUES(4) RETURNING a;
+.check 4
+.testcase 680
+SELECT x FROM log ORDER BY rowid;
+.check "main.t4\ntemp.t4\n"
