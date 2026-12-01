@@ -294,3 +294,53 @@ INSERT INTO ft_segments(blockid, block)
 SELECT docid FROM ft WHERE ft MATCH '"tok1 tok2"';
 .check 1
 .endif
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-01 sqlite.org/bugs/forumpost/fde4dc22e6 issue 6
+#
+# 6A: Heap-buffer-overflow write in fts3PoslistMerge() called by
+# fts3EvalNearTrim().  The position lists for "a" and "b" contain column
+# lists in a non-increasing order (column 2 then column 1, repeated).
+# fts3PoslistMerge() emits more output than the input, but
+# fts3EvalNearTrim() writes the output over the input in place, assuming
+# it can only shrink, so the buffer overflows.
+#
+.if capable('fts4')
+.open :memory:
+.dbconfig defensive off
+.testcase 800
+CREATE VIRTUAL TABLE ft USING fts4(c0, c1, c2);
+INSERT INTO ft(rowid, c0, c1, c2) VALUES(1, 'a', 'b', 'c');
+DELETE FROM ft_segdir;
+INSERT INTO ft_segdir(level, idx, start_block, leaves_end_block, end_block,
+                      root)
+VALUES(0, 0, 0, 0, 0,
+  X'0001615601' ||
+  unhex(replace(hex(zeroblob(12)), '00', '01020201010204')) || X'00' ||
+  X'0001624A01' ||
+  unhex(replace(hex(zeroblob(12)), '00', '010203010103')) || X'00'
+);
+.check ''
+.testcase 810
+SELECT rowid FROM ft WHERE ft MATCH 'a NEAR/5 b';
+.check 1
+
+# 6B: Signed 64-bit integer overflow in fts3PoslistPhraseMerge().  The
+# position lists contain positions close to INT64_MAX, so that 
+# "iPos1 + nToken" overflows.  Only detectable with UBSAN.
+#
+.open :memory:
+.dbconfig defensive off
+.testcase 820
+CREATE VIRTUAL TABLE ft_phr USING fts4(x);
+INSERT INTO ft_phr VALUES('a b');
+UPDATE ft_phr_segdir SET root = X'00'
+   || X'016114' || X'01'
+   || X'FFFFFFFFFFFFFFFF7F' || X'FFFFFFFFFFFFFFFF7F' || X'00'
+   || X'00016214' || X'01'
+   || X'FFFFFFFFFFFFFFFF7F' || X'FFFFFFFFFFFFFFFF7F' || X'00';
+.check ''
+.testcase 830
+SELECT rowid FROM ft_phr WHERE ft_phr MATCH 'a NEAR/10 b';
+.check ''
+.endif

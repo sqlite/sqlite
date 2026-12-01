@@ -483,11 +483,14 @@ void sqlite3Fts3Dequote(char *z){
 ** Read a single varint from the doclist at *pp and advance *pp to point
 ** to the first byte past the end of the varint.  Add the value of the varint
 ** to *pVal.
+**
+** The addition is done using unsigned arithmetic, as a corrupt record
+** may contain values that cause signed overflow.
 */
 static void fts3GetDeltaVarint(char **pp, sqlite3_int64 *pVal){
   sqlite3_int64 iVal;
   *pp += sqlite3Fts3GetVarint(*pp, &iVal);
-  *pVal += iVal;
+  *pVal = (sqlite3_int64)((sqlite3_uint64)*pVal + (sqlite3_uint64)iVal);
 }
 
 /*
@@ -2257,21 +2260,30 @@ static int fts3PoslistMerge(
   char *p = *pp;
   char *p1 = *pp1;
   char *p2 = *pp2;
+  int iPrevCol1 = 0;   /* Last column consumed from pp1 */
+  int iPrevCol2 = 0;   /* Last column consumed from pp2 */
 
+  /* The code below assumes that, within each input list, column numbers
+  ** are strictly increasing and, within each column, positions are
+  ** strictly increasing. If not, the output may be larger than the
+  ** caller has allowed for (e.g. fts3EvalNearTrim(), which writes the
+  ** output over the input). So treat any violation as corruption. A
+  ** column number of 0x7fffffff is also rejected, as that value is used
+  ** internally to mean end-of-list.  */
   while( *p1 || *p2 ){
     int iCol1;         /* The current column index in pp1 */
     int iCol2;         /* The current column index in pp2 */
 
-    if( *p1==POS_COLUMN ){ 
+    if( *p1==POS_COLUMN ){
       fts3GetVarint32(&p1[1], &iCol1);
-      if( iCol1==0 ) return FTS_CORRUPT_VTAB;
+      if( iCol1<=iPrevCol1 || iCol1==0x7fffffff ) return FTS_CORRUPT_VTAB;
     }
     else if( *p1==POS_END ) iCol1 = 0x7fffffff;
     else iCol1 = 0;
 
     if( *p2==POS_COLUMN ){
       fts3GetVarint32(&p2[1], &iCol2);
-      if( iCol2==0 ) return FTS_CORRUPT_VTAB;
+      if( iCol2<=iPrevCol2 || iCol2==0x7fffffff ) return FTS_CORRUPT_VTAB;
     }
     else if( *p2==POS_END ) iCol2 = 0x7fffffff;
     else iCol2 = 0;
@@ -2283,6 +2295,7 @@ static int fts3PoslistMerge(
       int n = fts3PutColNumber(&p, iCol1);
       p1 += n;
       p2 += n;
+      iPrevCol1 = iPrevCol2 = iCol1;
 
       /* At this point, both p1 and p2 point to the start of column-lists
       ** for the same column (the column with index iCol1 and iCol2).
@@ -2299,21 +2312,28 @@ static int fts3PoslistMerge(
         break;
       }
       do {
-        fts3PutDeltaVarint(&p, &iPrev, (i1<i2) ? i1 : i2); 
+        sqlite3_int64 iOld1 = i1;
+        sqlite3_int64 iOld2 = i2;
+        fts3PutDeltaVarint(&p, &iPrev, (i1<i2) ? i1 : i2);
         iPrev -= 2;
         if( i1==i2 ){
           fts3ReadNextPos(&p1, &i1);
           fts3ReadNextPos(&p2, &i2);
+          if( i1<=iOld1 || i2<=iOld2 ) return FTS_CORRUPT_VTAB;
         }else if( i1<i2 ){
           fts3ReadNextPos(&p1, &i1);
+          if( i1<=iOld1 ) return FTS_CORRUPT_VTAB;
         }else{
           fts3ReadNextPos(&p2, &i2);
+          if( i2<=iOld2 ) return FTS_CORRUPT_VTAB;
         }
       }while( i1!=POSITION_LIST_END || i2!=POSITION_LIST_END );
     }else if( iCol1<iCol2 ){
+      iPrevCol1 = iCol1;
       p1 += fts3PutColNumber(&p, iCol1);
       fts3ColumnlistCopy(&p, &p1);
     }else{
+      iPrevCol2 = iCol2;
       p2 += fts3PutColNumber(&p, iCol2);
       fts3ColumnlistCopy(&p, &p2);
     }
@@ -2325,6 +2345,13 @@ static int fts3PoslistMerge(
   *pp2 = p2 + 1;
   return SQLITE_OK;
 }
+
+/*
+** Return true if X, a value read from a position list before 2 has been
+** subtracted from it, is in range. i.e. if (X-2) is a valid 32-bit token
+** position.
+*/
+#define FTS3_POSVAL_OK(X) ((X)>=2 && (X)<=((sqlite3_int64)0x7fffffff+2))
 
 /*
 ** This function is used to merge two position lists into one. When it is
@@ -2393,9 +2420,14 @@ static int fts3PoslistPhraseMerge(
         p += sqlite3Fts3PutVarint(p, iCol1);
       }
 
-      fts3GetDeltaVarint(&p1, &iPos1); iPos1 -= 2;
-      fts3GetDeltaVarint(&p2, &iPos2); iPos2 -= 2;
-      if( iPos1<0 || iPos2<0 ) break;
+      /* Positions are 32-bit values. If one is out of range, the record is
+      ** corrupt. Checking this (before subtracting 2) also guarantees that
+      ** expressions like (iPos1+nToken) below cannot overflow.  */
+      fts3GetDeltaVarint(&p1, &iPos1);
+      fts3GetDeltaVarint(&p2, &iPos2);
+      if( !FTS3_POSVAL_OK(iPos1) || !FTS3_POSVAL_OK(iPos2) ) break;
+      iPos1 -= 2;
+      iPos2 -= 2;
 
       while( 1 ){
         if( iPos2==iPos1+nToken 
@@ -2409,10 +2441,14 @@ static int fts3PoslistPhraseMerge(
         }
         if( (!isSaveLeft && iPos2<=(iPos1+nToken)) || iPos2<=iPos1 ){
           if( (*p2&0xFE)==0 ) break;
-          fts3GetDeltaVarint(&p2, &iPos2); iPos2 -= 2;
+          fts3GetDeltaVarint(&p2, &iPos2);
+          if( !FTS3_POSVAL_OK(iPos2) ) break;
+          iPos2 -= 2;
         }else{
           if( (*p1&0xFE)==0 ) break;
-          fts3GetDeltaVarint(&p1, &iPos1); iPos1 -= 2;
+          fts3GetDeltaVarint(&p1, &iPos1);
+          if( !FTS3_POSVAL_OK(iPos1) ) break;
+          iPos1 -= 2;
         }
       }
 
