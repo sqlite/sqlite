@@ -791,7 +791,9 @@ int sqlite3VtabCallCreate(sqlite3 *db, int iDb, const char *zTab, char **pzErr){
     *pzErr = sqlite3MPrintf(db, "no such module: %s", zMod);
     rc = SQLITE_ERROR;
   }else{
+    db->nSchemaLock++;
     rc = vtabCallConstructor(db, pTab, pMod, pMod->pModule->xCreate, pzErr);
+    db->nSchemaLock--;
   }
 
   /* Justification of ALWAYS():  The xConstructor method is required to

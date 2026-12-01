@@ -107,3 +107,29 @@ DROP TABLE main.t_back;
 SELECT * FROM v0;
 .check --glob "expected 20 columns for 'v0' but got 3"
 .endif
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-30T15:10:39Z sqlite.org/bugs/info/198663711e1ccdc0
+#
+# Heap use-after-free on Table in vtabCallConstructor() when a nested
+# prepare of "PRAGMA writable_schema=RESET" runs during xCreate
+#
+.if capable('rtree') AND capable('fts5') AND capable('bytecode')
+.open :memory:
+.mode list --colsep ,
+.testcase 300
+.dbconfig defensive off
+PRAGMA trusted_schema=ON;
+.check defensive off
+.testcase 310
+CREATE VIEW my_view AS
+  SELECT 1 AS rowid, 'rt_rowid' AS tbl, '10' AS stat
+  WHERE (SELECT count(*) FROM bytecode('PRAGMA writable_schema=RESET'))>=0;
+PRAGMA writable_schema=ON;
+CREATE VIRTUAL TABLE sqlite_stat1 USING fts5(tbl, stat, content="my_view");
+PRAGMA writable_schema=RESET;
+CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1);
+INSERT INTO rt VALUES(1, 2, 3);
+SELECT * FROM rt;
+.check 1,2.0,3.0
+.endif
