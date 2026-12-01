@@ -1,5 +1,5 @@
-C In\ssqlite3TriggerList(),\signore\sRETURNING\striggers\sthat\sbelong\sto\sa\ndifferent\sstatement.\n[bugs:/info/2026-11-30T15:10:10Z|Bug\s2026-11-30T15:10:10Z]
-D 2026-12-01T11:39:29.560
+C Add\stest\scases\sto\sshow\sthat\sthe\sthe\sphenomenon\sreported\sby\s[bugs:/info/2026-12-01T11:23:49Z\s|\s2026-12-01T11:23:49Z]\sis\sworking\sas\sdesigned.
+D 2026-12-01T11:56:30.651
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1065,7 +1065,7 @@ F test/collate7.test 8ec29d98f3ee4ccebce6e16ce3863fb6b8c7b868
 F test/collate8.test cd9b3d3f999b8520ffaa7cc1647061fc5bab1334
 F test/collate9.test 3adcc799229545940df2f25308dd1ad65869145a
 F test/collateA.test b8218ab90d1fa5c59dcf156efabb1b2599c580d6
-F test/collateB.test 9c840e21f9aead6fc533cea310f0bd202d5c11511088811b7e93ae7b47fccb24
+F test/collateB.test 580f22af7e115644cac14b53cef20bc5733bda3f5a6f4854e60d828687df03e9
 F test/colmeta.test 248a644cec4c7c371cf1e107fd8fdba708dc290866c572672b6260e3466cce79
 F test/colname.test 30f7fff482c141bf5baecfbbba4e22686ac4c581fae53a511908be8439fe48a7
 F test/columncount.test 6fe99c2f35738b0129357a1cf3fa483f76140f4cd8a89014c88c33c876d2638f
@@ -2325,8 +2325,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 47b790bac6658c0f4edb6c6ab02a721b1423de6b46d2cd0d8a1f18c8761cfd3d
-R 923af21daae24513a2b89755a823b92e
-U drh
-Z 03da14a62677741bb4ae6bdaa0cbf60e
+P fda1ef97ba5678a30f5161ef563721bb5654499b9ba0d2fd4c005da0c58d1261
+R bee7cfea67907943817512ab75d2ec1d
+U dan
+Z 214677f4640073f09666f1bce0d16721
 # Remove this line to create a well-formed Fossil manifest.
