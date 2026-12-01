@@ -1186,6 +1186,13 @@ static int resolveExprStep(Walker *pWalker, Expr *pExpr){
       pList = pExpr->x.pList;
       n = pList ? pList->nExpr : 0;
       zId = pExpr->u.zToken;
+
+      /* Mark every function call that comes from the schema, whether or
+      ** not the function exists at this point. The function may be
+      ** registered later, or (for internal-only functions) be invisible 
+      ** here but visible when code is generated within a nested parse. */
+      if( pNC->ncFlags & NC_FromDDL ) ExprSetProperty(pExpr, EP_FromDDL);
+
       pDef = sqlite3FindFunction(pParse->db, zId, n, enc, 0);
       if( pDef==0 ){
         pDef = sqlite3FindFunction(pParse->db, zId, -2, enc, 0);
@@ -1287,7 +1294,6 @@ static int resolveExprStep(Walker *pWalker, Expr *pExpr){
         if( (pDef->funcFlags & (SQLITE_FUNC_DIRECT|SQLITE_FUNC_UNSAFE))!=0
          && !IN_RENAME_OBJECT
         ){
-          if( pNC->ncFlags & NC_FromDDL ) ExprSetProperty(pExpr, EP_FromDDL);
           sqlite3ExprFunctionUsable(pParse, pExpr, pDef);
         }
       }

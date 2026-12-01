@@ -259,4 +259,49 @@ do_execsql_test 4.2 {
   SELECT * FROM test41;
 } 123
 
+# A function used in an index expression is registered only after the
+# schema has been loaded. Restrictions on where it may be used must still
+# be enforced when the index expression is evaluated.
+#
+proc f5 {x} { incr ::nf5; return $x }
+reset_db
+do_test 5.0 {
+  db function f5 -deterministic f5
+  db eval {
+    CREATE TABLE t5(a);
+    CREATE INDEX t5i ON t5(f5(a));
+    INSERT INTO t5 VALUES(1);
+  }
+} {}
+
+# DIRECTONLY function.
+do_test 5.1 {
+  db close
+  sqlite3 db test.db
+  db eval { SELECT count(*) FROM sqlite_schema }
+  db function f5 -deterministic -directonly f5
+  set ::nf5 0
+  list [catchsql { INSERT INTO t5 VALUES(2) }] $::nf5
+} {{1 {unsafe use of f5()}} 0}
+
+# Function not tagged INNOCUOUS, with trusted_schema=OFF.
+do_test 5.2 {
+  db close
+  sqlite3 db test.db
+  db eval { PRAGMA trusted_schema=OFF; SELECT count(*) FROM sqlite_schema }
+  db function f5 -deterministic f5
+  set ::nf5 0
+  list [catchsql { INSERT INTO t5 VALUES(2) }] $::nf5
+} {{1 {unsafe use of f5()}} 0}
+
+# Function tagged INNOCUOUS, with trusted_schema=OFF. This is allowed.
+do_test 5.3 {
+  db close
+  sqlite3 db test.db
+  db eval { PRAGMA trusted_schema=OFF; SELECT count(*) FROM sqlite_schema }
+  db function f5 -deterministic -innocuous f5
+  set ::nf5 0
+  list [catchsql { INSERT INTO t5 VALUES(2) }] $::nf5
+} {{0 {}} 1}
+
 finish_test

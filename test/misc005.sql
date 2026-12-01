@@ -394,3 +394,39 @@ INSERT INTO rt_rowid VALUES(1, 1);
 UPDATE OR REPLACE rt SET id = 2 WHERE id = 1;
 .check -glob "*rror near line *: database disk image is malformed*"
 .endif
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-01 sqlite.org/bugs/forumpost/fde4dc22e6 issue 8
+#
+# Out-of-bounds read of db->aDb[] in dropColumnFunc().  The schema
+# contains an index on sqlite_stat1 whose expression calls the internal
+# function sqlite_drop_column() with a schema index of 100.  DROP TABLE
+# deletes rows from sqlite_stat1 using sqlite3NestedParse(), and internal
+# functions are allowed in nested parses, so the index expression is
+# evaluated, even with defensive=on and trusted_schema=off.
+#
+.open :memory:
+.dbconfig defensive off
+.testcase 1000
+CREATE TABLE t_drop(a INT);
+CREATE TABLE fake_stat1(tbl, idx, stat);
+INSERT INTO fake_stat1 VALUES('t_drop', 'idx', '1');
+CREATE INDEX idx_stat1 ON fake_stat1(tbl);
+PRAGMA writable_schema = ON;
+UPDATE sqlite_schema
+   SET name = 'sqlite_stat1',
+       tbl_name = 'sqlite_stat1',
+       sql = 'CREATE TABLE sqlite_stat1(tbl, idx, stat)'
+ WHERE name = 'fake_stat1';
+UPDATE sqlite_schema
+   SET tbl_name = 'sqlite_stat1',
+       sql = 'CREATE INDEX idx_stat1 ON sqlite_stat1(' ||
+             'sqlite_drop_column(100, ''CREATE TABLE x(a, b)'', 0))'
+ WHERE name = 'idx_stat1';
+PRAGMA writable_schema = RESET;
+.check ''
+.dbconfig defensive on
+.dbconfig trusted_schema off
+.testcase 1010
+DROP TABLE t_drop;
+.check -glob "*rror near line *: unsafe use of sqlite_drop_column()*"
