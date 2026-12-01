@@ -1,5 +1,5 @@
-C On\sa\sDROP\sVIEW,\sreset\sthe\sviews\sat\srun-time,\snot\sat\sprepare-time.\s\sFix\sfor\nbugs\s[bugs:/info/2026-11-30T15:08:52Z|2026-11-30T15:08:52Z]\sand\n[bugs:/info/2026-11-30T15:11:05Z|2026-11-30T15:11:05Z].
-D 2026-12-01T00:14:38.952
+C Fix\sa\sharmless\scompiler\swarning.
+D 2026-12-01T00:19:33.873
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -755,7 +755,7 @@ F src/btmutex.c 8a6878fcbb95b37021e4ec20d72efeb197d1b114915af73239f1b1f638b3b844
 F src/btree.c 4082dc3707340c778379174de1cb0a9689840258ffd8e62a403aeb089a5c8613
 F src/btree.h 2ee0ddfdf4f8530ad1d46afffd7da21a0e243bfab10973011ac6f6b7fb4109a1
 F src/btreeInt.h df956bca48cd49d2a38886bc3b02045c039e8a16353f86fccd116c6487f79d82
-F src/build.c 6029691ca7dd80318b6086ac526e23fb2240a8b63183d3c6ec5494793e1e9d6c
+F src/build.c 5cc8f100bdaf656a3634525b6c15ea2c3488ccd7eeae8a4e42d1b55b00d18fc0
 F src/callback.c 3605bbf02bd7ed46c79cd48346db4a32fc51d67624400539c0532f4eead804ad
 F src/carray.c 7e922b672ea82f83822baad092a0d4fd9b0074d1be2fa7d15cceeb8792212b2c
 F src/complete.c f68f545b9c6c19e2e848672dc0e4da230072fedc335d8980b55242cc4cfa60da
@@ -2325,8 +2325,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 2aa730c28e3d8995261a46cc8f91156f8c6fd490ebe4351f82a1d89000ebff18
-R 9b3bb48ae26282c4b4a45480b6e864ec
+P eeac10d7df1df0a8603469484f890a8adaf2125ae2bf1f629cbf157d1e36b9be
+R 94ccb4748b65ea97e0543b582993ad1a
 U drh
-Z c214cd6f10e306f32ecac4e1d77a78f9
+Z e95dcdd47b06cf2ec9002488198e0a3f
 # Remove this line to create a well-formed Fossil manifest.
