@@ -430,3 +430,30 @@ PRAGMA writable_schema = RESET;
 .testcase 1010
 DROP TABLE t_drop;
 .check -glob "*rror near line *: unsafe use of sqlite_drop_column()*"
+
+#-------------------------------------------------------------------------
+# A dbstat table on an attached schema remembered the index of that
+# schema, which DETACH can change.  The table then read the wrong schema,
+# or freed memory once the schema itself was detached.
+#
+.open :memory:
+.mode list
+ATTACH ':memory:' AS aux1;
+ATTACH ':memory:' AS aux2;
+CREATE TABLE aux2.t2(x);
+CREATE VIRTUAL TABLE temp.ds USING dbstat(aux2);
+DETACH aux1;
+ATTACH ':memory:' AS aux3;
+CREATE TABLE aux3.t3(x);
+.testcase 1100
+SELECT group_concat(name || '.' || schema, ' ') FROM temp.ds;
+.check 'sqlite_schema.aux2 t2.aux2'
+.testcase 1110
+DETACH aux2;
+SELECT name FROM temp.ds;
+.check -glob "*rror near line *: no such database: aux2*"
+.testcase 1120
+ATTACH ':memory:' AS aux2;
+CREATE TABLE aux2.t4(x);
+SELECT group_concat(name || '.' || schema, ' ') FROM temp.ds;
+.check 'sqlite_schema.aux2 t4.aux2'

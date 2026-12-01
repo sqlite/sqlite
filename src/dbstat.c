@@ -143,7 +143,7 @@ struct StatCursor {
 struct StatTable {
   sqlite3_vtab base;              /* base class.  MUST BE FIRST! */
   sqlite3 *db;                    /* Database connection that owns this vtab */
-  int iDb;                        /* Index of database to analyze */
+  char *zDb;                      /* Schema to analyze.  NULL means "main" */
 };
 
 #ifndef get2byte
@@ -163,6 +163,8 @@ static int statConnect(
   StatTable *pTab = 0;
   int rc = SQLITE_OK;
   int iDb;
+  const char *zDb = 0;
+  i64 nDb = 0;
   (void)pAux;
 
   if( argc>=4 ){
@@ -173,13 +175,13 @@ static int statConnect(
       *pzErr = sqlite3_mprintf("no such database: %s", argv[3]);
       return SQLITE_ERROR;
     }
-  }else{
-    iDb = 0;
+    zDb = db->aDb[iDb].zDbSName;
+    nDb = strlen(zDb)+1;
   }
   sqlite3_vtab_config(db, SQLITE_VTAB_DIRECTONLY);
   rc = sqlite3_declare_vtab(db, zDbstatSchema);
   if( rc==SQLITE_OK ){
-    pTab = (StatTable *)sqlite3_malloc64(sizeof(StatTable));
+    pTab = (StatTable *)sqlite3_malloc64(sizeof(StatTable)+nDb);
     if( pTab==0 ) rc = SQLITE_NOMEM_BKPT;
   }
 
@@ -187,7 +189,11 @@ static int statConnect(
   if( rc==SQLITE_OK ){
     memset(pTab, 0, sizeof(StatTable));
     pTab->db = db;
-    pTab->iDb = iDb;
+    if( zDb ){
+      /* Remember the schema by name, as DETACH can renumber schemas */
+      pTab->zDb = (char*)&pTab[1];
+      memcpy(pTab->zDb, zDb, nDb);
+    }
   }
 
   *ppVtab = (sqlite3_vtab*)pTab;
@@ -291,7 +297,6 @@ static int statBestIndex(sqlite3_vtab *tab, sqlite3_index_info *pIdxInfo){
 ** Open a new DBSTAT cursor.
 */
 static int statOpen(sqlite3_vtab *pVTab, sqlite3_vtab_cursor **ppCursor){
-  StatTable *pTab = (StatTable *)pVTab;
   StatCursor *pCsr;
 
   pCsr = (StatCursor *)sqlite3_malloc64(sizeof(StatCursor));
@@ -300,7 +305,6 @@ static int statOpen(sqlite3_vtab *pVTab, sqlite3_vtab_cursor **ppCursor){
   }else{
     memset(pCsr, 0, sizeof(StatCursor));
     pCsr->base.pVtab = pVTab;
-    pCsr->iDb = pTab->iDb;
   }
 
   *ppCursor = (sqlite3_vtab_cursor *)pCsr;
@@ -764,8 +768,17 @@ static int statFilter(
       pCsr->isEof = 1;
       return SQLITE_OK;
     }
+  }else if( pTab->zDb ){
+    pCsr->iDb = sqlite3FindDbName(pTab->db, pTab->zDb);
+    if( pCsr->iDb<0 ){
+      pCsr->iDb = 0;
+      sqlite3_free(pTab->base.zErrMsg);
+      pTab->base.zErrMsg = sqlite3_mprintf("no such database: %s",
+                                           pTab->zDb);
+      return SQLITE_ERROR;
+    }
   }else{
-    pCsr->iDb = pTab->iDb;
+    pCsr->iDb = 0;
   }
   if( idxNum & 0x02 ){
     /* name=? constraint is present */
