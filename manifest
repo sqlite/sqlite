@@ -1,5 +1,5 @@
-C Add\stest\scases\sto\sshow\sthat\sthe\sthe\sphenomenon\sreported\sby\s[bugs:/info/2026-12-01T11:23:49Z\s|\s2026-12-01T11:23:49Z]\sis\sworking\sas\sdesigned.
-D 2026-12-01T11:56:30.651
+C Enhance\sthe\sext/misc/vtablog.c\sextension\sso\sthat\sit\sinvokes\sSQL\sto\slog\nresults\srather\sthan\sprinting\sto\sstdout.
+D 2026-12-01T12:28:04.786
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -424,7 +424,7 @@ F ext/misc/uuid.c 37297e61935c2d0c425b742100f904d02c866fdeabe0427fe59aed1543e7c0
 F ext/misc/vfslog.c ff30e90c76abe7ae2c6908e3b676abb4e48602288366f8f4321db03ee95b67aa
 F ext/misc/vfsstat.c 815f8b759fe290e569f36b9b4167628ee4f599e72b407ba9c78e64c70c15e9a4
 F ext/misc/vfstrace.c 0b6775d05f3e546b956a475d39c4e5fb58ad95d13cb354fe1a0ddc05d60a2047
-F ext/misc/vtablog.c c98de6599739c287917d1f46ad52c26f9c17b58c2313ab278c50e31333fd8269
+F ext/misc/vtablog.c 6947d1b25c77a72fed85c46770ef3fed4e7954a531a5c99a4820eceb0332a7d6
 F ext/misc/wholenumber.c e41953e078894e66a0ff05dd6c76a61f904828c9a4620c7255fac26754f30d3a
 F ext/misc/windirent.h 02211ce51f3034c675f2dbf4d228194d51b3ee05734678bad5106fff6292e60c
 F ext/misc/zipfile.c dd01e9f2a5cf39beaffab088cb241e846edba9534ce20f63bbfece3e2b7221bb
@@ -2325,8 +2325,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P fda1ef97ba5678a30f5161ef563721bb5654499b9ba0d2fd4c005da0c58d1261
-R bee7cfea67907943817512ab75d2ec1d
-U dan
-Z 214677f4640073f09666f1bce0d16721
+P 07c236009f92a37f7dd0901d1698eb772d7e953f9d928500c515a4d58ad52eed
+R d276d3e72ae8a74b29baf5748bb20ff1
+U drh
+Z 06f562e6800a15ceaa89765229456f2f
 # Remove this line to create a well-formed Fossil manifest.
