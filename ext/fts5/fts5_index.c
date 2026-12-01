@@ -3755,8 +3755,10 @@ static void fts5IndexExtractColset(
     int i = 0;
     int iCurrent = 0;
 
-    if( pColset->nCol>1 && sqlite3Fts5BufferSize(pRc, &pIter->poslist, nPos) ){
-      return;
+    if( pColset->nCol>1 ){
+      int nByte = nPos + FTS5_DATA_ZERO_PADDING;
+      if( sqlite3Fts5BufferSize(pRc, &pIter->poslist, nByte) ) return;
+      memset(&pIter->poslist.p[nPos], 0, FTS5_DATA_ZERO_PADDING);
     }
 
     while( 1 ){

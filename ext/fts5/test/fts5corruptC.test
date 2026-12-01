@@ -1458,5 +1458,27 @@ do_catchsql_test 10.1 {
   SELECT rowid FROM ft_prefix WHERE ft_prefix MATCH 'tok*';
 } {1 {fts5: corruption in table "ft_prefix"}}
 
+# Forum post fde4dc22e6, issue 2.  A column-filtered query.  The poslist
+# for term "a" contains a 0x01 column marker as its final byte, so that
+# fts5IndexExtractColset() reads the column number from past the end of
+# the poslist and then copies bytes past the end of the input into the
+# (unpadded) output buffer.  (Assert fails in debug builds, ASAN
+# heap-buffer-overflow otherwise.)
+#
+reset_db
+do_execsql_test 11.0 {
+  CREATE VIRTUAL TABLE ft USING fts5(c0, c1, c2);
+  INSERT INTO ft(rowid, c0, c1, c2)
+    VALUES(1, trim(replace(printf('%.64c', 'a'), 'a', 'a ')), 'b', 'c');
+  UPDATE ft_data SET block = X'0000005A0230610181000203030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030101016201060101020101630106010202044608'
+  WHERE id = 137438953473;
+}
+db close
+sqlite3 db test.db
+do_catchsql_test 11.1 {
+  SELECT highlight(ft, 0, '[', ']') IS NULL 
+  FROM ft WHERE ft MATCH '{c0 c1}: ^a';
+} {0 0}
+
 sqlite3_fts5_may_be_corrupt 0
 finish_test

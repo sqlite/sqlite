@@ -1,5 +1,5 @@
-C Improve\serror\spropagation\sin\sthe\ssha3sum\sextention\sand\sfix\san\serror\sreport\sto\sshow\sthe\sfailed\sstatement\sinstead\sof\sthe\snext\sstatement\sin\sthe\sinput.\s[bugs:f82d8ba876|Bug\sreport\s2026-12-01T13:32:06Z].
-D 2026-12-01T15:02:43.978
+C Fix\sanother\scase\sof\sa\ssmall\sbuffer\soverwrite\sin\sfts5\swhen\sprocessing\scorrupt\srecords.\sIssue\s2\sof\sreport\s[bugs:/info/2026-12-01T10:50:37Z\s|\s2026-12-01T10:50:37Z].
+D 2026-12-01T15:28:05.016
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -115,7 +115,7 @@ F ext/fts5/fts5_buffer.c dcc3f0352339fe79c9d8abbc1c2009bc3469206467880bf43558447
 F ext/fts5/fts5_config.c 2ad35f7fb979aeeca1a53f7328362655f628c2ddb3ce23a48b215a0a1b7830e9
 F ext/fts5/fts5_expr.c 77e1a5e4aa11209d38f488afeb7ee8a96b92c782154d67dedd5ec3c8a36f45aa
 F ext/fts5/fts5_hash.c 587541a3c13c126cfcc52f9b591fc89212f335a6979e4c70ade8613f28a48ed0
-F ext/fts5/fts5_index.c 4a0119ec3ea3c1387d2f873a8f1381a94a27b574c11defe323906a8e260db311
+F ext/fts5/fts5_index.c 85c561704f149c7a98a8c9fed86b54f3571f9677a6257796a1c4a687ba637f74
 F ext/fts5/fts5_main.c 8e8d277c37d09dab1335c786719c6086fdad4b2b636d17791e45600e132223ea
 F ext/fts5/fts5_storage.c 02b93a4ca44b02c98623894a0ac523ef48795d9340faa7760b137c29f7c228c1
 F ext/fts5/fts5_tcl.c aed8905b1a3c6ecc94da15e9cc54d889045b9eacecc7a17b6fcc1294225f7716
@@ -174,7 +174,7 @@ F ext/fts5/test/fts5corrupt8.test 0b10750caf8aa23fa1c379ca4caf6130d41454505e4d53
 F ext/fts5/test/fts5corrupt9.test a44104dfa1da4a3dc6896c751c05f6ef8cc9089bb4d70a328c39f37809daf735
 F ext/fts5/test/fts5corruptA.test 50b48f15548a3466dbd17000956ee86c2eb7d18d5a649bc11126ec917113b807
 F ext/fts5/test/fts5corruptB.test 128f77660857f142d120070c895863ea8b134384f93bde525de2e7ee655a2c8f
-F ext/fts5/test/fts5corruptC.test 9450d86559d261527ab28df824760f76a0464caae742af468ef18f27d14aa434
+F ext/fts5/test/fts5corruptC.test a9b85a429e363a40c73bff597acc711f006d6f42aef667ac67f995ce5ebc2037
 F ext/fts5/test/fts5corruptbig.test 9f95b40fa36e292feceab02b2ef06e21878bfa1ac7afefa138aae05518b51774
 F ext/fts5/test/fts5delete.test 2a5008f8b1174ef41d1974e606928c20e4f9da77d9f8347aed818994d89cced4
 F ext/fts5/test/fts5detail.test 54015e9c43ec4ba542cfb93268abdf280e0300f350efd08ee411284b03595cc4
@@ -2325,8 +2325,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 1a6e282e6c1c06113a6f0a2a94d70a99bd0aedb3fee4eb1aebef613a4d050d74
-R cfbdecac6cfe26052d6275c97dfee7f1
-U stephan
-Z a94e4fd35d1f2675eb524be6cfa0ad18
+P 2c8fcb238b3a8a430be9cdb6668a6e16267d7f978d32acf7012a697c455f05ba
+R fb097f66284379742b0e624cbe08e087
+U dan
+Z cd4218a4d5a210c4e4fa3639c7fd58c1
 # Remove this line to create a well-formed Fossil manifest.
