@@ -3549,14 +3549,6 @@ struct PoslistCallbackCtx {
   int eState;                     /* See above */
 };
 
-typedef struct PoslistOffsetsCtx PoslistOffsetsCtx;
-struct PoslistOffsetsCtx {
-  Fts5Buffer *pBuf;               /* Append to this buffer */
-  Fts5Colset *pColset;            /* Restrict matches to this column */
-  int iRead;
-  int iWrite;
-};
-
 /*
 ** TODO: Make this more efficient!
 */
@@ -3568,24 +3560,52 @@ static int fts5IndexColsetTest(Fts5Colset *pColset, int iCol){
   return 0;
 }
 
+
+/*
+** pCtx->iRead and pCtx->iWrite hold the last column number read from the
+** input and written to the output, respectively. They carry the state
+** across calls, since a list may be split over more than one chunk.
+*/
+typedef struct PoslistOffsetsCtx PoslistOffsetsCtx;
+struct PoslistOffsetsCtx {
+  Fts5Buffer *pBuf;               /* Append to this buffer */
+  Fts5Colset *pColset;            /* Restrict matches to this column */
+  i64 iRead;                      /* Last column value read */
+  i64 iWrite;                     /* Last column value output */
+};
+
+/*
+** This is an fts5ChunkIterate() callback used by fts5SegiterPoslist() to
+** filter the position list of a detail=column table according to a
+** column-set. pContext points to a PoslistOffsetsCtx object.
+**
+** For a detail=column table, the "position list" is a list of the columns
+** in which the term appears. Each column number is stored as a varint
+** equal to 2 plus the difference between it and the previous column
+** number in the list (or 0, for the first entry). Each call to this
+** function processes one chunk (nChunk bytes at pChunk) of the list.
+*/
 static void fts5PoslistOffsetsCallback(
-  Fts5Index *pUnused, 
+  Fts5Index *p, 
   void *pContext, 
   const u8 *pChunk, int nChunk
 ){
   PoslistOffsetsCtx *pCtx = (PoslistOffsetsCtx*)pContext;
-  UNUSED_PARAM(pUnused);
   assert_nc( nChunk>=0 );
   if( nChunk>0 ){
+    int nCol = p->pConfig->nCol;
     int i = 0;
     while( i<nChunk ){
-      int iVal;
+      u32 iVal;
       i += fts5GetVarint32(&pChunk[i], iVal);
-      iVal += pCtx->iRead - 2;
-      pCtx->iRead = iVal;
-      if( fts5IndexColsetTest(pCtx->pColset, iVal) ){
-        fts5BufferSafeAppendVarint(pCtx->pBuf, iVal + 2 - pCtx->iWrite);
-        pCtx->iWrite = iVal;
+      pCtx->iRead += ((i64)iVal - 2);
+      if( i>nChunk || iVal<2 || pCtx->iRead>=nCol ){
+        FTS5_CORRUPT_IDX(p);
+        break;
+      }
+      if( fts5IndexColsetTest(pCtx->pColset, pCtx->iRead) ){
+        fts5BufferSafeAppendVarint(pCtx->pBuf, pCtx->iRead + 2 - pCtx->iWrite);
+        pCtx->iWrite = pCtx->iRead;
       }
     }
   }

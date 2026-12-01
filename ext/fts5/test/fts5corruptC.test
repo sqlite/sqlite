@@ -1509,5 +1509,25 @@ do_catchsql_test 12.1 {
   SELECT rowid FROM ft_564 WHERE ft_564 MATCH '{a c} : apple';
 } {1 {fts5: corruption in table "ft_564"}}
 
+# Forum post fde4dc22e6, issue 4.  A column-filtered query on a
+# detail=column table.  The poslist uses deltas of 0 and 1 (less than 2)
+# so that the column numbers decrease.  fts5PoslistOffsetsCallback() then
+# writes a negative delta, encoded as a 9 byte varint, for each 3 bytes
+# of input, overflowing the output buffer.  (ASAN heap-buffer-overflow, or
+# heap corruption without ASAN.)
+#
+reset_db
+do_execsql_test 13.0 {
+  CREATE VIRTUAL TABLE ft_off USING fts5(a, b, c, d, detail=column);
+  INSERT INTO ft_off VALUES('apple', 'apple', 'apple', 'apple');
+  UPDATE ft_off_data SET block = X'0000002806306170706C65013605000105000105000105000105000105000105000105000105000104'
+  WHERE id = 137438953473;
+}
+db close
+sqlite3 db test.db
+do_catchsql_test 13.1 {
+  SELECT rowid FROM ft_off WHERE ft_off MATCH '{a d} : apple';
+} {1 {fts5: corruption in table "ft_off"}}
+
 sqlite3_fts5_may_be_corrupt 0
 finish_test
