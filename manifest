@@ -1,5 +1,5 @@
-C Add\sthe\srelay_errors=1\soption\sto\sthe\svtablog.c\sextension.
-D 2026-12-01T16:32:42.087
+C Do\snot\sallow\sDDL\sstatements\swhile\sa\sprepare\sis\sin\sprocess,\sfor\sexample\svia\na\srecursive\scall\sout\sof\sthe\sxBestIndex\smethod\sof\sa\svirtual\stable.
+D 2026-12-01T16:36:08.047
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -879,7 +879,7 @@ F src/upsert.c 714c2cf90bbe32042052aefe1ea882913bbdf38a20e38c712fb54694e826413a
 F src/utf.c c5bec56770b71fe75e12f1f7b0a512032e1fd3d1f83c50c4ab4474ced20347a4
 F src/util.c db17b15cf04d8f154233e8c924a08cee2896e2bb2eae59209e73135b2d500c0a
 F src/vacuum.c e34249ca377582cf34b6c9cd09336050e052146daf01c180ea29976d64349318
-F src/vdbe.c 4262c8ba27dd218351f2112fdbe399ab89cd3dc9512e114db5225806ef09f1cf
+F src/vdbe.c d8c723140d72dd688161a25571623ad77a989856c6f960074ee67058274169b0
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
 F src/vdbeInt.h 4aa335676f4fadd8d6e84174686c58e69ed479a1d56480320b6b73169e13d1fb
 F src/vdbeapi.c 1602b12cae241e086779290985c67f0c843a534cc75bb9eceb4ffa6afd850516
@@ -1000,6 +1000,7 @@ F test/bestindexD.test 6a8f6f84990bcf17dfa59652a1f935beddb7afd96f8302830fbc86b0a
 F test/bestindexE.test 297f3ea8500a8f3c17d6f78e55bdfee089064c6144ee84a110bd005a03338f49
 F test/bestindexF.test 4e53d606cbde40a2254aa016d500c5b71766a4065b8541202d195a3d9fe11b1c
 F test/bestindexG.test b7e0d84687724c1e0fb9ceca9ff6abb2f51d6797e2bcd2efcd1e7d6e885284e0
+F test/bestindexH.test e695079c1365a83067d3616a7d8c886b80c7e41f9d08218c03ac62d496e14981
 F test/between.test e7587149796101cbe8d5f8abae8d2a7b87f04d8226610aa1091615005dcf4d54
 F test/bigfile.test aa74f4e5db51c8e54a1d9de9fa65d01d1eb20b59
 F test/bigfile2.test 1b489a3a39ae90c7f027b79110d6b4e1dbc71bfc
@@ -2325,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 9241f6f281224753abf35b86de65c7a6ee30b32e089796479002a54ba4a672be
-R fda30a5df825c915ddab92f7c446efd8
+P 784e9ff4a940998fca81d79719055ebf01145f53df7b66ad16e1a9d045ce0576
+R a36e91266cace9517e234d3cef425986
 U drh
-Z 94b22aedacb4103dd990460b99b8db86
+Z b12e0482c0b5ea47e734bf1ed55bef3f
 # Remove this line to create a well-formed Fossil manifest.

@@ -1,0 +1,130 @@
+# 2026-12-01
+#
+# The author disclaims copyright to this source code.  In place of
+# a legal notice, here is a blessing:
+#
+#    May you do good and not evil.
+#    May you find forgiveness for yourself and forgive others.
+#    May you share freely, never taking more than you give.
+#
+#***********************************************************************
+#
+# Statements run from within a virtual table xBestIndex method must not
+# change the in-memory schema, since the statement being prepared might
+# hold pointers to the schema objects that would change.
+#
+
+set testdir [file dirname $argv0]
+source $testdir/tester.tcl
+set testprefix bestindexH
+
+ifcapable !vtab||!trigger||!analyze||!autovacuum {
+  finish_test
+  return
+}
+
+register_tcl_module db
+
+# The virtual table method named by $::nestapi runs the SQL in $::nested,
+# if any, and records the outcome in $::nestrc and $::nestmsg.
+#
+set ::nested {}
+set ::nestapi xBestIndex
+proc vtab_command {method args} {
+  if {$method==$::nestapi && $::nested!=""} {
+    set ::nestrc [catch {db eval $::nested} ::nestmsg]
+  }
+  switch -- $method {
+    xConnect {
+      return "CREATE TABLE x(a)"
+    }
+    xBestIndex {
+      return "cost 10 rows 10"
+    }
+    xFilter {
+      return [list sql "SELECT 1, 5"]
+    }
+    xFindFunction {
+      return 0
+    }
+  }
+  return {}
+}
+
+# Use auto-vacuum so that dropping a b-tree moves some other root page.
+#
+do_execsql_test 1.0 {
+  PRAGMA auto_vacuum=FULL;
+  CREATE TABLE t1(a);
+  CREATE TABLE log(x);
+  CREATE TABLE t2(p, q);
+  CREATE INDEX i2 ON t2(q);
+  CREATE VIEW v2 AS SELECT * FROM t2;
+  CREATE TRIGGER tr1 AFTER INSERT ON t1 BEGIN
+    INSERT INTO log VALUES(new.a);
+  END;
+  CREATE VIRTUAL TABLE x1 USING tcl(vtab_command);
+  CREATE VIRTUAL TABLE x2 USING tcl(vtab_command);
+  INSERT INTO t2 VALUES(1, 2);
+  ANALYZE;
+} {}
+
+set schema [db eval {SELECT name FROM sqlite_schema ORDER BY name}]
+set busy "cannot change the schema while another statement is being prepared"
+
+foreach {tn sql rc msg} [list \
+  1 "CREATE TABLE x(y)"       1 $busy \
+  2 "DROP TRIGGER tr1"        1 $busy \
+  3 "DROP TABLE t2"           1 $busy \
+  4 "DROP VIEW v2"            1 $busy \
+  5 "DROP INDEX i2"           1 $busy \
+  6 "DROP TABLE x2"           1 $busy \
+  7 "DROP TABLE x1"           1 $busy \
+  8 "ANALYZE"                 1 $busy \
+  9 "PRAGMA user_version=5"   0 {}    \
+] {
+  set ::nested $sql
+  do_execsql_test 1.$tn.1 {
+    DELETE FROM log;
+    INSERT INTO t1 SELECT a FROM x1;
+    SELECT x FROM log;
+  } {5}
+  set ::nested {}
+  do_test 1.$tn.2 { list $::nestrc $::nestmsg } [list $rc $msg]
+  do_execsql_test 1.$tn.3 {
+    SELECT name FROM sqlite_schema ORDER BY name;
+  } $schema
+  do_execsql_test 1.$tn.4 {
+    PRAGMA integrity_check;
+  } {ok}
+  do_execsql_test 1.$tn.5 {
+    SELECT * FROM v2;
+  } {1 2}
+}
+
+# Run the nested SQL from xFindFunction, which is not protected by
+# db->nSchemaLock.  Dropping a b-tree must fail before any root page
+# is moved.
+#
+set ::nestapi xFindFunction
+foreach {tn sql} {
+  1 "DROP INDEX i2"
+  2 "DROP TABLE t2"
+} {
+  set ::nested $sql
+  do_execsql_test 2.$tn.1 {
+    DELETE FROM log;
+    INSERT INTO t1 SELECT upper(a) FROM x1;
+    SELECT x FROM log;
+  } {5}
+  set ::nested {}
+  do_test 2.$tn.2 { list $::nestrc $::nestmsg } [list 1 $busy]
+  do_execsql_test 2.$tn.3 {
+    SELECT name FROM sqlite_schema ORDER BY name;
+  } $schema
+  do_execsql_test 2.$tn.4 {
+    PRAGMA integrity_check;
+  } {ok}
+}
+
+finish_test
