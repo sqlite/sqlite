@@ -1480,5 +1480,34 @@ do_catchsql_test 11.1 {
   FROM ft WHERE ft MATCH '{c0 c1}: ^a';
 } {0 0}
 
+# Forum post fde4dc22e6, issue 3.  A column-filtered query on a poslist
+# that spans many leaf pages.  Each overflow page ends with varint
+# continuation bytes, so that fts5PoslistFilterCallback() advances past
+# the end of each chunk and appends more than nChunk bytes per page to
+# the output buffer, overflowing it.  (Assert fails in debug builds, ASAN
+# heap-buffer-overflow otherwise.)
+#
+reset_db
+do_execsql_test 12.0 {
+  CREATE VIRTUAL TABLE ft_564 USING fts5(a, b, c, detail=full);
+  BEGIN;
+    INSERT INTO ft_564 VALUES('apple', 'apple', 'apple');
+    INSERT INTO ft_564 VALUES('apple', 'apple', 'apple');
+  COMMIT;
+  UPDATE ft_564_data
+    SET block = X'0000001906306170706C65017002020202020202020202020204'
+    WHERE id = 137438953473;
+  WITH RECURSIVE cnt(x) AS (
+     SELECT 2 UNION ALL SELECT x+1 FROM cnt WHERE x <= 12
+  )
+  INSERT OR REPLACE INTO ft_564_data(id, block)
+    SELECT 137438953472 + x, X'000000080202018080808002' FROM cnt;
+}
+db close
+sqlite3 db test.db
+do_catchsql_test 12.1 {
+  SELECT rowid FROM ft_564 WHERE ft_564 MATCH '{a c} : apple';
+} {1 {fts5: corruption in table "ft_564"}}
+
 sqlite3_fts5_may_be_corrupt 0
 finish_test
