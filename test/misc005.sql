@@ -726,3 +726,37 @@ SELECT name FROM tables_used('INSERT INTO t1 VALUES(1)')
  WHERE subprog IS NULL;
 .check t1
 .endif
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-02T08:19:37Z sqlite.org/bugs/info/b916605d72e78bb0
+#
+# Two calls to the same aggregate shared one accumulator, even when only
+# one of them was the argument to a function that uses subtypes.  If the
+# other came first, its argument was read from an index on expressions,
+# and so the shared result had no subtype.
+#
+.if capable('json')
+.open :memory:
+.mode list --colsep ' '
+CREATE TABLE t1(k);
+INSERT INTO t1 VALUES('[]');
+CREATE INDEX t1x ON t1(json(k));
+.testcase 1800
+SELECT min(json(k)), json_array(min(json(k))) FROM t1;
+.check [] [[]]
+.testcase 1810
+SELECT json_array(min(json(k))), min(json(k)) FROM t1;
+.check [[]] []
+.testcase 1820
+SELECT max(json(k)), json_array(max(json(k))) FROM t1;
+.check [] [[]]
+.testcase 1830
+SELECT min(json(k)), json_array(min(json(k))) FROM t1 GROUP BY json(k);
+.check [] [[]]
+.testcase 1840
+SELECT json_array(min(json(k))), json_array(min(json(k))) FROM t1;
+.check [[]] [[]]
+.testcase 1850
+SELECT min(json(k)), min(json(k)) FROM t1;
+.check [] []
+.endif
