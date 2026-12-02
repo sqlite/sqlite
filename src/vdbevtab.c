@@ -40,6 +40,7 @@ struct bytecodevtab_cursor {
   const char *zType;         /* tables_used.type */
   const char *zSchema;       /* tables_used.schema */
   const char *zName;         /* tables_used.name */
+  sqlite3_value *pArg;       /* Value of the stmt column */
   Mem sub;                   /* Subprograms */
 };
 
@@ -136,6 +137,8 @@ static void bytecodevtabCursorClear(bytecodevtab_cursor *pCur){
   pCur->zType = 0;
   pCur->zSchema = 0;
   pCur->zName = 0;
+  sqlite3_value_free(pCur->pArg);
+  pCur->pArg = 0;
 }
 
 /*
@@ -325,6 +328,10 @@ static int bytecodevtabColumn(
           pOp->opcode==OP_Clear ||
           pOp->opcode==OP_Destroy);
       break;
+    default:
+      assert( i==11 || i==25 );
+      sqlite3_result_value(ctx, pCur->pArg);
+      break;
   }
   return SQLITE_OK;
 }
@@ -360,6 +367,8 @@ static int bytecodevtabFilter(
   pCur->iAddr = 0;
   pCur->showSubprograms = idxNum==0;
   assert( argc==1 );
+  pCur->pArg = sqlite3_value_dup(argv[0]);
+  if( pCur->pArg==0 ) return SQLITE_NOMEM;
   if( sqlite3_value_type(argv[0])==SQLITE_TEXT ){
     const char *zSql = (const char*)sqlite3_value_text(argv[0]);
     if( zSql==0 ){
@@ -402,7 +411,10 @@ static int bytecodevtabBestIndex(
   pIdxInfo->idxNum = 0;
   for(i=0, p=pIdxInfo->aConstraint; i<pIdxInfo->nConstraint; i++, p++){
     if( p->usable==0 ) continue;
-    if( p->op==SQLITE_INDEX_CONSTRAINT_EQ && p->iColumn==iBaseCol+1 ){
+    if( p->op==SQLITE_INDEX_CONSTRAINT_EQ && p->iColumn==iBaseCol+1
+     && rc!=SQLITE_OK
+    ){
+      /* Use only the first stmt=? constraint.  SQLite checks any others. */
       rc = SQLITE_OK;
       pIdxInfo->aConstraintUsage[i].omit = 1;
       pIdxInfo->aConstraintUsage[i].argvIndex = 1;

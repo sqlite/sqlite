@@ -641,3 +641,41 @@ SELECT group_concat(
          ' ')
   FROM t1;
 .check '1:10000:41414141 2:14092:42424242424242424242424242424242'
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-01T18:19:10Z sqlite.org/bugs/info/e78bb475afbee246
+#
+# The xBestIndex method of bytecode() and tables_used() passed every
+# stmt=? constraint to xFilter as the same argument, which caused an
+# "xBestIndex malfunction" error when the WHERE clause had more than one.
+# Also, the hidden stmt column always read as NULL, so a stmt=? constraint
+# left for SQLite to check never matched.
+#
+.if capable('bytecode')
+.open :memory:
+.mode list
+.testcase 1600
+SELECT count(*)=(SELECT count(*) FROM bytecode('SELECT 1'))
+              + (SELECT count(*) FROM bytecode('SELECT 2,3'))
+  FROM bytecode WHERE stmt='SELECT 1' OR stmt='SELECT 2,3';
+.check 1
+.testcase 1610
+SELECT count(*)=(SELECT count(*) FROM bytecode('SELECT 1'))
+  FROM bytecode WHERE stmt='SELECT 1' AND stmt='SELECT 1';
+.check 1
+.testcase 1620
+SELECT count(*) FROM bytecode WHERE stmt='SELECT 1' AND stmt='SELECT 2,3';
+.check 0
+.testcase 1630
+SELECT DISTINCT stmt FROM bytecode('SELECT 1');
+.check 'SELECT 1'
+.testcase 1640
+SELECT name, stmt FROM tables_used
+ WHERE stmt='SELECT * FROM sqlite_schema'
+   AND stmt='SELECT * FROM sqlite_schema';
+.check 'sqlite_master|SELECT * FROM sqlite_schema'
+.testcase 1650
+SELECT count(*) FROM tables_used
+ WHERE stmt='SELECT * FROM sqlite_schema' OR stmt='SELECT 1';
+.check 1
+.endif
