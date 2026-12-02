@@ -174,8 +174,12 @@ SELECT * FROM t_ret;
 .open :memory:
 .testcase 500
 PRAGMA threads=2;
-.check 2
+.check --glob '[02]'
+.if capable('vtab')
 .if capable('generate_series') AND (SELECT threads FROM pragma_threads)=2
+# The amount spilled depends on the page and cache sizes.
+PRAGMA page_size=4096;
+PRAGMA cache_size=-2000;
 .stats on
 .testcase 510
 SELECT count(*) FROM generate_series(1,6000)
@@ -183,6 +187,7 @@ SELECT count(*) FROM generate_series(1,6000)
 .check --glob '*Temporary data spilled to disk: 8107276*'
 .stats off
 .endif
+.endif /* capable('vtab') */
 
 #-----------------------------------------------------------------------------
 # Bug 2026-11-30T15:10:10Z sqlite.org/bugs/info/817e25dc3c87f39e
@@ -405,6 +410,7 @@ UPDATE OR REPLACE rt SET id = 2 WHERE id = 1;
 # functions are allowed in nested parses, so the index expression is
 # evaluated, even with defensive=on and trusted_schema=off.
 #
+.if capable('vtab')  /* vtab required for ALTER TABLE */
 .open :memory:
 .dbconfig defensive off
 .testcase 1000
@@ -430,12 +436,14 @@ PRAGMA writable_schema = RESET;
 .testcase 1010
 DROP TABLE t_drop;
 .check -glob "*rror near line *: unsafe use of sqlite_drop_column()*"
+.endif /* capable('vtab') */
 
 #-------------------------------------------------------------------------
 # A dbstat table on an attached schema remembered the index of that
 # schema, which DETACH can change.  The table then read the wrong schema,
 # or freed memory once the schema itself was detached.
 #
+.if capable('dbstat')
 .open :memory:
 .mode list
 ATTACH ':memory:' AS aux1;
@@ -457,6 +465,7 @@ ATTACH ':memory:' AS aux2;
 CREATE TABLE aux2.t4(x);
 SELECT group_concat(name || '.' || schema, ' ') FROM temp.ds;
 .check 'sqlite_schema.aux2 t4.aux2'
+.endif /* capable('dbstat') */
 
 #-------------------------------------------------------------------------
 # Bug 2026-12-01 sqlite.org/bugs/forumpost/7fc9fa3faf issue 1
