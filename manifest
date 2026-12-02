@@ -1,5 +1,5 @@
-C Adjust\stest\scases\sin\stest/misc005.sql\sto\saccount\sfor\sconfiguration\schanges.
-D 2026-12-02T15:14:23.085
+C Fix\sthe\stest/mjournal.test\smodule\sso\sthat\sit\sworks\son\sconfigurations\nthat\senable\sauto_vacuum\sby\sdefault.
+D 2026-12-02T15:26:42.838
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1549,7 +1549,7 @@ F test/misc6.test 953cc693924d88e6117aeba16f46f0bf5abede91
 F test/misc7.test 4be3797297148024ff0fec6d84ac9981975ac1f956ff007c15a41eb0f635ba0c
 F test/misc8.test 1c5e3fad1224f7bd67dbeb7dbf69cded89f6f846075805a72c7bfc6a1b1ed786
 F test/misuse.test 859f37014d9824ca66bd90c36372c08c80c51c9593a7cfa8a31d4f92cd4d5b7f
-F test/mjournal.test 0fcecc1b718849fcc011c23a7e6d37d53ff7c89011d0773306780172cb2a3256
+F test/mjournal.test 42368402be260cf6509c460b00711a133a007755f1ee59c46f08efb6395468d3
 F test/mmap1.test b6a0e5907d695b818ecd1d22126972bf24571f9e9be2b7b67ba1c8e18ddb0125
 F test/mmap2.test dba452dc7db91e9df10f70bdd73dc4190c7b8ee7b5133b4684f04277ada0b9ac
 F test/mmap3.test b3c297e78e6a8520aafcc1a8f140535594c9086e
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 0dd51ea6f4a08bdeeaa3270b237627ae5094ba5ce70a62242757f81d9bbf78fc
-R cf640ca1f4af695eac178639a40352d1
+P 5dce05a6145797ef429887ed7f1b03f8c329700b6e873bb83585e4037d8c0e14
+R fa1510df8ad25aa2ffecf408ee969cc0
 U drh
-Z 3084169243064bc8591e27c7ef034801
+Z 1bb0eb016d8c321dc67fffda83f455c0
 # Remove this line to create a well-formed Fossil manifest.

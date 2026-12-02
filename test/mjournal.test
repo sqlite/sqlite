@@ -388,6 +388,7 @@ do_test 6.0 {
   forcecopy test.db-journal saved.journal
   db eval COMMIT
   db close
+  forcecopy test.db saved.db
   expr {[file size saved.journal]>0}
 } {1}
 
@@ -409,6 +410,7 @@ foreach {tn cksum bStale} [list \
   5 [expr {$cksUnsigned+1}] 0 \
 ] {
   forcedelete test.db-journal
+  forcecopy saved.db test.db
   forcecopy saved.journal test.db-journal
   set fd [open test.db-journal a]
   fconfigure $fd -translation binary
@@ -422,13 +424,6 @@ foreach {tn cksum bStale} [list \
     db eval {SELECT count(*)==25 FROM t1 WHERE val LIKE 'COMMITTED%'}
   } $bStale
   db close
-  if {!$bStale} {
-    # The rollback undid part of the update.  Re-apply it so the next
-    # iteration starts from the same database.
-    sqlite3 db test.db
-    db eval {UPDATE t1 SET val='COMMITTED'||hex(zeroblob(750))}
-    db close
-  }
 }
 
 finish_test
