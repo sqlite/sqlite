@@ -168,6 +168,49 @@ do_test 3.5 {
 # Remove the database files created by this script.
 #
 catch {db close}
+
+#-------------------------------------------------------------------------
+# A backup step that fails with SQLITE_LOCKED_SHAREDCACHE should not be
+# treated as a fatal error. Once the lock is released, retrying the same
+# backup handle should succeed.
+#
+ifcapable shared_cache {
+  catch {db2 close}
+  catch {db3 close}
+  forcedelete test.db test.db2
+  set ::enable_shared_cache [sqlite3_enable_shared_cache 1]
+
+  do_test 4.0 {
+    sqlite3 db test.db
+    sqlite3 db2 test.db2
+    sqlite3 db3 test.db2
+    db eval { CREATE TABLE s(v); INSERT INTO s VALUES(1), (2); }
+    db2 eval { CREATE TABLE d(v); INSERT INTO d VALUES(10); }
+    db3 eval { BEGIN IMMEDIATE; INSERT INTO d VALUES(20); }
+    sqlite3_backup B db2 main db main
+    B step 1
+  } {SQLITE_LOCKED_SHAREDCACHE}
+
+  do_test 4.1 {
+    db3 eval COMMIT
+    B step -1
+  } {SQLITE_DONE}
+
+  do_test 4.2 {
+    B finish
+  } {SQLITE_OK}
+
+  do_test 4.3 {
+    db2 eval { SELECT v FROM s }
+  } {1 2}
+
+  catch {B finish}
+  db2 close
+  db3 close
+  sqlite3_enable_shared_cache $::enable_shared_cache
+  db close
+}
+
 catch {db2 close}
 forcedelete test2.db test3.db test4.db test5.db test6.db test7.db test8.db
 forcedelete test.db2 test.db3

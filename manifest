@@ -1,5 +1,5 @@
-C Add\sa\sNEVER()\son\sa\sconditional\sthat\sis\snow\salways\sfalse\sdue\sto\nthe\sfix\sat\s[0dbe70f24e7a163d].
-D 2026-12-02T16:45:52.521
+C Have\sthe\sbackup\scode\sconsider\sthe\sextended\sversions\sof\sSQLITE_BUSY\sand\sSQLITE_LOCKED\s(e.g.\sSQLITE_LOCKED_SHAREDCACHE)\sto\sbe\sretryable.\sReport\s[bugs:/info/2026-11-29T05:06:49Z\s|\s2026-11-29T05:06:49Z].
+D 2026-12-02T17:33:27.753
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -749,7 +749,7 @@ F src/alter.c a9309ccbf66d7c31bd3d33d46290ad763e662b849c6ee2e8937344b3293f2199
 F src/analyze.c 73162482c656187823217f4c00758c9ee13a420c8745bc542129e0279b792287
 F src/attach.c b2661ebe19197af8077fcaf242932ec0324b6acba07dbcdc8ba21fc314e43e81
 F src/auth.c b5ece4e1edccad082c0332fa0087df225473bae0feea9269f824312201377185
-F src/backup.c ecbcdf87d1368f8a4571d693d859b34bfde2610d5f723e48e107a26e321fab77
+F src/backup.c 3e6a9b182897b73025a4a2e8a153c8d2f0855fd0c2234c7ede2560e0f9f0ab66
 F src/bitvec.c e242d4496774dfc88fa278177dd23b607dce369ccafb3f61b41638eea2c9b399
 F src/btmutex.c 8a6878fcbb95b37021e4ec20d72efeb197d1b114915af73239f1b1f638b3b844
 F src/btree.c 4082dc3707340c778379174de1cb0a9689840258ffd8e62a403aeb089a5c8613
@@ -976,7 +976,7 @@ F test/backcompat.test f2431465ed668f09fc3f6998e56e893a1506ccea6e8b6f409f085f759
 F test/backup.test 069e90ba5ecda48d1bb44876bfedda895d57ec3d9abceec825648353179cbce2
 F test/backup2.test b153553ee5667b0748b43346b0725fbf80ce1f5544613bf087d669778b60ec56
 F test/backup4.test 8f6fd48e0dfde77b9a3bb26dc471ede3e101df32
-F test/backup5.test fa7eea8876d11664691d68f4d85909f0f1923033ebf5f709bc90ca1c8bc29c21
+F test/backup5.test d44c8176cfa3a7c6a41071dfde076b5d2ae58af0cfeca6c0c627e0132c404271
 F test/backup_ioerr.test 4c3c7147cee85b024ecf6e150e090c32fdbb5135
 F test/backup_malloc.test 0c9abdf74c51e7bedb66d504cd684f28d4bd4027
 F test/backupnpage.test 9add224c20213302d3207cdc9e13f8cae6307d46ab8dc2e0779b8fb266ee3541
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P e9166fd061135bcc8311b4eaed285fc1bcd5a817ffc71575a098ebf8e1c4de50
-R 627521bdeba40e808aa92fc313d80305
-U drh
-Z f7fd40e68e9de63613a9027fcaa02a1d
+P f45136c7d2734a766e149ea6551aa480a8afba6fb5e77e352cab748cfa05b0b9
+R 9571c33046aa0798ee939410d301aea9
+U dan
+Z 70f72b70c9d827c55e59602a6c635da3
 # Remove this line to create a well-formed Fossil manifest.
