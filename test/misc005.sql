@@ -760,3 +760,22 @@ SELECT json_array(min(json(k))), json_array(min(json(k))) FROM t1;
 SELECT min(json(k)), min(json(k)) FROM t1;
 .check [] []
 .endif
+
+#-------------------------------------------------------------------------
+# Bug sqlite.org/bugs/forumpost/3dee63f643
+#
+# A row-value CASE base expression or BETWEEN left operand that is a
+# scalar subquery picked up the COLLATE of the subquery result
+# expression, whereas the equivalent direct comparisons do not.
+#
+.open :memory:
+.mode list
+.testcase 1900
+SELECT ((SELECT 'ABC' COLLATE nocase, 1)=('abc',1)),
+       CASE (SELECT 'ABC' COLLATE nocase, 1) WHEN ('abc',1) THEN 1 ELSE 0 END;
+.check '0|0'
+.testcase 1910
+SELECT ((SELECT 'ABC' COLLATE nocase, 1)>=('abc',1))
+   AND ((SELECT 'ABC' COLLATE nocase, 1)<=('abc',1)),
+       ((SELECT 'ABC' COLLATE nocase, 1) BETWEEN ('abc',1) AND ('abc',1));
+.check '0|0'
