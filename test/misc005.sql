@@ -550,3 +550,42 @@ INSERT INTO ft(ft, rank) VALUES('integrity-check', 1);
 SELECT rowid FROM ft WHERE ft MATCH 'hello OR world';
 .check '1 2'
 .endif
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-01 sqlite.org/bugs/forumpost/7fc9fa3faf issue 6
+#
+# An fts5vocab cursor shares the FTS5 structure object.  Inserts made by a
+# trigger during the scan cause crisis merges that add a new level.  When
+# copying the shared structure before that change, an empty level was
+# taken as an out-of-memory error, so the shared structure was changed and
+# freed while the vocab cursor still used it.
+#
+.if capable('fts5')
+.open :memory:
+.mode list
+CREATE VIRTUAL TABLE ft USING fts5(a, prefix='2');
+INSERT INTO ft(ft, rank) VALUES('pgsz', 32);
+INSERT INTO ft(ft, rank) VALUES('crisismerge', 2);
+INSERT INTO ft(ft, rank) VALUES('hashsize', 128);
+INSERT INTO ft(rowid, a) VALUES(91, 'dependent element historic '
+                                 || 'controllable controlling waterfall');
+INSERT INTO ft(rowid, a) VALUES(512, 'alpha beta');
+INSERT INTO ft(rowid, a) VALUES(1, 'alpha delta');
+INSERT INTO ft(rowid, a) VALUES(3, 'alpha zeta');
+INSERT INTO ft(a) VALUES('00_dup aa bb');
+INSERT INTO ft(a) VALUES('00_dup bb cc');
+INSERT INTO ft(a) VALUES('00_dup cc dd');
+CREATE VIRTUAL TABLE temp.vc USING fts5vocab('main', 'ft', 'col');
+CREATE TEMP TABLE log(t TEXT);
+CREATE TEMP TRIGGER tr AFTER INSERT ON log BEGIN
+  INSERT INTO ft(a) VALUES('00_mut zz');
+END;
+.testcase 1400
+INSERT INTO log SELECT term FROM temp.vc LIMIT 4;
+SELECT group_concat(t, ' ') FROM log;
+.check '00 aa alpha bb'
+.testcase 1410
+INSERT INTO ft(ft, rank) VALUES('integrity-check', 1);
+SELECT count(*) FROM ft WHERE ft MATCH 'zz';
+.check 4
+.endif
