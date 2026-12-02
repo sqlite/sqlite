@@ -457,3 +457,55 @@ ATTACH ':memory:' AS aux2;
 CREATE TABLE aux2.t4(x);
 SELECT group_concat(name || '.' || schema, ' ') FROM temp.ds;
 .check 'sqlite_schema.aux2 t4.aux2'
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-01 sqlite.org/bugs/forumpost/7fc9fa3faf issue 1
+#
+# An FTS5 cursor with no rank= constraint used the default rank strings
+# of the table without copying them.  A trigger that changed the default
+# rank during the scan freed those strings while the cursor still used
+# them.  The scan now keeps the rank that was in effect when it started.
+# The rank of row 2 is computed only after the trigger fires for row 1.
+#
+.if capable('fts5')
+.open :memory:
+.mode list
+.dbconfig defensive on
+.dbconfig trusted_schema off
+CREATE VIRTUAL TABLE ft USING fts5(c0, c1);
+INSERT INTO ft(rowid, c0, c1) VALUES(1, 'hello', 'world'),
+                                    (2, 'hello hello', 'world');
+INSERT INTO ft(ft, rank) VALUES('rank', 'bm25(3.0, 2.0)');
+CREATE TABLE t1(id INT PRIMARY KEY, val REAL);
+INSERT INTO t1 VALUES(1, 0.0), (2, 0.0);
+CREATE TRIGGER t1u AFTER UPDATE ON t1 BEGIN
+  INSERT INTO ft(ft, rank) VALUES('rank', 'bm25(10.0, 20.0)');
+END;
+.testcase 1200
+INSERT INTO t1(id, val)
+  SELECT ft.rowid, iif(ft.rowid=1, 1.0, ft.rank) FROM ft
+   WHERE ft MATCH 'hello'
+  ON CONFLICT(id) DO UPDATE SET val = excluded.val;
+SELECT id FROM t1
+ WHERE val = (SELECT rank FROM ft WHERE ft MATCH 'hello'
+               AND rank MATCH 'bm25(3.0, 2.0)' AND ft.rowid=t1.id);
+.check 2
+.testcase 1210
+SELECT v FROM ft_config WHERE k='rank';
+.check 'bm25(10.0, 20.0)'
+.testcase 1220
+DROP TRIGGER t1u;
+UPDATE t1 SET val = 0.0;
+INSERT INTO ft(ft, rank) VALUES('rank', 'bm25()');
+CREATE TRIGGER t1u AFTER UPDATE ON t1 BEGIN
+  INSERT INTO ft(ft, rank) VALUES('rank', 'bm25(10.0, 20.0)');
+END;
+INSERT INTO t1(id, val)
+  SELECT ft.rowid, iif(ft.rowid=1, 1.0, ft.rank) FROM ft
+   WHERE ft MATCH 'hello'
+  ON CONFLICT(id) DO UPDATE SET val = excluded.val;
+SELECT id FROM t1
+ WHERE val = (SELECT rank FROM ft WHERE ft MATCH 'hello'
+               AND rank MATCH 'bm25()' AND ft.rowid=t1.id);
+.check 2
+.endif

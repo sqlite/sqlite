@@ -1285,8 +1285,12 @@ static int fts5CursorParseRank(
     }
   }else{
     if( pConfig->zRank ){
-      pCsr->zRank = (char*)pConfig->zRank;
-      pCsr->zRankArgs = (char*)pConfig->zRankArgs;
+      /* Copy the default rank, as a trigger may change it mid-scan */
+      pCsr->zRank = sqlite3Fts5Strndup(&rc, pConfig->zRank, -1);
+      if( pConfig->zRankArgs ){
+        pCsr->zRankArgs = sqlite3Fts5Strndup(&rc, pConfig->zRankArgs, -1);
+      }
+      CsrFlagSet(pCsr, FTS5CSR_FREE_ZRANK);
     }else{
       pCsr->zRank = (char*)FTS5_DEFAULT_RANK;
       pCsr->zRankArgs = 0;
