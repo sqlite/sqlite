@@ -589,3 +589,55 @@ INSERT INTO ft(ft, rank) VALUES('integrity-check', 1);
 SELECT count(*) FROM ft WHERE ft MATCH 'zz';
 .check 4
 .endif
+
+#-------------------------------------------------------------------------
+# Values larger than 4000 bytes read from overflow pages are cached for
+# reuse within the same row.  A nested statement run by an SQL function
+# could change the row without invalidating that cache, leaving the row
+# at the same file offset.  The stale buffer was then used with the
+# length of the new value, which read past the end of the buffer.
+#
+.open :memory:
+.mode list
+.testcase 1500
+PRAGMA page_size=4096;
+CREATE TABLE t1(id INTEGER PRIMARY KEY, v BLOB);
+INSERT INTO t1 VALUES(1, unhex(replace(hex(zeroblob(10000)),'00','41')));
+.check
+.testcase 1501
+SELECT hex(substr(v,9990,8)),
+       tryeval('UPDATE t1 SET v=unhex(replace(hex(zeroblob(14092)),'
+               || '''00'',''42'')) WHERE id=1'),
+       length(v), hex(substr(v,14080,12))
+  FROM t1 WHERE id=1;
+.check '4141414141414141||14092|424242424242424242424242'
+
+# Same as above, but the new value has the same length as the old.
+#
+.testcase 1510
+UPDATE t1 SET v=unhex(replace(hex(zeroblob(10000)),'00','41'));
+SELECT hex(substr(v,1,4)),
+       tryeval('UPDATE t1 SET v=unhex(replace(hex(zeroblob(10000)),'
+               || '''00'',''42'')) WHERE id=1'),
+       hex(substr(v,1,4))
+  FROM t1 WHERE id=1;
+.check '41414141||42424242'
+
+# The nested statement deletes the current row and moves the next row
+# into its place.  The aggregate keeps the outer statement from returning
+# a row, and the cursor is moved by OP_Next without the column being
+# read in between.
+#
+.testcase 1520
+DELETE FROM t1;
+INSERT INTO t1 VALUES(1, unhex(replace(hex(zeroblob(10000)),'00','41')));
+INSERT INTO t1 VALUES(2, x'00');
+SELECT group_concat(
+         id || ':' || length(v) || ':' || hex(substr(v,9997,4))
+         || ifnull(hex(substr(v,14080,12)),'')
+         || iif(id=1, ifnull(tryeval('DELETE FROM t1 WHERE id=1'),'')
+             || ifnull(tryeval('UPDATE t1 SET v=unhex(replace(hex('
+                  || 'zeroblob(14092)),''00'',''42'')) WHERE id=2'),''), ''),
+         ' ')
+  FROM t1;
+.check '1:10000:41414141 2:14092:42424242424242424242424242424242'

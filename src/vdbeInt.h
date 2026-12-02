@@ -168,6 +168,7 @@ struct VdbeTxtBlbCache {
   int iCol;             /* Column for which the cache is valid */
   u32 cacheStatus;      /* Vdbe.cacheCtr value */
   u32 colCacheCtr;      /* Column cache counter */
+  u32 iType;            /* Serial type of the cached value */
 };
 
 /*
