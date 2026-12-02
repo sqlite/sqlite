@@ -472,6 +472,20 @@ static int fts5StorageInsertCallback(
 }
 
 /*
+** Step statement pStmt, an FTS5_STMT_LOOKUP or FTS5_STMT_LOOKUP2 query
+** of the content table.  Raise the lock count while doing so, so that if
+** the statement must be prepared again, the new version may not refer to
+** this FTS5 table.
+*/
+static int fts5StorageStepContent(Fts5Storage *p, sqlite3_stmt *pStmt){
+  int rc;
+  p->pConfig->bLock++;
+  rc = sqlite3_step(pStmt);
+  p->pConfig->bLock--;
+  return rc;
+}
+
+/*
 ** This function is used as part of an UPDATE statement that modifies the
 ** rowid of a row. In that case, this function is called first to set
 ** Fts5Storage.pSavedRow to point to a statement that may be used to 
@@ -489,7 +503,7 @@ int sqlite3Fts5StorageFindDeleteRow(Fts5Storage *p, i64 iDel){
   rc = fts5StorageGetStmt(p, FTS5_STMT_LOOKUP+1, &pSeek, 0);
   if( rc==SQLITE_OK ){
     sqlite3_bind_int64(pSeek, 1, iDel);
-    if( sqlite3_step(pSeek)!=SQLITE_ROW ){
+    if( fts5StorageStepContent(p, pSeek)!=SQLITE_ROW ){
       rc = sqlite3_reset(pSeek);
     }else{
       p->pSavedRow = pSeek;
@@ -534,7 +548,7 @@ static int fts5StorageDeleteFromIndex(
       rc = fts5StorageGetStmt(p, FTS5_STMT_LOOKUP+bSaveRow, &pSeek, 0);
       if( rc!=SQLITE_OK ) return rc;
       sqlite3_bind_int64(pSeek, 1, iDel);
-      if( sqlite3_step(pSeek)!=SQLITE_ROW ){
+      if( fts5StorageStepContent(p, pSeek)!=SQLITE_ROW ){
         return sqlite3_reset(pSeek);
       }
     }

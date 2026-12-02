@@ -509,3 +509,44 @@ SELECT id FROM t1
                AND rank MATCH 'bm25()' AND ft.rowid=t1.id);
 .check 2
 .endif
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-01 sqlite.org/bugs/forumpost/7fc9fa3faf issue 2
+#
+# An external-content FTS5 table whose content table is replaced by a view
+# that reads the same FTS5 table.  The lookup statement that DELETE uses
+# was prepared again when it next ran, and the new version reached the
+# FTS5 table recursively and finalized the lookup statement while it was
+# still running.  The new version is now rejected, as a recursively
+# defined content table.
+#
+.if capable('fts5')
+.open :memory:
+.mode list
+.dbconfig defensive on
+.dbconfig trusted_schema off
+CREATE TABLE src(id INTEGER PRIMARY KEY, a TEXT);
+INSERT INTO src VALUES(1, 'hello'), (2, 'world');
+CREATE VIRTUAL TABLE ft USING fts5(a, content='src', content_rowid='id');
+INSERT INTO ft(ft) VALUES('rebuild');
+DELETE FROM ft WHERE rowid=999;
+CREATE TABLE r(id INT);
+INSERT INTO r VALUES(1), (2);
+DROP TABLE src;
+CREATE VIEW src AS
+  SELECT id, CASE WHEN id=1 THEN
+      (SELECT a.a || (SELECT b.a FROM ft b WHERE b.rowid=2)
+         FROM ft a WHERE a.rowid=2)
+    ELSE 'world' END AS a
+  FROM r;
+.testcase 1300
+DELETE FROM ft WHERE ft MATCH 'hello';
+.check -glob "*rror near line *: SQL logic error*"
+.testcase 1310
+DROP VIEW src;
+CREATE TABLE src(id INTEGER PRIMARY KEY, a TEXT);
+INSERT INTO src VALUES(1, 'hello'), (2, 'world');
+INSERT INTO ft(ft, rank) VALUES('integrity-check', 1);
+SELECT rowid FROM ft WHERE ft MATCH 'hello OR world';
+.check '1 2'
+.endif
