@@ -1,5 +1,5 @@
-C Be\ssure\sto\scall\ssqlite3ApiExit()\sfollowing\san\sOOM\sin\ssqlite3Reprepare().\n[bugs:/info/2026-12-02T16:04:21Z|Bug\s2026-12-02T16:04:21Z]
-D 2026-12-02T16:24:23.576
+C Avoid\sa\spotential\srace\scondition\sbetween\sATTACH\sand\sother\sdatabase\susers\sin\sshared-cache\smode.\sReport\s[bugs:/info/2026-12-01T13:33:31Z\s|\s2026-12-01T13:33:31Z].
+D 2026-12-02T16:44:00.942
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -747,7 +747,7 @@ F sqlite3.1 1b9c24374a85dfc7eb8fa7c4266ee0db4f9609cceecfc5481cd8307e5af04366
 F sqlite3.pc.in e6dee284fba59ef500092fdc1843df3be8433323a3733c91da96690a50a5b398
 F src/alter.c a9309ccbf66d7c31bd3d33d46290ad763e662b849c6ee2e8937344b3293f2199
 F src/analyze.c 73162482c656187823217f4c00758c9ee13a420c8745bc542129e0279b792287
-F src/attach.c 40a83de1c720dfb3552458ebf6c9dac7ed6b2fcde4e073658fd9a38d90cb329e
+F src/attach.c b2661ebe19197af8077fcaf242932ec0324b6acba07dbcdc8ba21fc314e43e81
 F src/auth.c b5ece4e1edccad082c0332fa0087df225473bae0feea9269f824312201377185
 F src/backup.c ecbcdf87d1368f8a4571d693d859b34bfde2610d5f723e48e107a26e321fab77
 F src/bitvec.c e242d4496774dfc88fa278177dd23b607dce369ccafb3f61b41638eea2c9b399
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 0dbe70f24e7a163d7ad21d7e3616357ac958a54794b1b1e8be230963d901a198
-R dc84939bf5c7391a3578df0e1b47271b
-U drh
-Z 81b1f486e138eb68af52173964b5ac17
+P 020b7bcf58867b277911187ac632631281174e65b1f3a530b413e4aa5a62dc55
+R ce6d39aebfecb86b70c566839bcba21b
+U dan
+Z 11a2042b5779cd20d9b21cc0498e2885
 # Remove this line to create a well-formed Fossil manifest.
