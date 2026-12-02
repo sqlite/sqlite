@@ -1472,6 +1472,16 @@ typedef const char *sqlite3_filename;
 ** is returned, then non-zero or zero is written into *pResOut to indicate
 ** whether or not the file is accessible.
 **
+** [[sqlite3_vfs.xDelete]]
+** The xDelete() method deletes the file named by its second argument.
+** If the third argument, syncDir, is non-zero, then xDelete should
+** not return until the deletion has been made durable, presumably by
+** syncing the directory structure to disk. The xDelete method must return
+** [SQLITE_OK] if it succeeds, or else [SQLITE_IOERR] or one of its 
+** [extended result codes|extended variants] (e.g. [SQLITE_IOERR_DELETE]) 
+** if it fails. Returning any other value from xDelete may lead to undefined 
+** behavior.
+**
 ** ^SQLite will always allocate at least mxPathname+1 bytes for the
 ** output buffer xFullPathname.  The exact size of the output buffer
 ** is also passed as a parameter to both  methods. If the output buffer
