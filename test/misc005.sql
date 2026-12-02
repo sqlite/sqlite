@@ -779,3 +779,42 @@ SELECT ((SELECT 'ABC' COLLATE nocase, 1)>=('abc',1))
    AND ((SELECT 'ABC' COLLATE nocase, 1)<=('abc',1)),
        ((SELECT 'ABC' COLLATE nocase, 1) BETWEEN ('abc',1) AND ('abc',1));
 .check '0|0'
+
+#-----------------------------------------------------------------------------
+# Bug sqlite.org/bugs/forumpost/14c6257d09
+#
+# An ON CONFLICT target with more than 64 terms, one of which (beyond
+# the 64th) matches no column of the UNIQUE index, was accepted as
+# matching that index.
+#
+.open :memory:
+.mode list
+CREATE TABLE ut65(c0, c1, v);
+CREATE UNIQUE INDEX ui65 ON ut65(
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0
+);
+INSERT INTO ut65 VALUES(1,1,0);
+.testcase 2000
+INSERT INTO ut65 VALUES(1,2,5) ON CONFLICT(
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c1
+) DO UPDATE SET v=99;
+.check --glob '*ON CONFLICT clause does not match any PRIMARY KEY*'
+.testcase 2010
+SELECT c0, c1, v FROM ut65;
+.check '1|1|0'

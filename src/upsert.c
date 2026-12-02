@@ -81,6 +81,30 @@ Upsert *sqlite3UpsertNew(
 }
 
 /*
+** Return an expression for column ii of index pIdx, using sCol[2] as
+** scratch space.
+*/
+static Expr *upsertIdxColExpr(Index *pIdx, int ii, Expr *sCol){
+  Expr *pExpr;
+  sCol[0].u.zToken = (char*)pIdx->azColl[ii];
+  if( pIdx->aiColumn[ii]==XN_EXPR ){
+    assert( pIdx->aColExpr!=0 );
+    assert( pIdx->aColExpr->nExpr>ii );
+    assert( pIdx->bHasExpr );
+    pExpr = pIdx->aColExpr->a[ii].pExpr;
+    if( pExpr->op!=TK_COLLATE ){
+      sCol[0].pLeft = pExpr;
+      pExpr = &sCol[0];
+    }
+  }else{
+    sCol[0].pLeft = &sCol[1];
+    sCol[1].iColumn = pIdx->aiColumn[ii];
+    pExpr = &sCol[0];
+  }
+  return pExpr;
+}
+
+/*
 ** Analyze the ON CONFLICT clause described by pUpsert.  Resolve all
 ** symbols in the conflict-target.
 **
@@ -151,9 +175,7 @@ int sqlite3UpsertAnalyzeTarget(
     /* Check for matches against other indexes */
     for(pIdx=pTab->pIndex; pIdx; pIdx=pIdx->pNext){
       int ii, jj, nn;
-      int bHit;              /* Index column matches some target term */
       Bitmask mTarget = 0;   /* Target terms matched by some index column */
-      Bitmask mCol;          /* Target terms matched by index column ii */
       if( !IsUniqueIndex(pIdx) ) continue;
       if( pTarget->nExpr!=pIdx->nKeyCol ) continue;
       if( pIdx->pPartIdxWhere ){
@@ -165,24 +187,9 @@ int sqlite3UpsertAnalyzeTarget(
       }
       nn = pIdx->nKeyCol;
       for(ii=0; ii<nn; ii++){
-        Expr *pExpr;
-        sCol[0].u.zToken = (char*)pIdx->azColl[ii];
-        if( pIdx->aiColumn[ii]==XN_EXPR ){
-          assert( pIdx->aColExpr!=0 );
-          assert( pIdx->aColExpr->nExpr>ii );
-          assert( pIdx->bHasExpr );
-          pExpr = pIdx->aColExpr->a[ii].pExpr;
-          if( pExpr->op!=TK_COLLATE ){
-            sCol[0].pLeft = pExpr;
-            pExpr = &sCol[0];
-          }
-        }else{
-          sCol[0].pLeft = &sCol[1];
-          sCol[1].iColumn = pIdx->aiColumn[ii];
-          pExpr = &sCol[0];
-        }
-        mCol = 0;
-        bHit = 0;
+        Expr *pExpr = upsertIdxColExpr(pIdx, ii, sCol);
+        Bitmask mCol = 0;         /* Target terms matched by index column ii */
+        int bHit = 0;             /* Index column matches some target term */
         for(jj=0; jj<nn; jj++){
           if( sqlite3ExprCompare(0,pTarget->a[jj].pExpr,pExpr,iCursor)<2 ){
             /* Column ii of the index matches column jj of target */
@@ -206,9 +213,27 @@ int sqlite3UpsertAnalyzeTarget(
         ** but some term of the target matches no column of the index.  This
         ** can happen if the index contains the same column twice, as in
         ** UNIQUE(b,b) versus a conflict target of (b,c).  Not a match.
-        ** Only the first BMS terms of the target are checked this way. */
+        ** Only the first BMS terms of the target are checked this way.
+        ** Any remaining terms are checked by the loop below. */
         continue;
       }
+      if( nn>BMS ){
+        /* If there are more than BMS terms in the index/target, then check
+        ** that all target terms that were not checked by the mTarget mask
+        ** above really do map to an index term.  */
+        for(jj=BMS; jj<nn; jj++){
+          Expr *pTargetExpr = pTarget->a[jj].pExpr;
+          for(ii=0; ii<nn; ii++){
+            Expr *pExpr = upsertIdxColExpr(pIdx, ii, sCol);
+            if( sqlite3ExprCompare(0, pTargetExpr, pExpr, iCursor)<2 ){
+              break;
+            }
+          }
+          if( ii==nn ) break;
+        }
+        if( jj<nn ) continue;
+      }
+
       pUpsert->pUpsertIdx = pIdx;
       if( sqlite3UpsertOfIndex(pAll,pIdx)!=pUpsert ){
         /* Really this should be an error.  The isDup ON CONFLICT clause will
