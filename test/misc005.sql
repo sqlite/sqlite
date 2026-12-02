@@ -679,3 +679,41 @@ SELECT count(*) FROM tables_used
  WHERE stmt='SELECT * FROM sqlite_schema' OR stmt='SELECT 1';
 .check 1
 .endif
+
+#-------------------------------------------------------------------------
+# The xBestIndex method of bytecode() checked for "subprog IS NULL" on
+# the ncycle column instead of the subprog column.  Results were still
+# correct, but "subprog IS NULL" did not skip the trigger subprograms.
+#
+.if capable('bytecode')
+.open :memory:
+.mode list
+CREATE TABLE t1(a);
+CREATE TABLE t2(b);
+CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN INSERT INTO t2 VALUES(new.a); END;
+.testcase 1700
+EXPLAIN QUERY PLAN
+SELECT * FROM bytecode('INSERT INTO t1 VALUES(1)') WHERE subprog IS NULL;
+.check -glob '*SCAN bytecode VIRTUAL TABLE INDEX 1:*'
+.testcase 1710
+EXPLAIN QUERY PLAN
+SELECT * FROM bytecode('INSERT INTO t1 VALUES(1)') WHERE ncycle IS NULL;
+.check -glob '*SCAN bytecode VIRTUAL TABLE INDEX 0:*'
+.testcase 1720
+SELECT (SELECT count(*) FROM bytecode('INSERT INTO t1 VALUES(1)')
+         WHERE subprog IS NULL)
+     + (SELECT count(*) FROM bytecode('INSERT INTO t1 VALUES(1)')
+         WHERE subprog IS NOT NULL)
+     = (SELECT count(*) FROM bytecode('INSERT INTO t1 VALUES(1)')),
+       (SELECT count(*) FROM bytecode('INSERT INTO t1 VALUES(1)')
+         WHERE subprog IS NOT NULL)>0;
+.check '1|1'
+.testcase 1730
+EXPLAIN QUERY PLAN
+SELECT * FROM tables_used('INSERT INTO t1 VALUES(1)') WHERE subprog IS NULL;
+.check -glob '*SCAN tables_used VIRTUAL TABLE INDEX 1:*'
+.testcase 1740
+SELECT name FROM tables_used('INSERT INTO t1 VALUES(1)')
+ WHERE subprog IS NULL;
+.check t1
+.endif
