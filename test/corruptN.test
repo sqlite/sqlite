@@ -297,6 +297,8 @@ do_catchsql_test 7.3 {
 # is past the end of the database.  An in-place UPDATE must report
 # corruption without reading beyond the page or growing the file.
 #
+# Turn off auto_vacuum so that page 2 is the root page of table t.
+#
 # Test 8.1 builds a cell with a 98-byte local payload.  Move it so that
 # the local payload ends "nShift" bytes after the end of the page.  The
 # 4-byte pointer to the first overflow page follows the local payload, so
@@ -307,12 +309,12 @@ proc build_db8 {nShift} {
   forcedelete test.db
   sqlite3 db test.db
   db eval {
+    PRAGMA auto_vacuum=0;
     PRAGMA page_size=512;
     CREATE TABLE t(id INTEGER PRIMARY KEY, a INT, b BLOB);
     INSERT INTO t VALUES(1, 42, zeroblob(600));
   }
   db close
-file copy -force test.db test.db-8.1-prototype
   set pc [expr 0x[hexio_read test.db [expr 512+8] 2]]
   set nCopy [expr {3+98+4}]
   set new [expr {512-3-98+$nShift}]
@@ -336,7 +338,6 @@ foreach {tn nShift res} {
 } {
   do_test 8.1.$tn {
     build_db8 $nShift
-file copy -force test.db test.db-8.1.$tn
     catchsql $upd8
   } $res
   do_test 8.1.$tn.size {
@@ -354,13 +355,13 @@ foreach {tn iPage nBlob nLocal bPast} {
 } {
   reset_db
   do_execsql_test 8.2.$tn.0 {
+    PRAGMA auto_vacuum=0;
     PRAGMA page_size=512;
     CREATE TABLE t(id INTEGER PRIMARY KEY, a INT, b BLOB);
     INSERT INTO t VALUES(1, 42, zeroblob($nBlob));
   }
   do_test 8.2.$tn.1 {
     db close
-file copy -force test.db test.db-8.2.$tn.$nBlob-prototype
     set pc [expr 0x[hexio_read test.db [expr 512+8] 2]]
     # The cell has a 3-byte header and nLocal bytes of local payload.  The
     # overflow content fits on one page for the first case and two for
@@ -378,7 +379,6 @@ file copy -force test.db test.db-8.2.$tn.$nBlob-prototype
       set bogus 00ffffff
     }
     hexio_write test.db $off $bogus
-file copy -force test.db test.db-8.2.$tn.$nBlob
     sqlite3 db test.db
     catchsql "
       UPDATE t SET b=CAST(replace(hex(zeroblob($nBlob/2)),'0','A') AS BLOB)

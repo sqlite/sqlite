@@ -1,5 +1,5 @@
-C Fix\sthe\stest/mjournal.test\smodule\sso\sthat\sit\sworks\son\sconfigurations\nthat\senable\sauto_vacuum\sby\sdefault.
-D 2026-12-02T15:26:42.838
+C Adjust\sthe\stest/corruptN.test\smodule\sso\sthat\sit\sworks\son\sconfigurations\sthat\nactivate\sautovacuum\sby\sdefault.
+D 2026-12-02T15:35:09.956
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1098,7 +1098,7 @@ F test/corruptJ.test 4d5ccc4bf959464229a836d60142831ef76a5aa4
 F test/corruptK.test ac13504593d89d69690d45479547616ed12644d42b5cb7eeb2e759a76fc23dcb
 F test/corruptL.test 893f1d72c23070c4d7e918eb1b829b49a78a831c0bcef8661b7958efc5b658b2
 F test/corruptM.test 7d574320e08c1b36caa3e47262061f186367d593a7e305d35f15289cc2c3e067
-F test/corruptN.test dbf91d4c6b6561f4d629aaa328cce6abf53c19e786fdfb6e5a1339f1221d3df4
+F test/corruptN.test 7b19453ec28cedffe15dee643650494619ebf92ba31690c0492e11a59d109c11
 F test/cost.test 3786cd1cc6d1ab416004a1e39387fb0db0c8e259f46b0bce62cbdc328f2c55a0
 F test/count.test cd4bd531066e8d77ef8fe1e3fc8253d042072e117ccab214b290cf83f1602249
 F test/countofview.test 4088e461a10ee33e69803c177a69aa1d7bba81a9ffc2df66d76465a22ca7fdfc
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 5dce05a6145797ef429887ed7f1b03f8c329700b6e873bb83585e4037d8c0e14
-R fa1510df8ad25aa2ffecf408ee969cc0
+P 4ca5946441ee3e7a3bb6124b5297f772a8eee71813076a0378585ab0ec0c3fd8
+R 120842e09205797420d4ebf8ec52a887
 U drh
-Z 1bb0eb016d8c321dc67fffda83f455c0
+Z bf9f92fea3d7ce2b71a567c3947eb5a4
 # Remove this line to create a well-formed Fossil manifest.
