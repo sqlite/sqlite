@@ -2729,6 +2729,8 @@ static void failIfSafeMode(
     zMsg = sqlite3_vmprintf(zErrMsg, ap);
     va_end(ap);
     cli_printf(stderr, "%s %s\n", zLoc, zMsg);
+    sqlite3_free(zMsg);
+    sqlite3_free(zLoc);
     cli_exit(1);
   }
 }
