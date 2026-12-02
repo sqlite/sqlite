@@ -1185,6 +1185,7 @@ DELETE FROM t RETURNING (SELECT (SELECT sum(b) FROM u));
 # ALTER TABLE DROP CONSTRAINT must not strand the deferred FK counters.
 # The tryeval() function ignores errors, so check the schema instead.
 #
+.if capable('vtab')  /* vtab required for ALTER TABLE */
 .open :memory:
 .mode --reset list
 PRAGMA foreign_keys=ON;
@@ -1246,6 +1247,7 @@ DELETE FROM c3;
 COMMIT;
 PRAGMA defer_foreign_keys=OFF;
 .check '' '1'
+.endif /* capable('vtab') */
 
 #------------------------------------------------------------------------------
 # Bug 2026-11-27T14:08:29Z sqlite.org/bugs/info/9339356082c2140b
@@ -1327,6 +1329,7 @@ SELECT strftime('%F %Y %G %g', '2026-11-28'),
 # The key of the first row of json_tree(X,ROOT) must be the array index or
 # the decoded object label that ROOT resolves to.
 #
+.if capable('vtab')
 .open :memory:
 .mode --reset list
 .testcase 2700
@@ -1357,6 +1360,7 @@ SELECT key, typeof(key), value FROM json_tree('{"a":1}', '$');
 SELECT key, typeof(key), value FROM json_each('[10,20,30]', '$[#-1]');
 SELECT key, typeof(key), value FROM json_each('{"a":1}', '$.a');
 .check '|null|30' '|null|1'
+.endif /* capable('vtab') */
 
 #------------------------------------------------------------------------------
 # Bug 2026-11-27T14:35:03Z sqlite.org/bugs/info/9a659623806514ee
@@ -1404,23 +1408,29 @@ SELECT rowid, a FROM t1;
 CREATE VIRTUAL TABLE ft USING fts4(x);
 INSERT INTO ft(docid,x) VALUES(0,'apple cherry'),(1,'apple banana'),
                               (2,'apple date');
+.if capable('ENABLE_FTS3_PARENTHESIS')
+.parameter set :q 'apple NOT banana'
+.else
+.parameter set :q 'apple -banana'
+.endif
 .testcase 2900
-SELECT docid, offsets(ft) FROM ft WHERE ft MATCH 'apple -banana'
- ORDER BY docid;
+SELECT docid, offsets(ft) FROM ft WHERE ft MATCH :q ORDER BY docid;
 .check <<END
 0,0 0 0 5
 2,0 0 0 5
 END
 .testcase 2910
-SELECT docid, offsets(ft) FROM ft WHERE ft MATCH 'apple -banana';
+SELECT docid, offsets(ft) FROM ft WHERE ft MATCH :q;
 .check <<END
 0,0 0 0 5
 2,0 0 0 5
 END
+.parameter clear
 .endif /* capable('fts4') */
 
 # 2026-11-29 dbsqlfuzz finds
 #
+.if capable('vtab')  /* vtab required for ALTER TABLE */
 .open :memory:
 .testcase 3000
 CREATE TABLE t1(c);
@@ -1433,6 +1443,7 @@ CREATE TABLE t1(x);
 CREATE VIEW v1 AS WITH t3 AS(SELECT 1 FROM t2 WHERE(SELECT 1 FROM t1 JOIN t1 USING(x)))SELECT 1;
 ALTER TABLE t1 RENAME x TO y;
 .check
+.endif /* capable('vtab') */
 
 #-----------------------------------------------------------------------------
 # Bug 2026-11-29T00:13:40Z sqlite.org/bugs/info/dc9a77b6bec5f510
@@ -1644,10 +1655,12 @@ INSERT INTO g2(x) VALUES(1);
 .testcase 3601
 SELECT typeof(g1.g), quote(g1.g), typeof(g2.g), quote(g2.g) FROM g1, g2;
 .check text,'01',text,'01'
+.if capable('vtab')
 .testcase 3610
 SELECT group_concat(format('[%s]', type), ' ') FROM pragma_table_xinfo
  WHERE schema='main' AND arg IN ('g1','g2','g3','g4','g5','g6') AND name='g';
 .check [] [] [TEXT] [VARCHAR(10)] [generated always always] [generated xalways]
+.endif
 
 #-----------------------------------------------------------------------------
 # Bug 2026-11-27T17:55:01Z https://sqlite.org/bugs/forumpost/6ca2c31b54
@@ -1676,16 +1689,18 @@ DELETE FROM p WHERE id = 1;
 COMMIT;
 SELECT count(*) FROM p;
 SELECT count(*) FROM c;
-SELECT count(*) FROM pragma_foreign_key_check;
-.check 1 2 0
+PRAGMA foreign_key_check;
+.check 1 2
 
 #-----
 # Bug 2026-11-30T15:07:45Z sqlite.org/bugs/info/9ce8ee00221a03d7
+.if capable('fts5')
 .testcase 3800
 .open :memory:
 CREATE VIRTUAL TABLE vt_vcheck USING fts5(c0);
 EXPLAIN PRAGMA integrity_check;
 .check --glob '*VCheck*vt_vcheck*'
+.endif
 
 #---------------------------------------------------------------
 # Bug 2026-11-30T15:06:34Z sqlite.org/bugs/info/a62ee291957dba1d
