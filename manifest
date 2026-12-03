@@ -1,5 +1,5 @@
-C Add\san\s".if\scapable()"\sline\sto\smisc005.sql\sso\sthat\sit\sworks\sin\sbuilds\swithout\sthe\sgenerate_series\svtab.
-D 2026-12-03T17:33:52.573
+C Reformulate\sa\spart\sof\sextension01.test\sfor\splatform\sportability\sto\sresolve\stest\sfailures\son\sOpenBSD.
+D 2026-12-03T19:06:09.229
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1200,7 +1200,7 @@ F test/exprfault.test 7475e363c7221847855722e9dd2459cf60088f6b172c0c808dba75f89e
 F test/exprfault2.test c49e84273898969af5dbc4fe6a3f4335f14639799f343590336c9ddf84425965
 F test/expridx1.test b464520126e1d781a7800f8540621c82e8bbc526f089ff8b0b57ffc51feea6b7
 F test/expridx2.test 13348ed208a5d18d9cef7d0a70f8e17948d3c0b5b46508c0573b7e983456165f
-F test/extension01.test abdb32528871c4daa445bc5a18e75873cd1257dae05af2703838b744b9913534
+F test/extension01.test 891b25ed20fac7174270ccfea80da60070be09d2de07b4ab4e49f13289b773bc
 F test/external_reader.test 6fdec43eeca23eb32faad1e95a4d1abc402bc8b3db70df12d6fc08a637f4a2b5
 F test/extraquick.test cb254400bd42bfb777ff675356aabf3287978f79
 F test/fallocate.test 37a62e396a68eeede8f8d2ecf23573a80faceb630788d314d0a073d862616717
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P ecc41978687293e5d7e54ac6743431717175233b3e6cd663fb3200bfeeeb64ab
-R 32fa3b57426223f8d9894872bcfa3668
-U dan
-Z 301d4b502b01bc325783779bd7784353
+P faf3e17799a7a6d51f04b5d62acae8fc33ad312a2a3e550998050fef31671d4f
+R 5420cbfb0dffaa22e3b8974495c90d32
+U stephan
+Z f8fec69450fe773d9104e997c6e37ef4
 # Remove this line to create a well-formed Fossil manifest.
