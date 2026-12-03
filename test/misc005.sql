@@ -870,3 +870,36 @@ SELECT length(json_array(printf('%.996c','x')));
 .testcase 2200
 SELECT length(json_array(printf('%.997c','x')));
 .check --glob '*string or blob too big*'
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-03T09:18:13Z sqlite.org/bugs/info/3056ffee7f0828f6
+# VACUUM temp INTO writes a copy of the TEMP schema, rather than silently
+# doing nothing.  This works even if the TEMP schema has not been used.
+#
+.open --new misc005-vac1.db
+.open --new misc005-vac2.db
+.open :memory:
+.mode list --colsep ,
+.testcase 2300
+VACUUM temp INTO 'misc005-vac1.db';
+ATTACH 'misc005-vac1.db' AS v1;
+SELECT count(*) FROM v1.sqlite_schema;
+.check 0
+.testcase 2310
+DETACH v1;
+CREATE TEMP TABLE t(a UNIQUE, b);
+INSERT INTO t VALUES(1,'x'),(2,'y');
+VACUUM temp INTO 'misc005-vac2.db';
+ATTACH 'misc005-vac2.db' AS v2;
+SELECT a, b FROM v2.t ORDER BY a;
+SELECT name FROM v2.sqlite_schema ORDER BY name;
+PRAGMA v2.integrity_check;
+.check 1,x 2,y sqlite_autoindex_t_1 t ok
+.testcase 2320
+DETACH v2;
+VACUUM temp INTO 'misc005-vac2.db';
+.check --glob *output file already exists*
+.testcase 2330
+VACUUM temp;
+SELECT count(*) FROM t;
+.check 2
