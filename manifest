@@ -1,5 +1,5 @@
-C Reformulate\sa\spart\sof\sextension01.test\sfor\splatform\sportability\sto\sresolve\stest\sfailures\son\sOpenBSD.
-D 2026-12-03T19:06:09.229
+C Fix\stest\sfile\sfts5bigtok2.test\sso\sthat\sit\sworks\swith\s"Apple"\srelease\sbuilds.
+D 2026-12-03T20:32:07.913
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -148,7 +148,7 @@ F ext/fts5/test/fts5auxdata.test 372549088ff792655f73e62b9dfaf4863ce74f5e604c06c
 F ext/fts5/test/fts5bigid.test 2860854c2561a57594192b00c33a29f91cb85e25f3d6c03b5c2b8f62708f39dd
 F ext/fts5/test/fts5bigpl.test 8f09858aab866c33593560e6480b2b6975ae7ff29ca32ad7b77e2da61402f8ef
 F ext/fts5/test/fts5bigtok.test 541119e616c637caea925a8c028c37c2c29e94383e00aa2f9198d530724b6e36
-F ext/fts5/test/fts5bigtok2.test bb8ffeb9127493ae5bb56194e4295879bf1169d421bac15a533eb99b51d52a95
+F ext/fts5/test/fts5bigtok2.test 37fe051e8b71445dc2a1798efed572ccfe186685f98c236627cf4edb23c36f44
 F ext/fts5/test/fts5blob.test 9644a5f917306690e08c5f89a470a3f2489376eaa52026eeca3209d149d6af74
 F ext/fts5/test/fts5cat.test bf67dd335f964482ee658287521b81e2b88697b45eb7f73933e15f198ed447cb
 F ext/fts5/test/fts5circref.test 7b04009dc03b5abe004f1a7a2e3a034fb92566b7e0cbd444fa076c67c40c60d6
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P faf3e17799a7a6d51f04b5d62acae8fc33ad312a2a3e550998050fef31671d4f
-R 5420cbfb0dffaa22e3b8974495c90d32
-U stephan
-Z f8fec69450fe773d9104e997c6e37ef4
+P cd7fffe07aeef5c28c5260f735c1926b5f0c97794a30573688667087b480c9a4
+R 6a4683661afa2e0f4b39ae5c78ad77d4
+U dan
+Z bf16c73772ef0d575336650534c1be05
 # Remove this line to create a well-formed Fossil manifest.
