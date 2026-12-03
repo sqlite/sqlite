@@ -1715,12 +1715,24 @@ static void concatFuncCore(
 ){
   i64 j, n = 0;
   int i;
+  int nNotNull = 0;   /* Number of NOT NULL arguments */
   int bNotNull = 0;   /* True after at least NOT NULL argument seen */
   char *z;
+  sqlite3 *db = sqlite3_context_db_handle(context);
   for(i=0; i<argc; i++){
-    n += sqlite3_value_bytes(argv[i]);
+    if( sqlite3_value_type(argv[i])!=SQLITE_NULL ){
+      n += sqlite3_value_bytes(argv[i]);
+      nNotNull++;
+    }
   }
-  n += (argc-1)*(i64)nSep;
+  if( nNotNull>1 ) n += (nNotNull-1)*(i64)nSep;
+  /* Check the length before allocating, as replace() does. */
+  testcase( n==db->aLimit[SQLITE_LIMIT_LENGTH] );
+  testcase( n==db->aLimit[SQLITE_LIMIT_LENGTH]+1 );
+  if( n>db->aLimit[SQLITE_LIMIT_LENGTH] ){
+    sqlite3_result_error_toobig(context);
+    return;
+  }
   z = sqlite3_malloc64(n+1);
   if( z==0 ){
     sqlite3_result_error_nomem(context);

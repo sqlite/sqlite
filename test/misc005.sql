@@ -818,3 +818,55 @@ INSERT INTO ut65 VALUES(1,2,5) ON CONFLICT(
 .testcase 2010
 SELECT c0, c1, v FROM ut65;
 .check '1|1|0'
+
+#-----------------------------------------------------------------------------
+# Enhancement request from Mozilla.  concat(), concat_ws(), and the JSON
+# text functions check SQLITE_LIMIT_LENGTH before allocating memory,
+# rather than only when the result is returned.
+#
+.open :memory:
+.limit length 1000
+.testcase 2100
+SELECT length(concat(printf('%.500c','x'), printf('%.500c','y')));
+.check 1000
+.testcase 2110
+SELECT length(concat(printf('%.500c','x'), printf('%.501c','y')));
+.check --glob '*string or blob too big*'
+.testcase 2120
+SELECT length(concat_ws(',', printf('%.499c','x'), printf('%.500c','y')));
+.check 1000
+.testcase 2130
+SELECT length(concat_ws(',', printf('%.500c','x'), printf('%.500c','y')));
+.check --glob '*string or blob too big*'
+
+# Separators are counted only between NOT NULL arguments.
+#
+.testcase 2140
+SELECT length(concat_ws(printf('%.300c','-'), NULL, NULL, NULL,
+                        printf('%.900c','x')));
+.check 900
+.testcase 2150
+SELECT concat_ws(',', NULL, NULL)='';
+.check 1
+
+# JSON text results.  A JSONB result can be smaller than the text from
+# which it is built, so it is not checked early.
+#
+.testcase 2160
+WITH c(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM c WHERE n<499)
+SELECT length(json_group_array(n%10)) FROM c;
+.check 999
+.testcase 2170
+WITH c(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM c WHERE n<500)
+SELECT length(json_group_array(n%10)) FROM c;
+.check --glob '*string or blob too big*'
+.testcase 2180
+WITH c(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM c WHERE n<300)
+SELECT length(jsonb_group_array('a')) FROM c;
+.check 603
+.testcase 2190
+SELECT length(json_array(printf('%.996c','x')));
+.check 1000
+.testcase 2200
+SELECT length(json_array(printf('%.997c','x')));
+.check --glob '*string or blob too big*'

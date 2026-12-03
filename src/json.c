@@ -583,6 +583,22 @@ static void jsonStringTooDeep(JsonString *p){
 static int jsonStringGrow(JsonString *p, u32 N){
   u64 nTotal = N<p->nAlloc ? p->nAlloc*2 : p->nAlloc+N+10;
   char *zNew;
+  if( p->pCtx && p->eErr==0
+   && (SQLITE_PTR_TO_INT(sqlite3_user_data(p->pCtx)) & JSON_BLOB)==0
+  ){
+    /* Do not grow a text result beyond SQLITE_LIMIT_LENGTH.  The extra
+    ** byte is for the zero terminator.  JSONB results are exempt, since
+    ** they can be smaller than the text from which they are built. */
+    u64 mx = sqlite3_context_db_handle(p->pCtx)->aLimit[SQLITE_LIMIT_LENGTH];
+    testcase( p->nUsed+N==mx+1 );
+    if( p->nUsed+N>mx+1 ){
+      sqlite3_result_error_toobig(p->pCtx);
+      jsonStringReset(p);
+      p->eErr |= JSTRING_ERR;
+      return SQLITE_TOOBIG;
+    }
+    if( nTotal>mx+1 ) nTotal = mx+1;
+  }
   if( p->bStatic ){
     if( p->eErr ) return 1;
     zNew = sqlite3RCStrNew(nTotal);
