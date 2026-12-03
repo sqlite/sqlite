@@ -8095,10 +8095,14 @@ int sqlite3Select(
     }
     /* Do not ignore DISTINCT for an EXISTS subquery with an OFFSET clause.
     ** In this case the OFFSET must be applied after duplicates are discarded,
-    ** so the DISTINCT is required. */
-    if( pDest->eDest!=SRT_Exists
-     || (ALWAYS(p->pLimit!=0) && p->pLimit->pRight==0)
-      /* ^^^^^^-- because tag-202611101908 and SRT_Exists set nowhere else */
+    ** so the DISTINCT is required.  Likewise, do not ignore DISTINCT for a
+    ** trigger step (SRT_Discard) with a LIMIT, since the DISTINCT then
+    ** determines which rows are computed, and computing a row can have
+    ** side effects such as RAISE(). */
+    if( (pDest->eDest!=SRT_Exists
+       || (ALWAYS(p->pLimit!=0) && p->pLimit->pRight==0))
+        /* ^^^^^^-- because tag-202611101908 and SRT_Exists set nowhere else */
+     && (pDest->eDest!=SRT_Discard || p->pLimit==0)
     ){
       p->selFlags &= ~(u32)SF_Distinct;
     }

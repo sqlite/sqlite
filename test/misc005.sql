@@ -935,3 +935,45 @@ SELECT count(*) FROM generate_series(9223372036854775805,
 SELECT count(*) FROM generate_series(9223372036854775805,
   9223372036854775807) WHERE value < CAST(9223372036854775807 AS REAL);
 .check 3
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-03T13:10:54Z sqlite.org/bugs/info/4b7acf33e0a0e1f3
+# The DISTINCT on a SELECT statement that is a trigger step is not
+# ignored if the SELECT has a LIMIT, since the DISTINCT then determines
+# which rows are computed.
+#
+.open :memory:
+.testcase 2500
+CREATE TABLE src(x);
+INSERT INTO src VALUES(1),(1),(2);
+CREATE TABLE fire(y);
+CREATE TRIGGER tr1 AFTER INSERT ON fire WHEN new.y=1 BEGIN
+  SELECT DISTINCT CASE WHEN x=2 THEN RAISE(ABORT,'distinct_offset') ELSE x END
+    FROM src LIMIT 1 OFFSET 1;
+END;
+CREATE TRIGGER tr2 AFTER INSERT ON fire WHEN new.y=2 BEGIN
+  SELECT DISTINCT CASE WHEN x=2 THEN RAISE(ABORT,'distinct_limit') ELSE x END
+    FROM src LIMIT 2;
+END;
+CREATE TRIGGER tr3 AFTER INSERT ON fire WHEN new.y=3 BEGIN
+  SELECT DISTINCT CASE WHEN x=2 THEN RAISE(ABORT,'distinct_limit1') ELSE x END
+    FROM src LIMIT 1;
+END;
+CREATE TRIGGER tr4 AFTER INSERT ON fire WHEN new.y=4 BEGIN
+  SELECT DISTINCT CASE WHEN x=2 THEN RAISE(ABORT,'distinct_nolimit') ELSE x END
+    FROM src;
+END;
+.check
+.testcase 2505
+INSERT INTO fire VALUES(1);
+.check --glob *distinct_offset*
+.testcase 2510
+INSERT INTO fire VALUES(2);
+.check --glob *distinct_limit*
+.testcase 2520
+INSERT INTO fire VALUES(3);
+SELECT y FROM fire;
+.check 3
+.testcase 2530
+INSERT INTO fire VALUES(4);
+.check --glob *distinct_nolimit*
