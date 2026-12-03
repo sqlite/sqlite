@@ -239,13 +239,21 @@ static int statBestIndex(sqlite3_vtab *tab, sqlite3_index_info *pIdxInfo){
     switch( pIdxInfo->aConstraint[i].iColumn ){
       case 0: {    /* name */
         const char *zColl = sqlite3_vtab_collation(pIdxInfo, i);
-        if( zColl && sqlite3StrICmp(zColl, sqlite3StrBINARY)==0 ){
+        if( sqlite3_stricmp(zColl, sqlite3StrBINARY)==0 ){
           iName = i;
         }
         break;
       }
       case 10: {   /* schema */
-        iSchema = i;
+        /* Schema names are matched without regard to case.  So the
+        ** constraint can only be used if its collation is BINARY or
+        ** NOCASE.  Otherwise, leave it for SQLite to evaluate. */
+        const char *zColl = sqlite3_vtab_collation(pIdxInfo, i);
+        if( sqlite3_stricmp(zColl, sqlite3StrBINARY)==0
+         || sqlite3_stricmp(zColl, "NOCASE")==0
+        ){
+          iSchema = i;
+        }
         break;
       }
       case 11: {   /* aggregate */

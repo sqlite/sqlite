@@ -977,3 +977,39 @@ SELECT y FROM fire;
 .testcase 2530
 INSERT INTO fire VALUES(4);
 .check --glob *distinct_nolimit*
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-03T13:22:51Z sqlite.org/bugs/info/66e8a413a06d03b6
+# The dbstat virtual table only uses a schema=? constraint if its
+# collation is BINARY or NOCASE, since schema names are matched without
+# regard to case.  Other constraints are evaluated by SQLite.
+#
+.if capable('dbstat')
+.open :memory:
+CREATE TABLE t(x);
+CREATE TEMP TABLE tt(y);
+.testcase 2600
+SELECT count(*) FROM dbstat WHERE schema='main ' COLLATE RTRIM;
+SELECT count(*) FROM dbstat WHERE (schema||'')='main ' COLLATE RTRIM;
+.check 2 2
+.testcase 2610
+SELECT count(*) FROM dbstat WHERE schema='TEMP' COLLATE NOCASE;
+SELECT count(*) FROM dbstat('temp');
+.check 2 2
+.endif /* capable('dbstat') */
+
+# The sqlite_dbpage virtual table has the same rule for schema=?.
+#
+.if capable('sqlite_dbpage')
+.open :memory:
+CREATE TABLE t(x);
+CREATE TEMP TABLE tt(y);
+.testcase 2620
+SELECT count(*) FROM sqlite_dbpage WHERE schema='main ' COLLATE RTRIM;
+SELECT count(*) FROM sqlite_dbpage WHERE (schema||'')='main ' COLLATE RTRIM;
+.check 2 2
+.testcase 2630
+SELECT count(*) FROM sqlite_dbpage WHERE schema='TEMP' COLLATE NOCASE;
+SELECT count(*) FROM sqlite_dbpage('temp');
+.check 2 2
+.endif /* capable('sqlite_dbpage') */
