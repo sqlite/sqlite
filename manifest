@@ -1,5 +1,5 @@
-C Do\snot\signore\sthe\sDISTINCT\son\sa\strigger-step\sSELECT\sthat\shas\sa\sLIMIT,\ssince\nthe\sDISTINCT\sdetermines\swhich\srows\sare\scomputed\sand\sso\swhich\sRAISE()\scalls\nhappen.\s[bugs:/info/2026-12-03T13:10:54Z|Bug\s2026-12-03T13:10:54Z]
-D 2026-12-03T14:29:28.000
+C Clarify\sdocumentation\sto\ssay\sthat\san\sSQLITE_LIMIT_PARSER_DEPTH\ssmaller\nthan\sthe\sinitial\sparser\sstack\ssize\sof\s50\sis\snot\senforced.\n[bugs:/info/2026-12-03T13:14:52Z|Bug\s2026-12-03T13:14:52Z]
+D 2026-12-03T14:37:00.099
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -814,7 +814,7 @@ F src/resolve.c 11c02d22d828689a164edd70b92ed320c8eb85f077e64c9e648cc41d6534442a
 F src/rowset.c 8432130e6c344b3401a8874c3cb49fefe6873fec593294de077afea2dce5ec97
 F src/select.c e67b53a912203c217fbdadf75c208e2d2341846a984464fe62ee60a37cbd4c34
 F src/shell.c.in 6f23093f18b37b280a3d8cf266b9f417f35ec1fcd17b9d62dde1442bc6bab0a9
-F src/sqlite.h.in 327ec3524597b64e5c08b053ba835a1feaa5c402987888809f8ea9f868ef5a79
+F src/sqlite.h.in 82ba9fae2949cf9a8cfd051c16b35f170cdff322956f810be6a31eda141fde3c
 F src/sqlite3.rc 015537e6ac1eec6c7050e17b616c2ffe6f70fca241835a84a4f0d5937383c479
 F src/sqlite3ext.h 5e113c4c0442f2f1b3345d44cbe4b82fad45f2fc0c35f0ed4eef27fb8f1cb394
 F src/sqliteInt.h 53c309516e8426cc8e8b30ef60c242330cc459d6e7f8fb63f6593a25608ea10a
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 25724e92cdffd3b893a1ee0da319bb4369d9d8f0ec8090bf0d7df08dfb573d2b
-R d65d43da14d7da113f68a08362eb3843
+P 47477642663c5d0f2643bd1cbf43d03a96b7012bd3cc3f4ff1468e6cabfb0e8b
+R 0a9d4698d8b7459c1b828ebb63cc3c0e
 U drh
-Z 53201ea53c79f8b726838be64112d9f9
+Z 2dd5dfe9db75c40c6a307612035c23bc
 # Remove this line to create a well-formed Fossil manifest.
