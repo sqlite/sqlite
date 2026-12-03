@@ -1,5 +1,5 @@
-C Fix\sgenerate_series()\sso\sthat\sa\sREAL\sconstraint\son\sthe\svalue\scolumn\sthat\nis\sexactly\s-pow(2,63)\sor\spow(2,63)\sis\shandled\scorrectly.\n[bugs:/info/2026-12-03T13:02:18Z|Bug\s2026-12-03T13:02:18Z]
-D 2026-12-03T13:53:37.752
+C Fix\sa\smissed\stest\scase\sin\sthe\sprevious\scheck-in.
+D 2026-12-03T14:16:31.508
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1820,7 +1820,7 @@ F test/sync.test a619e407ede58a7b6e3e44375328628559fc9695a9c24c47cb5690a866b0031
 F test/sync2.test 06152269ed73128782c450c355988fe8dd794d305833af75e1a5e79edd4dae47
 F test/syscall.test a067468b43b8cb2305e9f9fe414e5f40c875bb5d2cba5f00b8154396e95fcf37
 F test/sysfault.test c9f2b0d8d677558f74de750c75e12a5454719d04
-F test/tabfunc01.test a7cf99dfcf8faa89e149802e034453b2fb9f6c087b46571d442c616035b8e657
+F test/tabfunc01.test 6641fc6c2df534862ff03d89ef64b988e6b6e8b93fb915f66d2708317c8e3c0b
 F test/table.test e87294bf1c80bfd7792142b84ab32ea5beb4f3f71e535d7fb263a6b2068377bf
 F test/tableapi.test e37c33e6be2276e3a96bb54b00eea7f321277115d10e5b30fdb52a112b432750
 F test/tableopts.test dba698ba97251017b7c80d738c198d39ab747930
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P c3918d75e99ade0aaa3aa76d8e24798eff52e6ba2ec29c733d57085007399fae
-R b4adba82aa44695e0b22e9880b904d1f
+P aa37e1b03fbc88c21ab84ad5303f9ff85ce260693122fa33e88d8805318ce671
+R 3228b4b131016d4f9dcc98973aaa53a2
 U drh
-Z de460dc5beb691c4c73dceb1aa0de39a
+Z dcb3f6173a034640bb0989244e3b3c58
 # Remove this line to create a well-formed Fossil manifest.

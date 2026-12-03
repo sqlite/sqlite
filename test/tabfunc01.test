@@ -732,7 +732,7 @@ do_execsql_test 1504 {
   SELECT value FROM generate_series(1,9223372036854775807)
    WHERE value>=9223372036854775807.0
    LIMIT 3;
-} {9223372036854775807}
+} {}
 do_execsql_test 1505 {
   SELECT value FROM generate_series(1,9223372036854775807)
    WHERE value>9223372036854775807.0
