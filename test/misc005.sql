@@ -903,3 +903,35 @@ VACUUM temp INTO 'misc005-vac2.db';
 VACUUM temp;
 SELECT count(*) FROM t;
 .check 2
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-03T13:02:18Z sqlite.org/bugs/info/948783f38e257e50
+# A REAL constraint on the "value" column of generate_series() that is
+# exactly -2**63 or 2**63 is handled correctly.  2**63 is the value of
+# CAST(9223372036854775807 AS REAL), and is larger than any integer.
+#
+.open :memory:
+.testcase 2400
+SELECT group_concat(value) FROM generate_series(-9223372036854775808,
+  -9223372036854775806) WHERE value > CAST(-9223372036854775808 AS REAL);
+.check -9223372036854775807,-9223372036854775806
+.testcase 2410
+SELECT group_concat(value) FROM generate_series(-9223372036854775808,
+  -9223372036854775806) WHERE value <= CAST(-9223372036854775808 AS REAL);
+.check -9223372036854775808
+.testcase 2420
+SELECT count(*) FROM generate_series(-9223372036854775808,
+  -9223372036854775806) WHERE value < CAST(-9223372036854775808 AS REAL);
+.check 0
+.testcase 2430
+SELECT count(*) FROM generate_series(9223372036854775805,
+  9223372036854775807) WHERE value >= CAST(9223372036854775807 AS REAL);
+.check 0
+.testcase 2440
+SELECT count(*) FROM generate_series(9223372036854775805,
+  9223372036854775807) WHERE value = CAST(9223372036854775807 AS REAL);
+.check 0
+.testcase 2450
+SELECT count(*) FROM generate_series(9223372036854775805,
+  9223372036854775807) WHERE value < CAST(9223372036854775807 AS REAL);
+.check 3
