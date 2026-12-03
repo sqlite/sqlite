@@ -95,10 +95,7 @@ static void clearSelect(sqlite3 *db, Select *p, int bFree){
     if( OK_IF_ALWAYS_TRUE(p->pWinDefn) ){
       sqlite3WindowListDelete(db, p->pWinDefn);
     }
-    /* p->pWin is always NULL here, as far as anyone knows.  But a subtle
-    ** elsewhere might change that.  It was sometimes non-NULL in
-    ** check-in 2026-11-26T23:17:14.966Z, for example. */
-    while( NEVER(p->pWin) ){
+    while( p->pWin ){
       assert( p->pWin->ppThis==&p->pWin );
       sqlite3WindowUnlinkFromSelect(p->pWin);
     }
@@ -5872,6 +5869,7 @@ static int convertCompoundSelectToSubquery(Walker *pWalker, Select *p){
 
   if( p->pPrior==0 ) return WRC_Continue;
   if( p->pOrderBy==0 ) return WRC_Continue;
+  if( p->selFlags & SF_Recursive ) return WRC_Continue;
   for(pX=p; pX && (pX->op==TK_ALL || pX->op==TK_SELECT); pX=pX->pPrior){}
   if( pX==0 ) return WRC_Continue;
   a = p->pOrderBy->a;
@@ -6157,6 +6155,17 @@ static int resolveFromTermToCte(
     if( pSel->selFlags & SF_Recursive ){
       int rc;
       assert( pRecTerm!=0 );
+      if( OK_IF_ALWAYS_TRUE(pParse->hasCompound) ){
+        /* Convert compounds with COLLATE on ORDER BY into subqueries.  This
+        ** skips the recursive compound itself. See bug 2026-11-29T00:09:37Z */
+        int (*xSel)(Walker*,Select*) = pWalker->xSelectCallback;
+        void (*xSel2)(Walker*,Select*) = pWalker->xSelectCallback2;
+        pWalker->xSelectCallback = convertCompoundSelectToSubquery;
+        pWalker->xSelectCallback2 = 0;
+        sqlite3WalkSelect(pWalker, pSel);
+        pWalker->xSelectCallback = xSel;
+        pWalker->xSelectCallback2 = xSel2;
+      }
       assert( (pRecTerm->selFlags & SF_Recursive)==0 );
       assert( pRecTerm->pNext!=0 );
       assert( (pRecTerm->pNext->selFlags & SF_Recursive)!=0 );
@@ -8086,10 +8095,14 @@ int sqlite3Select(
     }
     /* Do not ignore DISTINCT for an EXISTS subquery with an OFFSET clause.
     ** In this case the OFFSET must be applied after duplicates are discarded,
-    ** so the DISTINCT is required. */
-    if( pDest->eDest!=SRT_Exists
-     || (ALWAYS(p->pLimit!=0) && p->pLimit->pRight==0)
-      /* ^^^^^^-- because tag-202611101908 and SRT_Exists set nowhere else */
+    ** so the DISTINCT is required.  Likewise, do not ignore DISTINCT for a
+    ** trigger step (SRT_Discard) with a LIMIT, since the DISTINCT then
+    ** determines which rows are computed, and computing a row can have
+    ** side effects such as RAISE(). */
+    if( (pDest->eDest!=SRT_Exists
+       || (ALWAYS(p->pLimit!=0) && p->pLimit->pRight==0))
+        /* ^^^^^^-- because tag-202611101908 and SRT_Exists set nowhere else */
+     && (pDest->eDest!=SRT_Discard || p->pLimit==0)
     ){
       p->selFlags &= ~(u32)SF_Distinct;
     }

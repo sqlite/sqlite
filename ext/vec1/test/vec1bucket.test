@@ -191,4 +191,37 @@ do_execsql_test 3.3 {
   PRAGMA integrity_check;
 } [list [expr {$nVec/2}] ok]
 
+#-------------------------------------------------------------------------
+# For a cosine-distance IVF model, the 'distance' column diagnostic must
+# report the bucket the row is actually stored in. The stored row is
+# normalized before bucket selection, so the diagnostic must normalize too.
+# Centroids are overwritten with c0=(1,0) and c1=(0,0.1). Normalized
+# [0.01,0] is closest to c0, while the raw vector is closest to c1.
+#
+do_execsql_test 4.0 {
+  CREATE VIRTUAL TABLE v4 USING vec1(x);
+  WITH training(x) AS (
+    VALUES
+      (vec1_from_json('[1,0]')),  (vec1_from_json('[0,1]')),
+      (vec1_from_json('[-1,0]')), (vec1_from_json('[0,-1]')),
+      (vec1_from_json('[1,1]')),  (vec1_from_json('[-1,1]')),
+      (vec1_from_json('[1,-1]')), (vec1_from_json('[-1,-1]'))
+  ), model(m) AS (
+    SELECT vec1_train(x, '{nbucket:2,codesize:0,distance:"cos",nthread:1}')
+      FROM training
+  ), controlled(m) AS (
+    SELECT CAST(substr(m,1,24) ||
+                x'0000803F0000000000000000CDCCCC3D' AS BLOB)
+      FROM model
+  )
+  INSERT INTO v4(cmd,arg) SELECT 'rebuild',m FROM controlled;
+  INSERT INTO v4(rowid,x) VALUES(1,vec1_from_json('[0.01,0]'));
+}
+
+do_execsql_test 4.1 {
+  SELECT json_extract(distance,'$.bucket'), 
+         (SELECT vector FROM v4_base WHERE id=1)
+  FROM v4 WHERE rowid=1;
+} {0 0}
+
 finish_test

@@ -35,6 +35,10 @@ set testprefix session5
 #                 being concatenated (i.e. two changesets that INSERT rows
 #                 with the same PK values).
 #
+#   session5-5.*: A PRIMARY KEY changed to an equal value ('Ab' to 'ab'
+#                 under NOCASE, or 2.0 to 2) followed by a DELETE of the
+#                 same row.
+#
 
 proc do_concat_test {tn args} {
 
@@ -403,6 +407,83 @@ do_concat_test2 4.4 {
   DELETE FROM t1 WHERE a = 'key';
 } {
   {DELETE t1 0 X. {t key t valueX} {}}
+}
+
+#-------------------------------------------------------------------------
+# Session 1 sets a PRIMARY KEY to an equal value ('Ab' to 'ab' under
+# NOCASE, or 2.0 to 2) and session 2 deletes the row. Their changesets
+# or patchsets, applied in turn or combined, must turn a copy of the
+# original database into the source without conflicts. Applying the
+# first alone must produce the state of the source after session 1.
+#
+# Case 3 uses a key whose hash puts the changes in the opposite order
+# within the changeset to case 1. Case 4 uses a WITHOUT ROWID table.
+#
+
+# Apply the arguments in turn to a new copy of the original database.
+# Return its rows and a list of the conflicts and errors seen.
+proc apply_to_copy {args} {
+  set ::log [list]
+  sqlite3 db2 :memory:
+  db2 eval $::schema
+  foreach cs $args {
+    if {[catch {sqlite3changeset_apply db2 $cs s5_xConflict} msg]} {
+      lappend ::log $msg
+    }
+  }
+  set rows [db2 eval {SELECT * FROM t1 ORDER BY b}]
+  db2 close
+  list $rows $::log
+}
+proc s5_xConflict {op tab type args} {
+  lappend ::log "$op $type"
+  return OMIT
+}
+
+foreach {tn schema newkey} {
+  1 {
+    CREATE TABLE t1(a TEXT PRIMARY KEY COLLATE NOCASE, b);
+    INSERT INTO t1 VALUES('Ab', 1), ('x', 2);
+  } 'ab'
+  2 {
+    CREATE TABLE t1(a PRIMARY KEY, b);
+    INSERT INTO t1 VALUES(2.0, 1), ('x', 2);
+  } 2
+  3 {
+    CREATE TABLE t1(a TEXT PRIMARY KEY COLLATE NOCASE, b);
+    INSERT INTO t1 VALUES('Abc', 1), ('x', 2);
+  } 'abc'
+  4 {
+    CREATE TABLE t1(a TEXT PRIMARY KEY COLLATE NOCASE, b) WITHOUT ROWID;
+    INSERT INTO t1 VALUES('Ab', 1), ('x', 2);
+  } 'ab'
+} {
+  foreach {tn2 cmd} {1 patchset_from_sql 2 changeset_from_sql} {
+    reset_db
+    execsql $schema
+    set c1 [$cmd "UPDATE t1 SET a=$newkey WHERE b=1"]
+    set mid [execsql {SELECT * FROM t1 ORDER BY b}]
+    set c2 [$cmd "DELETE FROM t1 WHERE b=1"]
+
+    do_execsql_test 5.$tn.$tn2.1 { SELECT * FROM t1 } {x 2}
+    do_test 5.$tn.$tn2.2 {
+      apply_to_copy [sqlite3changeset_concat $c1 $c2]
+    } {{x 2} {}}
+    do_test 5.$tn.$tn2.3 {
+      sqlite3changegroup G
+      G add $c1
+      G add $c2
+      set cs [G output]
+      G delete
+      apply_to_copy $cs
+    } {{x 2} {}}
+    do_test 5.$tn.$tn2.4 {
+      apply_to_copy $c1 $c2
+    } {{x 2} {}}
+    do_test 5.$tn.$tn2.5 {
+      apply_to_copy $c1
+    } [list $mid {}]
+  }
 }
 
 finish_test

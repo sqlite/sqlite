@@ -49,3 +49,29 @@ INSERT INTO t1 VALUES('SELECT sha3_query((SELECT x FROM t1))');
 .testcase 301
 SELECT sha3_query((SELECT x FROM t1));
 .check -glob '*recursive use of sha3_query()*'
+
+# Ticket f82d8ba876: A query that fails while running must cause an
+# error, not a hash of whatever rows it produced before failing.
+#
+.testcase 400
+SELECT hex(sha3_query('SELECT abs(-9223372036854775808)'));
+.check -glob '*integer overflow*'
+.testcase 410
+SELECT sha1_query('SELECT abs(-9223372036854775808)');
+.check -glob '*integer overflow*'
+.testcase 420
+SELECT hex(sha3_query('SELECT 1; SELECT abs(-9223372036854775808);'));
+.check -glob '*integer overflow*'
+.testcase 430
+SELECT hex(sha3_query('SELECT 1;  ',224)), sha1_query('SELECT 1;  ');
+.check 'E5945ABF87E5F519EFB59F2E3C3AEB18B172562D076127CF6A0F4139|af37a44faac59d7dbe02973982b9fe5bd08d9952'
+
+# The error message for a statement that fails to prepare should name
+# that statement, not the SQL text that follows it.
+#
+.testcase 440
+SELECT hex(sha3_query('SELECT 1; SELECT nosuchcol FROM t1; SELECT 2'));
+.check -glob '*error SQL statement [[] SELECT nosuchcol FROM t1;]*'
+.testcase 450
+SELECT sha1_query('SELECT 1; SELECT nosuchcol FROM t1; SELECT 2');
+.check -glob '*error SQL statement [[] SELECT nosuchcol FROM t1;]*'

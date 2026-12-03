@@ -759,5 +759,35 @@ do_execsql_test 31.2 {
   SELECT rowid FROM t1 WHERE t1='x' AND bm25(t1)!='fred';
 } {1 2}
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/a62ee29195
+#
+# A user index on the %_data table causes FTS5's internal writes to
+# that table to use a statement transaction. If such a statement then
+# returns SQLITE_SCHEMA (because the schema was changed), the statement
+# rollback invokes xRollbackTo on the FTS5 table, which zeroes the
+# cached pgsz value in the middle of a merge operation.
+#
+reset_db
+do_execsql_test 32.0 {
+  CREATE VIRTUAL TABLE t1 USING fts5(a);
+  INSERT INTO t1(t1, rank) VALUES('pgsz', 32);
+  WITH s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<24)
+  INSERT INTO t1(rowid,a) SELECT i*100,
+    iif(i<=4, replace(hex(zeroblob(48)),'00','sdcmn '),
+        't_'||printf('%02d',i)||' sdcmn'
+    ) FROM s;
+  CREATE INDEX i1 ON t1_data(block);
+  WITH s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<64)
+  INSERT INTO t1(rowid,a)
+    SELECT 640000000000+i, iif(i<=2, 'rarelow dlterm', 'dlterm') FROM s;
+  CREATE TABLE x1(y);
+}
+
+do_execsql_test 32.1 {
+  INSERT INTO t1(t1, rank) VALUES('merge', -16);
+  INSERT INTO t1(t1) VALUES('integrity-check');
+}
+
 
 finish_test

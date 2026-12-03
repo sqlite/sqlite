@@ -1419,5 +1419,136 @@ do_catchsql_test 9.1 {
   SELECT rowid FROM t(printf('%.*c', 104, 'a'));
 } {1 {database disk image is malformed}}
 
+# Forum post fde4dc22e6, issue 1.  A prefix query with no prefix index.
+# The leaf contains 75 rowids for term "tok1" whose poslists end with a
+# varint continuation byte, so that in fts5MergePrefixLists() nTail
+# (iter.nPoslist - iOff) becomes negative and the merged output buffer
+# is overflowed.  (Assert fails in debug builds, ASAN heap-buffer-overflow
+# otherwise.)
+#
+reset_db
+do_execsql_test 10.0 {
+  CREATE VIRTUAL TABLE ft_prefix USING fts5(a, b, c, d, e, f, g, detail=full);
+  INSERT INTO ft_prefix(rowid, a, b, c, d, e, f, g) VALUES
+    (1, 'tok1', 'tok2', 'tok1', 'tok2', 'tok1', 'tok2', 'tok1');
+  WITH RECURSIVE
+     pairs1(r, entry) AS (
+       SELECT 1, X'0102800106808002'
+       UNION ALL
+       SELECT r + 1, entry || X'0102800106808002' FROM pairs1 WHERE r < 75
+     ),
+     pairs2(r, entry) AS (
+       SELECT 1, X'010202'
+       UNION ALL
+       SELECT r + 1, entry || X'020202' FROM pairs2 WHERE r < 75
+     ),
+     leaf(hdr_and_body) AS (
+       SELECT
+         X'00000346' ||
+         X'0530746f6b31' || (SELECT entry FROM pairs1 WHERE r = 75) ||
+         X'040132' || (SELECT entry FROM pairs2 WHERE r = 75) ||
+         X'04845e'
+     )
+  UPDATE ft_prefix_data SET block = (SELECT hdr_and_body FROM leaf)
+   WHERE id = 137438953473;
+}
+db close
+sqlite3 db test.db
+do_catchsql_test 10.1 {
+  SELECT rowid FROM ft_prefix WHERE ft_prefix MATCH 'tok*';
+} {1 {fts5: corruption in table "ft_prefix"}}
+
+# Forum post fde4dc22e6, issue 2.  A column-filtered query.  The poslist
+# for term "a" contains a 0x01 column marker as its final byte, so that
+# fts5IndexExtractColset() reads the column number from past the end of
+# the poslist and then copies bytes past the end of the input into the
+# (unpadded) output buffer.  (Assert fails in debug builds, ASAN
+# heap-buffer-overflow otherwise.)
+#
+reset_db
+do_execsql_test 11.0 {
+  CREATE VIRTUAL TABLE ft USING fts5(c0, c1, c2);
+  INSERT INTO ft(rowid, c0, c1, c2)
+    VALUES(1, trim(replace(printf('%.64c', 'a'), 'a', 'a ')), 'b', 'c');
+  UPDATE ft_data SET block = X'0000005A0230610181000203030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030101016201060101020101630106010202044608'
+  WHERE id = 137438953473;
+}
+db close
+sqlite3 db test.db
+do_catchsql_test 11.1 {
+  SELECT highlight(ft, 0, '[', ']') IS NULL 
+  FROM ft WHERE ft MATCH '{c0 c1}: ^a';
+} {0 0}
+
+# Forum post fde4dc22e6, issue 3.  A column-filtered query on a poslist
+# that spans many leaf pages.  Each overflow page ends with varint
+# continuation bytes, so that fts5PoslistFilterCallback() advances past
+# the end of each chunk and appends more than nChunk bytes per page to
+# the output buffer, overflowing it.  (Assert fails in debug builds, ASAN
+# heap-buffer-overflow otherwise.)
+#
+reset_db
+do_execsql_test 12.0 {
+  CREATE VIRTUAL TABLE ft_564 USING fts5(a, b, c, detail=full);
+  BEGIN;
+    INSERT INTO ft_564 VALUES('apple', 'apple', 'apple');
+    INSERT INTO ft_564 VALUES('apple', 'apple', 'apple');
+  COMMIT;
+  UPDATE ft_564_data
+    SET block = X'0000001906306170706C65017002020202020202020202020204'
+    WHERE id = 137438953473;
+  WITH RECURSIVE cnt(x) AS (
+     SELECT 2 UNION ALL SELECT x+1 FROM cnt WHERE x <= 12
+  )
+  INSERT OR REPLACE INTO ft_564_data(id, block)
+    SELECT 137438953472 + x, X'000000080202018080808002' FROM cnt;
+}
+db close
+sqlite3 db test.db
+do_catchsql_test 12.1 {
+  SELECT rowid FROM ft_564 WHERE ft_564 MATCH '{a c} : apple';
+} {1 {fts5: corruption in table "ft_564"}}
+
+# Forum post fde4dc22e6, issue 4.  A column-filtered query on a
+# detail=column table.  The poslist uses deltas of 0 and 1 (less than 2)
+# so that the column numbers decrease.  fts5PoslistOffsetsCallback() then
+# writes a negative delta, encoded as a 9 byte varint, for each 3 bytes
+# of input, overflowing the output buffer.  (ASAN heap-buffer-overflow, or
+# heap corruption without ASAN.)
+#
+reset_db
+do_execsql_test 13.0 {
+  CREATE VIRTUAL TABLE ft_off USING fts5(a, b, c, d, detail=column);
+  INSERT INTO ft_off VALUES('apple', 'apple', 'apple', 'apple');
+  UPDATE ft_off_data SET block = X'0000002806306170706C65013605000105000105000105000105000105000105000105000105000104'
+  WHERE id = 137438953473;
+}
+db close
+sqlite3 db test.db
+do_catchsql_test 13.1 {
+  SELECT rowid FROM ft_off WHERE ft_off MATCH '{a d} : apple';
+} {1 {fts5: corruption in table "ft_off"}}
+
+# Forum post bcf6c5634b. The first-rowid offset in the page header of the
+# last leaf is equal to the leaf-content boundary (szLeaf). An ascending
+# scan reports corruption, but a descending scan used to return rowid 1.
+#
+reset_db
+do_execsql_test 14.0 {
+  CREATE VIRTUAL TABLE t USING fts5(x);
+  INSERT INTO t(rowid, x) VALUES(1, printf('%.*c', 104, 'a'));
+  UPDATE t_data SET block=x'000000000101010001010102' WHERE id=10;
+  INSERT INTO t_data(id, block)
+    VALUES(137438953474, CAST(x'005a005a' || zeroblob(86) AS BLOB));
+}
+db close
+sqlite3 db test.db
+do_catchsql_test 14.1 {
+  SELECT rowid FROM t(printf('%.*c', 104, 'a')) ORDER BY rowid ASC;
+} {1 {database disk image is malformed}}
+do_catchsql_test 14.2 {
+  SELECT rowid FROM t(printf('%.*c', 104, 'a')) ORDER BY rowid DESC;
+} {1 {fts5: corruption on page 2, segment 1, table "t"}}
+
 sqlite3_fts5_may_be_corrupt 0
 finish_test

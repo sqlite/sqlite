@@ -74,4 +74,31 @@ do_execsql_test 2.1 {
 
 integrity_check 2.2
 
+#-------------------------------------------------------------------------
+# Forum post 2f19481f78. A comparison between a subquery result column
+# with no explicit collation (x||'') and a NOCASE column must use the
+# same collation whether or not the subquery is flattened. Since sub.a
+# is the left-hand column operand its (BINARY) collation takes precedence.
+#
+reset_db
+do_execsql_test 3.0 {
+  CREATE TABLE t1(x TEXT);
+  CREATE TABLE t2(y TEXT COLLATE NOCASE);
+  INSERT INTO t1 VALUES('foo');
+  INSERT INTO t2 VALUES('FOO');
+}
+
+foreach {tn flatten} {1 on 2 off} {
+  optimization_control db query-flattener $flatten
+  do_execsql_test 3.$tn.1 {
+    SELECT sub.a, t2.y FROM (SELECT x||'' AS a FROM t1) sub, t2
+    WHERE sub.a = t2.y;
+  } {}
+  do_execsql_test 3.$tn.2 {
+    SELECT sub.a, t2.y FROM (SELECT x||'' AS a FROM t1) sub, t2
+    WHERE t2.y = sub.a;
+  } {foo FOO}
+}
+optimization_control db query-flattener on
+
 finish_test
