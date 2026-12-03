@@ -910,6 +910,7 @@ SELECT count(*) FROM t;
 # exactly -2**63 or 2**63 is handled correctly.  2**63 is the value of
 # CAST(9223372036854775807 AS REAL), and is larger than any integer.
 #
+.if capable('generate_series')
 .open :memory:
 .testcase 2400
 SELECT group_concat(value) FROM generate_series(-9223372036854775808,
@@ -935,6 +936,7 @@ SELECT count(*) FROM generate_series(9223372036854775805,
 SELECT count(*) FROM generate_series(9223372036854775805,
   9223372036854775807) WHERE value < CAST(9223372036854775807 AS REAL);
 .check 3
+.endif  /* capable('generate_series') */
 
 #-----------------------------------------------------------------------------
 # Bug 2026-12-03T13:10:54Z sqlite.org/bugs/info/4b7acf33e0a0e1f3

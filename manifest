@@ -1,5 +1,5 @@
-C Fixes\sto\sthe\sdelta\svirtual\stable\sextension\sbased\son\s[bugs:6697a7a0eb|bug\sreport\s2026-12-03T13:39:43Z].
-D 2026-12-03T17:27:11.620
+C Add\san\s".if\scapable()"\sline\sto\smisc005.sql\sso\sthat\sit\sworks\sin\sbuilds\swithout\sthe\sgenerate_series\svtab.
+D 2026-12-03T17:33:52.573
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1539,7 +1539,7 @@ F test/misc001.sql fd0012dfad0385437c8b979a4723a8525eb1cc82cdf3b77a0d6edcfd2b9b2
 F test/misc002.sql c9bfcd7282e9c2888bf498a755bf9b7c165f730c9b56bbb489dd512ab088f720
 F test/misc003.sql 913d7ed1773d2452f2154e1633f05672d3561f5d35d42b27cd0710e934d70cd6
 F test/misc004.sql 281f5fb8e8b7847188866667224a4b82f84ff9be05e93f155862b380250235a1
-F test/misc005.sql 4a423417ad52b2403ab71939b9269aa53fb549426052eb9880b9a6c9563ad58e
+F test/misc005.sql 30551bec8b8cf48b9119d626f63c28f49f92e4513f00a9fd43ca6400e17ec3f5
 F test/misc1.test e3e36262aff1bd9b8b9bf1eeb3af04adb3fc1e23f0a92dbff708bba9e939ace1
 F test/misc2.test a1a3573cc02662becd967766021d6f16c54684d56df5f227481c7ef0d9df0bd0
 F test/misc3.test 252118219f59672835c93da66679500f251e474f43e6aaecdc59a0794bb9c65b
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 15879e988521511ec1bf7f6d7e057af3ade113eb076f1e93d7c47f998b15ed05
-R c694844b2317500e6d3ddef611e1c1a1
-U stephan
-Z a215ea50dc702c318a4ad6ed865202eb
+P ecc41978687293e5d7e54ac6743431717175233b3e6cd663fb3200bfeeeb64ab
+R 32fa3b57426223f8d9894872bcfa3668
+U dan
+Z 301d4b502b01bc325783779bd7784353
 # Remove this line to create a well-formed Fossil manifest.
