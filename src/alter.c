@@ -1111,8 +1111,12 @@ static void renameColumnJoinCheck(
     }
     if( k>=pUsing->nId ) continue;
     for(j=0; j<i; j++){
+      /* A table with no columns comes from a CTE that failed to resolve,
+      ** such as a CTE that refers to itself. */
       pLeft = pSrc->a[j].pSTab;
-      if( pLeft && sqlite3ColumnIndex(pLeft, zOld)>=0 ) break;
+      if( pLeft && pLeft->nCol>0 && sqlite3ColumnIndex(pLeft, zOld)>=0 ){
+        break;
+      }
     }
     if( pItem->pSTab==pCtx->pTab || pLeft==pCtx->pTab ){
       int isNat = pItem->fg.isSynthUsing;

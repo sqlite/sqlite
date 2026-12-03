@@ -416,6 +416,16 @@ END;
 ALTER TABLE m1 RENAME COLUMN c TO cc;
 .check --glob 'cannot rename c because it participates in a NATURAL JOIN within TRIGGER ntr'
 
+# A CTE that refers to itself has no columns when the rename checks the
+# USING clause.  This used to cause an assertion fault.
+#
+CREATE TABLE c1(x);
+CREATE VIEW vc AS
+  WITH t3 AS (SELECT (SELECT 1 FROM t3 JOIN c1 USING(x))) SELECT 1;
+.testcase 695
+ALTER TABLE c1 RENAME x TO y;
+.check
+
 # The ON clause of an UPDATE-FROM trigger step does not see the UPDATE
 # target.  Unqualified "p" in the ON clause is ua.p, not ut.p.
 #
