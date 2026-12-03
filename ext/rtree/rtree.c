@@ -2918,6 +2918,10 @@ static int rtreeInsertCell(
   int rc = SQLITE_OK;
   if( iHeight>0 ){
     RtreeNode *pChild = nodeHashLookup(pRtree, pCell->iRowid);
+    RtreeNode *p;
+    for(p=pNode; p; p=p->pParent){
+      if( p==pChild ) return SQLITE_CORRUPT_VTAB;
+    }
     if( pChild ){
       nodeRelease(pRtree, pChild->pParent);
       nodeReference(pNode);
@@ -3285,7 +3289,7 @@ static int rtreeUpdate(
   ** record to delete from the r-tree table. The following block does
   ** just that.
   */
-  if( sqlite3_value_type(aData[0])!=SQLITE_NULL ){
+  if( rc==SQLITE_OK && sqlite3_value_type(aData[0])!=SQLITE_NULL ){
     rc = rtreeDeleteRowid(pRtree, sqlite3_value_int64(aData[0]));
   }
 
@@ -3849,7 +3853,6 @@ static void rtreenode(sqlite3_context *ctx, int nArg, sqlite3_value **apArg){
   Rtree tree;
   int ii;
   int nData;
-  int errCode;
   sqlite3_str *pOut;
   i64 nDim64;
 
@@ -3884,9 +3887,7 @@ static void rtreenode(sqlite3_context *ctx, int nArg, sqlite3_value **apArg){
     }
     sqlite3_str_append(pOut, "}", 1);
   }
-  errCode = sqlite3_str_errcode(pOut);
-  sqlite3_result_error_code(ctx, errCode);
-  sqlite3_result_text(ctx, sqlite3_str_finish(pOut), -1, sqlite3_free);
+  sqlite3_result_str(ctx, pOut, SQLITE_FINISH);
 }
 
 /* This routine implements an SQL function that returns the "depth" parameter

@@ -81,6 +81,31 @@ do_execsql_test ieee754-203 {
   SELECT ieee754(-0.0), hex(ieee754_to_blob(ieee754(-1,-3071)));
 } {ieee754(-1,-3071) 8000000000000000}
 
-
+# Bug 2026-12-01 sqlite.org/bugs/info/c5ee31e6d12c0b95
+#
+# A mantissa wider than 53 bits is rounded to nearest, ties to even,
+# the same as CAST(Y AS REAL).  Formerly the extra bits were truncated.
+# The cases cover round up, round down, ties both ways, a carry into
+# the next power of two, and the largest and smallest integers.
+#
+do_execsql_test ieee754-300 {
+  WITH c(y) AS (VALUES
+    (9007199254740993),(9007199254740995),(9007199254740997),
+    (18014398509481985),(18014398509481986),(18014398509481987),
+    (18014398509481990),(18014398509481983),(9007199254740992),
+    (9223372036854775807),(9223372036854775295),(9223372036854774784)
+  ), d(y) AS (SELECT y FROM c UNION ALL SELECT -y FROM c)
+  SELECT y FROM d WHERE ieee754(y,0)<>CAST(y AS REAL)
+  UNION ALL
+  SELECT y FROM d WHERE ieee754(y,1)<>CAST(y AS REAL)*2.0
+  UNION ALL
+  SELECT y FROM d WHERE ieee754(y,-1)<>CAST(y AS REAL)/2.0;
+} {}
+do_execsql_test ieee754-310 {
+  SELECT hex(ieee754_to_blob(ieee754(9007199254740995,0))),
+         hex(ieee754_to_blob(ieee754(-18014398509481987,0))),
+         hex(ieee754_to_blob(ieee754(-9223372036854775807,0))),
+         hex(ieee754_to_blob(ieee754(18014398509481983,0)));
+} {4340000000000002 C350000000000001 C3E0000000000000 4350000000000000}
 
 finish_test

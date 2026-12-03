@@ -308,6 +308,7 @@ static void sha1QueryFunc(
   int rc;
   int n;
   const char *z;
+  const char *zStart;         /* Start of the current SQL statement */
   SHA1Context cx;
   char zOut[44];
   int isRecursive = 0;
@@ -322,10 +323,12 @@ static void sha1QueryFunc(
   }
   hash_init(&cx);
   while( zSql[0] ){
+    zStart = zSql;
     rc = sqlite3_prepare_v2(db, zSql, -1, &pStmt, &zSql);
     if( rc ){
-      char *zMsg = sqlite3_mprintf("error SQL statement [%s]: %s",
-                                   zSql, sqlite3_errmsg(db));
+      char *zMsg = sqlite3_mprintf("error SQL statement [%.*s]: %s",
+                                   (int)(zSql-zStart), zStart,
+                                   sqlite3_errmsg(db));
       sqlite3_finalize(pStmt);
       sqlite3_result_error(context, zMsg, -1);
       sqlite3_free(zMsg);
@@ -400,8 +403,14 @@ static void sha1QueryFunc(
         }
       }
     }
-    sqlite3_finalize(pStmt);
+    rc = sqlite3_finalize(pStmt);
     sqlite3_set_clientdata(db, "sha1_query()", 0, 0);
+    if( rc ){
+      /* Do not return a hash for a query that failed */
+      sqlite3_result_error(context, sqlite3_errmsg(db), -1);
+      sqlite3_result_error_code(context, rc);
+      return;
+    }
   }
   hash_finish(&cx, zOut, 0);
   if( isRecursive ){

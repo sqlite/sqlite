@@ -1110,9 +1110,13 @@ static void renameColumnJoinCheck(
       if( 0==sqlite3_stricmp(pUsing->a[k].zName, zOld) ) break;
     }
     if( k>=pUsing->nId ) continue;
-    for(j=0; ALWAYS(j<i); j++){
+    for(j=0; j<i; j++){
+      /* A table with no columns comes from a CTE that failed to resolve,
+      ** such as a CTE that refers to itself. */
       pLeft = pSrc->a[j].pSTab;
-      if( ALWAYS(pLeft) && sqlite3ColumnIndex(pLeft, zOld)>=0 ) break;
+      if( pLeft && pLeft->nCol>0 && sqlite3ColumnIndex(pLeft, zOld)>=0 ){
+        break;
+      }
     }
     if( pItem->pSTab==pCtx->pTab || pLeft==pCtx->pTab ){
       int isNat = pItem->fg.isSynthUsing;
@@ -2870,6 +2874,14 @@ static void dropConstraintFunc(
         if( cmp==0 || (iNotNull>=0 && t==TK_NOT) ){
           if( t!=TK_NOT && t!=TK_CHECK && t!=TK_REFERENCES && t!=TK_FOREIGN ){
             errorMPrintf(ctx, "constraint may not be dropped: %s", zCons);
+            return;
+          }
+          db = sqlite3_context_db_handle(ctx);
+          if( (t==TK_REFERENCES || t==TK_FOREIGN)
+           && (db->nDeferredCons>0 || db->nDeferredImmCons>0)
+          ){
+            errorMPrintf(ctx, "cannot drop foreign key %s: deferred foreign "
+                              "key violations are pending", zCons);
             return;
           }
           iEnd = iOff;

@@ -534,7 +534,11 @@ static const sqlite3_api_routines sqlite3Apis = {
   0,
 #endif
   /* Version 3.54.0 and later */
+#ifdef SQLITE_OMIT_COMPLETE
+  0,
+#else
   sqlite3_incomplete,
+#endif
   sqlite3_result_str
 };
 

@@ -416,6 +416,16 @@ END;
 ALTER TABLE m1 RENAME COLUMN c TO cc;
 .check --glob 'cannot rename c because it participates in a NATURAL JOIN within TRIGGER ntr'
 
+# A CTE that refers to itself has no columns when the rename checks the
+# USING clause.  This used to cause an assertion fault.
+#
+CREATE TABLE c1(x);
+CREATE VIEW vc AS
+  WITH t3 AS (SELECT (SELECT 1 FROM t3 JOIN c1 USING(x))) SELECT 1;
+.testcase 695
+ALTER TABLE c1 RENAME x TO y;
+.check
+
 # The ON clause of an UPDATE-FROM trigger step does not see the UPDATE
 # target.  Unqualified "p" in the ON clause is ua.p, not ut.p.
 #
@@ -990,3 +1000,800 @@ SELECT (SELECT count(*)
                t1 AS x)
   FROM t1;
 .check 2
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-27T11:17:09Z  sqlite.org/bugs/info/90010c3c79eea57b
+# Unreasonable reserve= query parameters in VACUUM
+#
+.if capable('unix')
+.system rm -f test0.db test1.db test2.db
+.open test0.db
+.testcase 1800
+.filectrl reserve_bytes 17
+.check 17
+.testcase 1810
+PRAGMA page_size=1024;
+CREATE TABLE t(x TEXT);
+INSERT INTO t VALUES(printf('%.*c', 3000, 'x'));
+VACUUM;
+VACUUM INTO 'file:test1.db?reserve=4294967296';
+VACUUM INTO 'file:test2.db?reserve=23';
+ATTACH 'file:test1.db' AS wrapped;
+ATTACH 'file:test2.db' AS valid;
+.filectrl --schema main reserve_bytes
+.check 17
+.testcase 1820
+.filectrl --schema wrapped reserve_bytes
+.check 17
+.testcase 1830
+.filectrl --schema valid reserve_bytes
+.check 23
+.endif
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-27T13:26:18Z sqlite.org/bugs/forumpost/2cd58f54e9
+# Chained finite `geopoly_xform()` overflows `float` vertices to `Inf`/`NaN`,
+# yielding invalid JSON and silent indexed row loss
+#
+.if capable('geopoly')
+.open :memory:
+.mode -reset list -colsep ' '
+.testcase 1900
+CREATE VIRTUAL TABLE g USING geopoly();
+INSERT INTO g(_shape)
+  SELECT geopoly_xform(
+     geopoly_xform(
+       geopoly_xform(geopoly_regular(0,0,1,4), 1e25,0,0,1e25, 0,0),
+       1e20,0,0,1e20, 0,0
+     ),
+     0,0,0,0, 0,0
+  );
+SELECT rowid, geopoly_json(_shape), json_valid(geopoly_json(_shape)) FROM g;
+.check 1 [[null,null],[null,null],[null,null],[null,null],[null,null]] 1
+.testcase 1910
+DELETE FROM g;
+INSERT INTO g(_shape)
+  SELECT geopoly_xform(
+     geopoly_xform(geopoly_regular(0,0,1,4), 1e25,0,0,1e25, 0,0),
+     1e20,0,0,1e20, 0,0
+  );
+SELECT geopoly_json(_shape) FROM g;
+.check [[9.0e+999,0.0],[0.0,9.0e+999],[-9.0e+999,0.0],[0.0,-9.0e+999],[9.0e+999,0.0]]
+.endif
+
+#------------------------------------------------------------------------------
+# Bug 2026-11-27T14:15:41Z sqlite.org/bugs/info/d93fc2b55977c3b2
+# Values near infinity can cause floating-point overflow in the
+# median() and similar functions.
+#
+.open :memory:
+.mode -reset list -colsep ,
+.testcase 2000
+CREATE TABLE t1(x REAL);
+INSERT INTO t1 VALUES(-1e308),(+1e308);
+SELECT percentile(x,0) FROM t1;
+.check -1.0e+308
+.testcase 2001
+SELECT percentile(x,100) FROM t1;
+.check 1.0e+308
+.testcase 2002
+SELECT percentile(x,51) FROM t1;
+.check -allglob 2.0*e+306
+.testcase 2003
+SELECT percentile(x,50) FROM t1;
+.check 0.0
+.testcase 2004
+SELECT percentile(x,49) FROM t1;
+.check -allglob -2.0*e+306
+
+#------------------------------------------------------------------------------
+# Bug sqlite.org/bugs/forumpost/6b41f8e351
+# A single-row write to a virtual table that fails partway through inside
+# an explicit transaction leaves the module's partial shadow-table writes
+# in place (there is no statement journal), and COMMIT keeps them.
+#
+.if capable('rtree')
+.open file:misc004rt?mode=memory&cache=shared
+.mode --reset list
+CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1);
+INSERT INTO rt VALUES(1, 0, 1);
+.connection 1
+.open file:misc004rt?mode=memory&cache=shared
+BEGIN;
+SELECT count(*) FROM rt_rowid;
+.connection 0
+BEGIN;
+.testcase 2100
+INSERT INTO rt VALUES(2, 5, 6);
+.check --glob '*database table is locked*'
+COMMIT;
+.connection 1
+COMMIT;
+.connection 0
+.testcase 2110
+SELECT * FROM rt;
+.check '1|0.0|1.0'
+.testcase 2120
+SELECT rtreecheck('rt');
+.check 'ok'
+.endif
+
+# Bug 2026-11-27T18:01:07Z sqlite.org/bugs/info/24eddaab200d59d6
+# An empty b-tree page on a database with 65536-byte pages and no reserved
+# bytes stores 0 as the offset to its cell content, which means 65536.
+# DROP TABLE of a table whose sqlite_schema entry is on a child page of the
+# sqlite_schema root failed with SQLITE_CORRUPT in editPage().  The same
+# misreading in copyNodeContent() then overwrote the database header.
+#
+.open :memory:
+.mode --reset list
+PRAGMA page_size=65536;
+SELECT tryeval(format('CREATE TABLE t_big(x TEXT DEFAULT ''%.65400c'')','x'));
+.testcase 2200
+SELECT count(*) FROM sqlite_schema;
+.check '1'
+.testcase 2210
+PRAGMA integrity_check;
+.check 'ok'
+.testcase 2220
+DROP TABLE t_big;
+SELECT count(*) FROM sqlite_schema;
+.check '0'
+.testcase 2230
+PRAGMA integrity_check;
+.check 'ok'
+.testcase 2240
+CREATE TABLE t2(a);
+INSERT INTO t2 VALUES(1),(2);
+SELECT sum(a) FROM t2;
+PRAGMA integrity_check;
+.check '3' 'ok'
+
+# 2026-11-28 https://sqlite.org/bugs/info/ce48820b7df53cea
+# A subquery nested inside a RETURNING subquery that reads the target table
+# must be re-evaluated for each row.
+#
+.open :memory:
+.mode --reset list
+.testcase 2300
+CREATE TABLE t(a INTEGER);
+INSERT INTO t VALUES(1),(2),(3);
+UPDATE t SET a=a+100
+ RETURNING (SELECT (SELECT sum(a) FROM t));
+.check '106' '206' '306'
+.testcase 2310
+DELETE FROM t;
+INSERT INTO t VALUES(1),(2),(3);
+UPDATE t SET a=a+100
+ RETURNING (SELECT sum(a) FROM t UNION ALL SELECT -1);
+.check '106' '206' '306'
+.testcase 2320
+DELETE FROM t;
+INSERT INTO t VALUES(1),(2),(3);
+UPDATE t SET a=a+100
+ RETURNING (SELECT (SELECT (SELECT sum(a) FROM t)));
+.check '106' '206' '306'
+.testcase 2330
+DELETE FROM t;
+INSERT INTO t VALUES(1),(2),(3);
+UPDATE t SET a=a+100
+ RETURNING (SELECT x FROM (SELECT sum(a) AS x FROM t));
+.check '106' '206' '306'
+.testcase 2340
+DELETE FROM t;
+INSERT INTO t VALUES(1),(2),(3);
+UPDATE t SET a=a+100
+ RETURNING (SELECT (SELECT 5)), a, (SELECT (SELECT sum(a) FROM t));
+.check '5|101|106' '5|102|206' '5|103|306'
+.testcase 2350
+CREATE TABLE u(b);
+INSERT INTO u VALUES(1),(2),(3);
+DELETE FROM t RETURNING (SELECT (SELECT sum(b) FROM u));
+.check '6' '6' '6'
+
+# 2026-11-28 https://sqlite.org/bugs/info/afcf40411e128731
+# ALTER TABLE DROP CONSTRAINT must not strand the deferred FK counters.
+# The tryeval() function ignores errors, so check the schema instead.
+#
+.if capable('vtab')  /* vtab required for ALTER TABLE */
+.open :memory:
+.mode --reset list
+PRAGMA foreign_keys=ON;
+CREATE TABLE p(id INTEGER PRIMARY KEY);
+CREATE TABLE c(
+  id INTEGER PRIMARY KEY,
+  pid INT CONSTRAINT fk_pid REFERENCES p(id) DEFERRABLE INITIALLY DEFERRED,
+  z INT CONSTRAINT ck_z CHECK( z IS NULL OR z>0 )
+);
+.testcase 2400
+BEGIN;
+INSERT INTO c VALUES(1,999,1);
+SELECT tryeval('ALTER TABLE c DROP CONSTRAINT fk_pid');
+SELECT sql LIKE '%fk_pid%' FROM sqlite_schema WHERE name='c';
+.check '' '1'
+.testcase 2410
+SELECT tryeval('ALTER TABLE c DROP CONSTRAINT ck_z');
+SELECT sql LIKE '%ck_z%', sql LIKE '%fk_pid%' FROM sqlite_schema WHERE name='c';
+.check '' '0|1'
+.testcase 2420
+DELETE FROM c;
+COMMIT;
+SELECT count(*) FROM c;
+.check '0'
+.testcase 2430
+BEGIN;
+INSERT INTO c VALUES(1,999,NULL);
+INSERT INTO p VALUES(999);
+SELECT tryeval('ALTER TABLE c DROP CONSTRAINT fk_pid');
+COMMIT;
+SELECT sql LIKE '%fk_pid%' FROM sqlite_schema WHERE name='c';
+.check '' '0'
+.testcase 2440
+CREATE TABLE c2(
+  id INTEGER PRIMARY KEY,
+  pid INT,
+  CONSTRAINT fk2 FOREIGN KEY(pid) REFERENCES p(id) DEFERRABLE INITIALLY DEFERRED
+);
+BEGIN;
+INSERT INTO c2 VALUES(1,5);
+SELECT tryeval('ALTER TABLE c2 DROP CONSTRAINT fk2');
+SELECT sql LIKE '%fk2%' FROM sqlite_schema WHERE name='c2';
+DELETE FROM c2;
+SELECT tryeval('ALTER TABLE c2 DROP CONSTRAINT fk2');
+SELECT sql LIKE '%fk2%' FROM sqlite_schema WHERE name='c2';
+COMMIT;
+.check '' '1' '' '0'
+.testcase 2450
+CREATE TABLE c3(
+  id INTEGER PRIMARY KEY,
+  pid INT CONSTRAINT fk3 REFERENCES p(id)
+);
+BEGIN;
+PRAGMA defer_foreign_keys=ON;
+INSERT INTO c3 VALUES(1,5);
+SELECT tryeval('ALTER TABLE c3 DROP CONSTRAINT fk3');
+SELECT sql LIKE '%fk3%' FROM sqlite_schema WHERE name='c3';
+DELETE FROM c3;
+COMMIT;
+PRAGMA defer_foreign_keys=OFF;
+.check '' '1'
+.endif /* capable('vtab') */
+
+#------------------------------------------------------------------------------
+# Bug 2026-11-27T14:08:29Z sqlite.org/bugs/info/9339356082c2140b
+# The coordinates of a geopoly are floats.  Differences between them can
+# be larger than FLT_MAX and must be computed using doubles.
+#
+.if capable('geopoly')
+.open :memory:
+.mode --reset list
+.testcase 2500
+WITH p(b) AS (
+  SELECT '[[-2e38,-2e38],[2e38,-2e38],[2e38,2e38],[-2e38,-2e38]]'
+)
+SELECT geopoly_area(b) BETWEEN 7.9e76 AND 8.1e76,
+       geopoly_overlap(b, b)
+  FROM p;
+.check '1|4'
+.testcase 2510
+WITH p(a, b) AS (
+  SELECT '[[-1e38,-1e38],[1e38,-1e38],[1e38,1e38],[-1e38,1e38],[-1e38,-1e38]]',
+         '[[-2e38,-2e38],[2e38,-2e38],[2e38,2e38],[-2e38,-2e38]]'
+)
+SELECT geopoly_overlap(a, b), geopoly_overlap(b, a), geopoly_within(a, b)
+  FROM p;
+.check '1|1|0'
+.testcase 2520
+WITH p(a, b) AS (
+  SELECT '[[-1e38,-1e38],[1e38,-1e38],[1e38,1e38],[-1e38,1e38],[-1e38,-1e38]]',
+         '[[-3e38,-3e38],[3e38,-3e38],[3e38,3e38],[-3e38,3e38],[-3e38,-3e38]]'
+)
+SELECT geopoly_area(a) BETWEEN 3.9e76 AND 4.1e76,
+       geopoly_area(b) BETWEEN 3.5e77 AND 3.7e77,
+       geopoly_within(a, b), geopoly_overlap(a, b)
+  FROM p;
+.check '1|1|1|2'
+.testcase 2530
+WITH p(b) AS (
+  SELECT '[[2e38,2e38],[-2e38,2e38],[-2e38,-2e38],[2e38,-2e38],[2e38,2e38]]'
+)
+SELECT geopoly_area(b) BETWEEN 1.5e77 AND 1.7e77
+  FROM p;
+.check '1'
+.testcase 2540
+WITH p(b) AS (
+  SELECT '[[-1e38,2e38],[-1e38,-2e38],[1e38,-2e38],[1e38,2e38],[-1e38,2e38]]'
+)
+SELECT geopoly_area(b) BETWEEN 7.9e76 AND 8.1e76
+  FROM p;
+.check '1'
+.endif
+
+#------------------------------------------------------------------------------
+# Bug 2026-11-27T14:33:07Z sqlite.org/bugs/info/e67f8e3c1adf1b8d
+# The strftime() %F, %G, %g and %Y formats must write negative years in the
+# same format as date() does.
+#
+.open :memory:
+.mode --reset list
+.testcase 2600
+SELECT strftime('%F', '0000-01-01', '-1 day'),
+       strftime('%Y', '0000-01-01', '-1 day'),
+       date(strftime('%F', '0000-01-01', '-1 day')),
+       date('0000-01-01', '-1 day');
+.check '-0001-12-31|-0001|-0001-12-31|-0001-12-31'
+.testcase 2610
+SELECT strftime('%G-%g-%V', '0000-01-01');
+.check '-0001-01-52'
+.testcase 2620
+SELECT strftime('%G-%g %F %Y', '-0123-06-15');
+.check '-0123-23 -0123-06-15 -0123'
+.testcase 2630
+SELECT strftime('%F %Y %G %g', '2026-11-28'),
+       strftime('%F %Y %G %g', '0000-01-01', '+3 days'),
+       strftime('%F %Y', '0099-06-15');
+.check '2026-11-28 2026 2026 26|0000-01-04 0000 0000 00|0099-06-15 0099'
+
+#------------------------------------------------------------------------------
+# Bug 2026-11-27T14:46:31Z sqlite.org/bugs/info/52724e5de4db4cd8
+# The key of the first row of json_tree(X,ROOT) must be the array index or
+# the decoded object label that ROOT resolves to.
+#
+.if capable('vtab')
+.open :memory:
+.mode --reset list
+.testcase 2700
+SELECT key, typeof(key), value FROM json_tree('[10,20,30]', '$[#-1]');
+.check '2|integer|30'
+.testcase 2710
+SELECT key, typeof(key), value FROM jsonb_tree('[10,20,30]', '$[#-2]');
+.check '1|integer|20'
+.testcase 2720
+SELECT path, key, value FROM json_tree('[[10,20,30]]', '$[0][#-1]');
+.check '$[0]|2|30'
+.testcase 2730
+SELECT key, value FROM json_tree('{"a\"b": 1}', '$."a\"b"');
+.check 'a"b|1'
+.testcase 2740
+SELECT key, value FROM json_tree('{"aAb": 1}', '$."aAb"');
+.check 'aAb|1'
+.testcase 2750
+SELECT key, value FROM json_tree('[10,[20,21],30]', '$[1]');
+.check '1|[20,21]' '0|20' '1|21'
+.testcase 2760
+SELECT key, value, fullkey FROM json_tree('{"a":[5,6,{"b":7}]}', '$.a[#-1]');
+.check '2|{"b":7}|$.a[#-1]' 'b|7|$.a[#-1].b'
+.testcase 2770
+SELECT key, typeof(key), value FROM json_tree('{"a":1}', '$');
+.check '|null|{"a":1}' 'a|text|1'
+.testcase 2780
+SELECT key, typeof(key), value FROM json_each('[10,20,30]', '$[#-1]');
+SELECT key, typeof(key), value FROM json_each('{"a":1}', '$.a');
+.check '|null|30' '|null|1'
+.endif /* capable('vtab') */
+
+#------------------------------------------------------------------------------
+# Bug 2026-11-27T14:35:03Z sqlite.org/bugs/info/9a659623806514ee
+# UPDATE ... FROM on a view that sets "rowid" must read the new rowid from
+# the correct column of the ephemeral table.
+#
+.open :memory:
+.mode --reset list --colsep ','
+.testcase 2800
+CREATE TABLE t1(a TEXT);
+INSERT INTO t1(rowid, a) VALUES(1, 'hello');
+CREATE TABLE t2(id INTEGER, new_id INTEGER, val TEXT);
+INSERT INTO t2 VALUES(1, 99, 'world');
+CREATE VIEW v AS SELECT a, rowid AS rid FROM t1;
+CREATE TRIGGER v_upd INSTEAD OF UPDATE ON v BEGIN
+  UPDATE t1 SET a = NEW.a WHERE rowid = OLD.rid;
+END;
+CREATE VIEW v3 AS SELECT rowid AS rid, a FROM t1;
+CREATE TRIGGER v3_upd INSTEAD OF UPDATE ON v3 BEGIN
+  UPDATE t1 SET a = NEW.a WHERE rowid = OLD.rid;
+END;
+.check
+.testcase 2801
+UPDATE v SET rowid = t2.new_id, a = t2.val FROM t2 WHERE v.rid = t2.id;
+SELECT rowid, a FROM t1;
+.check 1,world
+.testcase 2810
+UPDATE v3 SET rowid = t2.val, a = 'zzz' FROM t2 WHERE v3.rid = t2.id;
+.check --glob datatype mismatch
+.testcase 2811
+SELECT rowid, a FROM t1;
+.check 1,world
+.testcase 2820
+UPDATE t1 SET rowid = t2.new_id, a = t2.val||'2' FROM t2 WHERE t1.rowid=t2.id;
+SELECT rowid, a FROM t1;
+.check 99,world2
+
+# https://sqlite.org/bugs/forumpost/1346907a2a
+# FTS4 offsets() leaves the cursor unpositioned (and the row is later
+# returned a second time) if the first matching row has docid=0 and the
+# query uses a deferred/MSR phrase such as a NOT operand.
+#
+.if capable('fts4')
+.open :memory:
+CREATE VIRTUAL TABLE ft USING fts4(x);
+INSERT INTO ft(docid,x) VALUES(0,'apple cherry'),(1,'apple banana'),
+                              (2,'apple date');
+.if capable('ENABLE_FTS3_PARENTHESIS')
+.parameter set :q 'apple NOT banana'
+.else
+.parameter set :q 'apple -banana'
+.endif
+.testcase 2900
+SELECT docid, offsets(ft) FROM ft WHERE ft MATCH :q ORDER BY docid;
+.check <<END
+0,0 0 0 5
+2,0 0 0 5
+END
+.testcase 2910
+SELECT docid, offsets(ft) FROM ft WHERE ft MATCH :q;
+.check <<END
+0,0 0 0 5
+2,0 0 0 5
+END
+.parameter clear
+.endif /* capable('fts4') */
+
+# 2026-11-29 dbsqlfuzz finds
+#
+.if capable('vtab')  /* vtab required for ALTER TABLE */
+.open :memory:
+.testcase 3000
+CREATE TABLE t1(c);
+CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN UPDATE t1 SET c=max(c) OVER ();END;
+ALTER TABLE t1 RENAME TO t2;
+.check
+.open :memory:
+.testcase 3010
+CREATE TABLE t1(x);
+CREATE VIEW v1 AS WITH t3 AS(SELECT 1 FROM t2 WHERE(SELECT 1 FROM t1 JOIN t1 USING(x)))SELECT 1;
+ALTER TABLE t1 RENAME x TO y;
+.check
+.endif /* capable('vtab') */
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-29T00:13:40Z sqlite.org/bugs/info/dc9a77b6bec5f510
+# A subtype must not cross the boundary of a scalar subquery, even when the
+# row comes from an arm of a compound SELECT other than the last one.
+#
+.testcase 3100
+SELECT subtype(json('[]')), subtype((SELECT json('[]'))),
+       subtype((SELECT json('[]') UNION ALL SELECT 'plain'));
+.check 74,0,0
+.testcase 3110
+SELECT subtype((SELECT 'x' WHERE 0 UNION ALL SELECT json('[]')
+                UNION ALL SELECT 'plain')),
+       subtype((SELECT json('[]') UNION SELECT 'plain')),
+       subtype((SELECT json('[]') EXCEPT SELECT 'plain'));
+.check 0,0,0
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-29T00:09:37Z sqlite.org/bugs/info/b41be8d6b25fc313
+# A compound SELECT with a COLLATE on its ORDER BY is converted into a
+# subquery so that the COLLATE does not change which rows the compound
+# operator keeps.  This conversion was skipped inside a recursive CTE.
+#
+CREATE TABLE ct1(a TEXT);
+CREATE TABLE ct2(a TEXT);
+INSERT INTO ct1 VALUES('def');
+INSERT INTO ct2 VALUES('DEF');
+.testcase 3200
+WITH RECURSIVE c(x) AS (
+  SELECT a FROM (
+    SELECT a FROM ct1 EXCEPT SELECT a FROM ct2 ORDER BY a COLLATE nocase
+  )
+  UNION ALL
+  SELECT x FROM c WHERE 0
+)
+SELECT x FROM c;
+.check def
+.testcase 3210
+WITH RECURSIVE c(x) AS (
+  SELECT 1 WHERE 'def' IN (
+    SELECT a FROM ct1 EXCEPT SELECT a FROM ct2 ORDER BY a COLLATE nocase
+  )
+  UNION ALL
+  SELECT x FROM c WHERE 0
+)
+SELECT count(*) FROM c;
+.check 1
+.testcase 3220
+WITH RECURSIVE c(x) AS (
+  SELECT 1
+  UNION ALL
+  SELECT x+1 FROM c WHERE x<2 AND 'def' IN (
+    SELECT a FROM ct1 EXCEPT SELECT a FROM ct2 ORDER BY a COLLATE nocase
+  )
+)
+SELECT count(*) FROM c;
+.check 2
+
+# The ORDER BY of the recursive compound itself is not converted.  It
+# orders the queue.
+#
+.testcase 3230
+WITH RECURSIVE c(x) AS (
+  SELECT 'b' AS x
+  UNION
+  SELECT x||'a' AS x FROM c WHERE length(x)<3 ORDER BY x COLLATE nocase DESC
+)
+SELECT group_concat(x) FROM c;
+.check b,ba,baa
+
+#-----------------------------------------------------------------------------
+# Bugs 2026-11-29T00:20:32Z sqlite.org/bugs/info/d857900bc9835e5d and
+#      2026-11-29T00:28:21Z sqlite.org/bugs/info/e6a0253f0afd5ae5
+# An ON CONFLICT target must be rejected if one of its terms does not
+# match any column of the unique index.  This check also applies to a
+# target with 64 terms.  A target that is the same set of columns as the
+# index, though with different repetition counts, is accepted, because it
+# names the same uniqueness constraint.
+#
+CREATE TABLE ut(c0, c1, v);
+CREATE UNIQUE INDEX ui ON ut(
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0
+);
+INSERT INTO ut VALUES(1,1,0);
+.testcase 3300
+INSERT INTO ut VALUES(1,2,5) ON CONFLICT(
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c1
+) DO UPDATE SET v=99;
+.check --glob '*ON CONFLICT clause does not match any PRIMARY KEY*'
+.testcase 3310
+INSERT INTO ut VALUES(1,2,5) ON CONFLICT(
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0,
+  c0,c0,c0,c0,c0,c0,c0,c0
+) DO UPDATE SET v=99;
+SELECT v FROM ut;
+.check 99
+CREATE TABLE ut1(a, b, marker);
+CREATE UNIQUE INDEX ut1_idx ON ut1(a, a, b);
+INSERT INTO ut1 VALUES(1, 2, 0);
+.testcase 3320
+INSERT INTO ut1 VALUES(1, 2, 9) ON CONFLICT(a, b, b) DO UPDATE SET marker=101;
+SELECT marker FROM ut1;
+.check 101
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-29T00:31:53Z sqlite.org/bugs/info/a86f5a363d1c49c2
+# A JSON5-style floating-point value in a JSONB blob (type 6) must not have
+# a leading zero, just like a JSON-style floating-point value (type 5).
+#
+.testcase 3400
+SELECT json_valid(x'4630312e32',8),     -- float5 01.2
+       json_valid(x'562d30312e32',8),   -- float5 -01.2
+       json_valid(x'4630306535',8),     -- float5 00e5
+       json_valid(x'26302e',8),         -- float5 0.
+       json_valid(x'362d302e',8),       -- float5 -0.
+       json_valid(x'4530312e32',8),     -- float  01.2
+       json_valid(x'45302e3535',8);     -- float  0.55
+.check 0,0,0,1,1,0,1
+.testcase 3410
+SELECT json_error_position(x'4630312e32')>0, json_error_position(x'26302e');
+.check 1,0
+# An exponent must be preceded by a significand, even if the number is
+# negative.  Bug 2026-11-30T11:41:30Z sqlite.org/bugs/info/39df41426d582f06
+#
+.testcase 3420
+SELECT json_valid(x'256531',8),        -- float   e1
+       json_valid(x'352d6531',8),      -- float   -e1
+       json_valid(x'452d316531',8),    -- float   -1e1
+       json_valid(x'35316531',8),      -- float   1e1
+       json_valid(x'266531',8),        -- float5  e1
+       json_valid(x'362d6531',8),      -- float5  -e1
+       json_valid(x'462d316531',8),    -- float5  -1e1
+       json_valid(x'36316531',8),      -- float5  1e1
+       json_valid(x'562d312e6531',8);  -- float5  -1.e1
+.check 0,0,1,1,0,0,1,1,1
+.testcase 3430
+SELECT json_error_position(x'352d6531')>0, json_error_position(x'362d6531')>0,
+       json_error_position(x'452d316531');
+.check 1,1,0
+
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-30T11:48:23Z sqlite.org/bugs/info/238f87fc799b1a1e
+# An expression index on json(a) must not be used in place of json(a)
+# when the argument of a function that reads subtypes is wrapped in
+# a CAST or COLLATE operator, since the value read from the index has no
+# subtype.
+#
+.testcase 3500
+DROP TABLE IF EXISTS l;
+DROP TABLE IF EXISTS r;
+CREATE TABLE l(a TEXT);
+CREATE TABLE r(a TEXT);
+INSERT INTO l VALUES('[]');
+INSERT INTO r VALUES('[]');
+CREATE INDEX li ON l(json(a));
+.check
+.testcase 3501
+SELECT count(*) FROM l FULL OUTER JOIN r
+  ON json_array(CAST(json(l.a) AS TEXT)) = json_array(CAST(json(r.a) AS TEXT));
+.check 1
+.testcase 3510
+SELECT count(*) FROM l JOIN r
+  ON json_array(json(l.a) COLLATE binary) = json_array(json(r.a) COLLATE binary);
+.check 1
+.testcase 3520
+SELECT json_array(CAST(CAST(json(a) AS TEXT) COLLATE nocase AS TEXT)),
+       json_array(json(a)) FROM l;
+.check [[]],[[]]
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-30T11:44:55Z https://sqlite.org/bugs/info/d06659c8fb71cb3a
+#
+# Comments between GENERATED and ALWAYS (or before GENERATED) are ignored
+# and do not become part of the declared type of a generated column.
+#
+.open :memory:
+.testcase 3600
+CREATE TABLE g1(x INT, g GENERATED ALWAYS AS ('01'));
+CREATE TABLE g2(x INT, g GENERATED /* gap */ ALWAYS AS ('01'));
+CREATE TABLE g3(x INT, g TEXT /* a */ GENERATED -- b
+  ALWAYS AS ('01'));
+CREATE TABLE g4(x INT, g VARCHAR(10) GENERATED /* a */ ALWAYS /* b */ AS ('01'));
+CREATE TABLE g5(x INT, g generated always always AS ('01'));
+CREATE TABLE g6(x INT, g generated xalways AS ('01'));
+INSERT INTO g1(x) VALUES(1);
+INSERT INTO g2(x) VALUES(1);
+.check
+.testcase 3601
+SELECT typeof(g1.g), quote(g1.g), typeof(g2.g), quote(g2.g) FROM g1, g2;
+.check text,'01',text,'01'
+.if capable('vtab')
+.testcase 3610
+SELECT group_concat(format('[%s]', type), ' ') FROM pragma_table_xinfo
+ WHERE schema='main' AND arg IN ('g1','g2','g3','g4','g5','g6') AND name='g';
+.check [] [] [TEXT] [VARCHAR(10)] [generated always always] [generated xalways]
+.endif
+
+#-----------------------------------------------------------------------------
+# Bug 2026-11-27T17:55:01Z https://sqlite.org/bugs/forumpost/6ca2c31b54
+#
+# ON DELETE CASCADE with an AFTER DELETE trigger on the child table that
+# does RAISE(FAIL) causes the parent DELETE to fail with "FOREIGN KEY
+# constraint failed", but the statement is not rolled back. The parent
+# row is left deleted along with only some of the child rows.
+#
+.open :memory:
+.testcase 3700
+PRAGMA foreign_keys = ON;
+CREATE TABLE p(id INT PRIMARY KEY);
+CREATE TABLE c(id INT PRIMARY KEY, pid INT REFERENCES p(id) ON DELETE CASCADE);
+CREATE TRIGGER c_ad AFTER DELETE ON c BEGIN
+  SELECT RAISE(FAIL, 'stop');
+END;
+INSERT INTO p VALUES(1);
+INSERT INTO c VALUES(1, 1), (2, 1);
+BEGIN;
+.check
+.testcase 3701
+DELETE FROM p WHERE id = 1;
+.check --glob '*FOREIGN KEY constraint failed*'
+.testcase 3702
+COMMIT;
+SELECT count(*) FROM p;
+SELECT count(*) FROM c;
+PRAGMA foreign_key_check;
+.check 1 2
+
+#-----
+# Bug 2026-11-30T15:07:45Z sqlite.org/bugs/info/9ce8ee00221a03d7
+.if capable('fts5')
+.testcase 3800
+.open :memory:
+CREATE VIRTUAL TABLE vt_vcheck USING fts5(c0);
+EXPLAIN PRAGMA integrity_check;
+.check --glob '*VCheck*vt_vcheck*'
+.endif
+
+#---------------------------------------------------------------
+# Bug 2026-11-30T15:06:34Z sqlite.org/bugs/info/a62ee291957dba1d
+#
+# Do not allow CREATE INDEX on a shadow table with defensive on.
+#
+.if capable('rtree')
+.open -new test.db
+.testcase 3900
+CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1);
+.dbconfig defensive on
+.check defensive on
+.testcase 3910
+CREATE INDEX rt_i1 ON rt_node(data);
+.check --glob table rt_node may not be indexed
+.testcase 3911
+CREATE TEMP TABLE t1(a);
+CREATE INDEX t1a ON t1(a);
+CREATE TABLE main.t2(a UNIQUE, b);
+CREATE INDEX t2b ON t2(b);
+SELECT count(*) FROM sqlite_schema WHERE type='index';
+.check 2
+.testcase 3912
+.dbconfig defensive off
+CREATE INDEX rt_i1 ON rt_node(data);
+SELECT name FROM sqlite_schema WHERE name='rt_i1';
+.check defensive off rt_i1
+.open test.db
+.testcase 3913
+.dbconfig defensive on
+SELECT count(*) FROM rt;
+SELECT name FROM sqlite_schema WHERE name='rt_i1';
+.check defensive on 0 rt_i1
+.testcase 3914
+DROP INDEX rt_i1;
+SELECT count(*) FROM sqlite_schema WHERE name='rt_i1';
+.check 0
+.open :memory:
+.endif /* capable('rtree') */
+
+#-----------------------------------------------------------------------
+# Bug 2026-11-30T15:10:39Z sqlite.org/bugs/forumpost/167d037d55
+#
+# Heap use-after-free in fts3SegReaderNext() if a view that replaces the
+# %_stat shadow table runs optimize() on the same FTS4 table while a
+# MATCH query is reading pending terms.
+#
+.if capable('unsafe') AND capable('fts4') AND capable('rtree')
+.open :memory:
+.testcase 4000
+.dbconfig defensive off
+.check defensive off
+.testcase 4001
+PRAGMA trusted_schema=ON;
+CREATE TABLE flag(go INT);
+INSERT INTO flag VALUES(0);
+CREATE VIRTUAL TABLE rt USING rtree(id, x1, x2);
+DROP TABLE rt_node;
+CREATE VIEW rt_node AS
+  SELECT 1 AS nodeno,
+         CASE WHEN (SELECT optimize(ft) FROM ft LIMIT 1) IS NOT NULL
+              THEN X'00000000' ELSE X'00000000' END AS data;
+CREATE VIRTUAL TABLE ft USING fts4(x);
+INSERT INTO ft VALUES(replace(hex(zeroblob(5000)), '00', 'z'));
+INSERT INTO ft_segments(blockid, block)
+  SELECT 1, root FROM ft_segdir WHERE level = 0 AND idx = 0;
+UPDATE ft_segdir SET start_block = 1, leaves_end_block = 1, end_block = 1,
+       root = X'0101' WHERE level = 0 AND idx = 0;
+DROP TABLE ft_stat;
+CREATE VIEW ft_stat AS
+  SELECT 0 AS id,
+         CASE WHEN (SELECT go FROM flag) THEN
+           CASE WHEN rtreecheck('rt') IS NOT NULL THEN X'0204' ELSE X'0204' END
+         ELSE X'0204' END AS value;
+CREATE TRIGGER tr_stat INSTEAD OF INSERT ON ft_stat BEGIN
+  UPDATE flag SET go = 1;
+END;
+BEGIN;
+INSERT INTO ft VALUES('aaaa bbbb');
+.check
+.testcase 4010
+SELECT * FROM ft WHERE ft MATCH 'aaaa bbbb';
+COMMIT;
+SELECT 'ok';
+.check --glob '*ok'
+.endif /* capable('unsafe') AND capable('fts4') AND capable('rtree') */

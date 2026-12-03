@@ -9521,13 +9521,13 @@ static void vec1DistanceStats(sqlite3_context *ctx, Vec1Csr *pCsr){
   
       /* Find bucket and coarse error if applicable. */
       if( pMod->hdr.nBucket>1 ){
-        iBucket = vec1BestMatchSimple(
-            pMod->aCentroid, pMod->hdr.nBucket, aVec, nElem, &fCoarseError
-        );
         if( aTransform!=pTab->aTmpVec ){
           memcpy(pTab->aTmpVec, aTransform, nElem*sizeof_f32);
           aTransform = pTab->aTmpVec;
         }
+        iBucket = vec1BestMatchSimple(pMod->aCentroid, 
+            pMod->hdr.nBucket, aTransform, nElem, &fCoarseError
+        );
         if( pTab->mod.hdr.flags & VEC1_MODEL_RESIDUAL ){
           vec1SubInPlace(pTab->aTmpVec, &pMod->aCentroid[iBucket*nElem], nElem);
         }

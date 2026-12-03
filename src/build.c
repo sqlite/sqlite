@@ -974,6 +974,10 @@ void sqlite3DeleteTableGeneric(sqlite3 *db, void *pTable){
 }
 
 
+#ifndef SQLITE_OMIT_VIEW
+static void sqliteViewResetAll(sqlite3*,int);
+#endif
+
 /*
 ** Unlink the given table from the hash tables and the delete the
 ** table structure with all its indices and foreign keys.
@@ -990,6 +994,7 @@ void sqlite3UnlinkAndDeleteTable(sqlite3 *db, int iDb, const char *zTabName){
   pDb = &db->aDb[iDb];
   p = sqlite3HashInsert(&pDb->pSchema->tblHash, zTabName, 0);
   sqlite3DeleteTable(db, p);
+  sqliteViewResetAll(db, iDb);
   db->mDbFlags |= DBFLAG_SchemaChange;
 }
 
@@ -1623,18 +1628,23 @@ void sqlite3AddColumn(Parse *pParse, Token sName, Token sType){
   /* Because keywords GENERATE ALWAYS can be converted into identifiers
   ** by the parser, we can sometimes end up with a typename that ends
   ** with "generated always".  Check for this case and omit the surplus
-  ** text. */
+  ** text.  Tokenize the typename so that comments between the keywords
+  ** are handled correctly. */
+#ifndef SQLITE_OMIT_GENERATED_COLUMNS
   if( sType.n>=16 && sqlite3_strnicmp(sType.z+(sType.n-6),"always",6)==0 ){
-    u32 nType = sType.n - 6;
-    while( ALWAYS(nType>0) && sqlite3Isspace(sType.z[nType-1]) ) nType--;
-    if( nType>=9 && nType<(sType.n - 6)
-     && sqlite3_strnicmp(sType.z+(nType-9),"generated",9)==0
-     && (nType==9 || sqlite3Isspace(sType.z[nType-10]))
-    ){
-      sType.n = nType - 9;
-      while( sType.n>0 && sqlite3Isspace(sType.z[sType.n-1]) ) sType.n--;
+    int tk1 = 0, tk2 = 0;     /* Types of the last two tokens */
+    int e1 = 0, e2 = 0, e3 = 0;  /* Ends of the last three tokens */
+    u32 iTok = 0;
+    while( iTok<sType.n ){
+      int tk;
+      iTok += sqlite3GetToken((const u8*)&sType.z[iTok], &tk);
+      if( tk==TK_SPACE || tk==TK_COMMENT ) continue;
+      tk2 = tk1;  tk1 = tk;
+      e3 = e2;  e2 = e1;  e1 = iTok;
     }
+    if( tk1==TK_ALWAYS && tk2==TK_GENERATED ) sType.n = e3;
   }
+#endif
 
   /* Check for standard typenames.  For standard typenames we will
   ** set the Column.eType field rather than storing the typename after
@@ -3599,7 +3609,6 @@ void sqlite3CodeDropTable(Parse *pParse, Table *pTab, int iDb, int isView){
   }
   sqlite3VdbeAddOp4(v, OP_DropTable, iDb, 0, 0, pTab->zName, 0);
   sqlite3ChangeCookie(pParse, iDb);
-  sqliteViewResetAll(db, iDb);
 }
 
 /*
@@ -4204,12 +4213,13 @@ void sqlite3CreateIndex(
   pDb = &db->aDb[iDb];
 
   assert( pTab!=0 );
-  if( sqlite3StrNICmp(pTab->zName, "sqlite_", 7)==0
-       && db->init.busy==0
-       && pTblName!=0
-  ){
-    sqlite3ErrorMsg(pParse, "table %s may not be indexed", pTab->zName);
-    goto exit_create_index;
+  if( db->init.busy==0 ){
+    if( (sqlite3StrNICmp(pTab->zName, "sqlite_", 7)==0 && pTblName!=0)
+     || ((pTab->tabFlags & TF_Shadow)!=0 && sqlite3ReadOnlyShadowTables(db))
+    ){
+      sqlite3ErrorMsg(pParse, "table %s may not be indexed", pTab->zName);
+      goto exit_create_index;
+    }
   }
 #ifndef SQLITE_OMIT_VIEW
   if( IsView(pTab) ){

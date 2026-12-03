@@ -168,6 +168,8 @@ static void ieee754func(
     sqlite3_int64 m, e, a;
     double r;
     int isNeg = 0;
+    int rnd = 0;        /* Most significant bit shifted out of m */
+    int sticky = 0;     /* True if any lower bit shifted out was set */
     m = sqlite3_value_int64(argv[0]);
     e = sqlite3_value_int64(argv[1]);
 
@@ -187,8 +189,18 @@ static void ieee754func(
       return;
     }
     while( (m>>32)&0xffe00000 ){
+      sticky |= rnd;
+      rnd = (int)(m&1);
       m >>= 1;
       e++;
+    }
+    if( rnd && (sticky || (m&1)!=0) ){
+      /* Round to nearest, ties to even, as CAST(m AS REAL) does. */
+      m++;
+      if( m>>53 ){
+        m >>= 1;
+        e++;
+      }
     }
     while( m!=0 && ((m>>32)&0xfff00000)==0 ){
       m <<= 1;

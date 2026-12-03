@@ -194,6 +194,11 @@ static int testRecoverCmd(
         Tcl_SetObjResult(interp, Tcl_NewStringObj(zErr, -1));
       }
       res2 = sqlite3_recover_finish(pTest->p);
+      if( res2==SQLITE_MISUSE && res==SQLITE_OK ){
+        /* Called from within the xSql callback. The handle is still valid. */
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("SQLITE_MISUSE", -1));
+        break;
+      }
       assert( res2==res );
       if( res ) return TCL_ERROR;
       break;

@@ -3117,6 +3117,82 @@ T.g('sqlite3.oo1')
   })/*custom collation*/
 
 ////////////////////////////////////////////////////////////////////////
+  .t({
+    name: 'transaction()/savepoint() rethrow the callback error',
+    test: function(sqlite3){
+      /* Source:
+         https://github.com/rvullriede/sqlite/blob/79f83ad36bda0c23e991375fbc6051dd6fab8281/ext/wasm/tester1.c-pp.js
+
+         via https://sqlite.org/bugs/forumpost/970ffc0748
+      */
+      const db = new sqlite3.oo1.DB(':memory:');
+      const isAutocommit = ()=>0!==capi.sqlite3_get_autocommit(db);
+      const insertTooBig = ()=>{
+        db.exec("insert into t(a) values(randomblob(500000))");
+      };
+      const fail = ()=>{throw new Error("callback failed")};
+      try{
+        db.exec("create table t(a); create table u(a unique); "
+                +"insert into u values(1); pragma max_page_count=3");
+        /* SQLITE_FULL makes SQLite roll back the whole transaction
+           here, so there is nothing left to roll back. */
+        T.mustThrowMatching(()=>db.transaction(insertTooBig), capi.SQLITE_FULL)
+          .assert(isAutocommit())
+          .mustThrowMatching(()=>db.savepoint(insertTooBig), capi.SQLITE_FULL)
+          .assert(isAutocommit())
+          .mustThrowMatching(()=>db.savepoint(()=>db.savepoint(insertTooBig)),
+                             capi.SQLITE_FULL)
+          .assert(isAutocommit())
+          .mustThrowMatching(()=>db.transaction(()=>db.savepoint(insertTooBig)),
+                             capi.SQLITE_FULL)
+          .assert(isAutocommit());
+        /* ON CONFLICT ROLLBACK does the same without any pragma. */
+        const insertDuplicate = ()=>{
+          db.exec("insert or rollback into u values(1)");
+        };
+        T.mustThrowMatching(()=>db.transaction(insertDuplicate),
+                            capi.SQLITE_CONSTRAINT_UNIQUE)
+          .assert(isAutocommit())
+          .mustThrowMatching(()=>db.savepoint(insertDuplicate),
+                             capi.SQLITE_CONSTRAINT_UNIQUE)
+          .assert(isAutocommit());
+        /* A top-level savepoint is rolled back and released. */
+        T.mustThrowMatching(()=>db.savepoint(()=>{
+          db.exec("insert into t(a) values(1)");
+          fail();
+        }), "callback failed")
+          .assert(isAutocommit())
+          .assert(0===db.selectValue("select count(*) from t"));
+        /* A savepoint which is still open is rolled back, leaving the
+           enclosing transaction and its own rows open. */
+        db.transaction(()=>{
+          db.exec("insert into t(a) values(0)");
+          T.mustThrowMatching(()=>db.savepoint(()=>{
+            db.exec("insert into t(a) values(1)");
+            fail();
+          }), "callback failed")
+            .assert(!isAutocommit())
+            .assert(1===db.selectValue("select count(*) from t"));
+        });
+        /* A failing rollback must not replace the callback's error. */
+        db.transaction(()=>{
+          T.mustThrowMatching(()=>db.savepoint(()=>{
+            db.exec("release oo1");
+            fail();
+          }), "callback failed")
+            .assert(!isAutocommit());
+        });
+        T.mustThrowMatching(()=>db.transaction(()=>{
+          db.close();
+          fail();
+        }), "callback failed");
+      }finally{
+        db.close();
+      }
+    }
+  })/*transaction()/savepoint() rethrow the callback error*/
+
+////////////////////////////////////////////////////////////////////////
   .t('Close db', function(sqlite3){
     T.assert(this.db).assert(wasm.isPtr(this.db.pointer));
     //wasm.sqlite3__wasm_db_reset(this.db); // will leak virtual tables!

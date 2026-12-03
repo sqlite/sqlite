@@ -4267,7 +4267,7 @@ do_test 35.0 {
 
 do_catchsql_test 35.1 {
   SELECT * FROM t1 WHERE t1 MATCH 'e*';
-} {1 {fts5: missing row 14 from content table 'main'.'t1_content'}}
+} {1 {fts5: corruption in table "t1"}}
 
 #-------------------------------------------------------------------------
 reset_db
@@ -8544,7 +8544,7 @@ do_test 59.0 {
 
 do_catchsql_test 59.1 {
   SELECT (matchinfo(591,t1)) FROM t1 WHERE t1 MATCH 'e*e'
-} {0 {}}
+} {1 {fts5: corruption in table "t1"}}
 
 #-------------------------------------------------------------------------
 do_test 60.0 {
@@ -10421,11 +10421,11 @@ do_test 70.0 {
 
 do_catchsql_test 70.1 {
   SELECT snippet(ttt, -1, '', '','','>')FROM ttt('e* NOT ee*e* NOT ee*');
-} {1 {database disk image is malformed}}
+} {1 {fts5: corruption in table "ttt"}}
 
 do_catchsql_test 70.2 {
   SELECT snippet(ttt, -1, '', '','',13)FROM ttt('e* NOT ee*e* NOT ee*')
-} {1 {database disk image is malformed}}
+} {1 {fts5: corruption in table "ttt"}}
 
 #-------------------------------------------------------------------------
 reset_db
@@ -14592,7 +14592,7 @@ do_catchsql_test 74.0.5 {
 
 do_catchsql_test 74.1 {
   SELECT rowid, quote(matchinfo(t1,'pxyb<s')) FROM t1 WHERE t1 MATCH 'e*';
-} {1 {unrecognized matchinfo flag: <}}
+} {1 {fts5: corruption in table "t1"}}
 
 #-------------------------------------------------------------------------
 reset_db
@@ -14795,7 +14795,7 @@ do_test 75.0 {
 
 do_catchsql_test 75.1 {
   SELECT rowid, quote(matchinfo(t1,'pcxybs')) FROM t1 WHERE t1 MATCH 'e*';
-} {1 {database disk image is malformed}}
+} {1 {fts5: corruption in table "t1"}}
 
 #-------------------------------------------------------------------------
 reset_db
