@@ -1,5 +1,5 @@
-C Clarify\sdocumentation\sto\ssay\sthat\san\sSQLITE_LIMIT_PARSER_DEPTH\ssmaller\nthan\sthe\sinitial\sparser\sstack\ssize\sof\s50\sis\snot\senforced.\n[bugs:/info/2026-12-03T13:14:52Z|Bug\s2026-12-03T13:14:52Z]
-D 2026-12-03T14:37:00.099
+C When\sgenerating\schangesets\sand\spatchsets,\shave\sthe\ssession\smodule\sconsider\sprimary\skey\svalues\sto\srefer\sto\sthe\ssame\srow\sonly\sif\sthey\shave\sthe\ssame\stype\sand\sbyte-for-byte\sidentical\scontent.\sReport\s[bugs:/info/2026-11-20T00:59:38Z\s2026-11-20T00:59:38Z].
+D 2026-12-03T14:47:41.265
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -543,11 +543,11 @@ F ext/rtree/visual01.txt e9c2564083bcd30ec51b07f881bffbf0e12b50a3f6fced0c222c5c1
 F ext/session/changeset.c 7cbfc2fff110620b4f55199393fea7f9046eea1c4f89193d3a0cde51ed49a408
 F ext/session/changesetfuzz.c 227076ab0ae4447d742c01ee88a564da6478bbf26b65108bf8fac9cd8b0b24aa
 F ext/session/changesetfuzz1.test 15b629004e58d5ffcc852e6842a603775bb64b1ce51254831f3d12b113b616cd
-F ext/session/session1.test 92b00d3a91bd950d6fd7d6d8ce758bef8cd64334390b4a74d7012074510a1e7a x
+F ext/session/session1.test e588e15654e61cea145d4eebca8a61543b9c5bdebb4427068aa05179c198b524 x
 F ext/session/session2.test ee83bb973b9ce17ccce4db931cdcdae65eb40bbb22089b2fe6aa4f6be3b9303f
 F ext/session/session3.test 2cc1629cfb880243aec1a7251145e07b78411d851b39b2aa1390704550db8e6a
 F ext/session/session4.test ad0ddaaddb9a99dac433d83fc6674aae2af072b8f57e63a6b3f2d76f1a66e98c
-F ext/session/session5.test 716bc6fafd625ce60dfa62ae128971628c1a1169
+F ext/session/session5.test f3593d41e9524310c0d93b8736ba482871dd546c9fccdce5ad5d704095ef8672
 F ext/session/session6.test 5de15376e887b709935001e47bdc22754318d3f4240e2bd2cd738c292cc637a9
 F ext/session/session8.test 326f3273abf9d5d2d7d559eee8f5994c4ea74a5d935562454605e6607ee29904
 F ext/session/session9.test ce2b898aa4caf0e492b57c29cb707224e0a33479e4f019785a81828273143ba5
@@ -581,15 +581,15 @@ F ext/session/sessioninvert.test 7ccb7609a2c11e4e13e606df439bf3d484ba8e455d0bd3a
 F ext/session/sessionmem.test f2a735db84a3e9e19f571033b725b0b2daf847f3f28b1da55a0c1a4e74f1de09
 F ext/session/sessionnoact.test 2cf060c12a7a23e663f0ec796561e58638c5c10a846653d37be886414b06ddc9
 F ext/session/sessionnoop.test a9366a36a95ef85f8a3687856ebef46983df399541174cb1ede2ee53b8011bc7
-F ext/session/sessionnoop2.test d04828b23d2ed6a97c9444ae8b9f83180a2228737fc860e0d70bb766dfb85db5
+F ext/session/sessionnoop2.test 9ba273cf61a4e15ea6526f732503a91c8550e313358e24ebb77427c2fb48b1df
 F ext/session/sessionrebase.test 702378bdcb5062f1106e74457beca8797d09c113a81768734a58b197b5b334e2
 F ext/session/sessionrebase2.test 6946c5df7ab15f8cf792b36418da2777dca9781e0dac8296c674c3096ffed3b2
 F ext/session/sessionrowid.test 85187c2f1b38861a5844868126f69f9ec62223a03449a98a80600a44396f7363
 F ext/session/sessionsize.test 8fcf4685993c3dbaa46a24183940ab9f5aa9ed0d23e5fb63bfffbdb56134b795
 F ext/session/sessionstat1.test 5e718d5888c0c49bbb33a7a4f816366db85f59f6a4f97544a806421b85dc2dec
 F ext/session/sessionwor.test 6fd9a2256442cebde5b2284936ae9e0d54bde692d0f5fd009ecef8511f4cf3fc
-F ext/session/sqlite3session.c 322fc5977d29fca720f02a8b8aa874ddec63528ba2c800b0a7c8f0e2a65a433f
-F ext/session/sqlite3session.h ca7c4422c1514a95056cc8d333217df6b1829d39058126b1de85d10cd62d7a9c
+F ext/session/sqlite3session.c d6800e01ebb7e921511bf66ed69443ab31d9b063e665385c87e8dda024ddb6ae
+F ext/session/sqlite3session.h e9a27401716dd6dc85b254d0d9e8c5c92fb5c5da9cc2ed2c76c5890c3419ce48
 F ext/session/test_session.c b30b1ecbb042d08f42406eb4fcfb2efef9609507e1b6b04b0a1ea4cb0a3cffe3
 F ext/vec1/Makefile 791bd52e40d5b65026c63c8778dbdfc6d66083457ee50cf873d6483d98f43437
 F ext/vec1/Makefile.msc 66fbdf78ebb987bdbe646e3b1c895fc8785e14c50666f6694b840a0cdd3b7f9e
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 47477642663c5d0f2643bd1cbf43d03a96b7012bd3cc3f4ff1468e6cabfb0e8b
-R 0a9d4698d8b7459c1b828ebb63cc3c0e
-U drh
-Z 2dd5dfe9db75c40c6a307612035c23bc
+P 16ca9c30491c1dfbae2dbe6148eadbc5a507da28e9d5793c7db13c61cd4ff6e7
+R 319f69d5c2b914937d0be2b909b75cdb
+U dan
+Z 93e1b7cb266604121ab39f46dc175677
 # Remove this line to create a well-formed Fossil manifest.
