@@ -37,10 +37,10 @@ struct bytecodevtab_cursor {
   int needFinalize;          /* Cursors owns pStmt and must finalize it */
   int showSubprograms;       /* Provide a listing of subprograms */
   Op *aOp;                   /* Operand array */
-  char *zP4;                 /* Rendered P4 value */
   const char *zType;         /* tables_used.type */
   const char *zSchema;       /* tables_used.schema */
   const char *zName;         /* tables_used.name */
+  sqlite3_value *pArg;       /* Value of the stmt column */
   Mem sub;                   /* Subprograms */
 };
 
@@ -127,8 +127,6 @@ static int bytecodevtabOpen(sqlite3_vtab *p, sqlite3_vtab_cursor **ppCursor){
 ** Clear all internal content from a bytecodevtab cursor.
 */
 static void bytecodevtabCursorClear(bytecodevtab_cursor *pCur){
-  sqlite3_free(pCur->zP4);
-  pCur->zP4 = 0;
   sqlite3VdbeMemRelease(&pCur->sub);
   sqlite3VdbeMemSetNull(&pCur->sub);
   if( pCur->needFinalize ){
@@ -139,6 +137,8 @@ static void bytecodevtabCursorClear(bytecodevtab_cursor *pCur){
   pCur->zType = 0;
   pCur->zSchema = 0;
   pCur->zName = 0;
+  sqlite3_value_free(pCur->pArg);
+  pCur->pArg = 0;
 }
 
 /*
@@ -159,10 +159,6 @@ static int bytecodevtabNext(sqlite3_vtab_cursor *cur){
   bytecodevtab_cursor *pCur = (bytecodevtab_cursor*)cur;
   bytecodevtab *pTab = (bytecodevtab*)cur->pVtab;
   int rc;
-  if( pCur->zP4 ){
-    sqlite3_free(pCur->zP4);
-    pCur->zP4 = 0;
-  }
   if( pCur->zName ){
     pCur->zName = 0;
     pCur->zType = 0;
@@ -203,6 +199,10 @@ static int bytecodevtabColumn(
   bytecodevtab_cursor *pCur = (bytecodevtab_cursor*)cur;
   bytecodevtab *pVTab = (bytecodevtab*)cur->pVtab;
   Op *pOp = pCur->aOp + pCur->iAddr;
+  if( ((Vdbe*)pCur->pStmt)->expired==1 ){
+    sqlite3_result_text(ctx, "schema change", -1, SQLITE_STATIC);
+    return SQLITE_SCHEMA;
+  }
   if( pVTab->bTablesUsed ){
     if( i==4 ){
       i = 8;
@@ -269,20 +269,20 @@ static int bytecodevtabColumn(
     case 4:   /* p3 */
       sqlite3_result_int(ctx, pOp->p3);
       break;
-    case 5:   /* p4 */
-    case 7:   /* comment */
-      if( pCur->zP4==0 ){
-        pCur->zP4 = sqlite3VdbeDisplayP4(pVTab->db, pOp);
-      }
+    case 5:    /* p4 */
+    case 7: {  /* comment */
+      char *zP4 = sqlite3VdbeDisplayP4(pVTab->db, pOp);
       if( i==5 ){
-        sqlite3_result_text(ctx, pCur->zP4, -1, SQLITE_STATIC);
+        sqlite3_result_text(ctx, zP4, -1, sqlite3_free);
       }else{
 #ifdef SQLITE_ENABLE_EXPLAIN_COMMENTS
-        char *zCom = sqlite3VdbeDisplayComment(pVTab->db, pOp, pCur->zP4);
+        char *zCom = sqlite3VdbeDisplayComment(pVTab->db, pOp, zP4);
         sqlite3_result_text(ctx, zCom, -1, sqlite3_free);
 #endif
+        sqlite3_free(zP4);
       }
       break;
+    }
     case 6:     /* p5 */
       sqlite3_result_int(ctx, pOp->p5);
       break;
@@ -293,7 +293,7 @@ static int bytecodevtabColumn(
       if( pCur->iRowid==pCur->iAddr+1 ){
         break;  /* Result is NULL for the main program */
       }else if( aOp[0].p4.z!=0 ){
-         sqlite3_result_text(ctx, aOp[0].p4.z+3, -1, SQLITE_STATIC);
+         sqlite3_result_text(ctx, aOp[0].p4.z+3, -1, SQLITE_TRANSIENT);
       }else{
          sqlite3_result_text(ctx, "(FK)", 4, SQLITE_STATIC);
       }
@@ -315,19 +315,23 @@ static int bytecodevtabColumn(
 #endif
 
     case 20:  /* tables_used.type */
-      sqlite3_result_text(ctx, pCur->zType, -1, SQLITE_STATIC);
+      sqlite3_result_text(ctx, pCur->zType, -1, SQLITE_TRANSIENT);
       break;
     case 21:  /* tables_used.schema */
-      sqlite3_result_text(ctx, pCur->zSchema, -1, SQLITE_STATIC);
+      sqlite3_result_text(ctx, pCur->zSchema, -1, SQLITE_TRANSIENT);
       break;
     case 22:  /* tables_used.name */
-      sqlite3_result_text(ctx, pCur->zName, -1, SQLITE_STATIC);
+      sqlite3_result_text(ctx, pCur->zName, -1, SQLITE_TRANSIENT);
       break;
     case 23:  /* tables_used.wr */
       sqlite3_result_int(ctx, 
           pOp->opcode==OP_OpenWrite ||
           pOp->opcode==OP_Clear ||
           pOp->opcode==OP_Destroy);
+      break;
+    default:
+      assert( i==11 || i==25 );
+      sqlite3_result_value(ctx, pCur->pArg);
       break;
   }
   return SQLITE_OK;
@@ -364,6 +368,8 @@ static int bytecodevtabFilter(
   pCur->iAddr = 0;
   pCur->showSubprograms = idxNum==0;
   assert( argc==1 );
+  pCur->pArg = sqlite3_value_dup(argv[0]);
+  if( pCur->pArg==0 ) return SQLITE_NOMEM;
   if( sqlite3_value_type(argv[0])==SQLITE_TEXT ){
     const char *zSql = (const char*)sqlite3_value_text(argv[0]);
     if( zSql==0 ){
@@ -400,18 +406,22 @@ static int bytecodevtabBestIndex(
   int rc = SQLITE_CONSTRAINT;
   struct sqlite3_index_constraint *p;
   bytecodevtab *pVTab = (bytecodevtab*)tab;
-  int iBaseCol = pVTab->bTablesUsed ? 4 : 10;
+  int iSubprogCol = pVTab->bTablesUsed ? 4 : 8;
+  int iStmtCol = pVTab->bTablesUsed ? 5 : 11;
   pIdxInfo->estimatedCost = (double)100;
   pIdxInfo->estimatedRows = 100;
   pIdxInfo->idxNum = 0;
   for(i=0, p=pIdxInfo->aConstraint; i<pIdxInfo->nConstraint; i++, p++){
     if( p->usable==0 ) continue;
-    if( p->op==SQLITE_INDEX_CONSTRAINT_EQ && p->iColumn==iBaseCol+1 ){
+    if( p->op==SQLITE_INDEX_CONSTRAINT_EQ && p->iColumn==iStmtCol
+     && rc!=SQLITE_OK
+    ){
+      /* Use only the first stmt=? constraint.  SQLite checks any others. */
       rc = SQLITE_OK;
       pIdxInfo->aConstraintUsage[i].omit = 1;
       pIdxInfo->aConstraintUsage[i].argvIndex = 1;
     }
-    if( p->op==SQLITE_INDEX_CONSTRAINT_ISNULL && p->iColumn==iBaseCol ){
+    if( p->op==SQLITE_INDEX_CONSTRAINT_ISNULL && p->iColumn==iSubprogCol ){
       pIdxInfo->aConstraintUsage[i].omit = 1;
       pIdxInfo->idxNum = 1;
     }

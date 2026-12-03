@@ -15,7 +15,7 @@
 **
 ** USAGE:
 **
-** This source file exports a single symbol which is the name of a
+** The primary interface exported by this source file is the following
 ** function:
 **
 **   int vfstrace_register(
@@ -64,6 +64,15 @@
 ** notation, or by specifying the trace VFS as the 4th parameter to
 ** sqlite3_open_v2() or by making the trace VFS be the default (by setting
 ** the 5th parameter of vfstrace_register() to 1).
+**
+** A trace VFS can be removed and its memory released by calling:
+**
+**   void vfstrace_unregister(const char *zTraceName);
+**
+** The application must close every database connection that uses the
+** trace VFS before calling vfstrace_unregister().  Unregistering a trace
+** VFS that is still in use results in undefined behavior, typically a
+** use-after-free the next time any such connection accesses its files.
 **
 **
 ** ENABLING VFSTRACE IN A COMMAND-LINE SHELL
@@ -1201,6 +1210,10 @@ int vfstrace_register(
 /*
 ** Look for the named VFS.  If it is a TRACEVFS, then unregister it
 ** and delete it.
+**
+** The caller must ensure that no database connection is still using
+** the trace VFS.  This routine does not check, and any later use of
+** the deleted VFS by such a connection is a use-after-free.
 */
 void vfstrace_unregister(const char *zTraceName){
   sqlite3_vfs *pVfs = sqlite3_vfs_find(zTraceName);

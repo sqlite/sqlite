@@ -732,6 +732,13 @@ SELECT * FROM tbl1;
 INSERT INTO new_table VALUES('hello!',10);
 INSERT INTO new_table VALUES('goodbye',20);
 END
+.testcase 705
+VALUES(123,'xyz'),(1e300*1e300,-1e300*1e300),(NULL,9e999*0.0);
+.check <<END
+INSERT INTO new_table VALUES(123,'xyz');
+INSERT INTO new_table VALUES(9.0e+999,-9.0e+999);
+INSERT INTO new_table VALUES(NULL,NULL);
+END
 .testcase 710
 .mode insert new_table --titles on
 SELECT * FROM tbl1;
@@ -1312,3 +1319,10 @@ Error: .mode box --border xyzzy
 Error:                    ^--- unknown border
 Error: should be auto, off, or on
 END
+
+# 2026-11-28 jatom mode
+#
+.testcase 2000
+.mode --reset jatom
+VALUES(123,'four',5.6,null,1e300*1e300,-1e300*1e300,0.0*9e999);
+.check 123,"four",5.6,null,9.0e+999,-9.0e+999,null

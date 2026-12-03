@@ -551,7 +551,8 @@ Expr *sqlite3VectorFieldSubexpr(Expr *pVector, int i){
   assert( i<sqlite3ExprVectorSize(pVector) || pVector->op==TK_ERROR );
   if( sqlite3ExprIsVector(pVector) ){
     assert( pVector->op2==0 || pVector->op==TK_REGISTER );
-    if( pVector->op==TK_SELECT || pVector->op2==TK_SELECT ){
+    if( pVector->op==TK_SELECT || NEVER(pVector->op2==TK_SELECT) ){
+                               /* ^^^^^-- Due to checkin 0dbe70f24e */
       assert( ExprUseXSelect(pVector) );
       return pVector->x.pSelect->pEList->a[i].pExpr;
     }else{
@@ -680,8 +681,18 @@ static int exprVectorRegister(
   u8 op = pVector->op;
   assert( op==TK_VECTOR || op==TK_REGISTER || op==TK_SELECT || op==TK_ERROR );
   if( op==TK_REGISTER ){
-    *ppExpr = sqlite3VectorFieldSubexpr(pVector, iField);
-    return pVector->iTable+iField;
+    if( pVector->op2==TK_SELECT ){
+      /* A sub-select that has already been coded into registers (e.g. the
+      ** LHS of a BETWEEN or the base expression of a CASE).  Handle it
+      ** in the same way as the TK_SELECT case below, so that the
+      ** collation sequence of the sub-select result expression is not
+      ** used.  */
+      op = TK_SELECT;
+      regSelect = pVector->iTable;
+    }else{
+      *ppExpr = sqlite3VectorFieldSubexpr(pVector, iField);
+      return pVector->iTable+iField;
+    }
   }
   if( op==TK_SELECT ){
     assert( ExprUseXSelect(pVector) );
@@ -4206,10 +4217,18 @@ int sqlite3CodeSubselect(Parse *pParse, Expr *pExpr){
   }
   sqlite3VdbeScanStatusRange(v, addrExplain, addrExplain, -1);
 
-  if( dest.eDest==SRT_Mem 
-   && sqlite3ExprCanReturnSubtype(pParse, pSel->pEList->a[0].pExpr) 
-  ){
-    sqlite3VdbeAddOp1(v, OP_ClrSubtype, rReg);
+  if( dest.eDest==SRT_Mem ){
+    if( pSel->pPrior!=0 /* <-- see note 1      see note 2 --v          */
+     || sqlite3ExprCanReturnSubtype(pParse, pSel->pEList->a[0].pExpr)
+    ){
+      /*  1.  Always run OP_ClrSubtype on a compound.  The cost is minimal,
+      **      it doesn't happen that often, and it is easier than checking
+      **      sqlite3ExprCanReturnSubtype() for every arm of the compound.
+      **  2.  We only check the first column, because functions cannot take
+      **      row-values as an argument and hence other subtypes don't matter
+      */
+      sqlite3VdbeAddOp1(v, OP_ClrSubtype, rReg);
+    }
   }
 
   /* Subroutine return */
@@ -7814,7 +7833,12 @@ static int analyzeAggregate(Walker *pWalker, Expr *pExpr){
         assert( mxTerm <= SMXV(i16) );
         for(i=0; i<pAggInfo->nFunc; i++, pItem++){
           if( NEVER(pItem->pFExpr==pExpr) ) break;
-          if( sqlite3ExprCompare(0, pItem->pFExpr, pExpr, -1)==0 ){
+          if( sqlite3ExprCompare(0, pItem->pFExpr, pExpr, -1)==0
+           && ExprHasProperty(pItem->pFExpr, EP_SubtArg)
+                == ExprHasProperty(pExpr, EP_SubtArg)
+          ){
+            /* Only reuse identical aggregate exprs, where the EP_SubtArg bit
+            ** part of the meaning of "identical". */
             break;
           }
         }

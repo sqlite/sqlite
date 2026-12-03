@@ -293,5 +293,100 @@ do_catchsql_test 7.3 {
   PRAGMA integrity_check
 } {1 {database disk image is malformed}}
 
+# An overflow cell near the end of a page, and an overflow pointer that
+# is past the end of the database.  An in-place UPDATE must report
+# corruption without reading beyond the page or growing the file.
+#
+# Turn off auto_vacuum so that page 2 is the root page of table t.
+#
+# Test 8.1 builds a cell with a 98-byte local payload.  Move it so that
+# the local payload ends "nShift" bytes after the end of the page.  The
+# 4-byte pointer to the first overflow page follows the local payload, so
+# only a shift of -4 or less leaves room for it.
+#
+proc build_db8 {nShift} {
+  catch {db close}
+  forcedelete test.db
+  sqlite3 db test.db
+  db eval {
+    PRAGMA auto_vacuum=0;
+    PRAGMA page_size=512;
+    CREATE TABLE t(id INTEGER PRIMARY KEY, a INT, b BLOB);
+    INSERT INTO t VALUES(1, 42, zeroblob(600));
+  }
+  db close
+  set pc [expr 0x[hexio_read test.db [expr 512+8] 2]]
+  set nCopy [expr {3+98+4}]
+  set new [expr {512-3-98+$nShift}]
+  set cell [hexio_read test.db [expr {512+$pc}] [expr {$nCopy}]]
+  hexio_write test.db [expr {512+$new}] $cell
+  hexio_write test.db [expr {512+5}] [format %04x $new]
+  hexio_write test.db [expr {512+8}] [format %04x $new]
+  sqlite3 db test.db
+}
+set upd8 {
+  UPDATE t SET a=a+1, b=CAST(replace(hex(zeroblob(300)),'0','A') AS BLOB)
+   WHERE id=1;
+}
+foreach {tn nShift res} {
+  1 -4  {0 {}}
+  2 -3  {1 {database disk image is malformed}}
+  3 -2  {1 {database disk image is malformed}}
+  4 -1  {1 {database disk image is malformed}}
+  5  0  {1 {database disk image is malformed}}
+  6  1  {1 {database disk image is malformed}}
+} {
+  do_test 8.1.$tn {
+    build_db8 $nShift
+    catchsql $upd8
+  } $res
+  do_test 8.1.$tn.size {
+    file size test.db
+  } 1536
+}
+
+# The pointer to the first overflow page, or the pointer from one overflow
+# page to the next, is larger than the size of the database file.
+#
+foreach {tn iPage nBlob nLocal bPast} {
+  1 0  600 98 0
+  2 1 1000 39 0
+  3 0  600 98 1
+} {
+  reset_db
+  do_execsql_test 8.2.$tn.0 {
+    PRAGMA auto_vacuum=0;
+    PRAGMA page_size=512;
+    CREATE TABLE t(id INTEGER PRIMARY KEY, a INT, b BLOB);
+    INSERT INTO t VALUES(1, 42, zeroblob($nBlob));
+  }
+  do_test 8.2.$tn.1 {
+    db close
+    set pc [expr 0x[hexio_read test.db [expr 512+8] 2]]
+    # The cell has a 3-byte header and nLocal bytes of local payload.  The
+    # overflow content fits on one page for the first case and two for
+    # the second.
+    if {$iPage==0} {
+      set off [expr {512+$pc+3+$nLocal}]
+    } else {
+      set pgno [expr 0x[hexio_read test.db [expr 512+$pc+3+$nLocal] 4]]
+      set off [expr {512*($pgno-1)}]
+    }
+    if {$bPast} {
+      # Point to the page just past the end of the database.
+      set bogus [format %08x [expr {[file size test.db]/512 + 1}]]
+    } else {
+      set bogus 00ffffff
+    }
+    hexio_write test.db $off $bogus
+    sqlite3 db test.db
+    catchsql "
+      UPDATE t SET b=CAST(replace(hex(zeroblob($nBlob/2)),'0','A') AS BLOB)
+    "
+  } {1 {database disk image is malformed}}
+  do_test 8.2.$tn.2 {
+    expr {[file size test.db] < 10000}
+  } {1}
+}
 
 finish_test

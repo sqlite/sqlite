@@ -2065,7 +2065,8 @@ proc launch_another_job {iJob} {
     set fd [open "|$TRG(runcmd) 2>@1" r]
     cd $pwd
 
-    fconfigure $fd -blocking false -translation binary
+    fconfigure $fd -blocking false -translation binary -encoding utf-8
+    catch {fconfigure $fd -profile replace}
     fileevent $fd readable [list script_input_ready $fd $iJob $job(jobid)]
   }
 

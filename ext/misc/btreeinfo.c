@@ -144,6 +144,7 @@ static int binfoConnect(
   assert( rc==SQLITE_OK || pTab==0 );
   if( pTab ){
     pTab->db = db;
+    sqlite3_vtab_config(db, SQLITE_VTAB_DIRECTONLY);
   }
   *ppVtab = (sqlite3_vtab*)pTab;
   return rc;
@@ -286,10 +287,11 @@ static int binfoCompute(sqlite3 *db, int pgno, BinfoCursor *pCsr){
   int nCell;
   int iCell;
 
-  rc = sqlite3_prepare_v2(db, 
-           "SELECT data FROM sqlite_dbpage('main') WHERE pgno=?1", -1,
+  rc = sqlite3_prepare_v2(db,
+           "SELECT data FROM sqlite_dbpage WHERE pgno=?1 AND schema=?2", -1,
            &pStmt, 0);
   if( rc ) return rc;
+  sqlite3_bind_text(pStmt, 2, pCsr->zSchema, -1, SQLITE_STATIC);
   pCsr->depth = 1;
   while(1){
     sqlite3_bind_int(pStmt, 1, pgno);
@@ -382,6 +384,10 @@ static int binfoColumn(
     }
     case BINFO_COLUMN_DEPTH: {
       sqlite3_result_int(ctx, pCsr->depth);
+      break;
+    }
+    case BINFO_COLUMN_SZPAGE: {
+      sqlite3_result_int(ctx, pCsr->szPage);
       break;
     }
     case BINFO_COLUMN_SCHEMA: {

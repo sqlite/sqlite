@@ -460,6 +460,22 @@ INSERT INTO "drop"("a-b",b,"123") VALUES(1,2.5,'three');
 INSERT INTO "drop"("a-b",b,"123") VALUES(x'424c4f42',NULL,'Ἀμήν');
 /* 2 rows inserted */
 }
+do_test 1.87 {
+  set result "\n[db format -style insert -multiinsert 100 \
+      -rowcount on {SELECT a FROM t1}]"
+} {
+INSERT INTO tab VALUES(1),
+  (x'424c4f42');
+/* 2 rows inserted */
+}
+do_test 1.88 {
+  set result "\n[db format -style insert -multiinsert 1 \
+      -rowcount on {SELECT a FROM t1}]"
+} {
+INSERT INTO tab VALUES(1);
+INSERT INTO tab VALUES(x'424c4f42');
+/* 2 rows inserted */
+}
 
 do_test 1.90 {
   set result "\n[db format -style json {SELECT * FROM t1}]"
