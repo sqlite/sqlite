@@ -904,12 +904,13 @@ static int deltaparsevtabNext(sqlite3_vtab_cursor *cur){
   const char *z;
   int i = 0;
 
-  pCur->iCursor = pCur->iNext;
-  if( pCur->iCursor >= pCur->nDelta ){
-    pCur->eOp = DELTAPARSE_OP_ERROR;
-    pCur->iNext = pCur->nDelta;
+  if( pCur->eOp==DELTAPARSE_OP_CHECKSUM || pCur->eOp==DELTAPARSE_OP_ERROR ){
+    /* A CHECKSUM or ERROR row is always the last row */
+    pCur->eOp = DELTAPARSE_OP_EOF;
     return SQLITE_OK;
   }
+  pCur->iCursor = pCur->iNext;
+  assert( pCur->iCursor<=pCur->nDelta );
   z = pCur->aDelta + pCur->iCursor;
   i = pCur->nDelta - pCur->iCursor;
   pCur->a1 = deltaGetInt(&z, &i);
@@ -917,18 +918,24 @@ static int deltaparsevtabNext(sqlite3_vtab_cursor *cur){
     case '@': {
       z++;
       i--;
-      if( pCur->iNext>=pCur->nDelta ){
+      pCur->a2 = deltaGetInt(&z, &i);
+      if( i<=0 || z[0]!=',' ){
+        /* ERROR: copy command not terminated by ',' */
         pCur->eOp = DELTAPARSE_OP_ERROR;
-        pCur->iNext = pCur->nDelta;
         break;
       }
-      pCur->a2 = deltaGetInt(&z, &i);
       pCur->eOp = DELTAPARSE_OP_COPY;
       pCur->iNext = PTR_DIFF(&z[1],pCur->aDelta);
       break;
     }
     case ':': {
       z++;
+      i--;
+      if( pCur->a1>(unsigned int)i ){
+        /* ERROR: insert count exceeds size of delta */
+        pCur->eOp = DELTAPARSE_OP_ERROR;
+        break;
+      }
       pCur->a2 = (unsigned int)(z - pCur->aDelta);
       pCur->eOp = DELTAPARSE_OP_INSERT;
       pCur->iNext = PTR_DIFF(&z[pCur->a1],pCur->aDelta);
@@ -940,14 +947,14 @@ static int deltaparsevtabNext(sqlite3_vtab_cursor *cur){
       break;
     }
     default: {
-      if( pCur->iNext==pCur->nDelta ){
-        pCur->eOp = DELTAPARSE_OP_EOF;
-      }else{
-        pCur->eOp = DELTAPARSE_OP_ERROR;
-        pCur->iNext = pCur->nDelta;
-      }
+      /* ERROR: unknown delta operator or unterminated delta */
+      pCur->eOp = DELTAPARSE_OP_ERROR;
       break;
     }
+  }
+  if( pCur->eOp==DELTAPARSE_OP_ERROR ){
+    pCur->a1 = (unsigned int)PTR_DIFF(z,pCur->aDelta);
+    pCur->iNext = pCur->nDelta;
   }
   return SQLITE_OK;
 }
@@ -1008,7 +1015,7 @@ static int deltaparsevtabRowid(sqlite3_vtab_cursor *cur, sqlite_int64 *pRowid){
 */
 static int deltaparsevtabEof(sqlite3_vtab_cursor *cur){
   deltaparsevtab_cursor *pCur = (deltaparsevtab_cursor*)cur;
-  return pCur->eOp==DELTAPARSE_OP_EOF || pCur->iCursor>=pCur->nDelta;
+  return pCur->eOp==DELTAPARSE_OP_EOF;
 }
 
 /*
@@ -1025,7 +1032,8 @@ static int deltaparsevtabFilter(
   deltaparsevtab_cursor *pCur = (deltaparsevtab_cursor *)pVtabCursor;
   const char *a;
   int i = 0;
-  pCur->eOp = DELTAPARSE_OP_ERROR;
+  pCur->eOp = DELTAPARSE_OP_EOF;
+  pCur->iCursor = 0;
   if( idxNum!=1 ){
     return SQLITE_OK;
   }
@@ -1047,8 +1055,10 @@ static int deltaparsevtabFilter(
   pCur->eOp = DELTAPARSE_OP_SIZE;
   pCur->a1 = deltaGetInt(&a, &i);
   if( i<=0 || a[0]!='\n' ){
+    /* ERROR: size integer not terminated by "\n" */
     pCur->eOp = DELTAPARSE_OP_ERROR;
-    pCur->a1 = pCur->a2 = 0;
+    pCur->a1 = (unsigned int)PTR_DIFF(a,pCur->aDelta);
+    pCur->a2 = 0;
     pCur->iNext = pCur->nDelta;
     return SQLITE_OK;
   }

@@ -36,3 +36,51 @@ SELECT x,op,a1,a2 FROM t1, delta_parse(d);
 │ x'010101' │ CHECKSUM │ 33686016 │ NULL      │
 ╰───────────┴──────────┴──────────┴───────────╯
 END
+
+# Bug 6697a7a0eb: Malformed deltas must end with an ERROR row.
+#
+.testcase 200
+SELECT rowid, op, a1, a2 FROM delta_parse(X'310A323A41');
+.check <<END
+╭───────┬───────┬────┬──────╮
+│ rowid │  op   │ a1 │  a2  │
+╞═══════╪═══════╪════╪══════╡
+│     0 │ SIZE  │  1 │ NULL │
+│     2 │ ERROR │  4 │ NULL │
+╰───────┴───────┴────┴──────╯
+END
+.testcase 210
+SELECT rowid, op, a1, a2 FROM delta_parse(X'310A31403021');
+.check <<END
+╭───────┬───────┬────┬──────╮
+│ rowid │  op   │ a1 │  a2  │
+╞═══════╪═══════╪════╪══════╡
+│     0 │ SIZE  │  1 │ NULL │
+│     2 │ ERROR │  5 │ NULL │
+╰───────┴───────┴────┴──────╯
+END
+.testcase 220
+SELECT rowid, op, a1, a2 FROM delta_parse(X'310A313A41');
+.check <<END
+╭───────┬────────┬────┬───────╮
+│ rowid │   op   │ a1 │  a2   │
+╞═══════╪════════╪════╪═══════╡
+│     0 │ SIZE   │  1 │ NULL  │
+│     2 │ INSERT │  1 │ x'41' │
+│     5 │ ERROR  │  5 │ NULL  │
+╰───────┴────────┴────┴───────╯
+END
+.testcase 230
+CREATE TABLE t2(x,d);
+INSERT INTO t2 VALUES(1, X'310A313A413B'), (2, X'31');
+SELECT x, p.rowid, op, a1 FROM t2, delta_parse(d) AS p ORDER BY x;
+.check <<END
+╭───┬───────┬──────────┬────╮
+│ x │ rowid │    op    │ a1 │
+╞═══╪═══════╪══════════╪════╡
+│ 1 │     0 │ SIZE     │  1 │
+│ 1 │     2 │ INSERT   │  1 │
+│ 1 │     5 │ CHECKSUM │  0 │
+│ 2 │     0 │ ERROR    │  1 │
+╰───┴───────┴──────────┴────╯
+END
