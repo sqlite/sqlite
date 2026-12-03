@@ -2531,7 +2531,7 @@ static void fts5SegIterReverse(Fts5Index *p, Fts5SegIter *pIter){
     pIter->iLeafPgno = pgnoLast;
     if( p->rc==SQLITE_OK ){
       iOff = fts5LeafFirstRowidOff(pLast);
-      if( iOff>pLast->szLeaf ){
+      if( iOff>=pLast->szLeaf ){
         FTS5_CORRUPT_ITER(p, pIter);
         return;
       }

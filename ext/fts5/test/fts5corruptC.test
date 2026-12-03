@@ -1529,5 +1529,26 @@ do_catchsql_test 13.1 {
   SELECT rowid FROM ft_off WHERE ft_off MATCH '{a d} : apple';
 } {1 {fts5: corruption in table "ft_off"}}
 
+# Forum post bcf6c5634b. The first-rowid offset in the page header of the
+# last leaf is equal to the leaf-content boundary (szLeaf). An ascending
+# scan reports corruption, but a descending scan used to return rowid 1.
+#
+reset_db
+do_execsql_test 14.0 {
+  CREATE VIRTUAL TABLE t USING fts5(x);
+  INSERT INTO t(rowid, x) VALUES(1, printf('%.*c', 104, 'a'));
+  UPDATE t_data SET block=x'000000000101010001010102' WHERE id=10;
+  INSERT INTO t_data(id, block)
+    VALUES(137438953474, CAST(x'005a005a' || zeroblob(86) AS BLOB));
+}
+db close
+sqlite3 db test.db
+do_catchsql_test 14.1 {
+  SELECT rowid FROM t(printf('%.*c', 104, 'a')) ORDER BY rowid ASC;
+} {1 {database disk image is malformed}}
+do_catchsql_test 14.2 {
+  SELECT rowid FROM t(printf('%.*c', 104, 'a')) ORDER BY rowid DESC;
+} {1 {fts5: corruption on page 2, segment 1, table "t"}}
+
 sqlite3_fts5_may_be_corrupt 0
 finish_test
