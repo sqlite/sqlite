@@ -1,5 +1,5 @@
-C Fix\stest\sfile\sfts5bigtok2.test\sso\sthat\sit\sworks\swith\s"Apple"\srelease\sbuilds.
-D 2026-12-03T20:32:07.913
+C Fix\sshellB.test\sso\sthat\sit\sworks\son\sWindows-ARM.
+D 2026-12-03T21:45:30.274
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1228,7 +1228,7 @@ F test/fossildelta.clitest 47885f9004dbb7eb36a2040e6ffd6a844a72e40d4243e0a88163e
 F test/fp-speed-1.c 34a2fe8dc30d0b24bb3e7c16efca0a30452287da6caff7dde86eef882db155a4
 F test/fp-speed-2.c 15830b061832bb51f68f0985cf7a06f4f5d49eb25cc399854f1ff60d6a878ee9
 F test/fpconv1.test 400d7f7525839592290d643726baf199d8df1b4eb05716674eeea28268582ec2
-F test/fpdigits.clitest 159feacc63cce0aa893315fcb153dc5991baa78a177422bbf5820bca946508d6
+F test/fpdigits.clitest a2e06eec3690af9ef889a8efe18ba1b6c79d9901a819e9c28b509ff6c9847d4a
 F test/fptest01.sql 4d4f5ffee0183b6ded89ffc515e21d319ddbc0821874bec27d5e209f4c907fb0
 F test/fts-9fd058691.test 78b887e30ae6816df0e1fed6259de4b5a64ad33c
 F test/fts3.test 672a040ea57036fb4b6fdc09027c18d7d24ab654
@@ -1749,7 +1749,7 @@ F test/shell7.test fcb3642e4a7750bb3571456299f39b723bcb3281f6310745a5cdd3dff7316
 F test/shell8.test 70571e6a2f1fc12ad6efa59c7d3b3030233734a7955562aedc97a6f1d9197ecb
 F test/shell9.test c0e8871061a92151450b3332279a893b516fa73a6c46d4f51a0998407cbf8c89
 F test/shellA.test 2b3f716c2c34daf4c4f9ea8ceda3eb89b7ddeb3920b66780a16bbd0cfee4c507
-F test/shellB.test b033726d2f3f06889c31cec3ba744747aaba3289172a86bd05ec81ff7e30536a
+F test/shellB.test df634679fed395ef8a501d74958e97bab1c296665d5a30bfb0bdf82f791f6de4
 F test/shmlock.test 9f1f729a7fe2c46c88b156af819ac9b72c0714ac6f7246638a73c5752b5fd13c
 F test/shortread1.test bb591ef20f0fd9ed26d0d12e80eee6d7ac8897a3
 F test/show_speedtest1_rtree.tcl 32e6c5f073d7426148a6936a0408f4b5b169aba5
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P cd7fffe07aeef5c28c5260f735c1926b5f0c97794a30573688667087b480c9a4
-R 6a4683661afa2e0f4b39ae5c78ad77d4
-U dan
-Z bf16c73772ef0d575336650534c1be05
+P c98e0aeacb524ba120868eabd200967b03b9035f983b00e330806c367bbef76a
+R 2fbabbcd3bc48249438fa40a93c882a8
+U drh
+Z de96aa3c8015ea88b3dbc270b42c7105
 # Remove this line to create a well-formed Fossil manifest.
