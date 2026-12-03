@@ -3063,6 +3063,13 @@ qrf_reinit:
       break;
     }
   }
+  if( p->spec.zFpFmt==0
+   && (p->spec.eText==QRF_TEXT_Sql || p->spec.eText==QRF_TEXT_Json)
+  ){
+    /* If the output mode is quoted SQL or Json, add the zero-pad flag
+    ** so that infinity is rendered as "9.0e+999" and NaN as "null" */
+    p->spec.zFpFmt = "%!0.17g";
+  }
   if( p->spec.eEsc==QRF_Auto ){
     if( p->spec.eText==QRF_TEXT_Csv ){
       p->spec.eEsc = QRF_ESC_Off;
@@ -3283,8 +3290,10 @@ int sqlite3_format_query_result(
                                 qrf.nRow, zPlural);
             break;
           case QRF_STYLE_Insert:
-            sqlite3_str_appendf(qrf.pOut,"/* %lld row%s inserted */\n",
-                                qrf.nRow, zPlural);
+            /* Terminate any pending multi-row INSERT first */
+            sqlite3_str_appendf(qrf.pOut,"%s/* %lld row%s inserted */\n",
+                                qrf.u.nIns ? ";\n" : "", qrf.nRow, zPlural);
+            qrf.u.nIns = 0;
             break;
         }
       }

@@ -720,6 +720,7 @@ static void sha3QueryFunc(
   int rc;
   int n;
   const char *z;
+  const char *zStart;         /* Start of the current SQL statement */
   SHA3Context cx;
   int iSize;
   int isRecursive = 0;
@@ -743,10 +744,12 @@ static void sha3QueryFunc(
     return;
   }
   while( zSql[0] ){
+    zStart = zSql;
     rc = sqlite3_prepare_v2(db, zSql, -1, &pStmt, &zSql);
     if( rc ){
-      char *zMsg = sqlite3_mprintf("error SQL statement [%s]: %s",
-                                   zSql, sqlite3_errmsg(db));
+      char *zMsg = sqlite3_mprintf("error SQL statement [%.*s]: %s",
+                                   (int)(zSql-zStart), zStart,
+                                   sqlite3_errmsg(db));
       sqlite3_finalize(pStmt);
       sqlite3_result_error(context, zMsg, -1);
       sqlite3_free(zMsg);
@@ -775,8 +778,14 @@ static void sha3QueryFunc(
         sha3UpdateFromValue(&cx, sqlite3_column_value(pStmt,i));
       }
     }
-    sqlite3_finalize(pStmt);
+    rc = sqlite3_finalize(pStmt);
     sqlite3_set_clientdata(db, "sha3_query()", 0, 0);
+    if( rc ){
+      /* Do not return a hash for a query that failed */
+      sqlite3_result_error(context, sqlite3_errmsg(db), -1);
+      sqlite3_result_error_code(context, rc);
+      return;
+    }
   }
   if( isRecursive ){
     sqlite3_result_error(context, "recursive use of sha3_query()", -1);

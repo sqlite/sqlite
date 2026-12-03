@@ -189,4 +189,66 @@ do_execsql_test 6.10 {
     END;
 } {i}
 
+#-------------------------------------------------------------------------
+# Report https://sqlite.org/bugs/forumpost/3dee63f643
+#
+reset_db
+
+do_execsql_test 7.1.1 {
+  SELECT (SELECT 'ABC' COLLATE nocase) = 'abc'
+} {0}
+do_execsql_test 7.1.2 {
+  SELECT ('ABC' COLLATE nocase) = 'abc'
+} {1}
+
+do_execsql_test 7.2.1 {
+  SELECT ( (SELECT 'ABC' COLLATE nocase), 555 ) = ('abc', 555)
+} {0}
+do_execsql_test 7.2.2 {
+  SELECT ( SELECT 'ABC' COLLATE nocase, 555 ) = ('abc', 555)
+} {0}
+do_execsql_test 7.2.3 {
+  SELECT ( ('ABC' COLLATE nocase), 555) = ('abc', 555)
+} {1}
+
+do_execsql_test 7.3.1 {
+  SELECT CASE (SELECT 'ABC' COLLATE nocase) WHEN 'abc' THEN 1 ELSE 0 END
+} {0}
+do_execsql_test 7.3.2 {
+  SELECT CASE ('ABC' COLLATE nocase) WHEN 'abc' THEN 1 ELSE 0 END
+} {1}
+
+do_execsql_test 7.4.1 {
+  SELECT 
+  CASE ((SELECT 'ABC' COLLATE nocase), 555) WHEN ('abc', 555) THEN 1 ELSE 0 END
+} {0}
+do_execsql_test 7.4.2 {
+  SELECT 
+  CASE (('ABC' COLLATE nocase), 555) WHEN ('abc', 555) THEN 1 ELSE 0 END
+} {1}
+do_execsql_test 7.4.3 {
+  SELECT 
+  CASE (SELECT 'ABC' COLLATE nocase, 555) WHEN ('abc', 555) THEN 1 ELSE 0 END
+} {0}
+
+do_execsql_test 7.5.1 {
+  SELECT (SELECT 'ABC' COLLATE nocase) BETWEEN 'aaa' AND 'ccc'
+} {0}
+do_execsql_test 7.5.2 {
+  SELECT ('ABC' COLLATE nocase) BETWEEN 'aaa' AND 'ccc'
+} {1}
+
+do_execsql_test 7.6.1 {
+  SELECT ( (SELECT 'ABC' COLLATE nocase), 1) BETWEEN ('aaa',1) AND ('ccc',1)
+} {0}
+do_execsql_test 7.6.2 {
+  SELECT ( SELECT 'ABC' COLLATE nocase, 1) BETWEEN ('aaa',1) AND ('ccc',1)
+} {0}
+do_execsql_test 7.6.3 {
+  SELECT ( 'ABC' COLLATE nocase, 1) BETWEEN ('aaa',1) AND ('ccc',1)
+} {1}
+
 finish_test
+
+
+

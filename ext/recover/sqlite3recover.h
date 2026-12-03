@@ -44,7 +44,10 @@
 ** before it is finished by passing the sqlite3_recover handle to
 ** sqlite3_recover_finish(). This is not an error, but the final state
 ** of the output database, or the results of running the partial script
-** delivered to the SQL callback, are undefined.
+** delivered to the SQL callback, are undefined.  To abandon a recovery
+** operation from within the xSql callback, return non-zero from the
+** callback and then call sqlite3_recover_finish() after
+** sqlite3_recover_step() or sqlite3_recover_run() returns.
 */
 
 #ifndef _SQLITE_RECOVER_H
@@ -238,6 +241,10 @@ int sqlite3_recover_errcode(sqlite3_recover*);
 ** passed to this function are undefined.
 **
 ** This function returns the same value as sqlite3_recover_errcode().
+**
+** The sqlite3_recover_step(), sqlite3_recover_run(), and
+** sqlite3_recover_finish() functions must not be called from within the
+** xSql callback.  If they are, they do nothing and return SQLITE_MISUSE.
 */
 int sqlite3_recover_finish(sqlite3_recover*);
 

@@ -1018,7 +1018,7 @@ int sqlite3_step(sqlite3_stmt *pStmt){
         v->rc = rc = sqlite3ApiExit(db, rc);
       } else {
         v->zErrMsg = 0;
-        v->rc = rc = SQLITE_NOMEM_BKPT;
+        v->rc = rc = sqlite3ApiExit(db, SQLITE_NOMEM_BKPT);
       }
       break;
     }
@@ -2182,6 +2182,7 @@ int sqlite3_stmt_explain(sqlite3_stmt *pStmt, int eMode){
     rc = sqlite3Reprepare(v);
     if( rc ){
       v->explain = savedMode;
+      rc = sqlite3ApiExit(v->db, rc);
     }else{
       v->haveEqpOps = eMode==2;
     }

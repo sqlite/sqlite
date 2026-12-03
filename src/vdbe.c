@@ -777,6 +777,7 @@ static SQLITE_NOINLINE int vdbeColumnFromOverflow(
      || pCache->iCol!=iCol
      || pCache->cacheStatus!=cacheStatus
      || pCache->colCacheCtr!=colCacheCtr
+     || pCache->iType!=t
      || pCache->iOffset!=sqlite3BtreeOffset(pC->uc.pCursor)
     ){
       if( pCache->pCValue ) sqlite3RCStrUnref(pCache->pCValue);
@@ -790,6 +791,7 @@ static SQLITE_NOINLINE int vdbeColumnFromOverflow(
       pCache->iCol = iCol;
       pCache->cacheStatus = cacheStatus;
       pCache->colCacheCtr = colCacheCtr;
+      pCache->iType = t;
       pCache->iOffset = sqlite3BtreeOffset(pC->uc.pCursor);
     }else{
       pBuf = pCache->pCValue;
@@ -4446,6 +4448,9 @@ case OP_ReadCookie: {               /* out2 */
 case OP_SetCookie: {
   Db *pDb;
 
+  if( pOp->p2==BTREE_SCHEMA_VERSION && db->pParse ){
+    goto abort_due_to_schema_busy;
+  }
   sqlite3VdbeIncrWriteCounter(p, 0);
   assert( pOp->p2<SQLITE_N_BTREE_META );
   assert( pOp->p1>=0 && pOp->p1<db->nDb );
@@ -7216,6 +7221,7 @@ case OP_Destroy: {     /* out2 */
   int iMoved;
   int iDb;
 
+  if( db->pParse ) goto abort_due_to_schema_busy;
   sqlite3VdbeIncrWriteCounter(p, 0);
   assert( p->readOnly==0 );
   assert( pOp->p1>1 );
@@ -7449,6 +7455,9 @@ case OP_ParseSchema: {
   char *zSql;
   InitData initData;
 
+  /* OP_SetCookie runs first and checks for a pending prepare */
+  if( NEVER(db->pParse) ) goto abort_due_to_schema_busy;
+
   /* Any prepared statement that invokes this opcode will hold mutexes
   ** on every btree.  This is a prerequisite for invoking
   ** sqlite3InitCallback().
@@ -7530,6 +7539,7 @@ case OP_ParseSchema: {
 */
 case OP_LoadAnalysis: {
   assert( pOp->p1>=0 && pOp->p1<db->nDb );
+  if( db->pParse ) goto abort_due_to_schema_busy;
   rc = sqlite3AnalysisLoad(db, pOp->p1);
   if( rc ) goto abort_due_to_error;
   break; 
@@ -7545,6 +7555,7 @@ case OP_LoadAnalysis: {
 ** schema consistent with what is on disk.
 */
 case OP_DropTable: {
+  if( db->pParse ) goto abort_due_to_schema_busy;
   sqlite3VdbeIncrWriteCounter(p, 0);
   sqlite3UnlinkAndDeleteTable(db, pOp->p1, pOp->p4.z);
   break;
@@ -7559,6 +7570,8 @@ case OP_DropTable: {
 ** schema consistent with what is on disk.
 */
 case OP_DropIndex: {
+  /* OP_Destroy runs first and checks for a pending prepare */
+  if( NEVER(db->pParse) ) goto abort_due_to_schema_busy;
   sqlite3VdbeIncrWriteCounter(p, 0);
   sqlite3UnlinkAndDeleteIndex(db, pOp->p1, pOp->p4.z);
   break;
@@ -7573,6 +7586,8 @@ case OP_DropIndex: {
 ** schema consistent with what is on disk.
 */
 case OP_DropTrigger: {
+  /* OP_SetCookie runs first and checks for a pending prepare */
+  if( NEVER(db->pParse) ) goto abort_due_to_schema_busy;
   sqlite3VdbeIncrWriteCounter(p, 0);
   sqlite3UnlinkAndDeleteTrigger(db, pOp->p1, pOp->p4.z);
   break;
@@ -8695,6 +8710,7 @@ case OP_VCreate: {
 ** of that table.
 */
 case OP_VDestroy: {
+  if( db->pParse ) goto abort_due_to_schema_busy;
   db->nVDestroy++;
   rc = sqlite3VtabCallDestroy(db, pOp->p1, pOp->p4.z);
   db->nVDestroy--;
@@ -9758,5 +9774,16 @@ abort_due_to_interrupt:
 
 abort_due_to_expired:
   rc = SQLITE_SCHEMA;
+  goto abort_due_to_error;
+
+  /* Jump to here if this statement tries to change the in-memory schema
+  ** while some other statement is being prepared, for example from within
+  ** a virtual table xBestIndex method.  The statement being prepared might
+  ** hold pointers to the schema objects that would be changed.
+  */
+abort_due_to_schema_busy:
+  sqlite3VdbeError(p,
+     "cannot change the schema while another statement is being prepared");
+  rc = SQLITE_ERROR;
   goto abort_due_to_error;
 }

@@ -96,4 +96,30 @@ do_test 1.4 {
   catchsql { INSERT INTO t1(t1) VALUES('merge=1,2') }
 } {1 {database disk image is malformed}}
 
+# The number of bytes of leaf data in end_block is the most positive
+# 64-bit integer (or its negation, as stored for a partial segment).
+# Appending more leaf data to the segment overflows the counter.
+#
+# Bug report 10128831e5.
+#
+do_test 1.5 {
+  make_table
+  db eval {
+    UPDATE t1_segdir
+       SET end_block=CAST(end_block AS INTEGER)||' 9223372036854775807'
+     WHERE level=1;
+  }
+  catchsql { INSERT INTO t1(t1) VALUES('merge=1,2') }
+} {1 {database disk image is malformed}}
+
+do_test 1.6 {
+  make_table
+  db eval {
+    UPDATE t1_segdir
+       SET end_block=CAST(end_block AS INTEGER)||' -9223372036854775807'
+     WHERE level=1;
+  }
+  catchsql { INSERT INTO t1(t1) VALUES('merge=1,2') }
+} {1 {database disk image is malformed}}
+
 finish_test

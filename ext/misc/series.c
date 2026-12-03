@@ -548,7 +548,7 @@ static int seriesFilter(
         double r = sqlite3_value_double(argv[iArg++]);
         if( r==seriesCeil(r)
          && r>=(double)SMALLEST_INT64
-         && r<=(double)LARGEST_INT64
+         && r<(double)LARGEST_INT64
         ){
           iMin = iMax = seriesRealToI64(r);
         }else{
@@ -563,9 +563,12 @@ static int seriesFilter(
           goto series_no_rows;
         }else if( sqlite3_value_numeric_type(argv[iArg])==SQLITE_FLOAT ){
           double r = sqlite3_value_double(argv[iArg++]);
-          if( r<=(double)SMALLEST_INT64 ){
+          /* (double)LARGEST_INT64 is 2**63, which is larger than any
+          ** integer.  (double)SMALLEST_INT64 is exactly -2**63 and is
+          ** handled by the general case. */
+          if( r<(double)SMALLEST_INT64 ){
             iMin = SMALLEST_INT64;
-          }else if( r>(double)LARGEST_INT64 ){
+          }else if( r>=(double)LARGEST_INT64 ){
             goto series_no_rows;
           }else{
             iMin = seriesRealToI64(seriesCeil(r));
@@ -592,7 +595,7 @@ static int seriesFilter(
           double r = sqlite3_value_double(argv[iArg++]);
           if( r>=(double)LARGEST_INT64 ){
             iMax = LARGEST_INT64;
-          }else if( r<=(double)SMALLEST_INT64 ){
+          }else if( r<(double)SMALLEST_INT64 ){
             goto series_no_rows;
           }else{
             iMax = seriesRealToI64(seriesFloor(r));

@@ -48,5 +48,41 @@ for {set ii 1} {$ii<$nSqlCall} {incr ii} {
   } {1 {callback returned an error - 4}}
 }
 
+#-------------------------------------------------------------------------
+# The finish, step, and run APIs must refuse to run from within the xSql
+# callback.  The handle remains usable afterwards.
+#
+reset_db
+do_execsql_test 2.0 {
+  CREATE TABLE t1(a, b);
+  INSERT INTO t1 VALUES(1, 2), (3, 4);
+}
+
+foreach {tn zCall} {
+  1 finish
+  2 step
+  3 run
+} {
+  proc sql_reenter {sql} {
+    if {$::bReenter==0} {
+      set ::bReenter 1
+      set ::reenterRes [$::R $::zCall]
+    }
+    return 0
+  }
+  set bReenter 0
+  do_test 2.$tn.1 {
+    set ::zCall $zCall
+    set ::R [sqlite3_recover_init_sql db main sql_reenter]
+    $::R run
+  } {0}
+  do_test 2.$tn.2 {
+    set ::reenterRes
+  } [lindex {SQLITE_MISUSE 21 21} [expr {$tn-1}]]
+  do_test 2.$tn.3 {
+    $::R finish
+  } {}
+}
+
 
 finish_test

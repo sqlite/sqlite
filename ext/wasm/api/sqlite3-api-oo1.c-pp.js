@@ -855,6 +855,19 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
   util.disposers.db.push(__oo1NativeDisposerDB);
   util.disposers.stmt.push(__oo1NativeDisposerStmt);
 
+  /**
+     Helper for DB.transaction() and DB.savepoint(). If (sqlite3*)
+     dbPtr is truthy and not in autocommit mode, sqlite3_exec()'s the
+     given SQL code (rollback command(s)). See bugs:970ffc0748 for why
+     this exists.
+  */
+  const __tryToRollBack = (dbPtr, sql)=>{
+    if( dbPtr && !capi.sqlite3_get_autocommit(dbPtr) ){
+      try{ capi.sqlite3_exec(dbPtr, sql, null, null, null) }
+      catch(e){/*ignored - we're already propagating an exception*/}
+    }
+  };
+
   DB.prototype = {
     /** Returns true if this db handle is open, else false. */
     isOpen: function(){
@@ -1711,7 +1724,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
        rolls back or commits the transaction, depending on whether the
        callback throws. The callback is passed this db object as its
        only argument. On success, returns the result of the
-       callback. Throws on error.
+       callback. Throws or propagates an exception on error.
 
        Transactions may not be nested, so this will throw if it is
        called recursively. For nested transactions, use the
@@ -1740,7 +1753,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
         this.exec("COMMIT");
         return rc;
       }catch(e){
-        this.exec("ROLLBACK");
+        __tryToRollBack(this.pointer, "ROLLBACK");
         throw e;
       }
     },
@@ -1760,7 +1773,8 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
         this.exec("RELEASE oo1");
         return rc;
       }catch(e){
-        this.exec("ROLLBACK to SAVEPOINT oo1; RELEASE SAVEPOINT oo1");
+        __tryToRollBack(this.pointer,
+                        "ROLLBACK to SAVEPOINT oo1; RELEASE SAVEPOINT oo1");
         throw e;
       }
     },
