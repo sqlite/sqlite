@@ -46,6 +46,10 @@ static void incrAggFunctionDepth(Expr *pExpr, int N){
   }
 }
 
+/* Forward references */
+static void resolveSetOneExprSubtypeArg(Expr*, int);
+static void resolveSetExprSubtypeArg(ExprList*, int);
+
 /*
 ** Turn the pExpr expression into an alias for the iCol-th column of the
 ** result set in pEList.
@@ -75,6 +79,7 @@ static void resolveAlias(
   Expr *pOrig;           /* The iCol-th column of the result set */
   Expr *pDup;            /* Copy of pOrig */
   sqlite3 *db;           /* The database connection */
+  int bSubtArg;          /* True if pExpr is an EP_SubtArg expression */
 
   assert( iCol>=0 && iCol<pEList->nExpr );
   pOrig = pEList->a[iCol].pExpr;
@@ -82,6 +87,7 @@ static void resolveAlias(
   assert( !ExprHasProperty(pExpr, EP_Reduced|EP_TokenOnly) );
   if( pExpr->pAggInfo ) return;
   db = pParse->db;
+  bSubtArg = ExprHasProperty(pExpr, EP_SubtArg);
   pDup = sqlite3ExprDup(db, pOrig, 0);
   if( db->mallocFailed ){
     sqlite3ExprDelete(db, pDup);
@@ -96,6 +102,11 @@ static void resolveAlias(
     memcpy(&temp, pDup, sizeof(Expr));
     memcpy(pDup, pExpr, sizeof(Expr));
     memcpy(pExpr, &temp, sizeof(Expr));
+    if( bSubtArg ){
+      /* The alias was an argument to a function that might use subtypes.
+      ** Mark the already-resolved copy that replaces it the same way. */
+      resolveSetOneExprSubtypeArg(pExpr, 1);
+    }
     if( ExprHasProperty(pExpr, EP_WinFunc) ){
       if( ALWAYS(pExpr->y.pWin!=0) ){
         pExpr->y.pWin->pOwner = pExpr;
@@ -966,38 +977,58 @@ static int exprProbability(Expr *p){
 }
 
 /*
-** Set the EP_SubtArg property on every expression inside of
-** pList.  If any subexpression is actually a subquery, then
-** also set the EP_SubtArg property on the first result-set
-** column of that subquery.
+** Set the EP_SubtArg property on pExpr.  If pExpr is a subquery, then
+** also set the EP_SubtArg property on the first result-set column of
+** that subquery.
+**
+** If bDeep is true, then also set EP_SubtArg on the arguments of any
+** function that pExpr computes.  The resolver normally does that when
+** it reaches the function, so bDeep is only needed when pExpr has
+** already been resolved, as happens when it replaces an alias.
 */
-static SQLITE_NOINLINE void resolveSetExprSubtypeArg(ExprList *pList){
+static void resolveSetOneExprSubtypeArg(Expr *pExpr, int bDeep){
+  while( 1 /*exit-by-break*/ ){
+    ExprSetProperty(pExpr, EP_SubtArg);
+    if( pExpr->op==TK_SELECT ){
+      assert( ExprUseXSelect(pExpr) );
+      assert( pExpr->x.pSelect!=0 );
+      resolveSetExprSubtypeArg(pExpr->x.pSelect->pEList, bDeep);
+      break;
+    }
+    if( pExpr->op==TK_UPLUS
+     || pExpr->op==TK_CAST
+     || pExpr->op==TK_COLLATE
+    ){
+      pExpr = pExpr->pLeft;
+      assert( pExpr!=0 );
+    }else if( pExpr->op==TK_CASE ){
+      assert( ExprUseXList(pExpr) );
+      resolveSetExprSubtypeArg(pExpr->x.pList, bDeep);
+      break;
+    }else if( bDeep
+           && (pExpr->op==TK_FUNCTION || pExpr->op==TK_AGG_FUNCTION)
+    ){
+      assert( ExprUseXList(pExpr) );
+      resolveSetExprSubtypeArg(pExpr->x.pList, 1);
+      break;
+    }else{
+      break;
+    }
+  }
+}
+
+/*
+** Set the EP_SubtArg property on every expression inside of
+** pList, as described for resolveSetOneExprSubtypeArg().
+*/
+static SQLITE_NOINLINE void resolveSetExprSubtypeArg(
+  ExprList *pList,
+  int bDeep
+){
   int nn, ii;
   nn = pList ? pList->nExpr : 0;
   for(ii=0; ii<nn; ii++){
-    Expr *pExpr = pList->a[ii].pExpr;
-    while( 1 /*exit-by-break*/ ){
-      ExprSetProperty(pExpr, EP_SubtArg);
-      if( pExpr->op==TK_SELECT ){
-        assert( ExprUseXSelect(pExpr) );
-        assert( pExpr->x.pSelect!=0 );
-        resolveSetExprSubtypeArg(pExpr->x.pSelect->pEList);
-        break;
-      }
-      if( pExpr->op==TK_UPLUS
-       || pExpr->op==TK_CAST
-       || pExpr->op==TK_COLLATE
-      ){
-        pExpr = pExpr->pLeft;
-        assert( pExpr!=0 );
-      }else if( pExpr->op==TK_CASE ){
-        assert( ExprUseXList(pExpr) );
-        resolveSetExprSubtypeArg(pExpr->x.pList);
-        break;
-      }else{
-        break;
-      }
-    }
+    resolveSetOneExprSubtypeArg(pList->a[ii].pExpr, bDeep);
   }
 }
 
@@ -1252,7 +1283,7 @@ static int resolveExprStep(Walker *pWalker, Expr *pExpr){
         if( (pDef->funcFlags & SQLITE_SUBTYPE) 
          || ExprHasProperty(pExpr, EP_SubtArg) 
         ){
-          resolveSetExprSubtypeArg(pList);
+          resolveSetExprSubtypeArg(pList, 0);
         }
 
         if( pDef->funcFlags & (SQLITE_FUNC_CONSTANT|SQLITE_FUNC_SLOCHNG) ){

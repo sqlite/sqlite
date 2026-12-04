@@ -1112,3 +1112,37 @@ INSERT INTO t2(c0) VALUES(1) RETURNING g5;
 .check 6
 .limit expr_depth 1000
 .endif /* NOT capable('MAX_EXPR_DEPTH=0') */
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-04T20:59:01Z sqlite.org/bugs/info/d9786bfa08ab7449
+#
+# A result-set alias used as the argument of a function that uses
+# subtypes lost its subtype when the aliased expression was read from
+# an index on expressions.
+#
+.if capable('json')
+.open :memory:
+.mode list --colsep ' '
+CREATE TABLE t1(k TEXT);
+INSERT INTO t1 VALUES('[]');
+CREATE INDEX t1x ON t1(json(k));
+.testcase 3100
+SELECT min(json(k)) AS x FROM t1 HAVING json_array(x)='[[]]';
+.check []
+.testcase 3110
+SELECT min(json(k)) AS x FROM t1 HAVING json_array(x)='["[]"]';
+.check ''
+.testcase 3120
+SELECT min(json(k)) AS x FROM t1 HAVING subtype(x)=74;
+.check []
+.testcase 3130
+SELECT json(k) AS x FROM t1 WHERE subtype(x)=74;
+.check []
+.testcase 3140
+SELECT CASE WHEN k<>'' THEN json(k) END AS x FROM t1 WHERE subtype(x)=74;
+.check []
+# A scalar subquery never passes a subtype, with or without the index.
+.testcase 3150
+SELECT (SELECT json(k)) AS x FROM t1 WHERE subtype(x)=74;
+.check ''
+.endif
