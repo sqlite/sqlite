@@ -1015,3 +1015,32 @@ SELECT count(*) FROM sqlite_dbpage WHERE schema='TEMP' COLLATE NOCASE;
 SELECT count(*) FROM sqlite_dbpage('temp');
 .check 2 2
 .endif /* capable('sqlite_dbpage') */
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-04T11:37:47Z sqlite.org/bugs/info/9dd692b3a9622ccd
+# A self-referential tryeval() must not overflow the stack.  Nesting
+# is limited to 10 levels.
+#
+.open :memory:
+CREATE TABLE t1(x);
+INSERT INTO t1 VALUES('SELECT tryeval(x) FROM t1');
+.testcase 2700
+SELECT quote(tryeval(x)) FROM t1;
+.check NULL
+
+# Row n runs row n+1, so row 1 nests one tryeval() per row.
+#
+.open :memory:
+CREATE TABLE t2(n INTEGER PRIMARY KEY, x TEXT);
+INSERT INTO t2 SELECT value,
+  format('SELECT tryeval(''FAIL'',x) FROM t2 WHERE n=%d', value+1)
+  FROM generate_series(1,11);
+UPDATE t2 SET x='SELECT ''bottom''' WHERE n=10;
+.testcase 2710
+SELECT tryeval('FAIL',x) FROM t2 WHERE n=1;
+.check bottom
+UPDATE t2 SET x='SELECT tryeval(''FAIL'',x) FROM t2 WHERE n=11' WHERE n=10;
+UPDATE t2 SET x='SELECT ''bottom''' WHERE n=11;
+.testcase 2720
+SELECT tryeval('FAIL',x) FROM t2 WHERE n=1;
+.check -glob "*rror near line *: tryeval() nested too deep*"
