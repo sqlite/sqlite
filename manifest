@@ -1,5 +1,5 @@
-C Fix\sa\sNULL\sdereference\sin\sthe\sdecimal()\sextension\sfollowing\san\sOOM\swhile\sexpanding\sa\szeroblob\sargument,\sas\sreported\sin\s[bugs:47c6d4fc70|Bug\s2026-12-04T11:38:42Z].\sFix\snearby\sOOM\shandling\sof\sa\sfloating-point\svalue,\swhich\scould\spreviously\sreturn\sNULL\sor\sa\swrong\sanswer\sinstead\sof\san\serror.
-D 2026-12-04T14:44:37.474
+C If\sthe\sschema\sis\scorrupted\swith\sevil\sSQL\sthat\stries\sto\sdo\sRETURNING,\sdo\snot\nlet\sthat\sdisrupt\sVACUUM.\n[bugs:/info/2026-12-04T11:38:05Z|Bug\s2026-12-04T11:38:05Z]
+D 2026-12-04T14:53:26.027
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -878,7 +878,7 @@ F src/update.c 7698fa172a8fe0ad4de17825f9ce67a15dc18a35fc6938981c2e4deaadf0c3a2
 F src/upsert.c fd8bc5649c9b4159d7103f36095da5fd03d39765dd6d0c32dc5cf1b53bbebee9
 F src/utf.c c5bec56770b71fe75e12f1f7b0a512032e1fd3d1f83c50c4ab4474ced20347a4
 F src/util.c db17b15cf04d8f154233e8c924a08cee2896e2bb2eae59209e73135b2d500c0a
-F src/vacuum.c bbaa989415523f45738f67c1d24c5f0dd7f19d33a4d08bca1b32d03c285d2a4c
+F src/vacuum.c c54f789d319fa8cbb2a0a726b134f8779ecd99c62f1f79c3e4e40a6ad32c8f7b
 F src/vdbe.c 249a666a695b3cbdb93be5e38acda6c9c07c1abc5c76140aaaff6a1732193381
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
 F src/vdbeInt.h 3ec5d58c0d226dab54c83b8da279e942a2d5afdc1b959c368a5686a08da16c79
@@ -2063,7 +2063,7 @@ F test/uri2.test 9d3ba7a53ee167572d53a298ee4a5d38ec4a8fb7
 F test/utf16align.test 9fde0bb5d3a821594aa68c6829ab9c5453a084384137ebb9f6153e2d678039da
 F test/vacuum-into.test 5a489714feecfdabfc7b293be4111564a173dee92c0d6818dd0207f3ade65783
 F test/vacuum.test f3b2257a4fcd659513c866a5d9e5f70999cc58fd5d74e979290385fa350b79ee
-F test/vacuum2.test a4b14c91624ccf9927a92d0704fa7e2ca3e1025169adccc85813cbf88ed1d4a8
+F test/vacuum2.test 2016d4a0396bfe615da8c9111c30c51525be8cdbd552a8101fe9b580ff6bb2d9
 F test/vacuum3.test d9d9a04ee58c485b94694fd4f68cffaba49c32234fdefe1ac1a622c5e17d4ce3
 F test/vacuum4.test 7ea76b769fffeb41f925303b04cbcf5a5bbeabe55e4c60ae754ff24eeeb7c010
 F test/vacuum5.test 263b144d537e92ad8e9ca8a73cc6e1583f41cfd0dda9432b87f7806174a2f48c
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 0890bfc77a7a17df04f4bf0842da5f288ecc1ce1e279dbc4798c478a7c57f8fd
-R fc36084988e554422d3a4f941868980c
-U stephan
-Z f7082ece58c872f00fd159b9226f564b
+P 1647b15a41be09321aa953a04f3b6edfdedf826a69e58419d7b15866be420a7d
+R 199b201d59dc2a1c086cdb9274252460
+U drh
+Z 9487d7e38966aa8a2bade5da60de8c45
 # Remove this line to create a well-formed Fossil manifest.
