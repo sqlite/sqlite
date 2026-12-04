@@ -1807,7 +1807,9 @@ static void generateSortTail(
   int iSortTab;                   /* Sorter cursor to read from */
   int i;
   int bSeq;                       /* True if sorter record includes seq. no. */
+#ifdef SQLITE_ENABLE_SORTER_REFERENCES
   int nRefKey = 0;                /* Largest PK among deferred tables */
+#endif
   int nRefCol = 0;                /* Total PK columns of deferred tables */
   struct ExprList_item *aOutEx = p->pEList->a;
 #ifdef SQLITE_ENABLE_STMT_SCANSTATUS
