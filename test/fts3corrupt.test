@@ -257,15 +257,19 @@ do_execsql_test 9.0 {
   INSERT INTO t1(t1) VALUES('optimize');
 }
 
-foreach {tn stat} {
-  1 X'0180FCFFFFFF3F'
-  2 X'01808080808020'
-  3 X'01FFFFFFFFFFFFFFFF7F'
-} {
-  do_execsql_test 9.$tn.1 "UPDATE t1_stat SET value = $stat WHERE id=0"
-  do_catchsql_test 9.$tn.2 {
-    SELECT count(*) FROM t1 WHERE t1 MATCH 'a AND b';
-  } {1 {database disk image is malformed}}
+# The average docsize is only computed when deciding whether or not to
+# defer tokens, so these tests require the deferred-token optimization.
+ifcapable fts4_deferred {
+  foreach {tn stat} {
+    1 X'0180FCFFFFFF3F'
+    2 X'01808080808020'
+    3 X'01FFFFFFFFFFFFFFFF7F'
+  } {
+    do_execsql_test 9.$tn.1 "UPDATE t1_stat SET value = $stat WHERE id=0"
+    do_catchsql_test 9.$tn.2 {
+      SELECT count(*) FROM t1 WHERE t1 MATCH 'a AND b';
+    } {1 {database disk image is malformed}}
+  }
 }
 
 finish_test
