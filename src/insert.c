@@ -1248,12 +1248,18 @@ void sqlite3Insert(
     if( ipkColumn>=0 && (pTab->tabFlags & (TF_HasGenerated|TF_HasHidden))!=0 ){
       testcase( pTab->tabFlags & TF_HasVirtual );
       testcase( pTab->tabFlags & TF_HasStored );
+#ifdef SQLITE_ENABLE_HIDDEN_COLUMNS
       testcase( pTab->tabFlags & TF_HasHidden );
+#endif
       for(i=ipkColumn-1; i>=0; i--){
         if( pTab->aCol[i].colFlags & COLFLAG_NOINSERT ){
           testcase( pTab->aCol[i].colFlags & COLFLAG_VIRTUAL );
           testcase( pTab->aCol[i].colFlags & COLFLAG_STORED );
+#ifdef SQLITE_ENABLE_HIDDEN_COLUMNS
           testcase( pTab->aCol[i].colFlags & COLFLAG_HIDDEN );
+#else
+          assert( (pTab->aCol[i].colFlags & COLFLAG_HIDDEN)==0 );
+#endif
           ipkColumn--;
         }
       }
