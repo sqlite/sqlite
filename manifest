@@ -1,5 +1,5 @@
-C Limit\srecursion\sdepth\sof\sjsonDebugPrintBlob().\s\sOnly\saffects\sSQLITE_DEBUG\nbuilds.\s[bugs:/info/2026-12-04T11:39:20Z|Bug\s2026-12-04T11:39:20Z]
-D 2026-12-04T15:44:13.115
+C Adjust\sthe\sRIGHT\sJOIN\slimit\sadded\sby\s[003ed951d85416da]\sso\sthat\sit\sdoes\nnot\scause\sa\smemory\sleak.\n[bugs:/info/2026-12-04T11:38:37Z|Bug\s2026-12-04T11:38:37Z].
+D 2026-12-04T15:57:59.605
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -896,7 +896,7 @@ F src/wal.h c6251cfc1950643a976625ca452e46dc9b466b4f5dd2e85f244f29f79bf68ace
 F src/walker.c 7af241c7394be7c72f1ad1e8f95f3eca00fd04c77b9b0d62cbbd2726abae1ae3
 F src/where.c 746942783ab3fc44cbf73e6c0ec58f3f5ada1fa260ccd64f11fd12699bf60502
 F src/whereInt.h fc4b79205a5bd2428ddc7b3fe4d6bbeefa3f785a2dde6d1d7532e0dead5bf08d
-F src/wherecode.c feffae7485f8c7c16aa9f1abdabe673408069e91ec7e5705c8804afee7f578c8
+F src/wherecode.c 8c975e64a473df7f56db50596fec9f380ef5d99a3fd2e5939f166397c87a98ad
 F src/whereexpr.c 845da75d15f93c7828320250577a9c86b3954f988d7d36ff366c625a295bcd5a
 F src/window.c c9d0eae5ea4d6fff2b4d26a998cfff0aae897f685406ec25fd6fde5abfb1babc
 F test/8_3_names.test ebbb5cd36741350040fd28b432ceadf495be25b2
@@ -1429,7 +1429,7 @@ F test/ioerr4.test f130fe9e71008577b342b8874d52984bd04ede2c
 F test/ioerr5.test 5984da7bf74b6540aa356f2ab0c6ae68a6d12039a3d798a9ac6a100abc17d520
 F test/ioerr6.test a395a6ab144b26a9e3e21059a1ab6a7149cca65b
 F test/istrue.test e7f285bb70282625c258e866ce6337d4c762922f5a300e1b50f958aef6e7d9c9
-F test/join.test 6ba9166c3e96ae187c0b54e0663733f9ee767c56c4acd29d00a1b53ca48676aa
+F test/join.test ee7278998428d00e536ed6be40b9f7ac09d3621d835ebe6f66ba76780df76911
 F test/join2.test 68b6e8a113160a497be68e4c7d9d7a62a4f6b3992b3dd33b049d5769353b542e
 F test/join3.test 6f0c774ff1ba0489e6c88a3e77b9d3528fb4fda0
 F test/join4.test 1a352e4e267114444c29266ce79e941af5885916
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P bd9d4b843fa3887a7fe277addad8339ac8d83ba5d1883cd5e7142c9e7fb56819
-R 2842a301c876bf170ab5bd5e31874900
+P 55865a97b2d6f31900e1cc5b5ed042be5360e5a9e1e85d4a48fdb86e178e255d
+R d051cc60a973015c547a7d59e19172f6
 U drh
-Z 940fa6cc82300d43bfb8cefe01529a26
+Z 34c5cb814c16734c3e92f025fb41a051
 # Remove this line to create a well-formed Fossil manifest.
