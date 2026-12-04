@@ -1059,3 +1059,20 @@ PRAGMA hard_heap_limit=2000000;
 SELECT sha1_query('SELECT zeroblob(10000000+(random()&0))');
 .check -glob "*out of memory*"
 PRAGMA hard_heap_limit=0;
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-04T11:39:20Z sqlite.org/bugs/info/c48194f691500c13
+# The json_parse() debugging function stops descending into JSONB that is
+# nested more than 1000 levels deep, rather than overflowing the stack.
+# The dump of such input is too large, so json_parse() returns NULL.
+#
+.if capable('json_parse')
+.open :memory:
+.testcase 2900
+SELECT typeof(json_parse(unhex('EB000186A0'
+  || replace(hex(zeroblob(99999)),'00','1B') || '0B')));
+.check null
+.testcase 2910
+SELECT json_parse(jsonb('[[[1]]]')) LIKE '%ERROR%';
+.check 0
+.endif /* capable('json_parse') */

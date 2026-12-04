@@ -4096,6 +4096,12 @@ static void jsonDebugPrintBlob(
   int nIndent,       /* Indent by this many spaces */
   sqlite3_str *pOut  /* Generate output into this sqlite3_str object */
 ){
+  if( nIndent>2*JSON_MAX_DEPTH ){
+    /* Avoid unbounded recursion on deeply nested input. */
+    sqlite3_str_appendf(pOut, "%5d:%*s ERROR nested too deep\n",
+                        iStart, nIndent, "");
+    return;
+  }
   while( iStart<iEnd ){
     u32 i, n, nn, sz = 0;
     int showContent = 1;
