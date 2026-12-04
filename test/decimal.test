@@ -331,4 +331,21 @@ do_faultsim_test 8400 -faults oom* -prep {
   faultsim_test_result {0 {0 1.5 1.5 {}}}
 }
 
+# 2026-12-04 https://sqlite.org/bugs/info/cbee338c8a
+# An OOM while expanding a zeroblob argument to ieee754_from_blob()
+# or ieee754() must not cause a NULL pointer dereference.
+#
+do_faultsim_test 8410 -faults oom* -prep {
+  catch {db close}
+  sqlite3 db :memory:
+  sqlite3_db_config_lookaside db 0 0 0
+  load_static_extension db ieee754
+} -body {
+  execsql {
+    SELECT ieee754_from_blob(zeroblob(8)), ieee754(zeroblob(8));
+  }
+} -test {
+  faultsim_test_result {0 {0.0 ieee754(0,-1075)}}
+}
+
 finish_test
