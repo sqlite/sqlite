@@ -1076,3 +1076,34 @@ SELECT typeof(json_parse(unhex('EB000186A0'
 SELECT json_parse(jsonb('[[[1]]]')) LIKE '%ERROR%';
 .check 0
 .endif /* capable('json_parse') */
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-04T11:39:08Z sqlite.org/bugs/info/05a52a4a1bca77a3
+# A chain of generated columns, each computed from the one before, is
+# limited to SQLITE_LIMIT_EXPR_DEPTH levels to avoid a stack overflow.
+#
+.open :memory:
+CREATE TABLE t1(c0 INT,
+  g1 AS (c0+1), g2 AS (g1+1), g3 AS (g2+1), g4 AS (g3+1), g5 AS (g4+1));
+INSERT INTO t1(c0) VALUES(0);
+CREATE TABLE t2(c0 INT,
+  g5 AS (g4+1) STORED, g4 AS (g3+1), g3 AS (g2+1), g2 AS (g1+1), g1 AS (c0+1));
+.limit expr_depth 5
+.testcase 3000
+SELECT g5 FROM t1;
+.check 5
+.testcase 3010
+INSERT INTO t2(c0) VALUES(0) RETURNING g5;
+.check 5
+.limit expr_depth 4
+.testcase 3020
+SELECT g5 FROM t1;
+.check -glob "*rror near line *: generated columns nested too deep*"
+.testcase 3030
+SELECT g4 FROM t1;
+.check 4
+# INSERT computes generated columns without recursion, so it still works.
+.testcase 3040
+INSERT INTO t2(c0) VALUES(1) RETURNING g5;
+.check 6
+.limit expr_depth 1000
