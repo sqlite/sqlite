@@ -331,4 +331,47 @@ do_execsql_test 7.4 { CREATE INDEX i5 ON x1( four||'hello' ) }
 do_intck_test 7.5 {}
 
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-04T11:38:59Z sqlite.org/bugs/info/87a0a690d2dc5e73
+# An index on a WITHOUT ROWID table has a key value for each indexed
+# column and for each primary key column.  Use the right sort order for
+# each, so that a check that is suspended after every step visits the
+# same number of entries as one that is never suspended.
+#
+proc intck_steps {db bSuspend} {
+  set ic [sqlite3_intck $db main]
+  set n 0
+  while {"SQLITE_OK"==[$ic step]} {
+    incr n
+    if {$bSuspend} { $ic unlock }
+  }
+  $ic close
+  return $n
+}
+
+reset_db
+do_execsql_test 8.0 {
+  CREATE TABLE t8(a, b, c, PRIMARY KEY(a, b DESC)) WITHOUT ROWID;
+  CREATE INDEX i8 ON t8(c, a);
+  WITH s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<20)
+  INSERT INTO t8 SELECT 1, i, 7 FROM s;
+}
+do_test 8.1 {
+  list [intck_steps db 0] [intck_steps db 1]
+} {65 65}
+do_intck_test 8.2 {}
+
+reset_db
+do_execsql_test 8.3 {
+  CREATE TABLE t8(a, b, c, d, PRIMARY KEY(a, b, c)) WITHOUT ROWID;
+  CREATE INDEX i8 ON t8(a, b);
+  WITH s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<20)
+  INSERT INTO t8 SELECT i%3, i%5, i, i FROM s;
+}
+do_test 8.4 {
+  set n0 [intck_steps db 0]
+  expr {$n0==[intck_steps db 1]}
+} {1}
+do_intck_test 8.5 {}
+
 finish_test
