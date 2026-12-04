@@ -1,5 +1,5 @@
-C Fix\sa\smemory\sleak\sin\sthe\scsv\sextension\swhen\sa\sCSV\sfile\scannot\sbe\sopened.\s[bugs:6a78b2d95e|Bug\sreport\s2026-12-04T18:56:43Z].
-D 2026-12-04T19:27:47.415
+C Do\snot\swrite\sthe\ssuper-journal\sname\sinto\sthe\sjournal\sof\sa\sTEMP\sdatabase,\nsince\sthe\sTEMP\sdatabase\shas\sno\sfilename\sof\sits\sown.\n[bugs:/info/2026-12-04T18:49:32Z|Bug\s2026-12-04T18:49:32Z]
+D 2026-12-04T19:34:59.289
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -800,7 +800,7 @@ F src/os_setup.h 8efc64eda6a6c2f221387eefc2e7e45fd5a3d5c8337a7a83519ba4fbd2957ae
 F src/os_unix.c f5fdb37dc15eec1f1c1dcaf8957def078fb0512535f01b145f34ee0468a6dd45
 F src/os_win.c 74473c76517956865581f12e4afc06c09a499ea70002cf9cedb3316301138be8
 F src/os_win.h c06ccc3a090cf54202ea58981c298817f3309d4c9e4d52ad0a02927346493721
-F src/pager.c 61cb7fb1abdbadbc249023a1a5beac717eb7a9a80fe70328ef9aaf5fcd939cff
+F src/pager.c 3f1af7d7b695f8edc067ab60471933e8050178e05194936cb33812e52c81b8b7
 F src/pager.h 53cabc1fd881a9c078eab7db6c233bc0ed29d8938fc05585f0e75e80d905d308
 F src/parse.y aa4c941122ad16aa648434db4ea917188ad5d9f9ac0cb63c4ac56b7f044630ba
 F src/pcache.c 588cc3c5ccaaadde689ed35ce5c5c891a1f7b1f4d1f56f6cf0143b74d8ee6484
@@ -1549,7 +1549,7 @@ F test/misc6.test 953cc693924d88e6117aeba16f46f0bf5abede91
 F test/misc7.test 4be3797297148024ff0fec6d84ac9981975ac1f956ff007c15a41eb0f635ba0c
 F test/misc8.test 1c5e3fad1224f7bd67dbeb7dbf69cded89f6f846075805a72c7bfc6a1b1ed786
 F test/misuse.test 859f37014d9824ca66bd90c36372c08c80c51c9593a7cfa8a31d4f92cd4d5b7f
-F test/mjournal.test 42368402be260cf6509c460b00711a133a007755f1ee59c46f08efb6395468d3
+F test/mjournal.test 8d32cb4efedf986cba3f598d093a570bd326cf173b192c13e1104d4f61b76347
 F test/mmap1.test b6a0e5907d695b818ecd1d22126972bf24571f9e9be2b7b67ba1c8e18ddb0125
 F test/mmap2.test dba452dc7db91e9df10f70bdd73dc4190c7b8ee7b5133b4684f04277ada0b9ac
 F test/mmap3.test b3c297e78e6a8520aafcc1a8f140535594c9086e
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P d24f3115a8bd73aefaf2bb2e4b638d362fddc9a4cadba7aff87131489e72f46c
-R 1580f3b162dd15d468803cf1a0d49696
-U stephan
-Z 0ffd63a5427afd6025f999d8d5059a88
+P 3bf8e16bb161ef30dba1677c38784031602d8384f7020e9025716946cef98c5c
+R 98bfe320796726bda6e88cc95cb8367e
+U drh
+Z faededecfd4b57a928ac0c9107ed0b5b
 # Remove this line to create a well-formed Fossil manifest.
