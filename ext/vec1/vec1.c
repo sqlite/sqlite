@@ -4225,6 +4225,11 @@ static int vec1SVDSelfTest(
   return SQLITE_OK;
 }
 
+/*
+** The number of vectors handled by each pass in vec1CovarianceWork().
+*/ 
+#define VEC1_COVAR_NVEC (VEC1_MULTIMATCH_NVEC * VEC1_COVAR_MULTIMATCH_MULT)
+
 typedef struct Vec1CovarianceJob Vec1CovarianceJob;
 struct Vec1CovarianceJob {
   double *aM;          /* output matrix - each job writes distinct rows */
@@ -4238,6 +4243,16 @@ struct Vec1CovarianceJob {
 #ifdef VEC1_USE_TRANSPOSITION
   float *aTrans;        /* Transposed version of this job's codebook */
 #endif
+
+  /* If the vector size is not a multiple of nCodeElem, then the final
+  ** sub-vector of each training vector is shorter than nCodeElem elements.
+  ** In this case the job for the final sub-space has aPad[] set to
+  ** point to a buffer of (VEC1_COVAR_NVEC * nCodeElem) floats, initially
+  ** all zero. Short sub-vectors are copied into this buffer and padded
+  ** with 0.0 values before being compared against the codebook, as
+  ** the best-match routines read nCodeElem values from each sub-vector.
+  ** For all other jobs aPad is NULL.  */
+  float *aPad;
 };
 
 /* 
@@ -4251,24 +4266,36 @@ static Vec1CovarianceJob *vec1CovarianceAlloc(
   int *pnJob                      /* OUT: number of jobs */
 ){
   int nByte = sizeof(Vec1CovarianceJob) * p->nCodesize;
+  int nPad = 0;                   /* Size of aPad[] buffer in floats */
   Vec1CovarianceJob *aJob;
 
 #ifdef VEC1_USE_TRANSPOSITION
   /* Add space for each job to create a transposed version of its codebook */
   nByte += sizeof_f32 * p->nCodeElem * VEC1_PQ_CODEBOOK_SZ * p->nCodesize;
 #endif
+
+  /* If the final sub-vector is short, add space for the padding buffer
+  ** used by the final job. See Vec1CovarianceJob.aPad.  */
+  if( p->nCodeElem * p->nCodesize > pVec->nElem ){
+    nPad = VEC1_COVAR_NVEC * p->nCodeElem;
+    nByte += sizeof_f32 * nPad;
+  }
   aJob = (Vec1CovarianceJob*)vec1MallocZero(nByte);
 
   assert( p->rc==SQLITE_OK );
   *pnJob = 0;
   if( aJob ){
     int ii;
+    float *pSpace = (float*)&aJob[p->nCodesize];
 #ifdef VEC1_USE_TRANSPOSITION
-    float *aTrans = (float*)&aJob[p->nCodesize];
     for(ii=0; ii<p->nCodesize; ii++){
-      aJob[ii].aTrans = &aTrans[ii * p->nCodeElem * VEC1_PQ_CODEBOOK_SZ];
+      aJob[ii].aTrans = &pSpace[ii * p->nCodeElem * VEC1_PQ_CODEBOOK_SZ];
     }
+    pSpace += p->nCodesize * p->nCodeElem * VEC1_PQ_CODEBOOK_SZ;
 #endif
+    if( nPad>0 ){
+      aJob[p->nCodesize-1].aPad = pSpace;
+    }
     for(ii=0; ii<p->nCodesize; ii++){
       Vec1CovarianceJob *pJob = &aJob[ii];
       pJob->aM = aM;
@@ -4315,11 +4342,6 @@ static void vec1AddToDoubleArrayNEON(double *aOut, float32x4_t fVec){
   vst1q_f64(&aOut[2], vaddq_f64(hi, hi1));
 }
 #endif
-
-/*
-** The number of vectors handled by each pass in vec1CovarianceWork().
-*/ 
-#define VEC1_COVAR_NVEC (VEC1_MULTIMATCH_NVEC * VEC1_COVAR_MULTIMATCH_MULT)
 
 /*
 ** For each vv in (0..VEC1_COVAR_NVEC-1), and each ii in
@@ -4451,6 +4473,12 @@ static void vec1CovarianceWork(void *pArg){
     for(vv=0; vv<VEC1_COVAR_NVEC; vv++){
       aVec[vv] = vec1TrainingVector(pJob->pVec, ii+vv);
       aSub[vv] = &aVec[vv][iSubOff];
+      if( pJob->aPad ){
+        /* Short final sub-vector. Copy it into the zero-padded buffer. */
+        float *aPad = &pJob->aPad[vv * pJob->nCodeElem];
+        memcpy(aPad, aSub[vv], nKK * sizeof_f32);
+        aSub[vv] = aPad;
+      }
     }
 
     for(iBatch=0; iBatch<VEC1_COVAR_MULTIMATCH_MULT; iBatch++){
@@ -4484,10 +4512,17 @@ static void vec1CovarianceWork(void *pArg){
   for(; ii<nVec; ii++){
     float *aVec = vec1TrainingVector(pJob->pVec, ii);
     const float *aSub = &aVec[iSubOff];
-    int iBest = vec1BestMatchSimple(
+    int iBest;
+    const float *aSubHat;
+    if( pJob->aPad ){
+      /* Short final sub-vector. Copy it into the zero-padded buffer. */
+      memcpy(pJob->aPad, aSub, nKK * sizeof_f32);
+      aSub = pJob->aPad;
+    }
+    iBest = vec1BestMatchSimple(
         aCode, VEC1_PQ_CODEBOOK_SZ, aSub, pJob->nCodeElem, &pJob->fTotalDist
     );
-    float *aSubHat = &aCode[iBest * pJob->nCodeElem];
+    aSubHat = &aCode[iBest * pJob->nCodeElem];
 
     for(kk=0; kk<nKK; kk++){
       float subhat_kk = aSubHat[kk];
