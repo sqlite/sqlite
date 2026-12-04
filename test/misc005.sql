@@ -1146,3 +1146,46 @@ SELECT CASE WHEN k<>'' THEN json(k) END AS x FROM t1 WHERE subtype(x)=74;
 SELECT (SELECT json(k)) AS x FROM t1 WHERE subtype(x)=74;
 .check ''
 .endif
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-04T21:23:33Z sqlite.org/bugs/info/f5c54243c8bef87b
+#
+# A column of a vector sub-select, like a scalar sub-select, has no
+# collating sequence.  The query planner used the COLLATE of the
+# sub-select result expression when matching an index to a vector
+# range comparison, and IN used it when the sub-select was on the left.
+#
+.open :memory:
+.mode list
+CREATE TABLE t1(id INT, a TEXT, b INT);
+INSERT INTO t1 VALUES(1,'Z',1),(2,'abc',1),(3,'ABC',1),(4,'a',1);
+CREATE INDEX t1ab ON t1(a COLLATE nocase, b);
+.testcase 3200
+SELECT group_concat(id ORDER BY id) FROM t1
+ WHERE (a,b) <= (SELECT 'abc' COLLATE nocase, 1);
+.check 1,2,3,4
+.testcase 3210
+SELECT group_concat(id ORDER BY id) FROM t1
+ WHERE (SELECT 'abc' COLLATE nocase, 1) BETWEEN (a,b) AND ('zzz',99);
+.check 1,2,3,4
+.testcase 3220
+SELECT group_concat(id ORDER BY id) FROM t1
+ WHERE (a,b) >= (SELECT 'abc' COLLATE nocase, 1);
+.check 2
+.testcase 3230
+SELECT (SELECT 'ABC' COLLATE nocase, 1) IN (SELECT 'abc', 1),
+       (SELECT 'ABC' COLLATE nocase, 1) NOT IN (SELECT 'abc', 1),
+       ((SELECT 'ABC' COLLATE nocase), 1) IN (SELECT 'abc', 1);
+.check 0|1|0
+CREATE TABLE t2(a TEXT COLLATE nocase, b INT);
+INSERT INTO t2 VALUES('ABC',1);
+CREATE TABLE t3(a TEXT, b INT);
+INSERT INTO t3 VALUES('abc',1);
+.testcase 3240
+SELECT (SELECT a, b FROM t2) IN (SELECT a, b FROM t3),
+       (SELECT a, b FROM t2) = (SELECT a, b FROM t3);
+.check 0|0
+CREATE INDEX t3ab ON t3(a COLLATE nocase, b);
+.testcase 3250
+SELECT (SELECT a, b FROM t2) IN (SELECT a, b FROM t3);
+.check 0
