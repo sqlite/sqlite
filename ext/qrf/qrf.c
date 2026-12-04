@@ -829,7 +829,9 @@ static void qrfEscape(
   /* Make space to hold the escapes.  Copy the original text to the end
   ** of the available space. */
   if( eEsc==QRF_ESC_Symbol ) nCtrl *= 2;
-  sqlite3_str_appendchar(pStr, nCtrl, ' ');
+  if( nCtrl>0x7fffffff ) nCtrl = 0x7fffffff;
+  sqlite3_str_appendchar(pStr, (int)nCtrl, ' ');
+  if( sqlite3_str_errcode(pStr) ) return;
   zOut = (unsigned char*)sqlite3_str_value(pStr);
   if( zOut==0 ) return;
   zOut += iStart;
