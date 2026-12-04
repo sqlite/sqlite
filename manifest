@@ -1,5 +1,5 @@
-C Do\snot\swrite\sthe\ssuper-journal\sname\sinto\sthe\sjournal\sof\sa\sTEMP\sdatabase,\nsince\sthe\sTEMP\sdatabase\shas\sno\sfilename\sof\sits\sown.\n[bugs:/info/2026-12-04T18:49:32Z|Bug\s2026-12-04T18:49:32Z]
-D 2026-12-04T19:34:59.289
+C Fix\sa\sproblem\sin\svec1\straining\scaused\swhen\sthe\ssquared\sL2\sdistance\sbetween\smany\spairs\sof\straining\svectors\sis\srounded\sup\sto\sinfinity.
+D 2026-12-04T19:50:13.463
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -632,7 +632,7 @@ F ext/vec1/test/vec1limit.test 175972f00c4230896c5e09e0944c8b74ae1b39f08683a8e05
 F ext/vec1/test/vec1meta.test 5a3ae0338a6168bab4a381817b13425028b6ab04dff270065077be471d77a5fc
 F ext/vec1/test/vec1meta2.test 4997a26728d24aaf8219b3c168209df00f8174eec521415ff94dfdd2d7db5da0
 F ext/vec1/test/vec1meta3.test 91907adb451e17b777f526dd39c8cdfd2c5928a47b3a864eb2df6b812a8ce461
-F ext/vec1/test/vec1nan.test 3ff3fe4b0f33a5c1f4129ba318443e7d927fd9dd6fc339349fea3c57fe140a8c
+F ext/vec1/test/vec1nan.test 8da5d41e2b4bc276705c2aa6d2f22b25e42e36cc1276183c98921b0f770aa625
 F ext/vec1/test/vec1overflow.test f007c6b149b434bc6593501c48214535151cb989620e18d48dbca51e7d9c98c7
 F ext/vec1/test/vec1pq.test 81d74f516971a3883782d2d443efe3f6a7501d4c9f980a758e1c2eb8b5f22885
 F ext/vec1/test/vec1query.test 7120a2824b9f6563f7986c436204870c9d6e4af2bff3a39d38ef277188ef9189
@@ -652,7 +652,7 @@ F ext/vec1/tool/vec1_algo_test.c 2777488a8b9ab9545732562c93988aa2424d7afd8b4895d
 F ext/vec1/tool/vec1bench.tcl a117caee3cb99712f0477fe2fa85c94c260866951d3a9d667b62631b480c2d2d
 F ext/vec1/tool/vec1bench_addcols.tcl 8c509253d07b179928f2ee32e3591a2c70d13c914217e1328c01afa148717051
 F ext/vec1/tool/vec1bench_vibe2db.py 84ddb0236bc3d02a0393abce41986a1b7dad7f0d83884576f8318c2883e3aed3
-F ext/vec1/vec1.c c728d1a7b1994b4b843d3afd707d2b6a1160c8a2836ca03fd099aa8647ff250c
+F ext/vec1/vec1.c e4754dd1378cee264a3ca23fbe67cb881a245f314c829b7465319fe447025406
 F ext/wasm/GNUmakefile c0ec3c98a70f365a21aa047371b729d5b55e960dfc2959f24bdb8a15227385fe
 F ext/wasm/README-dist.txt f01081a850ce38a56706af6b481e3a7878e24e42b314cfcd4b129f0f8427066a
 F ext/wasm/README.md a84fffbb50568f135ac19f121978b80473068ceee7075501ce2e64a62bb64df0
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 3bf8e16bb161ef30dba1677c38784031602d8384f7020e9025716946cef98c5c
-R 98bfe320796726bda6e88cc95cb8367e
-U drh
-Z faededecfd4b57a928ac0c9107ed0b5b
+P 9d8efc89a02b449fc635a1d765150693c57b592034dfa5edac5c58c0adbe5954
+R 2e15c0207d29441cc86c41221c1f8829
+U dan
+Z 10ccb829bc74fb991e1fbc574efbc126
 # Remove this line to create a well-formed Fossil manifest.
