@@ -1,5 +1,5 @@
-C Add\sthe\smagical\ssandbox()\sfunction\sif\scompiled\swith\n-DSQLITE_ENABLE_SANDBOX_FUNCTION.\s\sStill\sexperimental\sand\ssubject\sto\schange.
-D 2026-12-04T20:38:20.401
+C Fix\sa\sUAF\sin\sthe\szipfile\sextension\striggered\sby\srenaming\san\sentry\sto\soverwrite\san\sadjacent\sentry.\s[bugs:4fd61bc29f|Bug\sreport\s2026-12-04T18:52:57Z].
+D 2026-12-04T20:54:38.070
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -427,7 +427,7 @@ F ext/misc/vfstrace.c 0b6775d05f3e546b956a475d39c4e5fb58ad95d13cb354fe1a0ddc05d6
 F ext/misc/vtablog.c 8084a80e198e7f1caeac7fde91f2cc850aecbc99949f13a306ba6cb5b864d5ae
 F ext/misc/wholenumber.c e41953e078894e66a0ff05dd6c76a61f904828c9a4620c7255fac26754f30d3a
 F ext/misc/windirent.h 02211ce51f3034c675f2dbf4d228194d51b3ee05734678bad5106fff6292e60c
-F ext/misc/zipfile.c dd01e9f2a5cf39beaffab088cb241e846edba9534ce20f63bbfece3e2b7221bb
+F ext/misc/zipfile.c 1a7eee8304bc7783c7359852246d05c963cb1231d4085c135d72ca1cf7e386c8
 F ext/misc/zorder.c bddff2e1b9661a90c95c2a9a9c7ecd8908afab5763256294dd12d609d4664eee
 F ext/qrf/README.md 394a70c5cda1d0f57c82434751b0174a594b1c8800c8584fad6091e867cd5a90
 F ext/qrf/dev-notes.md e68a6d91ce4c7eb296ef2daadc2bb79c95c317ad15b9fafe40850c67b29c2430
@@ -2227,7 +2227,7 @@ F test/writecrash.test 13520af28f376bfc8c0bcd130efc1fff20bb165198e8b94cf153f1f75
 F test/zeroblob.test ad710990fa13fe969101b5c2a52e95f62f4c16f75ad306eb78a6c05dc9a12e97
 F test/zeroblobfault.test 861d8191a0d944dfebb3cb4d2c5b4e46a5a119eaec5a63dd996c2389f8063441
 F test/zerodamage.test 9c41628db7e8d9e8a0181e59ea5f189df311a9f6ce99cc376dc461f66db6f8dc
-F test/zipfile.test e31bc623a3e91a408e8994f05b4a6d9edbe68b6730adecd5083bc32dbfb39bac
+F test/zipfile.test a895fb64a53091a49a14a5353b38616fc645dbddc79de80d6f19dcc978a591f4
 F test/zipfile2.test e4aaa5d3eea4d48f54f168d8739f2b8dc222a935b73eb8882efc4f861ffe354e
 F test/zipfile3.sql cd1d6d581c6c518d2fc51b7462fb3c1abbf4983f29a8874670979e8903ff66fd
 F test/zipfilefault.test 44d4d7a7f7cca7521d569d7f71026b241d65a6b1757aa409c1a168827edbbc2c
@@ -2327,9 +2327,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 7cf6a781cd9f758f74da0566194e05f1cccec84a9325fc75e449a357bf80ee22 b3c63e883bb7d8f1504bc3fa863487ae7dfd923771e20a71e41114cd06b962db
-R 846d0b08d57259d133f5a9675a69e7d5
-T +closed b3c63e883bb7d8f1504bc3fa863487ae7dfd923771e20a71e41114cd06b962db
-U drh
-Z ce63cbef0e8bfa5a4757632fde7f40d2
+P 337e27aa1df8ba18905027a7999f7a978958dfd02bb9b4a86db1fd90b2a3dad6
+R cb4e924f0d147c8ecd046c781ccac3fa
+U stephan
+Z acb4c81987c84c4aa7953a9dac4e6abf
 # Remove this line to create a well-formed Fossil manifest.
