@@ -4485,7 +4485,10 @@ static int fts3EvalDeferredPhrase(Fts3Cursor *pCsr, Fts3Phrase *pPhrase){
       char *pList;
       int nList;
       int rc = sqlite3Fts3DeferredTokenList(pDeferred, &pList, &nList);
-      if( rc!=SQLITE_OK ) return rc;
+      if( rc!=SQLITE_OK ){
+        sqlite3_free(aPoslist);
+        return rc;
+      }
 
       if( pList==0 ){
         sqlite3_free(aPoslist);
