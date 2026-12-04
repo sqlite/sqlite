@@ -1,5 +1,5 @@
-C Fix\sfts3corrupt.test\sso\sthat\sit\sworks\swith\s-DSQLITE_DISABLE_FTS4_DEFERRED\sbuilds.
-D 2026-12-04T18:04:05.285
+C Fix\san\sRBU\sextension\smemory\soverread\striggered\sby\san\serror\smessage\sbeing\sshorter\sthan\sexpected.\s[bugs:a40e4e69a7|Bug\sreport\s2026-12-04T18:47:24Z].
+D 2026-12-04T19:13:11.168
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -436,7 +436,7 @@ F ext/qrf/qrf.h b04e50048695aa4a5a41577fb4a56c1feed0bef816354995713116780a4bdacb
 F ext/rbu/rbu.c 801450b24eaf14440d8fd20385aacc751d5c9d6123398df41b1b5aa804bf4ce8
 F ext/rbu/rbu1.test 25870dd7db7eb5597e2b4d6e29e7a7e095abf332660f67d89959552ce8f8f255
 F ext/rbu/rbu10.test 7c22caa32c2ff26983ca8320779a31495a6555737684af7aba3daaf762ef3363
-F ext/rbu/rbu11.test 3b71377c018b05dd39c30ea2feb272a087eb0faeff1b7b4511144f87219c478e
+F ext/rbu/rbu11.test e3c2900484c36d546574657da66b75151223fe15a08f26e926ebdc055d125f06
 F ext/rbu/rbu12.test ec63aa7bfc3c65c1d774bf4357ed731723827d211d9d7cb0efa171bbaeeebaf4
 F ext/rbu/rbu13.test 658edbc3325d79252a98b761fde95460e439f80e820ff29e10261e25f870b3b6
 F ext/rbu/rbu14.test 05dac607a62f62102f4db92135979a8a4501143638060019aca08c753822cf39
@@ -480,7 +480,7 @@ F ext/rbu/rbuvacuum.test 5ddcd911d645794e9e52e17db50258d0690da017789901542de029c
 F ext/rbu/rbuvacuum2.test 1a9bd41f127be2826de2a65204df9118525a8af8d16e61e6bc63ba3ac0010a23
 F ext/rbu/rbuvacuum3.test 3ce42695fdf21aaa3499e857d7d4253bc499ad759bcd6c9362042c13cd37d8de
 F ext/rbu/rbuvacuum4.test ffccd22f67e2d0b380d2889685742159dfe0d19a3880ca3d2d1d69eefaebb205
-F ext/rbu/sqlite3rbu.c 2cc0c05e16aaae91d32da238b67a59f4917db062f3f87fd7f703d4ed53435f09
+F ext/rbu/sqlite3rbu.c 6e4c4ed7a77c1c73c921c160e389049a2d5d82207fb04aa7057acabf5908515a
 F ext/rbu/sqlite3rbu.h e3a5bf21e09ca93ce4e8740e00d6a853e90a697968ec0ea98f40826938bdb68e
 F ext/rbu/test_rbu.c 8b6e64e486c28c41ef29f6f4ea6be7b3091958987812784904f5e903f6b56418
 F ext/recover/dbdata.c eea1ced904577c6ba6b070114c483b779dae9b842cc2f1828ac599624a719f5e
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 7e8091601144584851381e313cace1a4abc883b9379eb152a1d3522664eadc96
-R 9ad04ee68897f494949892fba12b8353
-U dan
-Z a0888b2972ea350cf1f557fc853e9030
+P f64feb9d2c29297afae2d87ce820ef966e66561b4b2e562cc95029c7b5ea1a31
+R 85ea0694551d12533fc22459b17cd707
+U stephan
+Z bb7cacebabfb427a686947eb8b092052
 # Remove this line to create a well-formed Fossil manifest.

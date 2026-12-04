@@ -219,5 +219,34 @@ do_test 5.2 {
   list [catch {rbu close} msg] $msg
 } {1 {SQLITE_ERROR - corrupt fossil delta}}
 
+#-------------------------------------------------------------------------
+# Check that a SQLITE_CONSTRAINT error message shorter than 8 bytes
+# does not cause [rbu close] to read past the end of the message.
+#
+reset_db
+forcedelete rbu.db
+
+do_execsql_test 6.0 {
+  CREATE TABLE t1(a INTEGER PRIMARY KEY, b TEXT);
+  CREATE INDEX i1 ON t1(b);
+}
+
+sqlite3 dbRbu rbu.db
+dbRbu eval {
+  CREATE TABLE data1_t1(a, b, rbu_control);
+  CREATE TABLE rbu_tmp_data1_t1(a, b, rbu_control);
+  INSERT INTO rbu_tmp_data1_t1 VALUES(99, 'z', 3);
+  CREATE TRIGGER rbu_tmp_bd BEFORE DELETE ON rbu_tmp_data1_t1 BEGIN
+    SELECT RAISE(ABORT, 'x');
+  END;
+}
+dbRbu close
+
+do_test 6.1 {
+  sqlite3rbu rbu test.db rbu.db
+  while {[rbu step]=="SQLITE_OK"} {}
+  list [catch {rbu close} msg] $msg
+} {1 {SQLITE_CONSTRAINT - x}}
+
 
 finish_test
