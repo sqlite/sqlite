@@ -264,4 +264,23 @@ do_execsql_test amatch1-7.5 {
   SELECT word FROM t7c WHERE word MATCH 'notsecret';
 } {notsecret}
 
+# 2026-12-04 https://sqlite.org/bugs/forumpost/6ab7b58bba
+# Buffer overread when a quoted argument is followed by other text.
+#
+do_catchsql_test amatch1-8.1 {
+  CREATE VIRTUAL TABLE t8a USING approximate_match(
+     vocabulary_table=VOCAB7,
+     vocabulary_word=w,
+     edit_distances='costs' x
+  );
+} {1 {approximate_match: no such table: main.costs x}}
+do_execsql_test amatch1-8.2 {
+  CREATE VIRTUAL TABLE t8b USING approximate_match(
+     vocabulary_table=VOCAB7,
+     vocabulary_word=w,
+     edit_distances='costs'
+  );
+  SELECT word FROM t8b WHERE word MATCH 'notsecret';
+} {notsecret}
+
 finish_test

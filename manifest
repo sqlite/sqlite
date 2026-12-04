@@ -1,5 +1,5 @@
-C Fix\sa\sUAF\sin\sthe\sspellfix\sextension\swhich\scould\sbe\striggered\sby\sa\smaliciously-crafted\sschema.\s[bugs:0d9b77726f|Bug\sreport\s2026-12-04T19:00:38Z].
-D 2026-12-04T19:54:55.931
+C Fix\sa\sheap\soverread\sin\sthe\samatch\sextension\striggered\sby\smalformed\svtable\sargs.\s[bugs:6ab7b58bba|Bug\sreport\s2026-12-04T18:57:52Z].
+D 2026-12-04T20:06:09.638
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -367,7 +367,7 @@ F ext/jni/src/tests/000-000-sanity.test c3427a0e0ac84d7cbe4c95fdc1cd4b61f9ddcf43
 F ext/jni/src/tests/000-001-ignored.test e17e874c6ab3c437f1293d88093cf06286083b65bf162317f91bbfd92f961b70
 F ext/jni/src/tests/900-001-fts.test bf0ce17a8d082773450e91f2388f5bbb2dfa316d0b676c313c637a91198090f0
 F ext/misc/README.md 9fd3ad4705a5cacc07477e872f5467c908dfb23d9d199e00f882130e3585256c
-F ext/misc/amatch.c 4adff7f0b60068010158cb2e805351a96d3306b9eaa154a571003146c6fe59bc
+F ext/misc/amatch.c 17ec6ae73a206688cb6d0d92920c2aebfebff9a5be9e2d93ca8276f5031d7e6f
 F ext/misc/anycollseq.c 5ffdfde9829eeac52219136ad6aa7cd9a4edb3b15f4f2532de52f4a22525eddb
 F ext/misc/appendvfs.c 8e153e9e7489b8de83fdd47e531aa3a15682facfe50e9fc364aeac45fb9df691
 F ext/misc/base64.c 722e78bbe96753358e8ac2567df876964ac21961cbce37422d146202b6108870
@@ -932,7 +932,7 @@ F test/altertab.test bf022185c3dc64abd1436150ea69eed4521329b748fc65ef3531003031c
 F test/altertab2.test 0889ba0700cc1cdb7bc7d25975aa61fece34f621de963d0886e2395716b38576
 F test/altertab3.test dee991882b88e1cefec532f083d1b612e11adad7121e13ea03bd8b58a0d872b7
 F test/altertrig.test c855c3a5ffa07c85276a3f4e7fb2e98378edca9f53c06f584f5f4d0567469a7e
-F test/amatch1.test 5793f32227c053414adab44dd53c22ce9c0d3246ac5c3aea3adccfe9e791563e
+F test/amatch1.test 1063fbf10f6fa7904750676b516eac3fd491c6a3ae110e120cae7e67ab39d806
 F test/analyze.test 2fb21d7d64748636384e6cb8998dbf83968caf644c07fcb4f76c18f2e7ede94b
 F test/analyze3.test c5156cef33f04b90a6b9e9d5d0bbc273a0fb44147d4508407bf1080811e2c6c8
 F test/analyze4.test 68bd069f3ac7ac1e652ddd9f04f57d5606ddb4208450f5297005db7aa0dd707d
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 24f0fd620140927c21317b3824f5e43cf4c24d97e844080c8ede32c2643bf035
-R 153ff03e2190cb1d5c2dec7e8d7cd32e
+P 0fa5c757c231722d5a045e55cde263ebde631ce4a3f118c603a1b471d96dad38
+R 98d5041ec779f87464c2441f61210fe0
 U stephan
-Z d8db818a28076721dac0fbe64936fb49
+Z ab7f17aa95102128d9ec71bbfef10c4f
 # Remove this line to create a well-formed Fossil manifest.
