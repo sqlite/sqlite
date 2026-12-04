@@ -104,6 +104,7 @@ static void sqlEvalFunc(
   if( rc!=SQLITE_OK ){
     sqlite3_result_error(context, zErr, -1);
     sqlite3_free(zErr);
+    sqlite3_free(x.z);
   }else if( x.zSep==0 ){
     sqlite3_result_error_nomem(context);
     sqlite3_free(x.z);
