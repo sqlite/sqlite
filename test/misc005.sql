@@ -1044,3 +1044,18 @@ UPDATE t2 SET x='SELECT ''bottom''' WHERE n=11;
 .testcase 2720
 SELECT tryeval('FAIL',x) FROM t2 WHERE n=1;
 .check -glob "*rror near line *: tryeval() nested too deep*"
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-04 sqlite.org/bugs/forumpost/c818462d7e
+#
+# SEGV in sha1_query() when sqlite3_column_blob() fails with OOM while
+# expanding a zeroblob.  sqlite3_column_bytes() reports the full size
+# but sqlite3_column_blob() returns NULL, which is then passed to
+# hash_step().
+#
+.open :memory:
+PRAGMA hard_heap_limit=2000000;
+.testcase 2800
+SELECT sha1_query('SELECT zeroblob(10000000+(random()&0))');
+.check -glob "*out of memory*"
+PRAGMA hard_heap_limit=0;
