@@ -1550,5 +1550,35 @@ do_catchsql_test 14.2 {
   SELECT rowid FROM t(printf('%.*c', 104, 'a')) ORDER BY rowid DESC;
 } {1 {fts5: corruption on page 2, segment 1, table "t"}}
 
+# Forum post 84217bfa3f. A column-filtered query on a detail=full table.
+# The term's poslist size field claims 4088 bytes, spread over three leaf
+# pages, but the bytes are all 0x80 (incomplete varints). The
+# fts5PoslistFilterCallback() function used to write past the end of the
+# output buffer (ASAN heap-buffer-overflow WRITE of size 2052 in memcpy).
+#
+reset_db
+do_execsql_test 15.0 {
+  CREATE VIRTUAL TABLE t USING fts5(c0, c1, detail=full);
+  INSERT INTO t(c0, c1) VALUES('a', 'x');
+  DELETE FROM t_idx;
+  DELETE FROM t_data;
+  INSERT INTO t_data(id, block) VALUES(10, X'0000000001010100012A0103');
+  INSERT INTO t_data(id, block) VALUES(5772436045825,
+      X'00000400023061' || X'01BF70' ||
+      unhex(replace(hex(zeroblob(1015)), '00', '80')) || X'04877C'
+  );
+  INSERT INTO t_data(id, block) VALUES(5772436045826,
+      X'00000407' || unhex(replace(hex(zeroblob(1035)), '00', '80'))
+  );
+  INSERT INTO t_data(id, block) VALUES(5772436045827,
+      X'00000803' || unhex(replace(hex(zeroblob(2055)), '00', '80'))
+  );
+}
+db close
+sqlite3 db test.db
+do_catchsql_test 15.1 {
+  SELECT rowid FROM t WHERE t MATCH 'c0 : a';
+} {1 {fts5: corruption in table "t"}}
+
 sqlite3_fts5_may_be_corrupt 0
 finish_test
