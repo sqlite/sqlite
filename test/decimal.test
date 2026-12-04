@@ -311,4 +311,24 @@ do_execsql_test 8334 {
   PRAGMA integrity_check;
 } {ok}
 
+# 2026-12-04 https://sqlite.org/bugs/info/47c6d4fc70
+# An OOM while expanding a zeroblob argument to decimal() must not
+# cause a NULL pointer dereference.  An OOM while converting a double
+# must be reported as an error, not as a NULL or a wrong answer.
+#
+source $testdir/malloc_common.tcl
+do_faultsim_test 8400 -faults oom* -prep {
+  catch {db close}
+  sqlite3 db :memory:
+  sqlite3_db_config_lookaside db 0 0 0
+  load_static_extension db decimal
+} -body {
+  execsql {
+    SELECT decimal(zeroblob(8)), decimal(1.5),
+           decimal(x'3ff8000000000000'), decimal(x'7ff0000000000000');
+  }
+} -test {
+  faultsim_test_result {0 {0 1.5 1.5 {}}}
+}
+
 finish_test
