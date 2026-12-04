@@ -393,6 +393,38 @@ do_test 5.2 {
 
 forcedelete $::fa $::fza
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-04T18:50:39Z sqlite.org/bugs/info/443227d7109f2c49
+#
+# When the underlying VFS has no shared-memory methods, appendvfs must
+# not offer them either.  WAL mode is then available only in exclusive
+# locking mode, as for the underlying VFS.
+#
+testvfs tvfs -default 1 -noshm 1
+sqlite3 db :memory:
+load_static_extension db appendvfs
+db close
+forcedelete avfs6.db
+sqlite3 db "file:avfs6.db?vfs=apndvfs" -uri 1
+do_execsql_test 6.0 {
+  PRAGMA journal_mode=WAL;
+} {delete}
+do_execsql_test 6.1 {
+  CREATE TABLE t1(x);
+  PRAGMA locking_mode=EXCLUSIVE;
+  PRAGMA journal_mode=WAL;
+  INSERT INTO t1 VALUES(1);
+  SELECT * FROM t1;
+} {exclusive wal 1}
+db close
+forcedelete avfs6.db
+
+# Put appendvfs back on top of the original default VFS.
+tvfs delete
+sqlite3 db :memory:
+load_static_extension db appendvfs
+db close
+
 unset -nocomplain ::fa ::fza ::tlo ::result ::randints ::nrint ::cliDoesAr
 
 finish_test

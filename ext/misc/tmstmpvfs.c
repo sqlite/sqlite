@@ -452,6 +452,32 @@ static const sqlite3_io_methods tmstmp_io_methods = {
   tmstmpUnfetch                 /* xUnfetch */
 };
 
+/* Methods for a file whose underlying VFS has no shared-memory methods.
+** Leaving xShmMap NULL tells SQLite not to use WAL mode on this file,
+** just as it would for the underlying VFS.
+*/
+static const sqlite3_io_methods tmstmp_noshm_io_methods = {
+  3,                            /* iVersion */
+  tmstmpClose,                  /* xClose */
+  tmstmpRead,                   /* xRead */
+  tmstmpWrite,                  /* xWrite */
+  tmstmpTruncate,               /* xTruncate */
+  tmstmpSync,                   /* xSync */
+  tmstmpFileSize,               /* xFileSize */
+  tmstmpLock,                   /* xLock */
+  tmstmpUnlock,                 /* xUnlock */
+  tmstmpCheckReservedLock,      /* xCheckReservedLock */
+  tmstmpFileControl,            /* xFileControl */
+  tmstmpSectorSize,             /* xSectorSize */
+  tmstmpDeviceCharacteristics,  /* xDeviceCharacteristics */
+  0,                            /* xShmMap */
+  0,                            /* xShmLock */
+  0,                            /* xShmBarrier */
+  0,                            /* xShmUnmap */
+  tmstmpFetch,                  /* xFetch */
+  tmstmpUnfetch                 /* xUnfetch */
+};
+
 /*
 ** Write a 6-byte millisecond timestamp into aOut[]
 */
@@ -816,13 +842,20 @@ static int tmstmpFetch(
   void **pp
 ){
   pFile = ORIGFILE(pFile);
-  return pFile->pMethods->xFetch(pFile, iOfst, iAmt, pp);
+  if( pFile->pMethods->iVersion>2 && pFile->pMethods->xFetch ){
+    return pFile->pMethods->xFetch(pFile, iOfst, iAmt, pp);
+  }
+  *pp = 0;
+  return SQLITE_OK;
 }
 
 /* Release a memory-mapped page */
 static int tmstmpUnfetch(sqlite3_file *pFile, sqlite3_int64 iOfst, void *pPage){
   pFile = ORIGFILE(pFile);
-  return pFile->pMethods->xUnfetch(pFile, iOfst, pPage);
+  if( pFile->pMethods->iVersion>2 && pFile->pMethods->xUnfetch ){
+    return pFile->pMethods->xUnfetch(pFile, iOfst, pPage);
+  }
+  return SQLITE_OK;
 }
 
 
@@ -867,6 +900,9 @@ static int tmstmpOpen(
   p->uMagic = TMSTMP_MAGIC;
   rc = pSubVfs->xOpen(pSubVfs, zName, pSubFile, flags, pOutFlags);
   if( rc ) goto tmstmp_open_done;
+  if( pSubFile->pMethods->iVersion<2 || pSubFile->pMethods->xShmMap==0 ){
+    pFile->pMethods = &tmstmp_noshm_io_methods;
+  }
   if( pDb!=0 ){
     p->isWal = 1;
     p->pPartner = pDb;
