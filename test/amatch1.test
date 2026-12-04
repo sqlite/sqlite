@@ -283,4 +283,22 @@ do_execsql_test amatch1-8.2 {
   SELECT word FROM t8b WHERE word MATCH 'notsecret';
 } {notsecret}
 
+# 2026-12-04 https://sqlite.org/bugs/forumpost/cb5f66a2aa
+# Use-after-free when a word column value outlives the cursor row.
+#
+do_execsql_test amatch1-9.1 {
+  CREATE TABLE vocab9(w TEXT);
+  INSERT INTO vocab9 VALUES('abc'),('abd'),('abe');
+  CREATE INDEX vocab9_idx ON vocab9(w);
+  CREATE TABLE costs9(iLang, cFrom, cTo, Cost);
+  INSERT INTO costs9 VALUES(0,'?','?',10);
+  CREATE VIRTUAL TABLE t9 USING approximate_match(
+     vocabulary_table=vocab9,
+     vocabulary_word=w,
+     edit_distances=costs9
+  );
+  SELECT max(word) FROM (VALUES('abc'),('abd')) CROSS JOIN t9
+   WHERE t9.word MATCH column1;
+} {abe}
+
 finish_test

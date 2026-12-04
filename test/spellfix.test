@@ -480,4 +480,14 @@ do_execsql_test 9.4 {
   PRAGMA trusted_schema = ON;
 }
 
+# 2026-12-04 https://sqlite.org/bugs/forumpost/cb5f66a2aa
+# Use-after-free when a word column value outlives the cursor row.
+#
+do_execsql_test 10.1 {
+  CREATE VIRTUAL TABLE t10 USING spellfix1;
+  INSERT INTO t10(word) VALUES('abc'),('abd'),('abe');
+  SELECT max(word), max(phonehash) FROM (VALUES('abc'),('abd'))
+   CROSS JOIN t10 WHERE t10.word MATCH column1;
+} {abe AB}
+
 finish_test

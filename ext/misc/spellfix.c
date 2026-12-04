@@ -2773,7 +2773,7 @@ static int spellfix1Column(
   }
   switch( i ){
     case SPELLFIX_COL_WORD: {
-      sqlite3_result_text(ctx, pCur->a[pCur->iRow].zWord, -1, SQLITE_STATIC);
+      sqlite3_result_text(ctx, pCur->a[pCur->iRow].zWord, -1, SQLITE_TRANSIENT);
       break;
     }
     case SPELLFIX_COL_RANK: {
@@ -2817,7 +2817,7 @@ static int spellfix1Column(
       break;
     }
     case SPELLFIX_COL_PHONEHASH: {
-      sqlite3_result_text(ctx, pCur->a[pCur->iRow].zHash, -1, SQLITE_STATIC);
+      sqlite3_result_text(ctx, pCur->a[pCur->iRow].zHash, -1, SQLITE_TRANSIENT);
       break;
     }
     case SPELLFIX_COL_TOP: {
