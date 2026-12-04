@@ -1032,9 +1032,10 @@ SELECT quote(tryeval(x)) FROM t1;
 #
 .open :memory:
 CREATE TABLE t2(n INTEGER PRIMARY KEY, x TEXT);
+WITH RECURSIVE c(value) AS (SELECT 1 UNION ALL SELECT value+1 FROM c WHERE value<11)
 INSERT INTO t2 SELECT value,
   format('SELECT tryeval(''FAIL'',x) FROM t2 WHERE n=%d', value+1)
-  FROM generate_series(1,11);
+  FROM c;
 UPDATE t2 SET x='SELECT ''bottom''' WHERE n=10;
 .testcase 2710
 SELECT tryeval('FAIL',x) FROM t2 WHERE n=1;
@@ -1053,12 +1054,14 @@ SELECT tryeval('FAIL',x) FROM t2 WHERE n=1;
 # but sqlite3_column_blob() returns NULL, which is then passed to
 # hash_step().
 #
+.if NOT capable('DEFAULT_MEMSTATUS=0')
 .open :memory:
 PRAGMA hard_heap_limit=2000000;
 .testcase 2800
 SELECT sha1_query('SELECT zeroblob(10000000+(random()&0))');
 .check -glob "*out of memory*"
 PRAGMA hard_heap_limit=0;
+.endif
 
 #-----------------------------------------------------------------------------
 # Bug 2026-12-04T11:39:20Z sqlite.org/bugs/info/c48194f691500c13
@@ -1082,6 +1085,7 @@ SELECT json_parse(jsonb('[[[1]]]')) LIKE '%ERROR%';
 # A chain of generated columns, each computed from the one before, is
 # limited to SQLITE_LIMIT_EXPR_DEPTH levels to avoid a stack overflow.
 #
+.if NOT capable('MAX_EXPR_DEPTH=0')
 .open :memory:
 CREATE TABLE t1(c0 INT,
   g1 AS (c0+1), g2 AS (g1+1), g3 AS (g2+1), g4 AS (g3+1), g5 AS (g4+1));
@@ -1107,3 +1111,4 @@ SELECT g4 FROM t1;
 INSERT INTO t2(c0) VALUES(1) RETURNING g5;
 .check 6
 .limit expr_depth 1000
+.endif /* NOT capable('MAX_EXPR_DEPTH=0') */
