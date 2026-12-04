@@ -1,5 +1,5 @@
-C Fix\sa\sproblem\sin\svec1\straining\scaused\swhen\sthe\ssquared\sL2\sdistance\sbetween\smany\spairs\sof\straining\svectors\sis\srounded\sup\sto\sinfinity.
-D 2026-12-04T19:50:13.463
+C Fix\sa\sUAF\sin\sthe\sspellfix\sextension\swhich\scould\sbe\striggered\sby\sa\smaliciously-crafted\sschema.\s[bugs:0d9b77726f|Bug\sreport\s2026-12-04T19:00:38Z].
+D 2026-12-04T19:54:55.931
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -406,7 +406,7 @@ F ext/misc/series.c 5557e87b61b8cf28027ca9a050c5e100639ddcbc604a2d68734dde6ed2d5
 F ext/misc/sha1.c 45bbc4c91fca4bede1be59de9eedd164e6b37e4fbd7091690e5afaf989d01ade
 F ext/misc/shathree.c f5fe44300e319699b3938bbf736abe402436e3f1e0c3b316058f9008bfe28428
 F ext/misc/showauth.c 732578f0fe4ce42d577e1c86dc89dd14a006ab52
-F ext/misc/spellfix.c 68e0fa6ca53ff5073e3962e79bf7ecec020a20e331ecbaa3be4721ef686a9626
+F ext/misc/spellfix.c 9ecb587b8b49f344d3a602a4b74f6bc1de89074232b92d1e5ed65d59490b5884
 F ext/misc/sqlar.c 97c100b010159c08a7a9acd8eb1ea510a5522e64741aaafcd7b6c629de682edc
 F ext/misc/sqlite3_stdio.c a32a0cf53d82ece9d68c9b9fdaad5f0d2bf696529aece1dbf5c01eee67e5d703
 F ext/misc/sqlite3_stdio.h 27a4ecea47e61bc9574ccdf2806f468afe23af2f95028c9b689bfa08ab1ce99f
@@ -1789,7 +1789,7 @@ F test/speedtest1.c 9397561fd7879e327d705763872ad6bca378238ff9c9ca7a72514452652c
 F test/spellfix.test d702f9b3ac16799021db62a1f7088f352abbdacd4398d8667949f5133ad2a575
 F test/spellfix2.test e1581e4f9b2bbccaaa5a0b2fb79bf19461c945cd57abef923cfd7dcf428cf2e6
 F test/spellfix3.test 0f9efaaa502a0e0a09848028518a6fb096c8ad33
-F test/spellfix4.test 7c56a09de68b95051ef0627fe235e514efbba2aa816dc2a9c5c670d98877e632
+F test/spellfix4.test bed38f119a5d96e55d6e388c7943d909f308c9ef00e55bcb7cfddf6ce7e13964
 F test/sqldiff1.test 52f2951eaf8ed3847cdc5a7560ac180ed55683ab818a4d18238a8c4d9abaf463
 F test/sqllimits1.test 08b7e98302e3d311f5e630259d02e6d45474284a4e5fa7367655db8defd4dd1e
 F test/sqllog.test 6af6cb0b09f4e44e1917e06ce85be7670302517a
@@ -2326,8 +2326,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 9d8efc89a02b449fc635a1d765150693c57b592034dfa5edac5c58c0adbe5954
-R 2e15c0207d29441cc86c41221c1f8829
-U dan
-Z 10ccb829bc74fb991e1fbc574efbc126
+P 24f0fd620140927c21317b3824f5e43cf4c24d97e844080c8ede32c2643bf035
+R 153ff03e2190cb1d5c2dec7e8d7cd32e
+U stephan
+Z d8db818a28076721dac0fbe64936fb49
 # Remove this line to create a well-formed Fossil manifest.
