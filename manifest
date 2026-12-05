@@ -1,5 +1,5 @@
-C The\sOP_TypeCheck\sopcode\sshould\sconvert\san\sinteger\sinto\sa\strue\sREAL,\snot\san\nIntReal,\swhen\scomputing\sthe\svalue\sof\sa\sVIRTUAL\scolumn\sof\sa\sSTRICT\stable,\sso\nthat\sthe\svalue\sdoes\snot\sbecome\san\sinteger\swhen\sit\sis\swritten\sinto\sa\ssorter\nor\sephemeral\stable.\n[forum:/forumpost/57e7ab664a|Forum\spost\s57e7ab664a]
-D 2026-12-05T00:23:32.179
+C Reorder\ssome\sconditionals\sassociated\swith\ssuper-journals\sand\ncheck-in\s[9d8efc89a02b449f]\sfor\seasier\stesting.
+D 2026-12-05T01:22:47.822
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -800,7 +800,7 @@ F src/os_setup.h 8efc64eda6a6c2f221387eefc2e7e45fd5a3d5c8337a7a83519ba4fbd2957ae
 F src/os_unix.c f5fdb37dc15eec1f1c1dcaf8957def078fb0512535f01b145f34ee0468a6dd45
 F src/os_win.c 74473c76517956865581f12e4afc06c09a499ea70002cf9cedb3316301138be8
 F src/os_win.h c06ccc3a090cf54202ea58981c298817f3309d4c9e4d52ad0a02927346493721
-F src/pager.c 3f1af7d7b695f8edc067ab60471933e8050178e05194936cb33812e52c81b8b7
+F src/pager.c c2bc4a03aa85674db28fa38a50c3879f755c953a079051602fb401799534e7cd
 F src/pager.h 53cabc1fd881a9c078eab7db6c233bc0ed29d8938fc05585f0e75e80d905d308
 F src/parse.y aa4c941122ad16aa648434db4ea917188ad5d9f9ac0cb63c4ac56b7f044630ba
 F src/pcache.c 588cc3c5ccaaadde689ed35ce5c5c891a1f7b1f4d1f56f6cf0143b74d8ee6484
@@ -2327,8 +2327,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 607e15c90ac453c9178c93720eb61d220b7eb2ca84706a62a30d390c45018fc9
-R 70e28444d44d45b21fbbe89a61913a44
+P bfff7ff37ae6e01c138a2a98cfc91efea78954adaa18cc34614a614f6e23c910
+R dbbd1acaadca855a7485d25d86950b2d
 U drh
-Z eb68c5afb931c06a6a15c055eb0dbf4e
+Z 6e37ae6e5a2113abff12aa3c4b16b3e1
 # Remove this line to create a well-formed Fossil manifest.
