@@ -3938,6 +3938,14 @@ static int sessionChangesetNextOne(
     if( p->op!=SQLITE_DELETE ){
       p->rc = sessionReadRecord(&p->in, p->nCol, 0, apNew, pbEmpty);
       if( p->rc!=SQLITE_OK ) return p->rc;
+
+      /* All fields of an INSERT record must be defined. If any are not,
+      ** the changeset is corrupt.  */
+      if( p->op==SQLITE_INSERT ){
+        for(i=0; i<p->nCol; i++){
+          if( apNew[i]==0 ) return (p->rc = SQLITE_CORRUPT_BKPT);
+        }
+      }
     }
 
     if( (p->bPatchset || p->bInvert) && p->op==SQLITE_UPDATE ){
