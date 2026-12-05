@@ -863,8 +863,19 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
         cache.popError();
         try{
           const jzName = wasm.cstrToJs(zName);
-          if( cache.rxJournalSuffix.test(jzName) ){
-            recordHandler.xRcrdDelete(zName, cache.zKeyJrnl);
+          const store = cache.rxJournalSuffix.test(jzName)
+                ? storageForZClass(jzName) : undefined;
+          if( store ){
+            /* The journal record is keyed on the db's name, as it
+               is for the C impl, not on the "-journal" name. */
+            const scope = wasm.scopedAllocPush();
+            try{
+              recordHandler.xRcrdDelete(
+                wasm.scopedAllocCString(store.jzClass), cache.zKeyJrnl
+              );
+            }finally{
+              wasm.scopedAllocPop(scope);
+            }
           }/*
              else: historically not done, but maybe otherwise delete
              all db pages from storageForZClass(zName)?
@@ -901,15 +912,12 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
             }
           }
           if( s ){
+            /* Test zPath, not jzPath: s.jzClass is the db's name
+               even when zPath names its journal. */
             const key = s.keyPrefix+
-                  (cache.rxJournalSuffix.test(jzPath) ? "jrnl" : "1");
-            const res = s.storage.getItem(key) ? 0 : 1;
-            /* This res value looks completely backwards to me, and
-               is the opposite of the native kvvfs's impl, but it's
-               working, whereas reimplementing the native one
-               faithfully does not. Read the lib-level code of where
-               this is invoked, my expectation is that we set res to 0
-               for not-exists. */
+                  (cache.rxJournalSuffix.test(wasm.cstrToJs(zPath))
+                   ? "jrnl" : "1");
+            const res = s.storage.getItem(key) ? 1 : 0;
             //warn("access res",jzPath,res);
             wasm.poke32(pResOut, res);
           }else{
@@ -1503,9 +1511,9 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
     /* Now sort the page numbers and move them into an array. In JS
        property keys are always strings, so we have to coerce them to
        numbers so we can get them sorted properly for the array. */
-    Object.keys(pages).map((v)=>+v).sort().forEach(
-      (v)=>rc.pages.push(pages[v])
-    );
+    for(const ndx of Object.keys(pages).map((v)=>+v).sort((a,b)=>a-b)){
+      rc.pages.push(pages[ndx]);
+    }
     return rc;
   }/* sqlite3_js_kvvfs_export */;
 
@@ -1609,10 +1617,11 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
         exp.pages.forEach((v,ndx)=>s.setItem(keyPrefix+(ndx+1), v));
       }
       if( isNew ) installStorageAndJournal(store);
-    }catch{
+    }catch(e){
       if( !isNew ){
         try{sqlite3_js_kvvfs_clear(exp.name);}catch(ee){/*ignored*/}
       }
+      throw e;
     }finally{
       if( zEnc ) cache.memBufferFree(1);
     }

@@ -1,5 +1,5 @@
-C In\sthe\sexpert\sextension,\sconnect\san\sexpert\svirtual\stable\sonly\sto\sthe\stable\sit\nwas\screated\sfor.\n[bugs:/info/2026-12-05T10:56:23Z|Bug\s2026-12-05T10:56:23Z]
-D 2026-12-05T15:31:14.547
+C Fix\sproblems\swith\skvvfs\shot\sjournal\shandling\sdiscovered\sduring\sinvestigation\sof\s[79c21d651d].\sFull\sdetails\sin\sthe\sattached\swiki\spage.
+D 2026-12-05T15:38:35.593
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -654,7 +654,7 @@ F ext/vec1/tool/vec1bench.tcl a117caee3cb99712f0477fe2fa85c94c260866951d3a9d667b
 F ext/vec1/tool/vec1bench_addcols.tcl 8c509253d07b179928f2ee32e3591a2c70d13c914217e1328c01afa148717051
 F ext/vec1/tool/vec1bench_vibe2db.py 84ddb0236bc3d02a0393abce41986a1b7dad7f0d83884576f8318c2883e3aed3
 F ext/vec1/vec1.c 2331013ad61210b7d2395593e4047d8b88dfcb9e772cd1f838ba31ee7e2c3cee
-F ext/wasm/GNUmakefile c0ec3c98a70f365a21aa047371b729d5b55e960dfc2959f24bdb8a15227385fe
+F ext/wasm/GNUmakefile 309d4e8d8915885da3d0bdb7e4db4b0fab9d7e407decc4431a4f776b09b79a72
 F ext/wasm/README-dist.txt f01081a850ce38a56706af6b481e3a7878e24e42b314cfcd4b129f0f8427066a
 F ext/wasm/README.md a84fffbb50568f135ac19f121978b80473068ceee7075501ce2e64a62bb64df0
 F ext/wasm/SQLTester/GNUmakefile e0794f676d55819951bbfae45cc5e8d7818dc460492dc317ce7f0d2eca15caff
@@ -678,7 +678,7 @@ F ext/wasm/api/sqlite3-api-worker1.c-pp.js f3e97f66b138331c1122bebba2102194453fc
 F ext/wasm/api/sqlite3-license-version-header.js 98d90255a12d02214db634e041c8e7f2f133d9361a8ebf000ba9c9af4c6761cc
 F ext/wasm/api/sqlite3-opfs-async-proxy.c-pp.js cfe3f9ccc30d7dae637a364a0605923148026613974e0e30d779964adee2c5a8
 F ext/wasm/api/sqlite3-vfs-helper.c-pp.js 22489508b37e809b9d08fb24fd0f232f93817c0ab23c5157dd104b01e40535aa
-F ext/wasm/api/sqlite3-vfs-kvvfs.c-pp.js 0b9fecb4e48476256ae17aa5bd1b2a5b6eb01cf9e0acd3159259718c554d9356
+F ext/wasm/api/sqlite3-vfs-kvvfs.c-pp.js 2a68ccd18cc0f439fab3726fcb7f3ea54308cfc9ac5ebe28052c0a44855b21ad
 F ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js 6653f3d73f6bf5cc3564d0b28f5b2c3a7326055ef14e186bd09044b478e9d50b
 F ext/wasm/api/sqlite3-vfs-opfs-wl.c-pp.js e423549c0e0d3c1f4527487809cab2bc7a3c95ff9f42cb0e544e5744d582ead3
 F ext/wasm/api/sqlite3-vfs-opfs.c-pp.js c554f6ce5f79a362d4ea31ced5983f4f044141e8d4c64c55a17452c4a3d33379
@@ -723,9 +723,10 @@ F ext/wasm/split-speedtest1-script.sh a3e271938d4d14ee49105eb05567c6a69ba4c1f129
 F ext/wasm/sql/000-mandelbrot.sql 775337a4b80938ac8146aedf88808282f04d02d983d82675bd63d9c2d97a15f0
 F ext/wasm/sql/001-sudoku.sql 35b7cb7239ba5d5f193bc05ec379bcf66891bce6f2a5b3879f2f78d0917299b5
 F ext/wasm/test-opfs-vfs.html 1f2d672f3f3fce810dfd48a8d56914aba22e45c6834e262555e685bce3da8c3f
+F ext/wasm/tester1-headless.sh a3d6400ea8281f1ce97fe8ddf6bca84de457c40ca869d6330f69f2ef8636b5f1 x
 F ext/wasm/tester1-worker.c-pp.html c95f3b37c5baa6e7ca1c9c622a081b02dae1acb011e7dc3c99c488456be2864b
 F ext/wasm/tester1.c-pp.html ef13dd266d4aa7dae0f27f4448978e571bddb0c7e058d108328438feef226ae9
-F ext/wasm/tester1.c-pp.js 48fd2620d9234c731e93df0e9c66a527430b2909ec0eac1040b279141d79d999
+F ext/wasm/tester1.c-pp.js 963fb707d6a24c910d5dee74868c1dfa217240e3e9aaac43fdcc5456f0297681
 F ext/wasm/tests/opfs/concurrency/index.html 706eab6308343c04ac2360aba6001af4ffaf46d8f33a0ccd02c64d93e3216a43
 F ext/wasm/tests/opfs/concurrency/test.js 6919778fceaac1b7cc78caf41d796f545d2c4433b31188aa9689f05b5ad28828
 F ext/wasm/tests/opfs/concurrency/worker.js 704d82c5e287e47f612349e027765943a58ad967dcf178fb5a1c3a8eaafb09af
@@ -796,7 +797,7 @@ F src/notify.c 57c2d1a2805d6dee32acd5d250d928ab94e02d76369ae057dee7d445fd64e878
 F src/os.c 44df2288700739a6b4e2920859c0904739e8c12c0da9ef6f062d4aeef51181eb
 F src/os.h 1ff5ae51d339d0e30d8a9d814f4b8f8e448169304d83a7ed9db66a65732f3e63
 F src/os_common.h 6c0eb8dd40ef3e12fe585a13e709710267a258e2c8dd1c40b1948a1d14582e06
-F src/os_kv.c 67bdf2e09367150fe18c1048cf987f1f8dc887aa37f8f4e666207e133fd1b548
+F src/os_kv.c f71e1d2a356a82a9408d6940d599bbcd4290cd1fb582d37552c01b070ee91dab
 F src/os_setup.h 8efc64eda6a6c2f221387eefc2e7e45fd5a3d5c8337a7a83519ba4fbd2957ae2
 F src/os_unix.c f5fdb37dc15eec1f1c1dcaf8957def078fb0512535f01b145f34ee0468a6dd45
 F src/os_win.c 74473c76517956865581f12e4afc06c09a499ea70002cf9cedb3316301138be8
@@ -2328,8 +2329,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 49ddcf4c92f7967cab746a4241967c245060fdfcdf14901f094e52e4a04e94c2
-R 0b1396aaa20942f2f264f5250aef2a23
-U drh
-Z 82b175a2d192fa0d28bb6e9d13ee1360
+P a9547f859a2f5e61a422bddaad871683ebaf4fdcda8fcc3c9ca3fe2469789818
+R dad398b2da335d9adbf4e63d976d03c3
+U stephan
+Z 069a25ca8d162f8236aa021a02fbfb6d
 # Remove this line to create a well-formed Fossil manifest.
