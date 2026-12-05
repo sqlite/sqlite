@@ -612,4 +612,23 @@ do_execsql_test 8.3 {
   ROLLBACK;
 }
 
+#-------------------------------------------------------------------------
+# A forged model header (nElem=5, nCodebook=4) causes the last codebook
+# in vec1DecodeVector() to compute a negative length passed to memcpy().
+#
+# https://sqlite.org/bugs/forumpost/e58feda2c0
+#
+reset_db
+vec1_load db
+do_execsql_test 9.0 {
+  CREATE VIRTUAL TABLE v1 USING vec1;
+}
+do_catchsql_test 9.1 {
+  INSERT INTO v1(cmd,vector) VALUES('rebuild',
+    CAST(X'000000040000000000000005000000040000000000000000'||zeroblob(8192)
+    AS BLOB)),
+    (NULL,zeroblob(20));
+  SELECT distance FROM v1;
+} {1 {vec1: model is corrupt}}
+
 finish_test

@@ -5359,6 +5359,14 @@ static int vec1DecodeModel(
     }
   }else if( nCodebook>0 ){
     pMod->nCodeElem = (pMod->hdr.nElem + nCodebook-1)/nCodebook;
+
+    /* Each codebook must cover at least one element of the vector. A
+    ** model produced by training always has nCodebook set to the minimum
+    ** number of nCodeElem sized sub-vectors required to cover the vector. */
+    if( (u32)(nCodebook-1)*pMod->nCodeElem>=pMod->hdr.nElem ){
+      *pzErr = sqlite3_mprintf("vec1: model is corrupt");
+      return SQLITE_ERROR;
+    }
     pMod->aModel = (float*)pCsr;
     pCsr += (nCodebook*pMod->nCodeElem*VEC1_PQ_CODEBOOK_SZ * sizeof_f32);
   }
