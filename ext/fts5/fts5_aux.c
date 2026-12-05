@@ -489,7 +489,7 @@ static void fts5SnippetFunction(
   }
 
   memset(&sFinder, 0, sizeof(Fts5SFinder));
-  for(i=0; i<nCol; i++){
+  for(i=0; rc==SQLITE_OK && i<nCol; i++){
     if( iCol<0 || iCol==i ){
       const char *pLoc = 0;       /* Locale of column iCol */
       int nLoc = 0;               /* Size of pLoc in bytes */
