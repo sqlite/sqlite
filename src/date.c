@@ -820,16 +820,10 @@ static int parseModifier(
       p->tz = 0;
       p->validJD = 0;
       if( sqlite3_stricmp(z,"month")==0 ){
-        p->D = 1;
-        p->M++;
-        if( p->M>12 ){
-          p->Y++;
-          p->M = 1;
-        }
-        computeFloor(p);
-        computeJD(p);
-        p->iJD -= (p->nFloor+1)*86400000;
-        clearYMD_HMS_TZ(p);
+        /* Set the day directly, as the first day of the next month
+        ** is out of range for December of 9999. */
+        p->D = daysOfMonth(p->Y, p->M);
+        p->nFloor = 0;
         rc = 0;
       }else if( sqlite3_stricmp(z,"year")==0 ){
         p->M = 12;

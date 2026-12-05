@@ -738,6 +738,19 @@ datetest 22.6  {datetime('2026-02-17 12:34','end of year','subsec')} \
                {2026-12-31 23:59:59.999}
 datetest 22.7  {datetime('2026-02-17 12:34','end of time','subsec')} {NULL}
 
+# https://sqlite.org/forum/forumpost/9a2efe6365
+#
+# The "end of month" modifier works in December of 9999.
+#
+datetest 22.8  {date('9999-12-15','end of month')} {9999-12-31}
+datetest 22.9  {datetime('9999-12-01','end of month','subsec')} \
+               {9999-12-31 23:59:59.999}
+datetest 22.10 {datetime('9999-11-30','+1 month','end of month','subsec')} \
+               {9999-12-31 23:59:59.999}
+datetest 22.11 {date('9999-12-15','end of month','+1 day')} {NULL}
+datetest 22.12 {date('2024-01-31','+1 month','end of month')} {2024-03-31}
+datetest 22.13 {date('2023-02-30','end of month')} {2023-02-28}
+
 # Bug 2026-09-23T02:44:48Z
 #
 # Hour field can be 24 as long as minutes and seconds are zero.
