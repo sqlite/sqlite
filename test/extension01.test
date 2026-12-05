@@ -91,12 +91,12 @@ if {$::tcl_platform(platform)=="unix" && ![catch {exec mkfifo fifo1}]} {
     db eval { SELECT CAST(readfile('fifo1') AS TEXT) }
   } {hello}
   do_test 2.2 {
-    exec sh -c {head -c 100000 /dev/zero >fifo1} &
+    exec sh -c {dd bs=100000 count=1 if=/dev/zero >fifo1} &
     db eval { SELECT length(readfile('fifo1')) }
   } {100000}
   do_test 2.3 {
     set mx [sqlite3_limit db SQLITE_LIMIT_LENGTH 1000]
-    exec sh -c {head -c 100000 /dev/zero >fifo1 2>/dev/null} &
+    exec sh -c {dd bs=100000 count=1 if=/dev/zero >fifo1 2>/dev/null} &
     set res [catchsql { SELECT length(readfile('fifo1')) }]
     sqlite3_limit db SQLITE_LIMIT_LENGTH $mx
     set res

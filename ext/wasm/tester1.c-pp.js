@@ -3823,6 +3823,89 @@ T.g('kvvfs')
       }
     }
   })/* kvvfs vtab */
+  .t({
+    name: 'kvvfs hot-journal rollback',
+    test: function(sqlite3){
+      /** Ensure that a hot journal can be dealt with properly.
+          Prior to 2026-12-05, a latent bug in kvvfs caused hot
+          journals to be mis-read as size 0 and ignored. */
+      const kvvfs = sqlite3.kvvfs, JDb = sqlite3.oo1.JsStorageDb;
+      const src = 'hjsrc', dest = 'hjdest';
+      kvvfs.clear(src); kvvfs.clear(dest);
+      let db = new JDb(src);
+      db.exec(['create table t(a,b);',
+               'with recursive c(x) as (select 1 union all select x+1 from c where x<300)',
+               'insert into t select x, randomblob(300) from c;']);
+      const before = kvvfs.export({name: src, decodePages: true});
+      /* Force dirty pages out to storage mid-transaction: modify existing
+         pages (journaled) and grow the db (new page records). */
+      db.exec(['pragma cache_size=2; begin;',
+               'insert into t select a+1000, randomblob(400) from t;',
+               'delete from t where a>100;']);
+      /* What a tab closed right now would leave in storage. */
+      const crashed = kvvfs.export({name: src, includeJournal: true});
+      db.exec('rollback'); db.close();
+      T.assert(crashed.journal, "No journal record: transaction never spilled")
+        .assert(crashed.pages.length > before.pages.length,
+                "Transaction did not grow the db in storage");
+      crashed.name = dest;
+      kvvfs.import(crashed, true);
+      db = new JDb(dest);            /* hot journal: rolled back here */
+      try{
+        T.assert('ok' === db.selectValue('pragma integrity_check'),
+                 "integrity_check failed");
+        T.assert(300 === db.selectValue('select count(*) from t')/* adjust */,
+                  "Expecting 300 entries");
+      }finally{ db.close(); }
+      const after = kvvfs.export({name: dest, decodePages: true, includeJournal: true});
+      T.assert(!after.journal, "Hot journal was not cleaned up")
+        .assert(after.size === before.size, "Unexpected before/after sizes")
+        .assert(after.pages.length === before.pages.length, "Leftover page records")
+        .assert(after.pages.every((p,i)=>
+          p.length===before.pages[i].length && p.every((b,j)=>b===before.pages[i][j])),
+          "Rollback did not restore the original pages");
+      kvvfs.clear(src); kvvfs.clear(dest);
+    }
+  })
+  .t({
+    name: 'kvvfs export/import with page-record gaps',
+    test: function(sqlite3){
+      /** A valid db may have no record for some pages, e.g. freelist
+          leaves which SQLite never needed to write. Prior to
+          2026-12-05, export() dropped their page numbers and
+          import() then put the following pages in the wrong
+          places. */
+      const kvvfs = sqlite3.kvvfs, JDb = sqlite3.oo1.JsStorageDb;
+      const src = 'gapsrc', dest = 'gapdest';
+      kvvfs.clear(src); kvvfs.clear(dest);
+      let db = new JDb(src);
+      db.exec(['create table t(a,b); insert into t values(1, randomblob(100));',
+               'begin;',
+               'with recursive c(x) as (select 2 union all select x+1 from c where x<41)',
+               'insert into t select x, randomblob(5000) from c;',
+               'delete from t where a>1;',
+               'commit;']);
+      db.close();
+      const exp = kvvfs.export({name: src, decodePages: true});
+      T.assert(exp.pages.some((p)=>null===p),
+               "Expecting a gap in the page records");
+      exp.name = dest;
+      kvvfs.import(exp, true);
+      db = new JDb(dest);
+      try{
+        T.assert('ok' === db.selectValue('pragma integrity_check'))
+          .assert(1 === db.selectValue('select count(*) from t'));
+      }finally{ db.close(); }
+      const exp2 = kvvfs.export({name: dest, decodePages: true});
+      T.assert(exp2.pages.length === exp.pages.length)
+        .assert(exp2.pages.every((p,i)=>{
+          const q = exp.pages[i];
+          return (null===p) ? null===q
+            : (q && p.length===q.length && p.every((b,j)=>b===q[j]));
+        }), "Round trip changed the pages");
+      kvvfs.clear(src); kvvfs.clear(dest);
+    }
+  })
 //#if enable-see
   .t({
     name: 'kvvfs SEE encryption in sessionStorage',

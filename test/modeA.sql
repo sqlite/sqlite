@@ -1326,3 +1326,25 @@ END
 .mode --reset jatom
 VALUES(123,'four',5.6,null,1e300*1e300,-1e300*1e300,0.0*9e999);
 .check 123,"four",5.6,null,9.0e+999,-9.0e+999,null
+
+# Bug 2026-12-05T03:05:51Z sqlite.org/bugs/info/ad27b7b00b
+# BLOBs in csv and tabs modes must be quoted like text with the same
+# bytes, so that the output can be read back.
+#
+.mode --reset csv
+.testcase 2100
+SELECT CAST(x'4422' AS TEXT), x'4422';
+.check '"D""","D"""'
+.testcase 2110
+SELECT x'612c62', x'616263', x'';
+.check '"a,b",abc,'
+.testcase 2120
+SELECT x'22410a';
+.check <<END
+"""A
+"
+END
+.mode --reset tabs
+.testcase 2130
+SELECT CAST(x'61093c623e' AS TEXT), x'61093c623e', x'612c62';
+.check "\"a\t<b>\"\t\"a\t<b>\"\ta,b"

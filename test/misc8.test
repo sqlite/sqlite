@@ -73,6 +73,12 @@ do_catchsql_test misc8-1.10 {
   SELECT eval(x) FROM t1;
 } {1 {eval() nested too deep}}
 
+# Bug 2026-12-04T18:55:35Z: Output accumulated before an error leaks.
+#
+do_catchsql_test misc8-1.11 {
+  SELECT eval('SELECT ''abc''; SELECT * FROM no_such_table;');
+} {1 {no such table: no_such_table}}
+
 reset_db
 
 proc dbeval {sql} { db eval $sql }

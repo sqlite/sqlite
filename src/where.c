@@ -372,8 +372,8 @@ static CollSeq *whereVectorTermCollSeq(Parse *pParse, Expr *pX){
   Expr *pL, *pR;
   assert( pX->pLeft && pX->pLeft->op==TK_VECTOR );
   if( pX->op==TK_IN ) return sqlite3ExprCompareCollSeq(pParse, pX);
-  pL = sqlite3VectorFieldSubexpr(pX->pLeft, 0);
-  pR = sqlite3VectorFieldSubexpr(pX->pRight, 0);
+  pL = sqlite3VectorFieldCollExpr(pX->pLeft, 0);
+  pR = sqlite3VectorFieldCollExpr(pX->pRight, 0);
   assert( pX->op>=TK_GT && pX->op<=TK_GE );
   if( ExprHasProperty(pX, EP_Commuted) ) SWAP(Expr*, pL, pR);
   return sqlite3BinaryCompareCollSeq(pParse, pL, pR);
@@ -3288,6 +3288,8 @@ static int whereRangeVectorLen(
     idxaff = sqlite3TableColumnAffinity(pIdx->pTable, pLhs->iColumn);
     if( aff!=idxaff ) break;
 
+    /* A column of a sub-select has no collating sequence. */
+    pRhs = sqlite3VectorFieldCollExpr(pTerm->pExpr->pRight, i);
     if( ExprHasProperty(pTerm->pExpr, EP_Commuted) ) SWAP(Expr*, pRhs, pLhs);
     pColl = sqlite3BinaryCompareCollSeq(pParse, pLhs, pRhs);
     if( pColl==0 ) break;

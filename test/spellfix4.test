@@ -360,4 +360,24 @@ do_catchsql_test 410 {
   SELECT editdist3(format('abc%.9997c','x'),format('abc%.9997c','x'));
 } {0 0}
 
+# 2026-12-04 https://sqlite.org/bugs/forumpost/0d9b77726f
+# Use-after-free when the query that loads the cost table invokes
+# editdist3() to load another cost table.
+#
+do_execsql_test 500 {
+  PRAGMA trusted_schema=ON;
+  CREATE TABLE inner1(iLang, cFrom, cTo, iCost);
+  INSERT INTO inner1 VALUES(0, 'm', 'n', 10);
+  CREATE TABLE cost2(iLang, nm, cFrom, cTo, iCost);
+  INSERT INTO cost2 VALUES(0, 'inner1', 'x', 'y', 20),
+                          (0, 'inner1', 'p', 'q', 30);
+  CREATE INDEX cost2_iLang ON cost2(iLang);
+  CREATE VIEW vcost AS
+    SELECT iLang, cFrom, cTo, iCost FROM cost2 WHERE editdist3(nm) IS NULL;
+  SELECT editdist3('vcost');
+} {{}}
+do_execsql_test 510 {
+  SELECT editdist3('ax','ay'), editdist3('ap','aq'), editdist3('am','an');
+} {20 30 150}
+
 finish_test

@@ -96,5 +96,35 @@ do_test 2.2 {
   list [catch { rbu close } msg] $msg
 } {1 {SQLITE_ERROR - invalid rbu_control value}}
 
+#-------------------------------------------------------------------------
+# An rbu_state table with repeated keys must not leak memory.  The leak
+# itself is reported by finish_test.
+#
+#   https://sqlite.org/bugs/info/271c0c88ae
+#
+reset_db
+forcedelete rbu.db
+
+do_execsql_test 3.0 {
+  CREATE TABLE t1(a INTEGER PRIMARY KEY, b);
+}
+db close
+sqlite3 db rbu.db
+do_execsql_test 3.1 {
+  CREATE TABLE data_t1(a, b, rbu_control);
+  CREATE TABLE rbu_state(k, v);
+  INSERT INTO rbu_state VALUES
+    (2, 't1'), (2, 't1'),
+    (3, 'x'), (3, 'y'),
+    (10, 'data_t1'), (10, 'data_t1');
+}
+db close
+
+do_test 3.2 {
+  sqlite3rbu rbu test.db rbu.db
+  rbu step
+  catch { rbu close }
+} {1}
+
 
 finish_test

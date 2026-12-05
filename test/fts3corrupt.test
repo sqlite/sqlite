@@ -231,4 +231,45 @@ do_catchsql_test 8.3 {
 } {1 {database disk image is malformed}}
 sqlite3_fts3_may_be_corrupt 0
 
+#-------------------------------------------------------------------------
+# sqlite.org/bugs/forumpost/d252a8316a
+#
+# Corrupt %_stat doctotal records containing a positive document count
+# but a very large total byte count. The average document size (in pages)
+# computed by fts3EvalAverageDocsize() is then either too large to fit in
+# a 32-bit int (so the cast truncates it to zero or a negative value), or
+# the calculation itself overflows a signed 64-bit integer.
+#
+# Each X'...' blob below is the FTS3 varint nDoc=1 followed by:
+#
+#   9.1: nByte = 2^41 - 512  (average docsize of exactly 2^32 pages)
+#   9.2: nByte = 2^40        (average docsize of 2^31+1 pages)
+#   9.3: nByte = 2^63 - 1    (nByte/nDoc + nPgsz overflows i64)
+#
+reset_db
+sqlite3_db_config db DEFENSIVE 0
+do_execsql_test 9.0 {
+  PRAGMA page_size = 512;
+  CREATE VIRTUAL TABLE t1 USING fts4(a);
+  WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<100)
+  INSERT INTO t1(a) SELECT 'a a a a' FROM c;
+  INSERT INTO t1(a) VALUES('z');
+  INSERT INTO t1(t1) VALUES('optimize');
+}
+
+# The average docsize is only computed when deciding whether or not to
+# defer tokens, so these tests require the deferred-token optimization.
+ifcapable fts4_deferred {
+  foreach {tn stat} {
+    1 X'0180FCFFFFFF3F'
+    2 X'01808080808020'
+    3 X'01FFFFFFFFFFFFFFFF7F'
+  } {
+    do_execsql_test 9.$tn.1 "UPDATE t1_stat SET value = $stat WHERE id=0"
+    do_catchsql_test 9.$tn.2 {
+      SELECT count(*) FROM t1 WHERE t1 MATCH 'a AND b';
+    } {1 {database disk image is malformed}}
+  }
+}
+
 finish_test

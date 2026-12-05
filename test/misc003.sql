@@ -69,6 +69,53 @@ SELECT printf('U+%04X', unicode(x)) FROM t1
  WHERE x LIKE '퟿%' ESCAPE '^';
 .check 'U+D7FF U+D7FF'
 
+#***********************************************************************
+#
+# In UTF16BE, a LIKE or GLOB prefix must not end with U+007F.  The upper
+# bound has 0x80 in place of the 0x7f, and that merges with a preceding
+# multi-byte character when the bound is converted to UTF16BE.
+#
+#   https://sqlite.org/bugs/info/7e63309250
+#
+# The patterns are bound parameters so that U+007F stays visible.
+#
+.open :memory:
+.mode -reset list -colsep ' ' -rowsep ' '
+
+.testcase 170
+PRAGMA encoding='UTF-16be';
+CREATE TABLE t1(a INTEGER PRIMARY KEY, b TEXT);
+INSERT INTO t1(b) VALUES
+  ('é' || char(127) || '1'), ('été'), ('Ωmega'), ('Ж'), ('a' || char(127));
+CREATE INDEX t1b ON t1(b);
+CREATE INDEX t1bnc ON t1(b COLLATE NOCASE);
+.parameter set :p1 "'é' || char(127) || '%'"
+.parameter set :p2 "'é' || char(127) || '*'"
+.parameter set :p3 "'é^' || char(127) || '%'"
+.parameter set :p4 "'é' || char(127) || '1*'"
+.parameter set :p5 "'a' || char(127) || '*'"
+.check ''
+
+.testcase 171
+SELECT a FROM t1 WHERE b LIKE :p1;
+.check 1
+.testcase 172
+SELECT a FROM t1 WHERE b GLOB :p2;
+.check 1
+.testcase 173
+SELECT a FROM t1 WHERE b LIKE :p3 ESCAPE '^';
+.check 1
+.testcase 174
+SELECT a FROM t1 WHERE b GLOB :p4;
+.check 1
+.testcase 175
+SELECT a FROM t1 WHERE b GLOB :p5;
+.check 5
+.testcase 176
+DELETE FROM t1 WHERE b LIKE :p1;
+SELECT a FROM t1 ORDER BY a;
+.check '2 3 4 5'
+
 
 #***********************************************************************
 #

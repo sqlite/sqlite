@@ -179,15 +179,34 @@ static void intckSaveKey(sqlite3_intck *p){
   assert( p->pCheck );
   assert( p->zKey==0 );
 
-  pXinfo = intckPrepareFmt(p, 
-      "SELECT group_concat(desc, '') FROM %Q.sqlite_schema s, "
-      "pragma_index_xinfo(%Q, %Q) "
-      "WHERE s.type='index' AND s.name=%Q",
-      p->zDb, p->zObj, p->zDb, p->zObj
+  /* For an index, set zDir to one '0' or '1' (DESC) for each key value:
+  ** first the indexed columns, then either the rowid or every column of
+  ** a WITHOUT ROWID primary key, in that order.  The primary key columns
+  ** have the same sort order in the index as in the primary key.  */
+  pXinfo = intckPrepareFmt(p,
+      "WITH x AS (SELECT * FROM pragma_index_xinfo(%Q, %Q)) "
+      "SELECT group_concat(d, '') FROM ("
+      "  SELECT x.desc AS d, 0 AS g, x.seqno AS o FROM x WHERE x.key"
+      "  UNION ALL"
+      "  SELECT '0', 1, 0 FROM x WHERE x.cid=-1"
+      "  UNION ALL"
+      "  SELECT k.desc, 1, k.seqno"
+      "    FROM %Q.sqlite_schema s, pragma_index_list(s.tbl_name, %Q) l,"
+      "         pragma_index_xinfo(l.name, %Q) k"
+      "   WHERE s.type='table' AND s.name=(SELECT tbl_name FROM"
+      "           %Q.sqlite_schema WHERE type='index' AND name=%Q)"
+      "     AND l.origin='pk' AND k.key"
+      "     AND NOT EXISTS(SELECT 1 FROM x WHERE x.cid=-1)"
+      "  ORDER BY 2, 3"
+      ") WHERE EXISTS(SELECT 1 FROM %Q.sqlite_schema"
+      "               WHERE type='index' AND name=%Q)",
+      p->zObj, p->zDb, p->zDb, p->zDb, p->zDb, p->zDb, p->zObj,
+      p->zDb, p->zObj
   );
   if( p->rc==SQLITE_OK && SQLITE_ROW==sqlite3_step(pXinfo) ){
     zDir = (const char*)sqlite3_column_text(pXinfo, 0);
   }
+  assert( zDir==0 || (int)strlen(zDir)==p->nKeyVal );
 
   if( zDir==0 ){
     /* Object is a table, not an index. This is the easy case,as there are 

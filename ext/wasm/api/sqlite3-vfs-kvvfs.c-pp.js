@@ -863,8 +863,19 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
         cache.popError();
         try{
           const jzName = wasm.cstrToJs(zName);
-          if( cache.rxJournalSuffix.test(jzName) ){
-            recordHandler.xRcrdDelete(zName, cache.zKeyJrnl);
+          const store = cache.rxJournalSuffix.test(jzName)
+                ? storageForZClass(jzName) : undefined;
+          if( store ){
+            /* The journal record is keyed on the db's name, as it
+               is for the C impl, not on the "-journal" name. */
+            const scope = wasm.scopedAllocPush();
+            try{
+              recordHandler.xRcrdDelete(
+                wasm.scopedAllocCString(store.jzClass), cache.zKeyJrnl
+              );
+            }finally{
+              wasm.scopedAllocPop(scope);
+            }
           }/*
              else: historically not done, but maybe otherwise delete
              all db pages from storageForZClass(zName)?
@@ -901,15 +912,12 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
             }
           }
           if( s ){
+            /* Test zPath, not jzPath: s.jzClass is the db's name
+               even when zPath names its journal. */
             const key = s.keyPrefix+
-                  (cache.rxJournalSuffix.test(jzPath) ? "jrnl" : "1");
-            const res = s.storage.getItem(key) ? 0 : 1;
-            /* This res value looks completely backwards to me, and
-               is the opposite of the native kvvfs's impl, but it's
-               working, whereas reimplementing the native one
-               faithfully does not. Read the lib-level code of where
-               this is invoked, my expectation is that we set res to 0
-               for not-exists. */
+                  (cache.rxJournalSuffix.test(wasm.cstrToJs(zPath))
+                   ? "jrnl" : "1");
+            const res = s.storage.getItem(key) ? 1 : 0;
             //warn("access res",jzPath,res);
             wasm.poke32(pResOut, res);
           }else{
@@ -1416,7 +1424,10 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
      is not set.
 
      - "pages": An array holding the raw encoded db pages in their
-     proper order.
+     proper order: pages[N] holds db page N+1. A page which has no
+     record in the storage, e.g. a freelist page which SQLite never
+     needed to write, has a null entry. Such pages read as all
+     zeroes.
 
      Throws if this db is not opened.
 
@@ -1500,12 +1511,17 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
       }
     }
     if( opt.decodePages ) cache.memBufferFree(1);
-    /* Now sort the page numbers and move them into an array. In JS
-       property keys are always strings, so we have to coerce them to
-       numbers so we can get them sorted properly for the array. */
-    Object.keys(pages).map((v)=>+v).sort().forEach(
-      (v)=>rc.pages.push(pages[v])
-    );
+    /* Now move the pages into an array indexed by page number - 1.
+       Page records may have gaps, so leave a null entry for each
+       missing page, so that import() puts every page back at its
+       own page number. In JS property keys are always strings, so
+       we have to coerce them to numbers. */
+    for(const ndx of Object.keys(pages).map((v)=>+v)){
+      rc.pages[ndx-1] = pages[ndx];
+    }
+    for(let i = 0; i < rc.pages.length; ++i){
+      rc.pages[i] ??= null;
+    }
     return rc;
   }/* sqlite3_js_kvvfs_export */;
 
@@ -1579,10 +1595,14 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
       const s = store.storage;
       s.setItem(keyPrefix+'sz', exp.size);
       if( exp.journal ) s.setItem(keyPrefix+'jrnl', exp.journal);
-      if( exp.pages[0] instanceof Uint8Array ){
+      /* exp.pages[N] is db page N+1. Null entries are pages which
+         have no record, so skip them. */
+      const pgFirst = exp.pages.find((p)=>p);
+      if( pgFirst instanceof Uint8Array ){
         /* raw binary pages */
         //debug("pages",exp.pages);
         exp.pages.forEach((u,ndx)=>{
+          if( !u ) return;
           const n = u.length;
           if( 0 && cache.fixedPageSize !== n ){
             util.toss3(capi.SQLITE_RANGE,"Unexpected page size:", n);
@@ -1604,15 +1624,18 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
           //debug("(un)encoded page:",u,jenc);
           s.setItem(keyPrefix+(ndx+1), jenc);
         });
-      }else if( exp.pages[0] ){
+      }else if( pgFirst ){
         /* kvvfs-encoded pages */
-        exp.pages.forEach((v,ndx)=>s.setItem(keyPrefix+(ndx+1), v));
+        exp.pages.forEach((v,ndx)=>{
+          if( v ) s.setItem(keyPrefix+(ndx+1), v);
+        });
       }
       if( isNew ) installStorageAndJournal(store);
-    }catch{
+    }catch(e){
       if( !isNew ){
         try{sqlite3_js_kvvfs_clear(exp.name);}catch(ee){/*ignored*/}
       }
+      throw e;
     }finally{
       if( zEnc ) cache.memBufferFree(1);
     }

@@ -4485,7 +4485,10 @@ static int fts3EvalDeferredPhrase(Fts3Cursor *pCsr, Fts3Phrase *pPhrase){
       char *pList;
       int nList;
       int rc = sqlite3Fts3DeferredTokenList(pDeferred, &pList, &nList);
-      if( rc!=SQLITE_OK ) return rc;
+      if( rc!=SQLITE_OK ){
+        sqlite3_free(aPoslist);
+        return rc;
+      }
 
       if( pList==0 ){
         sqlite3_free(aPoslist);
@@ -5095,6 +5098,11 @@ static void fts3EvalTokenCosts(
   }
 }
 
+static void fts3StmtReset(int *pRc, sqlite3_stmt *pStmt){
+  int rc = sqlite3_reset(pStmt);
+  if( *pRc==SQLITE_OK ) *pRc = rc;
+}
+
 /*
 ** Determine the average document (row) size in pages. If successful,
 ** write this value to *pnPage and return SQLITE_OK. Otherwise, return
@@ -5138,15 +5146,16 @@ static int fts3EvalAverageDocsize(Fts3Cursor *pCsr, int *pnPage){
         a += sqlite3Fts3GetVarintBounded(a, pEnd, &nByte);
       }
     }
-    if( nDoc==0 || nByte==0 ){
-      sqlite3_reset(pStmt);
-      return FTS_CORRUPT_VTAB;
+    if( nDoc<=0 || nByte<=0 ){
+      rc = FTS_CORRUPT_VTAB;
+    }else{
+      pCsr->nDoc = nDoc;
+      pCsr->nRowAvg = (int)((((u64)nByte / (u64)nDoc) + p->nPgsz) / p->nPgsz);
+      if( pCsr->nRowAvg<=0 ){
+        rc = FTS_CORRUPT_VTAB;
+      }
     }
-
-    pCsr->nDoc = nDoc;
-    pCsr->nRowAvg = (int)(((nByte / nDoc) + p->nPgsz) / p->nPgsz);
-    assert( pCsr->nRowAvg>0 ); 
-    rc = sqlite3_reset(pStmt);
+    fts3StmtReset(&rc, pStmt);
   }
 
   *pnPage = pCsr->nRowAvg;

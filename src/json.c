@@ -598,6 +598,10 @@ static int jsonStringGrow(JsonString *p, u32 N){
       return SQLITE_TOOBIG;
     }
     if( nTotal>mx+1 ) nTotal = mx+1;
+    if( nTotal<=(u64)p->nUsed+N ){
+      /* Keep room for a zero terminator after the N new bytes */
+      nTotal = (u64)p->nUsed+N+1;
+    }
   }
   if( p->bStatic ){
     if( p->eErr ) return 1;
@@ -909,9 +913,10 @@ static void jsonReturnString(
     }
   }else if( p->eErr & JSTRING_OOM ){
     sqlite3_result_error_nomem(p->pCtx);
-  }else if( p->eErr & JSTRING_TOODEEP ){
+  }else if( p->eErr & (JSTRING_TOODEEP|JSTRING_ERR) ){
     /* error already in p->pCtx */
-  }else if( p->eErr & JSTRING_MALFORMED ){
+  }else{
+    assert( (p->eErr & JSTRING_MALFORMED)!=0 );
     sqlite3_result_error(p->pCtx, "malformed JSON", -1);
   }
   jsonStringReset(p);
@@ -4096,6 +4101,12 @@ static void jsonDebugPrintBlob(
   int nIndent,       /* Indent by this many spaces */
   sqlite3_str *pOut  /* Generate output into this sqlite3_str object */
 ){
+  if( nIndent>2*JSON_MAX_DEPTH ){
+    /* Avoid unbounded recursion on deeply nested input. */
+    sqlite3_str_appendf(pOut, "%5d:%*s ERROR nested too deep\n",
+                        iStart, nIndent, "");
+    return;
+  }
   while( iStart<iEnd ){
     u32 i, n, nn, sz = 0;
     int showContent = 1;

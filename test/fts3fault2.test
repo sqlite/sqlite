@@ -274,4 +274,36 @@ do_faultsim_test 10.2 -faults oom-t* -prep {
   }
 }
 
+#-------------------------------------------------------------------------
+# An OOM in sqlite3Fts3DeferredTokenList() while processing the second
+# or subsequent deferred token of a phrase leaks the position list
+# already allocated for earlier deferred tokens.
+# Report: [bugs:/forumpost/30a43017d5].
+#
+reset_db
+do_execsql_test 11.0 {
+  CREATE VIRTUAL TABLE t11 USING fts4(a);
+  WITH c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<200)
+  INSERT INTO t11(a) SELECT 'a a a a' FROM c;
+  WITH c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<200)
+  INSERT INTO t11(a) SELECT 'b b b b' FROM c;
+  WITH c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<200)
+  INSERT INTO t11(a) SELECT 'c c c c' FROM c;
+  INSERT INTO t11(a) VALUES('z a b c');
+  INSERT INTO t11(t11) VALUES('optimize');
+  UPDATE t11_stat SET value=X'0101' WHERE id=0;
+}
+do_execsql_test 11.1 {
+  SELECT count(*) FROM t11 WHERE t11 MATCH 'z "a b c"';
+} 1
+faultsim_save_and_close
+
+do_faultsim_test 11.2 -faults oom-t* -prep {
+  faultsim_restore_and_reopen
+} -body {
+  execsql { SELECT count(*) FROM t11 WHERE t11 MATCH 'z "a b c"' }
+} -test {
+  faultsim_test_result {0 1}
+}
+
 finish_test

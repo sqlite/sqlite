@@ -42,18 +42,33 @@ proc do_clitest {name args} {
 # file $srcfile.  Return true on success.
 #
 proc build_loadable {ext srcfile} {
+  # Find sqlite3.h in the build directory and sqlite3ext.h in the source
+  # tree.  Paths relative to the current directory do not work when the
+  # test is run by testrunner.tcl.
+  set inc [list -I[file dirname [info nameofexecutable]] \
+                -I[file join [file dir $::testdir] src]]
   if {$::tcl_platform(os) eq "Windows NT"} {
     set ext [file root $ext].dll
-    set cmd [list exec gcc -shared -fPIC -I. -I.. -o $ext $srcfile]
+    set cmd [list exec cl {*}$inc $srcfile -link -dll -out:$ext]
+    set cmd2 [list exec gcc -shared -fPIC {*}$inc -o $ext $srcfile]
   } elseif {$::tcl_platform(os) eq "Darwin"} {
     set ext [file root $ext].dylib
-    set cmd [list exec clang -dynamiclib -I. -I.. -o $ext $srcfile]
+    set cmd [list exec clang -dynamiclib {*}$inc -o $ext $srcfile]
   } else {
     set ext [file root $ext].so
-    set cmd [list exec gcc -shared -fPIC -I. -I.. -o $ext $srcfile]
+    set cmd [list exec gcc -shared -fPIC {*}$inc -o $ext $srcfile]
   }
-  if {[catch $cmd msg]} {
-    # puts "Unable to build $ext, $msg"
+  set msg {}
+  catch $cmd msg
+  if {![file exists $ext]} {
+    puts $cmd
+    puts $msg
+    puts "No such file: $ext"
+    return 0
+  } elseif {[file size $ext]<10000} {
+    puts $cmd
+    puts $msg
+    puts "File too small: $ext ([file size $ext] bytes)"
     return 0
   } else {
     return 1

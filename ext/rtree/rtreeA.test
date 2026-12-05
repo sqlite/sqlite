@@ -288,4 +288,41 @@ do_execsql_test 8.2 {
   SELECT count(*) FROM rt WHERE id = 1
 } {1}
 
+#-------------------------------------------------------------------------
+# Bug sqlite.org/bugs/forumpost/3b6b5163a0
+#
+# The %_parent table contains a chain of nodes (2->3->...->100->1) that
+# is longer than the depth of the tree and loops back to the root. When
+# the only row is deleted, removeNode() and deleteCell() used to recurse
+# once for each link in the chain without limit, overflowing the stack
+# for long enough chains.
+#
+reset_db
+sqlite3_db_config db DEFENSIVE 0
+do_execsql_test 9.0 {
+  CREATE VIRTUAL TABLE t USING rtree_i32(id, x1, x2);
+  INSERT INTO t VALUES(1, 0, 10);
+  UPDATE t_rowid SET nodeno=2 WHERE rowid=1;
+  INSERT INTO t_node(nodeno,data) SELECT 2,data FROM t_node WHERE nodeno=1;
+  WITH RECURSIVE c(x) AS (SELECT 3 UNION ALL SELECT x+1 FROM c WHERE x<=100)
+  INSERT INTO t_node(nodeno,data)
+    SELECT x, unhex('00000001'||printf('%016x',x-1)||'0000000000000000')
+              ||zeroblob(800) FROM c;
+  UPDATE t_node
+     SET data = unhex('00000001'||printf('%016x',100)||'0000000000000000')
+                ||zeroblob(800)
+   WHERE nodeno=1;
+  WITH RECURSIVE c(x) AS (SELECT 2 UNION ALL SELECT x+1 FROM c WHERE x<100)
+  INSERT INTO t_parent(nodeno,parentnode)
+    SELECT x, CASE WHEN x=100 THEN 1 ELSE x+1 END FROM c;
+} {}
+
+do_catchsql_test 9.1 {
+  DELETE FROM t WHERE id=1;
+} {1 {database disk image is malformed}}
+
+do_test 9.2 {
+  sqlite3_extended_errcode db
+} {SQLITE_CORRUPT_VTAB}
+
 finish_test
