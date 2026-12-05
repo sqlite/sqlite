@@ -1189,3 +1189,37 @@ CREATE INDEX t3ab ON t3(a COLLATE nocase, b);
 .testcase 3250
 SELECT (SELECT a, b FROM t2) IN (SELECT a, b FROM t3);
 .check 0
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-04T23:21:39Z sqlite.org/bugs/forumpost/f04a05cab1
+#
+# The affinity of the left operand of IN is applied to every value in
+# the list on the right, even a column.  So a HAVING or outer WHERE term
+# that compares a TEXT value against a GROUP BY or PARTITION BY column
+# using IN cannot be pushed down, since 1 and 1.0 are in the same group
+# but become '1' and '1.0'.
+#
+.open :memory:
+.mode list
+CREATE TABLE t1(a, b);
+INSERT INTO t1 VALUES(1,10),(1.0,20);
+.testcase 3300
+SELECT a, sum(b) FROM t1 GROUP BY a HAVING CAST('1' AS TEXT) IN (a);
+.check 1|30
+.testcase 3310
+SELECT count(*), max(s)
+  FROM (SELECT a, sum(b) OVER (PARTITION BY a) AS s FROM t1)
+ WHERE CAST('1' AS TEXT) IN (a, 'z');
+.check 1|30
+.testcase 3320
+SELECT a, sum(b) FROM t1 GROUP BY a HAVING a IN (CAST('1' AS TEXT), 2);
+.check
+.testcase 3330
+SELECT a, sum(b) FROM t1 GROUP BY a
+HAVING CAST('1' AS TEXT) BETWEEN a AND a;
+.check
+CREATE TABLE t2(c TEXT, b);
+INSERT INTO t2 VALUES('1',10),('1',20),('x',5);
+.testcase 3340
+SELECT c, sum(b) FROM t2 GROUP BY c HAVING CAST('1' AS TEXT) IN (c, 'z');
+.check 1|30

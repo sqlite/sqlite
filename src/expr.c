@@ -2997,7 +2997,9 @@ static int exprScanOperand(Walker *pWalker, Expr *pOp){
 ** The exception for comparisons is a comparison of a GROUP BY term that
 ** has no affinity (an expression, not a column) against a TEXT operand.
 ** TEXT affinity is applied to the term and converts 1 to '1' but 1.0 to
-** '1.0'.
+** '1.0'.  A GROUP BY term in the list on the right of IN is treated as
+** having no affinity, because the affinity of the left operand of IN is
+** applied to every value in that list.
 */
 static int exprGroupByOperandUnsafe(Walker *pWalker, Expr *pExpr){
   int bCmp = 0;       /* True for a comparison operator */
@@ -3034,7 +3036,11 @@ static int exprGroupByOperandUnsafe(Walker *pWalker, Expr *pExpr){
   assert( ExprUseXList(pExpr) );  /* Sub-selects were handled by the caller */
   if( pExpr->x.pList ){
     for(i=0; i<pExpr->x.pList->nExpr; i++){
-      m |= exprScanOperand(pWalker, pExpr->x.pList->a[i].pExpr);
+      int mx = exprScanOperand(pWalker, pExpr->x.pList->a[i].pExpr);
+      /* The values in the list on the right of IN are compared as if
+      ** they had no affinity, even if they are columns. */
+      if( pExpr->op==TK_IN && (mx & GBOP_INEXACT)!=0 ) mx |= GBOP_NOAFF;
+      m |= mx;
     }
   }
   if( (m & GBOP_GROUPBY)==0 ) return 0;
