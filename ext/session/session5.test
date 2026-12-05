@@ -486,4 +486,15 @@ foreach {tn schema newkey} {
   }
 }
 
+#-------------------------------------------------------------------------
+# sqlite3changeset_concat() must set its output parameters to zero if an
+# error occurs (e.g. if one of the inputs is a truncated changeset).
+#
+do_test 6.1 {
+  list [catch { sqlite3changeset_concat X {} } msg] $msg
+} {1 SQLITE_CORRUPT}
+do_test 6.2 {
+  list [catch { sqlite3changeset_concat {} X } msg] $msg
+} {1 SQLITE_CORRUPT}
+
 finish_test
