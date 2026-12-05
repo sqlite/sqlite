@@ -790,4 +790,24 @@ do_execsql_test 32.1 {
 }
 
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/4f8a7564af
+#
+# Two MATCH constraints on the same FTS5 table, where combining the two
+# expressions with AND exceeds the expression depth limit. The error
+# message allocated by sqlite3Fts5ParseError() within
+# sqlite3Fts5ExprAnd() was leaked.
+#
+reset_db
+do_execsql_test 33.0 {
+  CREATE VIRTUAL TABLE ft USING fts5(a);
+  INSERT INTO ft(rowid, a) VALUES(1, 'x y0 z');
+}
+
+set q x
+for {set i 0} {$i<256} {incr i} { append q " NOT y$i" }
+do_catchsql_test 33.1 {
+  SELECT count(*) FROM ft WHERE ft MATCH $q AND ft MATCH 'z';
+} {1 {SQL logic error}}
+
 finish_test

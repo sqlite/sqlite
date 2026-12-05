@@ -1760,7 +1760,8 @@ static int readJournalHdr(
 ** accepts a checksum computed either way.
 **
 ** If zSuper is a NULL pointer (occurs for a single database transaction),
-** this call is a no-op.
+** this call is a no-op.  It is also a no-op for a TEMP database, whose
+** journal has no name and so is never listed in the super-journal.
 */
 static int writeSuperJournal(Pager *pPager, const char *zSuper){
   int rc;                          /* Return code */
@@ -1773,7 +1774,8 @@ static int writeSuperJournal(Pager *pPager, const char *zSuper){
   assert( !pagerUseWal(pPager) );
   assert( zSuper==0 || pagerIsSuperJrnlName(zSuper) );
 
-  if( !zSuper
+  if( pPager->zJournal==0
+   || zSuper==0
    || pPager->journalMode==PAGER_JOURNALMODE_MEMORY
    || !isOpen(pPager->jfd)
   ){
@@ -2611,6 +2613,8 @@ static int pager_delsuper(Pager *pPager, const char *zSuper){
   char *zJournal;           /* Pointer to one journal within MJ file */
   char *zFree = 0;          /* Free this buffer */
   int bSeen = 0;            /* If super-journal contains pPager->zJournal */
+
+  assert( pPager->zJournal!=0 );
 
   /* Check if this looks like a real super-journal name. If it does not,
   ** return SQLITE_OK without attempting to delete it. This is to limit

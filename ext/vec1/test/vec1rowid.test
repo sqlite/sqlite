@@ -1,0 +1,197 @@
+# 2026-12-05
+#
+# The author disclaims copyright to this source code.  In place of
+# a legal notice, here is a blessing:
+#
+#    May you do good and not evil.
+#    May you find forgiveness for yourself and forgive others.
+#    May you share freely, never taking more than you give.
+#
+#***********************************************************************
+#
+# Tests for the value returned by sqlite3_last_insert_rowid() after
+# writing to a vec1 table. Writing buffered vectors out to the shadow
+# tables (at commit time, before a nearest-neighbour query, on RELEASE
+# etc.) should not change the value seen by the application.
+#
+
+source [file join [file dirname [info script]] vec1_common.tcl]
+set testprefix vec1rowid
+vec1_load db
+
+#-------------------------------------------------------------------------
+# Table with index:"flat", autocommit mode.
+#
+do_execsql_test 1.0 {
+  CREATE VIRTUAL TABLE e1 USING vec1(v);
+  INSERT INTO e1(cmd, arg) VALUES('rebuild', '{index:"flat"}');
+  CREATE TABLE d1(a INTEGER, b TEXT);
+  INSERT INTO e1(v) VALUES(vec1_from_json('[1,0]'));
+  INSERT INTO d1 VALUES(last_insert_rowid(), 'x');
+  INSERT INTO e1(v) VALUES(vec1_from_json('[0,1]'));
+  INSERT INTO d1 VALUES(last_insert_rowid(), 'y');
+}
+
+do_execsql_test 1.1 {
+  SELECT e1.rowid, d1.b FROM e1 LEFT JOIN d1 ON d1.a=e1.rowid ORDER BY 1;
+} {1 x 2 y}
+
+do_execsql_test 1.2 {
+  INSERT INTO e1(v) VALUES(vec1_from_json('[1,1]'));
+  SELECT last_insert_rowid(), max(rowid) FROM e1;
+} {3 3}
+
+#-------------------------------------------------------------------------
+# Same table, within a transaction. The writer is flushed by a
+# nearest-neighbour query, by RELEASE and by COMMIT.
+#
+do_execsql_test 2.0 {
+  BEGIN;
+    INSERT INTO e1(v) VALUES(vec1_from_json('[2,1]'));
+    SELECT last_insert_rowid();
+} {4}
+
+do_execsql_test 2.1 {
+    SELECT count(*) FROM (
+      SELECT rowid FROM e1(vec1_from_json('[1,1]')) LIMIT 2
+    );
+    SELECT last_insert_rowid();
+} {2 4}
+
+do_execsql_test 2.2 {
+    SAVEPOINT one;
+      INSERT INTO e1(v) VALUES(vec1_from_json('[3,1]'));
+    RELEASE one;
+    SELECT last_insert_rowid();
+} {5}
+
+do_execsql_test 2.3 {
+    INSERT INTO e1(v) VALUES(vec1_from_json('[4,1]'));
+  COMMIT;
+  SELECT last_insert_rowid();
+} {6}
+
+#-------------------------------------------------------------------------
+# A table with a trained model.
+#
+reset_db
+vec1_load db
+do_execsql_test 3.0 {
+  CREATE VIRTUAL TABLE e2 USING vec1(v);
+  WITH s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<8)
+  INSERT INTO e2(rowid, v) SELECT 1000+i, random_vector(8) FROM s;
+  INSERT INTO e2(cmd, arg) VALUES('rebuild', (
+    WITH s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<100)
+    SELECT vec1_train(random_vector(8), '{nbucket:2}') FROM s
+  ));
+}
+
+do_execsql_test 3.1 {
+  INSERT INTO e2(v) VALUES(random_vector(8));
+  SELECT last_insert_rowid(), max(rowid) FROM e2;
+} {1009 1009}
+
+do_execsql_test 3.2 {
+  INSERT INTO e2(v) VALUES(random_vector(8));
+  SELECT last_insert_rowid(), max(rowid) FROM e2;
+} {1010 1010}
+
+#-------------------------------------------------------------------------
+# Default index:"none" - not affected by the bug. Included for comparison.
+#
+do_execsql_test 4.0 {
+  CREATE VIRTUAL TABLE e3 USING vec1(v);
+  INSERT INTO e3(v) VALUES(vec1_from_json('[1,0]'));
+  INSERT INTO e3(v) VALUES(vec1_from_json('[0,1]'));
+  SELECT last_insert_rowid(), max(rowid) FROM e3;
+} {2 2}
+
+#-------------------------------------------------------------------------
+# UPDATE and DELETE statements on vec1 tables should not change the value
+# returned by last_insert_rowid(). Nor should special "cmd" INSERTs.
+#
+# Each test first inserts a row with a known rowid into ordinary table t1,
+# then runs a statement on a vec1 table, then checks last_insert_rowid().
+#
+foreach {tn idx} {
+  1 none
+  2 flat
+  3 model
+} {
+  reset_db
+  vec1_load db
+  do_execsql_test 5.$tn.0 {
+    CREATE TABLE t1(x);
+    CREATE VIRTUAL TABLE e1 USING vec1(v);
+    WITH s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<50)
+    INSERT INTO e1(rowid, v) SELECT i, random_vector(8) FROM s;
+  }
+  switch -- $idx {
+    flat {
+      execsql { INSERT INTO e1(cmd, arg) VALUES('rebuild', '{index:"flat"}') }
+    }
+    model {
+      execsql {
+        INSERT INTO e1(cmd, arg) VALUES('rebuild', (
+          WITH s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<100)
+          SELECT vec1_train(random_vector(8), '{nbucket:2}') FROM s
+        ));
+      }
+    }
+  }
+
+  do_execsql_test 5.$tn.1 {
+    INSERT INTO t1(rowid, x) VALUES(500, 0);
+    UPDATE e1 SET v=random_vector(8) WHERE rowid=1;
+    SELECT last_insert_rowid();
+  } {500}
+
+  do_execsql_test 5.$tn.2 {
+    INSERT INTO t1(rowid, x) VALUES(501, 0);
+    UPDATE e1 SET rowid=100 WHERE rowid=2;
+    SELECT last_insert_rowid();
+  } {501}
+
+  do_execsql_test 5.$tn.3 {
+    INSERT INTO t1(rowid, x) VALUES(502, 0);
+    UPDATE e1 SET v=random_vector(8) WHERE rowid IN (3, 4, 5);
+    SELECT last_insert_rowid();
+  } {502}
+
+  # Delete rows one at a time. With a trained model, this eventually
+  # causes a list in the %_idx table to be compressed and rewritten.
+  do_execsql_test 5.$tn.4 {
+    INSERT INTO t1(rowid, x) VALUES(503, 0);
+  }
+  set res [list]
+  for {set i 6} {$i<=45} {incr i} {
+    execsql { DELETE FROM e1 WHERE rowid=$i }
+    set lid [db last_insert_rowid]
+    if {$lid!=503} { lappend res $i $lid }
+  }
+  do_test 5.$tn.5 { set res } {}
+
+  do_execsql_test 5.$tn.6 {
+    INSERT INTO t1(rowid, x) VALUES(504, 0);
+    BEGIN;
+      UPDATE e1 SET v=random_vector(8) WHERE rowid=46;
+      DELETE FROM e1 WHERE rowid=47;
+      SELECT last_insert_rowid();
+  } {504}
+  do_execsql_test 5.$tn.7 {
+    COMMIT;
+    SELECT last_insert_rowid();
+  } {504}
+
+  do_execsql_test 5.$tn.8 {
+    INSERT INTO t1(rowid, x) VALUES(505, 0);
+    INSERT INTO e1(cmd, arg) VALUES('blocksize', 4096);
+    SELECT last_insert_rowid();
+  } {505}
+
+  do_execsql_test 5.$tn.9 {
+    PRAGMA integrity_check;
+  } {ok}
+}
+
+finish_test

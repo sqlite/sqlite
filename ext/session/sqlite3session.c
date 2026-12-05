@@ -1465,6 +1465,22 @@ static int sessionBufferGrow(SessionBuffer *p, i64 nByte, int *pRc){
   return (*pRc!=SQLITE_OK);
 }
 
+/*
+** Ensure that there is room in the buffer to append nByte bytes of data.
+** If not, use sqlite3_realloc() to grow the buffer so that there is.
+**
+** If successful, return zero. Otherwise, if an OOM condition is encountered,
+** set *pRc to SQLITE_NOMEM and return non-zero. If an OOM condition is
+** encountered, also free the buffer and zero the SessionBuffer structure.
+*/
+static int sessionBufferGrowOrFree(SessionBuffer *p, i64 nByte, int *pRc){
+  if( sessionBufferGrow(p, nByte, pRc) ){
+    sqlite3_free(p->aBuf);
+    memset(p, 0, sizeof(SessionBuffer));
+    return 1;
+  }
+  return 0;
+}
 
 /*
 ** This function is a no-op if *pRc is other than SQLITE_OK when it is 
@@ -3805,7 +3821,7 @@ static int sessionChangesetReadTblhdr(sqlite3_changeset_iter *p){
       p->in.iNext += nVarint;
       nByte = p->nCol * sizeof(sqlite3_value*) * 2 + nCopy;
       p->tblhdr.nBuf = 0;
-      sessionBufferGrow(&p->tblhdr, nByte, &rc);
+      sessionBufferGrowOrFree(&p->tblhdr, nByte, &rc);
     }else{
       rc = SQLITE_CORRUPT_BKPT;
     }
@@ -3938,6 +3954,14 @@ static int sessionChangesetNextOne(
     if( p->op!=SQLITE_DELETE ){
       p->rc = sessionReadRecord(&p->in, p->nCol, 0, apNew, pbEmpty);
       if( p->rc!=SQLITE_OK ) return p->rc;
+
+      /* All fields of an INSERT record must be defined. If any are not,
+      ** the changeset is corrupt.  */
+      if( p->op==SQLITE_INSERT ){
+        for(i=0; i<p->nCol; i++){
+          if( apNew[i]==0 ) return (p->rc = SQLITE_CORRUPT_BKPT);
+        }
+      }
     }
 
     if( (p->bPatchset || p->bInvert) && p->op==SQLITE_UPDATE ){
@@ -6954,6 +6978,8 @@ int sqlite3changeset_concat(
   sqlite3_changegroup *pGrp;
   int rc;
 
+  *pnOut = 0;
+  *ppOut = 0;
   rc = sqlite3changegroup_new(&pGrp);
   if( rc==SQLITE_OK ){
     rc = sqlite3changegroup_add(pGrp, nLeft, pLeft);

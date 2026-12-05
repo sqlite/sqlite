@@ -224,4 +224,17 @@ do_execsql_test 8.24 {SELECT 'abc' REGEXP '(^|$)c'} {0}
 do_execsql_test 8.25 {SELECT 'x' REGEXP 'x$.'} {0}
 do_execsql_test 8.26 {SELECT 'x' REGEXP 'x$.?'} {1}
 
+# Nesting of "(...)" is limited to 1000 levels.
+# https://sqlite.org/bugs/info/30ab9d94b49bdd3e
+#
+do_execsql_test 9.0 {
+  SELECT 'a' REGEXP (printf('%.1000c','(') || 'a' || printf('%.1000c',')'));
+} 1
+do_catchsql_test 9.1 {
+  SELECT 'a' REGEXP (printf('%.1001c','(') || 'a' || printf('%.1001c',')'));
+} {1 {REGEXP pattern nested too deep}}
+do_catchsql_test 9.2 {
+  SELECT 'a' REGEXP (printf('%.24999c','(') || 'a' || printf('%.24999c',')'));
+} {1 {REGEXP pattern nested too deep}}
+
 finish_test

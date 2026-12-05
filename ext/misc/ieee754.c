@@ -117,6 +117,10 @@ static void ieee754func(
       const unsigned char *x = sqlite3_value_blob(argv[0]);
       unsigned int i;
       sqlite3_uint64 v = 0;
+      if( x==0 ){
+        sqlite3_result_error_nomem(context);
+        return;
+      }
       for(i=0; i<sizeof(r); i++){
         v = (v<<8) | x[i];
       }
@@ -242,6 +246,10 @@ static void ieee754func_from_blob(
     const unsigned char *x = sqlite3_value_blob(argv[0]);
     unsigned int i;
     sqlite3_uint64 v = 0;
+    if( x==0 ){
+      sqlite3_result_error_nomem(context);
+      return;
+    }
     for(i=0; i<sizeof(r); i++){
       v = (v<<8) | x[i];
     }

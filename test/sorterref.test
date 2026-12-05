@@ -53,4 +53,29 @@ do_execsql_test 2.1 {
 
 
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-04T11:39:24Z sqlite.org/bugs/info/cf34054b569cce5a
+# Sorter references to WITHOUT ROWID tables with composite primary keys
+# must not overrun the sorter KeyInfo, and every deferred primary key
+# column must be readable from the sorter record.
+#
+reset_db
+do_execsql_test 5.0 {
+  CREATE TABLE t1(a,b,c, d BLOB(2147483647), PRIMARY KEY(a,b,c)) WITHOUT ROWID;
+  CREATE TABLE t2(a,b,c, d BLOB(2147483647), PRIMARY KEY(a,b,c)) WITHOUT ROWID;
+  CREATE TABLE t3(a,b,c, d BLOB(2147483647), PRIMARY KEY(a,b,c)) WITHOUT ROWID;
+  INSERT INTO t1 VALUES(1,2,3,'x'),(4,5,6,'y');
+  INSERT INTO t2 VALUES(7,8,9,'p');
+  INSERT INTO t3 VALUES(10,11,12,'q');
+}
+do_execsql_test 5.1 {
+  SELECT d FROM t1 ORDER BY a+1;
+} {x y}
+do_execsql_test 5.2 {
+  SELECT t1.d, t2.d, t3.d FROM t1, t2, t3 ORDER BY t1.a+1;
+} {x p q y p q}
+do_execsql_test 5.3 {
+  SELECT t1.d, t2.d, t3.d FROM t1, t2, t3 ORDER BY t1.a+1 DESC LIMIT 1;
+} {y p q}
+
 finish_test

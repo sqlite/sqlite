@@ -22,9 +22,11 @@ SELECT a FROM t WHERE rowid = 12345.0;
 # below that the sqlite3_value it returns has both a text
 # and an equivalent numeric representation at the same time.
 #
+.if capable('sqlar_uncompress')
 .testcase 120
 SELECT a FROM t WHERE rowid = sqlar_uncompress(12345.0, 9);
 .check 'row 12345'
+.endif
 .testcase 121
 SELECT a FROM t WHERE rowid = dualrep(12345);
 .check 'row 12345'
@@ -32,9 +34,11 @@ SELECT a FROM t WHERE rowid = dualrep(12345);
 SELECT a FROM t WHERE rowid = dualrep(12345.0);
 .check 'row 12345'
 
+.if capable('sqlar_uncompress')
 .testcase 130
 SELECT a FROM t WHERE +rowid = sqlar_uncompress(12345.0, 9);
 .check 'row 12345'
+.endif
 .testcase 131
 SELECT a FROM t WHERE +rowid = dualrep(12345);
 .check 'row 12345'

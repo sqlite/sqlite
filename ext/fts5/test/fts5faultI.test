@@ -345,5 +345,31 @@ do_faultsim_test 13 -faults oom* -prep {
   faultsim_test_result {0 {}}
 }
 
-finish_test
+#-------------------------------------------------------------------------
+# Bug 2026-12-05T12:51:19Z sqlite.org/bugs/info/af308aeff61d9d07
+#
+# An OOM while building the position-list blob for an "ORDER BY rank"
+# query must be reported as an error, not stored in the sorter as a
+# truncated blob.
+#
+reset_db
+do_execsql_test 14.0 {
+  CREATE VIRTUAL TABLE ft USING fts5(a);
+  INSERT INTO ft(a) VALUES(replace(hex(zeroblob(2000)), '00', 'a ') || 'c');
+  SELECT length(snippet(ft, 0, '[', ']', '', 3)) FROM ft('a c c')
+   ORDER BY rank;
+} {11}
+faultsim_save_and_close
 
+do_faultsim_test 14 -faults oom* -prep {
+  faultsim_restore_and_reopen
+} -body {
+  execsql {
+    SELECT length(snippet(ft, 0, '[', ']', '', 3)) FROM ft('a c c')
+     ORDER BY rank;
+  }
+} -test {
+  faultsim_test_result {0 11}
+}
+
+finish_test

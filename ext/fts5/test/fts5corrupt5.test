@@ -1991,7 +1991,7 @@ do_test 13.0 {
 
 do_catchsql_test 13.1 {
   SELECT * FROM t('a:hello')
-} {0 {{hello world} {foo bar}}}
+} {1 {fts5: corruption in table "t"}}
 
 #-------------------------------------------------------------------------
 reset_db

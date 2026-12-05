@@ -135,4 +135,25 @@ do_execsql_test -db db2 3.3.3 {
 } {1 one 3 three 2 two 4 four}
 db2 close
 
+#-------------------------------------------------------------------------
+# An INSERT record in which one or more values are "undefined" (type
+# byte 0x00) is corrupt. Iterating or applying such a changeset
+# should return SQLITE_CORRUPT, not pass a NULL sqlite3_value* to the
+# application (which crashed the "changeset" utility program).
+#
+# Changeset: table header 'T', 1 column, PK flags {1}, table name "",
+# INSERT (0x12), indirect=0, value type 0x00 (undefined).
+#
+reset_db
+do_execsql_test 4.0 {
+  CREATE TABLE ""(a PRIMARY KEY);
+}
+set cs [binary format H* 54010100120000]
+do_test 4.1 {
+  list [catch { sqlite3session_foreach c $cs { } } msg] $msg
+} {1 SQLITE_CORRUPT}
+do_test 4.2 {
+  list [catch { sqlite3changeset_apply db $cs xConflict } msg] $msg
+} {1 SQLITE_CORRUPT}
+
 finish_test
