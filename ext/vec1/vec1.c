@@ -6436,8 +6436,14 @@ static void vec1QueryFree(Vec1Query *pQuery){
   }
 }
 
+/*
+** Reset the cursor back to the state it was in immediately after 
+** vec1Open. This frees everything allocated by vec1FilterMethod() 
+** and query execution.
+*/
 static void vec1ResetCsr(Vec1Csr *pCsr){
   vec1QueryFree(pCsr->pQuery);
+  pCsr->pQuery = 0;
   sqlite3_finalize(pCsr->pStmt);
   pCsr->pStmt = 0;
   pCsr->bSeek = 0;
