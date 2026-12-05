@@ -88,9 +88,11 @@ END
 # Bug 2026-12-05T12:42:38Z sqlite.org/bugs/info/1ce680c21416852d
 # Bug 2026-12-05T12:45:17Z sqlite.org/bugs/info/819ea6cc83f364b9
 #
-# Report an OOM if a zeroblob argument cannot be expanded.
+# Report an OOM if a zeroblob argument cannot be expanded.  The heap
+# limit is not enforced when memory statistics are disabled.
 #
 .mode list
+.if NOT capable('DEFAULT_MEMSTATUS=0')
 PRAGMA hard_heap_limit=2000000;
 .testcase 300
 SELECT delta_create(zeroblob(3000000), randomblob(100));
@@ -108,6 +110,7 @@ SELECT delta_apply(x'00', zeroblob(3000000));
 SELECT delta_output_size(zeroblob(3000000));
 .check --glob '*out of memory'
 PRAGMA hard_heap_limit=0;
+.endif
 .testcase 350
 SELECT delta_apply(zeroblob(1000), delta_create(zeroblob(1000), x'41'));
 .check A

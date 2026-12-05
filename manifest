@@ -1,5 +1,5 @@
-C Tweaks\sto\savfs.test\sand\scksumvfs.test\sto\smake\sthose\stest\smodules\scompatible\swith\nall\sconfigurations\sand\spermutations.
-D 2026-12-05T19:10:03.849
+C Fix\sthe\sshellB.test\smodule\sso\sthat\sit\sworks\son\sall\stest\sconfigurations.
+D 2026-12-05T19:17:24.770
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1226,7 +1226,7 @@ F test/fkey_malloc.test 594a7ea1fbab553c036c70813cd8bd9407d63749
 F test/fordelete.test ba98f14446b310f9c9d935b97ec748753d0144a28b356ba30d1f4f6958fdde5c
 F test/fork-test.c 9ac2e6423a1d38df3d6be0e8ac15608b545de21e2b19d9d876254c5931b63edb
 F test/format4.test eeae341953db8b6bda7f549044797c3278a6cc345d11ada81471671b654f8ef4
-F test/fossildelta.clitest fd10005fd2575bba8ad7965b5bb8bdd34f0dcb16734ea47ca8a48e3fd52e2ecd
+F test/fossildelta.clitest 67ff047d7034209f6284ba4f688892621ee56d31ec202088fca3fc1ba4b8462f
 F test/fp-speed-1.c 34a2fe8dc30d0b24bb3e7c16efca0a30452287da6caff7dde86eef882db155a4
 F test/fp-speed-2.c 15830b061832bb51f68f0985cf7a06f4f5d49eb25cc399854f1ff60d6a878ee9
 F test/fpconv1.test 400d7f7525839592290d643726baf199d8df1b4eb05716674eeea28268582ec2
@@ -2329,8 +2329,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 3852d2d59799d89ae34cd837d4a68004c644a587de7bed8276295ae411179626
-R 12bcc85700fa6c42d5444c1ef3970c53
+P 003df56d099e8e23f7fabe820d2a1fc89ffe42260ad00161def54079a6da11bd
+R c794c09a351ec42394a5eef09a69a4c7
 U drh
-Z 2c4b25fac484d4db468443817fe178e6
+Z be6451bb96200789a36922b8661a812a
 # Remove this line to create a well-formed Fossil manifest.
