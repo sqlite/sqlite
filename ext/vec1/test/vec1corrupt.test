@@ -586,4 +586,30 @@ do_catchsql_test 7.1 {
   SELECT * FROM v;
 } {1 {database disk image is malformed}}
 
+#-------------------------------------------------------------------------
+# A truncated model blob written within the same transaction as a
+# previous write. The failed model load freed the centroid buffer still
+# used by vec1QuantizeVector() - heap-use-after-free in vec1L2Dist().
+#
+# https://sqlite.org/bugs/forumpost/cd0661a984
+#
+reset_db
+vec1_load db
+do_execsql_test 8.0 {
+  CREATE VIRTUAL TABLE v USING vec1;
+  BEGIN;
+  INSERT INTO v(vector) VALUES(zeroblob(8));
+  INSERT INTO v_model VALUES(1,X'00000004000000010000000200000000000000010000000100');
+  INSERT INTO v_config VALUES(0,1);
+}
+do_catchsql_test 8.1 {
+  SELECT * FROM v;
+} {1 {vec1: model size mismatch: have 25, expected 32}}
+do_catchsql_test 8.2 {
+  INSERT INTO v(vector) VALUES(zeroblob(8));
+} {1 {vec1: model size mismatch: have 25, expected 32}}
+do_execsql_test 8.3 {
+  ROLLBACK;
+}
+
 finish_test

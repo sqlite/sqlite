@@ -6779,14 +6779,10 @@ static int vec1LoadModel(Vec1Tab *pTab){
       rc = SQLITE_NOMEM;
     }else{
       rc = sqlite3_blob_read(pBlob, pData, nByte, 0);
+      pTab->pModBlob = pData;
     }
     if( rc==SQLITE_OK ){
       rc = vec1DecodeModel(pData, nByte, &pTab->mod, &pTab->base.zErrMsg);
-    }
-    if( rc==SQLITE_OK ){
-      pTab->pModBlob = pData;
-    }else{
-      sqlite3_free(pData);
     }
     sqlite3_blob_close(pBlob);
   }
@@ -6795,6 +6791,9 @@ static int vec1LoadModel(Vec1Tab *pTab){
     rc = vec1ModelTransform(&pTab->mod, &pTab->mod.aModelT);
   }
 
+  if( rc!=SQLITE_OK ){
+    vec1UnloadModel(pTab);
+  }
   return rc;
 }
 
@@ -8699,6 +8698,7 @@ static int vec1LoadConfig(Vec1Tab *pTab){
           break;
         }
       }
+      if( rc ) break;
     }
 
     vec1StmtReset(&rc, pStmt);
@@ -8727,6 +8727,10 @@ static int vec1LoadConfig(Vec1Tab *pTab){
     rc = SQLITE_ERROR;
   }
 
+  if( rc!=SQLITE_OK ){
+    /* So vec1LoadConfigIfRequired() knows config has not loaded */
+    pTab->cfg.nElem = 0;
+  }
   return rc;
 }
 
