@@ -770,4 +770,39 @@ if {[presql]==""} {
   } {0 0 0}
 }
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-05T10:56:23Z sqlite.org/bugs/info/537c591928f0d5d3
+#
+# A virtual table in the user's schema that uses a module named "expert"
+# is skipped, like any other virtual table whose module is unavailable.
+#
+reset_db
+do_execsql_test 13.0 {
+  CREATE TABLE t1(a, b);
+  PRAGMA writable_schema = ON;
+  INSERT INTO sqlite_schema VALUES('table', 'e', 'e', 0,
+    'CREATE VIRTUAL TABLE e USING expert(''CREATE TABLE x(a)'')'
+  );
+}
+db close
+sqlite3 db test.db
+
+do_execsql_test 13.1 {
+  CREATE TEMP TABLE e(a);
+}
+do_test 13.2 {
+  set expert [sqlite3_expert_new db]
+  $expert sql { SELECT * FROM t1 WHERE a=? }
+  $expert analyze
+  set res [string trim [$expert report 0 indexes]]
+  $expert destroy
+  set res
+} {CREATE INDEX t1_idx_00000061 ON t1(a);}
+do_test 13.3 {
+  set expert [sqlite3_expert_new db]
+  set res [list [catch { $expert sql { SELECT * FROM e WHERE a=1 } } msg] $msg]
+  $expert destroy
+  set res
+} {1 {no such table: e}}
+
 finish_test
