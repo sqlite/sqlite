@@ -1,5 +1,5 @@
-C Simplify\sthe\s"end\sof\smonth"\scalculation,\sand\sin\sthe\sprocess\salso\sfix\n[bugs:/info/2026-12-05T12:04:41Z|bug\s2026-12-05T12:04:41Z].
-D 2026-12-05T12:11:04.838
+C kvvfs:\sfix\smemory\soverwrites\striggered\sby\smalicious/malformed\spages.\sBug\sreports\s[bugs:fcd560d046|2026-12-05T10:46:55Z],\s[bugs:f61ba1c299|2026-12-05T10:45:43Z],\sand\s[bugs:64eb79759f|2026-12-05T10:48:15Z].
+D 2026-12-05T12:14:54.746
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -795,7 +795,7 @@ F src/notify.c 57c2d1a2805d6dee32acd5d250d928ab94e02d76369ae057dee7d445fd64e878
 F src/os.c 44df2288700739a6b4e2920859c0904739e8c12c0da9ef6f062d4aeef51181eb
 F src/os.h 1ff5ae51d339d0e30d8a9d814f4b8f8e448169304d83a7ed9db66a65732f3e63
 F src/os_common.h 6c0eb8dd40ef3e12fe585a13e709710267a258e2c8dd1c40b1948a1d14582e06
-F src/os_kv.c 713336d0c646720a9ccbd5bc6fe217bb4924dd28adea25d83a2af5346cb030e6
+F src/os_kv.c 67bdf2e09367150fe18c1048cf987f1f8dc887aa37f8f4e666207e133fd1b548
 F src/os_setup.h 8efc64eda6a6c2f221387eefc2e7e45fd5a3d5c8337a7a83519ba4fbd2957ae2
 F src/os_unix.c f5fdb37dc15eec1f1c1dcaf8957def078fb0512535f01b145f34ee0468a6dd45
 F src/os_win.c 74473c76517956865581f12e4afc06c09a499ea70002cf9cedb3316301138be8
@@ -2327,8 +2327,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 4d42fad0d16d12d399117923a32d83e8b17893defb7c0d6862c36b5d73f8e114
-R c2bb7a3f0940965fe148b969236065e6
-U drh
-Z fa8ea644dca8a57750c8500d3353de36
+P d35c5a88a22e5f09f57c81a4b9eeb7d0f0a41b9bc67538425d51d345ae6e73af
+R 53f389c5feef3d579ee8f3bc246b863d
+U stephan
+Z e0182f6d219f3ce85019551dc02944f2
 # Remove this line to create a well-formed Fossil manifest.
