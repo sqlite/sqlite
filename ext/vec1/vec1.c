@@ -9567,48 +9567,54 @@ static void vec1DistanceStats(sqlite3_context *ctx, Vec1Csr *pCsr){
     if( rc==SQLITE_OK && aVec ){
       Vec1Tab *pTab = (Vec1Tab*)(pCsr->base.pVtab);
       int nElem = pTab->cfg.nElem;
-      Vec1Model *pMod = &pTab->mod;
-      int iBucket = 0;
-      double fCoarseError = 0.0;
-      double fReconError = 0.0;
-      double fNorm = 0.0;
-      const float *aTransform = 0;
-      char *zEnc = 0;
+
+      if( nVec!=nElem*sizeof_f32 ){
+        rc = VEC1_CORRUPT;
+      }else{
+        Vec1Model *pMod = &pTab->mod;
+        int iBucket = 0;
+        double fCoarseError = 0.0;
+        double fReconError = 0.0;
+        double fNorm = 0.0;
+        const float *aTransform = 0;
+        char *zEnc = 0;
   
-      if( pMod->hdr.nBucket>1 || pMod->hdr.nCodebook>0 ){
-        aTransform = vec1TransformInputVector(pMod, pTab->aTmpVec, aVec); 
-        fNorm = vec1VectorNorm2(aTransform, nElem);
-      }
-  
-      /* Find bucket and coarse error if applicable. */
-      if( pMod->hdr.nBucket>1 ){
-        if( aTransform!=pTab->aTmpVec ){
-          memcpy(pTab->aTmpVec, aTransform, nElem*sizeof_f32);
-          aTransform = pTab->aTmpVec;
+        if( pMod->hdr.nBucket>1 || pMod->hdr.nCodebook>0 ){
+          aTransform = vec1TransformInputVector(pMod, pTab->aTmpVec, aVec); 
+          fNorm = vec1VectorNorm2(aTransform, nElem);
         }
-        iBucket = vec1BestMatchSimple(pMod->aCentroid, 
-            pMod->hdr.nBucket, aTransform, nElem, &fCoarseError
-        );
-        if( pTab->mod.hdr.flags & VEC1_MODEL_RESIDUAL ){
-          vec1SubInPlace(pTab->aTmpVec, &pMod->aCentroid[iBucket*nElem], nElem);
+
+        /* Find bucket and coarse error if applicable. */
+        if( pMod->hdr.nBucket>1 ){
+          if( aTransform!=pTab->aTmpVec ){
+            memcpy(pTab->aTmpVec, aTransform, nElem*sizeof_f32);
+            aTransform = pTab->aTmpVec;
+          }
+          iBucket = vec1BestMatchSimple(pMod->aCentroid, 
+              pMod->hdr.nBucket, aTransform, nElem, &fCoarseError
+          );
+          if( pTab->mod.hdr.flags & VEC1_MODEL_RESIDUAL ){
+            const float *aCentroid = &pMod->aCentroid[iBucket*nElem];
+            vec1SubInPlace(pTab->aTmpVec, aCentroid, nElem);
+          }
         }
+
+        /* Find reconstruction error if applicable. */
+        if( pMod->hdr.nCodebook>0 ){
+          rc = vec1QuantizeReconstructionError2(
+              pMod, aTransform, &zEnc, &fReconError
+          );
+        }
+
+        pCsr->zDistance = vec1MPrintf(&rc, 
+            "{bucket:%d, coarse_error:%f, reconstruction_error:%f, code: %s}",
+            iBucket, 
+            fNorm==0.0 ? 0.0 : sqrt(fCoarseError/fNorm), 
+            fNorm==0.0 ? 0.0 : sqrt(fReconError/fNorm),
+            zEnc ? zEnc : "null"
+            );
+        sqlite3_free(zEnc);
       }
-  
-      /* Find reconstruction error if applicable. */
-      if( pMod->hdr.nCodebook>0 ){
-        rc = vec1QuantizeReconstructionError2(
-            pMod, aTransform, &zEnc, &fReconError
-        );
-      }
-  
-      pCsr->zDistance = vec1MPrintf(&rc, 
-          "{bucket:%d, coarse_error:%f, reconstruction_error:%f, code: %s}",
-          iBucket, 
-          fNorm==0.0 ? 0.0 : sqrt(fCoarseError/fNorm), 
-          fNorm==0.0 ? 0.0 : sqrt(fReconError/fNorm),
-          zEnc ? zEnc : "null"
-      );
-      sqlite3_free(zEnc);
     }
     sqlite3_free(pFree);
   }

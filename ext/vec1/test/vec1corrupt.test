@@ -631,4 +631,23 @@ do_catchsql_test 9.1 {
   SELECT distance FROM v1;
 } {1 {vec1: model is corrupt}}
 
+#-------------------------------------------------------------------------
+# A vector in the %_base table that is smaller than the configured nElem
+# causes a heap-buffer-overflow in vec1DotProduct() when the distance
+# column is read.
+#
+# https://sqlite.org/bugs/forumpost/3f521529e2
+#
+reset_db
+vec1_load db
+do_execsql_test 10.0 {
+  CREATE VIRTUAL TABLE v1 USING vec1;
+  INSERT INTO v1(cmd,arg) 
+    SELECT 'rebuild', vec1_train(zeroblob(32), '{quantizer:"bq",wht:0}');
+  INSERT INTO v1_base VALUES(1, X'00000000');
+}
+do_catchsql_test 10.1 {
+  SELECT distance FROM v1;
+} {1 {database disk image is malformed}}
+
 finish_test
