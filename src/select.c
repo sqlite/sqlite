@@ -2518,6 +2518,16 @@ void sqlite3SubqueryColumnTypes(
         pCol->affinity = SQLITE_AFF_FLEXNUM;
       }
     }
+    if( pCol->affinity==SQLITE_AFF_TEXT ){
+      /* Remember if the column might hold a number despite TEXT affinity,
+      ** as the USING column of a FULL JOIN can. */
+      for(pS2=pSelect; pS2; pS2=pS2->pNext){
+        if( sqlite3ExprTextMayBeNumeric(pS2->pEList->a[i].pExpr) ){
+          pCol->colFlags |= COLFLAG_NOTTEXT;
+          break;
+        }
+      }
+    }
     zType = columnType(&sNC, p, 0, 0, 0);
     if( zType==0 || pCol->affinity!=sqlite3AffinityType(zType, 0) ){
       if( pCol->affinity==SQLITE_AFF_NUMERIC

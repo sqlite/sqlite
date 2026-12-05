@@ -1223,3 +1223,59 @@ INSERT INTO t2 VALUES('1',10),('1',20),('x',5);
 .testcase 3340
 SELECT c, sum(b) FROM t2 GROUP BY c HAVING CAST('1' AS TEXT) IN (c, 'z');
 .check 1|30
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-05T02:25:22Z sqlite.org/bugs/info/dca57747b9c50f9b
+#
+# The USING column of a FULL JOIN has the affinity of the left table,
+# but a value from the right table might still be a number.  A GROUP BY
+# or PARTITION BY term like that, or a subquery column that returns it,
+# must be treated as a term that might be a number when deciding whether
+# a HAVING or WHERE term can be pushed down.
+#
+.open :memory:
+.mode list
+CREATE TABLE t1(a TEXT, x);
+CREATE TABLE t2(a, b);
+INSERT INTO t2 VALUES(1,10),(1.0,20);
+CREATE TABLE t3(a);
+INSERT INTO t3 VALUES(1);
+.testcase 3400
+SELECT a, sum(t2.b) FROM t1 FULL JOIN t2 USING(a) GROUP BY a HAVING a='1';
+.check 1|30
+.testcase 3410
+SELECT a, sum(t2.b) FROM t1 FULL JOIN t2 USING(a) GROUP BY a
+HAVING CAST('1' AS TEXT) IN (a);
+.check 1|30
+.testcase 3420
+SELECT a, sum(t2.b) FROM t1 FULL JOIN t2 USING(a) GROUP BY a
+HAVING typeof(a)='integer';
+.check 1|30
+.testcase 3430
+SELECT count(*), max(s)
+  FROM (SELECT a, sum(t2.b) OVER (PARTITION BY a) AS s
+          FROM t1 FULL JOIN t2 USING(a))
+ WHERE CAST('1' AS TEXT) IN (a, 'z');
+.check 1|30
+.testcase 3440
+SELECT a, typeof(a)
+  FROM (SELECT a FROM (SELECT a FROM t1 FULL JOIN t2 USING(a))
+        EXCEPT SELECT a FROM (SELECT a FROM t1 FULL JOIN t3 USING(a)))
+ WHERE typeof(a)='real';
+.check
+.testcase 3450
+WITH c AS MATERIALIZED (SELECT a, b FROM t1 FULL JOIN t2 USING(a))
+SELECT a, sum(b) FROM c GROUP BY a HAVING a='1';
+.check 1|30
+.testcase 3460
+SELECT a FROM t1 FULL JOIN t2 USING(a) WHERE a='1';
+.check 1
+CREATE TABLE t4(c TEXT, b);
+INSERT INTO t4 VALUES(1,10),(1.0,20);
+.testcase 3470
+SELECT c, sum(b) FROM t4 GROUP BY c HAVING c='1';
+.check 1|10
+.testcase 3480
+WITH c AS MATERIALIZED (SELECT c, b FROM t4)
+SELECT c, sum(b) FROM c GROUP BY c HAVING c='1';
+.check 1|10
