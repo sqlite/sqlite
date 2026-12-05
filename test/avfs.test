@@ -406,9 +406,11 @@ load_static_extension db appendvfs
 db close
 forcedelete avfs6.db
 sqlite3 db "file:avfs6.db?vfs=apndvfs" -uri 1
+# Start in DELETE mode, since some permutations use another default.
 do_execsql_test 6.0 {
+  PRAGMA journal_mode=DELETE;
   PRAGMA journal_mode=WAL;
-} {delete}
+} {delete delete}
 do_execsql_test 6.1 {
   CREATE TABLE t1(x);
   PRAGMA locking_mode=EXCLUSIVE;

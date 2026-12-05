@@ -110,9 +110,11 @@ testvfs tvfs -default 1 -noshm 1
 sqlite3_register_cksumvfs
 forcedelete test.db2
 sqlite3 db test.db2
+# Start in DELETE mode, since some permutations use another default.
 do_execsql_test 2.0 {
+  PRAGMA journal_mode=DELETE;
   PRAGMA journal_mode=WAL;
-} {delete}
+} {delete delete}
 do_execsql_test 2.1 {
   CREATE TABLE t2(x);
   PRAGMA locking_mode=EXCLUSIVE;
