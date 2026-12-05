@@ -11417,12 +11417,15 @@ static int vec1FixVectorSize(Vec1Tab *pTab, int nVec){
 static int vec1FinishWriter(Vec1Tab *pTab, int bDiscard){
   int rc = SQLITE_OK;
   Vec1Writer *pWriter = pTab->pWriter;
+  i64 iLastRowid = sqlite3_last_insert_rowid(pTab->db);
   pTab->pWriter = 0;
   if( bDiscard ){
     vec1WriterFinish(pWriter, SQLITE_ERROR);
   }else{
     rc = vec1WriterFinish(pWriter, SQLITE_OK);
   }
+
+  sqlite3_set_last_insert_rowid(pTab->db, iLastRowid);
   return rc;
 }
 
@@ -11868,6 +11871,7 @@ static int vec1UpdateMethod(
   Vec1Tab *pTab = (Vec1Tab*)pVtab;
   const int iCmd = 2 + VEC1_COLUMN_CMD;
   int bDeleteRow = (argc==1);     /* Delete row at end of this function */
+  i64 iLastRowid = sqlite3_last_insert_rowid(pTab->db);
 
   /* Ensure the configuration has been loaded. */
   if( (rc = vec1LoadConfigIfRequired(pTab))!=SQLITE_OK ) return rc;
@@ -11884,6 +11888,7 @@ static int vec1UpdateMethod(
       if( sqlite3_value_type(pVal)==SQLITE_NULL ){
         pVal = argv[2+VEC1_COLUMN_VECTOR];
       }
+      *pRowid = iLastRowid;
       return vec1SpecialInsert(pTab, zCmd, pVal);
     }
 
@@ -11985,6 +11990,7 @@ static int vec1UpdateMethod(
     rc = vec1DeleteByRowid(pTab, sqlite3_value_int64(argv[0]));
   }
 
+  sqlite3_set_last_insert_rowid(pTab->db, iLastRowid);
   return rc;
 }
 
