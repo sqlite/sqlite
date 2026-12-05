@@ -491,4 +491,68 @@ do_execsql_test 22.0 {
 }
 do_recover_test 22.1
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-05T10:49:26Z sqlite.org/bugs/info/e89bac97a3c7a601
+# Bug 2026-12-05T12:52:47Z sqlite.org/bugs/info/425a28ca23cc6a9d
+#
+# The page_is_used() function used internally by recovery returns NULL,
+# rather than crashing, if SQL in the schema being recovered calls it
+# before the lost-and-found bitmap exists.  Recovery of the rest of the
+# database continues.
+#
+reset_db
+do_execsql_test 23.0 {
+  CREATE TABLE t1(a);
+  INSERT INTO t1 VALUES(1), (2);
+  PRAGMA writable_schema = ON;
+  INSERT INTO sqlite_schema VALUES('table', 'z', 'z', 0,
+    'CREATE TABLE z AS SELECT page_is_used(1) AS x'
+  );
+  PRAGMA writable_schema = OFF;
+}
+do_test 23.1 {
+  forcedelete test.db2
+  set R [sqlite3_recover_init db main test.db2]
+  $R run
+  $R finish
+} {}
+do_test 23.2 {
+  sqlite3 db2 test.db2
+  set res [db2 eval {
+    SELECT name FROM sqlite_schema ORDER BY name;
+    SELECT * FROM t1;
+    SELECT quote(x) FROM z;
+  }]
+  db2 close
+  set res
+} {t1 z 1 2 NULL}
+
+reset_db
+do_execsql_test 23.3 {
+  CREATE TABLE t1(a);
+  INSERT INTO t1 VALUES(1), (2);
+  CREATE TABLE z(a, b);
+  INSERT INTO z VALUES(3, 4);
+  PRAGMA writable_schema = ON;
+  UPDATE sqlite_schema
+     SET sql = 'CREATE TABLE z(a, b, c DEFAULT(page_is_used(0)))'
+   WHERE name = 'z';
+  PRAGMA writable_schema = OFF;
+}
+do_test 23.4 {
+  forcedelete test.db2
+  set R [sqlite3_recover_init db main test.db2]
+  $R run
+  $R finish
+} {}
+do_test 23.5 {
+  sqlite3 db2 test.db2
+  set res [db2 eval {
+    SELECT * FROM t1;
+    SELECT a, b, quote(c) FROM z;
+  }]
+  db2 close
+  set res
+} {1 2 3 4 NULL}
+
 finish_test
