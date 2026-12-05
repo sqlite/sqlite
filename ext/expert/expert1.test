@@ -805,4 +805,23 @@ do_test 13.3 {
   set res
 } {1 {no such table: e}}
 
+# Bug 2026-12-05T10:50:37Z sqlite.org/bugs/info/0fe075dd2b4e6b11
+#
+# Each expert virtual table must be reconnected to its own table after
+# PRAGMA writable_schema=RESET reloads the schema.
+#
+reset_db
+do_execsql_test 14.0 {
+  CREATE TABLE a(x, y);
+  CREATE TABLE z(x);
+}
+do_test 14.1 {
+  set expert [sqlite3_expert_new db]
+  $expert sql { PRAGMA writable_schema=RESET; SELECT * FROM a WHERE y=0 }
+  $expert analyze
+  set res [string trim [$expert report 1 indexes]]
+  $expert destroy
+  set res
+} {CREATE INDEX a_idx_00000079 ON a(y);}
+
 finish_test
