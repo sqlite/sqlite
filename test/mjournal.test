@@ -426,4 +426,57 @@ foreach {tn cksum bStale} [list \
   db close
 }
 
+#-------------------------------------------------------------------------
+# A multi-database COMMIT that fails while writing an attached database
+# must roll back the TEMP database without a segfault.  The TEMP journal
+# has no name, so it must not record the super-journal.  A small TEMP
+# cache makes the TEMP pager write its journal and file during COMMIT.
+# https://sqlite.org/bugs/info/ff753024fc1d1341
+#
+reset_db
+db close
+forcedelete test.db2
+testvfs tvfs
+tvfs filter xWrite
+tvfs script mj7_xwrite
+set ::mj7_fail 0
+proc mj7_xwrite {method file args} {
+  if {$::mj7_fail && [file tail $file]=="test.db2"} {
+    return SQLITE_IOERR
+  }
+  return SQLITE_OK
+}
+sqlite3 db test.db -vfs tvfs
+do_execsql_test 7.0 {
+  PRAGMA temp_store=FILE;
+  CREATE TABLE m(x);
+  INSERT INTO m VALUES(1);
+  ATTACH 'test.db2' AS aux;
+  CREATE TABLE aux.a(x);
+  INSERT INTO aux.a VALUES(1);
+  PRAGMA temp.cache_size=10;
+  CREATE TEMP TABLE tt(y);
+  WITH c(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM c WHERE i<100)
+    INSERT INTO tt SELECT randomblob(1000) FROM c;
+  BEGIN;
+    UPDATE m SET x=2;
+    UPDATE tt SET y=randomblob(1000);
+    INSERT INTO aux.a VALUES(2);
+}
+set ::mj7_fail 1
+do_catchsql_test 7.1 {
+  COMMIT;
+} {1 {disk I/O error}}
+set ::mj7_fail 0
+do_execsql_test 7.2 {
+  SELECT * FROM m;
+  SELECT * FROM aux.a;
+  SELECT count(*) FROM tt;
+} {1 1 100}
+do_test 7.3 {
+  glob -nocomplain test.db-mj*
+} {}
+db close
+tvfs delete
+
 finish_test

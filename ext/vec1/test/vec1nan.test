@@ -43,6 +43,21 @@ do_catchsql_test 1.5 {
   SELECT vec1_train(x, '{codesize:4}') FROM tr
 } {1 {vec1_train: non-finite value not allowed in vector}}
 
+# Finite values whose squared distances overflow to +Inf. This used to
+# cause a SEGV in vec1LloydsWork() (no best centroid found, so an invalid
+# centroid index was used).
+#
+do_execsql_test 2.0 {
+  CREATE TABLE big(x);
+  WITH s(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM s WHERE i<1024)
+  INSERT INTO big SELECT vec1_from_json(json_array(
+    3e35*i, 3e35*i, 3e35*i, 3e35*i, 3e35*i, 3e35*i, 3e35*i, 3e35*i
+  )) FROM s;
+}
+do_test 2.1 {
+  catchsql { SELECT length(vec1_train(x, '{codesize:1}'))>0 FROM big }
+  set {} ok
+} {ok}
 
 finish_test
 

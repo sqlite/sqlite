@@ -778,5 +778,25 @@ do_execsql_test 21.1 {
            ON t3.id>=1;
 } {0 NULL 3 1 3 1 0 NULL 5 1 5 1}
 
+# Bug 2026-12-05T05:44:49Z sqlite.org/bugs/info/54c21fdaea285924
+#
+# An "x IS true" in the first row of a VALUES clause, where "true" is the
+# name of a column in an outer query, works the same as in a later row.
+#
+reset_db
+do_execsql_test 22.1 {
+  CREATE TABLE t0(c0 INT, c1 INT, "true" INT);
+  INSERT INTO t0 VALUES(0, 0, 99), (1, 1, 99);
+  SELECT count(*) FROM t0 WHERE (c0, c1) IN (VALUES(0, 2), (1, 0.5 IS true));
+} {0}
+do_execsql_test 22.2 {
+  SELECT count(*) FROM t0 WHERE (c0, c1) IN (VALUES(1, 0.5 IS true), (0, 2));
+} {0}
+do_execsql_test 22.3 {
+  SELECT count(*) FROM t0 WHERE (c0, c1) IN (VALUES(1, 99 IS true), (0, 2));
+} {1}
+do_execsql_test 22.4 {
+  SELECT * FROM (VALUES(1, 0.5 IS true), (2, 0 IS NOT false));
+} {1 1 2 0}
 
 finish_test

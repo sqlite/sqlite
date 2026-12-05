@@ -1182,6 +1182,10 @@ static int SQLITE_TCLAPI test_sqlite3changeset_concat(
         testStreamOutput, (void*)&sOut
     );
   }else{
+    /* Seed the output variables with garbage. The documentation says that
+    ** sqlite3changeset_concat() sets both to zero if an error occurs. */
+    sOut.p = (void*)&sOut;
+    sOut.n = -1;
     rc = sqlite3changeset_concat(
         sLeft.nData, sLeft.aData, sRight.nData, sRight.aData, &sOut.n, &sOut.p
     );
@@ -1191,6 +1195,12 @@ static int SQLITE_TCLAPI test_sqlite3changeset_concat(
   free(sRight.aData);
 
   if( rc!=SQLITE_OK ){
+    if( sOut.p!=0 || sOut.n!=0 ){
+      Tcl_SetObjResult(interp, Tcl_NewStringObj(
+          "sqlite3changeset_concat() did not zero output on error", -1
+      ));
+      return TCL_ERROR;
+    }
     rc = test_session_error(interp, rc, 0);
   }else{
     assert_changeset_is_ok(sOut.n, sOut.p);

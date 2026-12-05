@@ -1828,7 +1828,10 @@ static int zipfileUpdate(
   if( rc==SQLITE_OK && (pOld || pOld2) ){
     ZipfileCsr *pCsr;
     for(pCsr=pTab->pCsrList; pCsr; pCsr=pCsr->pCsrNext){
-      if( pCsr->pCurrent && (pCsr->pCurrent==pOld || pCsr->pCurrent==pOld2) ){
+      /* Loop because pOld2 may directly follow pOld in the list. */
+      while( pCsr->pCurrent
+          && (pCsr->pCurrent==pOld || pCsr->pCurrent==pOld2)
+      ){
         pCsr->pCurrent = pCsr->pCurrent->pNext;
         pCsr->bNoop = 1;
       }

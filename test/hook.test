@@ -1067,4 +1067,44 @@ do_preupdate_test 13.4 {
   INSERT main t1 401 401 0 401 1234 abcdef {}
 }
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-05T03:05:22Z sqlite.org/bugs/info/498c2104b08405e6
+#
+# When the transfer optimization copies a record written before ALTER
+# TABLE ADD COLUMN, sqlite3_preupdate_new() returns the column defaults.
+#
+do_execsql_test 14.0 {
+  ALTER TABLE t1 ADD COLUMN e;
+  CREATE TABLE t2(a INTEGER PRIMARY KEY, b DEFAULT 1234,
+                  c DEFAULT 'abcdef', d DEFAULT NULL, e);
+}
+set sqlite3_xferopt_count 0
+do_preupdate_test 14.1 {
+  INSERT INTO t2 SELECT * FROM t1;
+} {
+  INSERT main t2 100 100 0 100 1234 abcdef {} {}
+  INSERT main t2 200 200 0 200 1234 abcdef {hello world} {}
+  INSERT main t2 400 400 0 400 1234 abcdef {} {}
+  INSERT main t2 401 401 0 401 1234 abcdef {} {}
+}
+do_test 14.2 {
+  set sqlite3_xferopt_count
+} 1
+
+do_execsql_test 14.3 {
+  CREATE TABLE t3(x TEXT PRIMARY KEY, y) WITHOUT ROWID;
+  INSERT INTO t3 VALUES('p', 'q');
+  ALTER TABLE t3 ADD COLUMN z DEFAULT 'r';
+  CREATE TABLE t4(x TEXT PRIMARY KEY, y, z DEFAULT 'r') WITHOUT ROWID;
+}
+set sqlite3_xferopt_count 0
+do_preupdate_test 14.4 {
+  INSERT INTO t4 SELECT * FROM t3;
+} {
+  INSERT main t4 0 0 0 p q r
+}
+do_test 14.5 {
+  set sqlite3_xferopt_count
+} 1
+
 finish_test

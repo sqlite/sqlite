@@ -150,4 +150,30 @@ do_execsql_test 4.2 {
   SELECT rowid, a, __hidden__b, c FROM t1;
 } {1 1 2 3   3 7 8 9}
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-04T11:38:01Z sqlite.org/bugs/info/8c41d47ab945eb00
+# Hidden columns ahead of an INTEGER PRIMARY KEY must be skipped when
+# locating the rowid value in an INSERT with no column list.
+#
+reset_db
+do_execsql_test 5.1 {
+  CREATE TABLE t1(
+    __hidden__a, __hidden__b, __hidden__c, __hidden__d,
+    k INTEGER PRIMARY KEY, v
+  );
+  INSERT INTO t1 VALUES(1,2);
+  INSERT INTO t1 SELECT 5, 6;
+  SELECT k, v, __hidden__a FROM t1;
+} {1 2 {}  5 6 {}}
+do_execsql_test 5.2 {
+  CREATE TABLE t2(__hidden__a, k INTEGER PRIMARY KEY, v, __hidden__b);
+  INSERT INTO t2 VALUES(10,'x');
+  SELECT rowid, k, v FROM t2;
+} {10 10 x}
+do_execsql_test 5.3 {
+  CREATE TABLE t3(__hidden__a, g AS (k*2), k INTEGER PRIMARY KEY, v);
+  INSERT INTO t3 VALUES(7,'y');
+  SELECT k, g, v FROM t3;
+} {7 14 y}
+
 finish_test

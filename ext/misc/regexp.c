@@ -137,7 +137,15 @@ struct ReCompiled {
   unsigned nState;            /* Number of entries in aOp[] and aArg[] */
   unsigned nAlloc;            /* Slots allocated for aOp[] and aArg[] */
   unsigned mxAlloc;           /* Complexity limit */
+  unsigned nDepth;            /* Current nesting depth of "(...)" */
 };
+
+/* Maximum nesting depth of "(...)" in a pattern.  This bounds the
+** recursion in re_subcompile_re() and re_subcompile_string().
+*/
+#ifndef RE_MAX_DEPTH
+# define RE_MAX_DEPTH 1000
+#endif
 
 /* Add a state to the given state set if it is not already there */
 static void re_add_state(ReStateSet *pSet, int newState){
@@ -510,7 +518,10 @@ static const char *re_subcompile_string(ReCompiled *p){
         return 0;
       }
       case '(': {
+        if( p->nDepth>=RE_MAX_DEPTH ) return "REGEXP pattern nested too deep";
+        p->nDepth++;
         zErr = re_subcompile_re(p);
+        p->nDepth--;
         if( zErr ) return zErr;
         if( rePeek(p)!=')' ) return "unmatched '('";
         p->sIn.i++;

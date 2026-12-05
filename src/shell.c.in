@@ -957,7 +957,9 @@ static char *shell_fgets(ShellState *p, char *zOut, int nOut, FILE *in){
   }
   zIn = p->zInput;
   for(i=0, j=p->nInputUsed; i<nOut-1 && zIn[j] && zIn[j]!='\n'; i++, j++){}
-  if( zIn[j] ){ i++; }
+  if( zIn[j]=='\n' && i<nOut-1 ){
+    i++;  /* Include the newline, if it fits, as fgets() would */
+  }
   memcpy(zOut, &zIn[p->nInputUsed], i);
   zOut[i] = 0;
   p->nInputUsed += i;

@@ -65,9 +65,13 @@ static void diskusedReset(DiskUsed *p){
 /*
 ** Report an error using formatted text.  If zFormat==NULL then report
 ** an OOM error.
+**
+** The DiskUsed object is reset after the error is reported.  Only the
+** first error is reported.  Later calls are harmless no-ops.
 */
 static void diskusedError(DiskUsed *p, const char *zFormat, ...){
   char *zErr;
+  if( p->context==0 ) return;
   if( zFormat ){
     va_list ap;
     va_start(ap, zFormat);
@@ -201,24 +205,19 @@ static int diskusedSqlInt(
 */
 static void diskusedTitle(DiskUsed *p, const char *zFormat, ...){
   char *zFirst;
-  char *zTitle;
-  size_t nTitle;
+  int nTitle;
   va_list ap;
-  va_start(ap, zFormat);
-  zTitle = sqlite3_vmprintf(zFormat, ap);
-  va_end(ap);
-  if( zTitle==0 ){
-    diskusedError(p, 0);
-    return;
-  }
   zFirst = sqlite3_str_length(p->pOut)==0 ? "/" : "\n*";
-  nTitle = strlen(zTitle);
+  sqlite3_str_appendf(p->pOut, "%s** ", zFirst);
+  nTitle = sqlite3_str_length(p->pOut);
+  va_start(ap, zFormat);
+  sqlite3_str_vappendf(p->pOut, zFormat, ap);
+  va_end(ap);
+  nTitle = sqlite3_str_length(p->pOut) - nTitle;
   if( nTitle>=75 ){
-    sqlite3_str_appendf(p->pOut, "%s** %z\n\n", zFirst, zTitle);
+    sqlite3_str_appendf(p->pOut, "\n\n");
   }else{
-    int nExtra = 74 - (int)nTitle;
-    sqlite3_str_appendf(p->pOut, "%s** %z %.*c\n\n", zFirst, zTitle,
-                        nExtra, '*');
+    sqlite3_str_appendf(p->pOut, " %.*c\n\n", 74 - nTitle, '*');
   }
 }
 
@@ -233,23 +232,18 @@ static void diskusedLine(
   const char *zFormat,     /* Argument to the description */
   ...
 ){
-  char *zTxt;
   size_t nDesc;
   va_list ap;
-  va_start(ap, zFormat);
-  zTxt = sqlite3_vmprintf(zFormat, ap);
-  va_end(ap);
-  if( zTxt==0 ){
-    diskusedError(p, 0);
-    return;
-  }
   nDesc = zDesc ? strlen(zDesc) : 0;
   if( nDesc>=50 ){
-    sqlite3_str_appendf(p->pOut, "%s %z", zDesc, zTxt);
+    sqlite3_str_appendf(p->pOut, "%s ", zDesc);
   }else{
     int nExtra = 50 - (int)nDesc;
-    sqlite3_str_appendf(p->pOut, "%s%.*c %z", zDesc, nExtra, '.', zTxt);
+    sqlite3_str_appendf(p->pOut, "%s%.*c ", zDesc, nExtra, '.');
   }
+  va_start(ap, zFormat);
+  sqlite3_str_vappendf(p->pOut, zFormat, ap);
+  va_end(ap);
 }
 
 /*
@@ -477,7 +471,8 @@ static void diskusedFunc(
   ii = 0;
   rc = diskusedSqlInt(&s,&ii,"SELECT 1 FROM pragma_database_list"
                              " WHERE name=%Q COLLATE nocase",s.zSchema);
-  if( rc || ii==0 ){
+  if( rc ) return;
+  if( ii==0 ){
     diskusedReset(&s);
     sqlite3_result_text(context,"no such database",-1,SQLITE_STATIC);
     return;
@@ -841,6 +836,10 @@ static void diskusedFunc(
   sqlite3_str_appendf(s.pOut,";\nCOMMIT;");
   sqlite3_finalize(pStmt);
 
+  if( sqlite3_str_errcode(s.pOut) ){
+    diskusedError(&s, 0);
+    return;
+  }
   if( sqlite3_str_length(s.pOut) ){
     sqlite3_result_text(context, sqlite3_str_finish(s.pOut), -1,
                         sqlite3_free);

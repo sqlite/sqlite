@@ -474,7 +474,10 @@ int kvvfsDecode(const char *a, char *aOut, int nOut){
       if( c==0 ) break;
       while( c>='a' && c<='z' ){
         n += (c - 'a')*mult;
-        if( n>nOut ) return -1 /* oversized/malformed input */;
+        if( n>nOut || mult>nOut ){
+          /* The mult>nOut test also prevents integer overflow. */
+          return -1 /* oversized/malformed input */;
+        }
         mult *= 26;
         c = aIn[++i];
       }
@@ -503,8 +506,14 @@ int kvvfsDecode(const char *a, char *aOut, int nOut){
 ** The first few characters of the text encoding will be a little-endian
 ** base-26 number (digits a..z) that is the total number of bytes
 ** in the decoded journal file image.  This base-26 number is followed
-** by a single space, then the encoding of the journal.  The space
+** by a single ':', then the encoding of the journal.  The ':'
 ** separator is required to act as a terminator for the base-26 number.
+**
+** Versions prior to 3.55.0 used a space as the separator.  The JS
+** builds of 3.53.x and 3.54.x never deleted the journal of a committed
+** transaction, and never recovered a hot journal, so a journal record
+** in that older form cannot be trusted.  It is deliberately treated as
+** malformed, which causes it to be ignored.
 */
 static void kvvfsDecodeJournal(
   KVVfsFile *pFile,      /* Store decoding in pFile->aJrnl */
@@ -512,19 +521,21 @@ static void kvvfsDecodeJournal(
   int nTxt               /* Bytes in zTxt, excluding zero terminator */
 ){
   unsigned int n = 0, mult;
-  int c, i;
+  int c, i, nDec;
   i = 0;
   mult = 1;
   sqlite3_free(pFile->aJrnl);
   pFile->aJrnl = 0;
   pFile->nJrnl = 0;
   while( (c = zTxt[i])>='a' && c<='z' ){
+    if( mult>=0x10000000 ) return /* Oversized or malformed input */;
     n += (c - 'a')*mult;
     mult *= 26;
     ++i;
   }
-  if( ' '!=zTxt[i++] ){
-    /* Malformed input */
+  if( n>=0x10000000 || ':'!=zTxt[i++] ){
+    /* Malformed input.  kvvfsWriteJrnl() never writes a journal
+    ** of 0x10000000 bytes or more. */
     return;
   }
   pFile->aJrnl = sqlite3_malloc64( n );
@@ -532,8 +543,8 @@ static void kvvfsDecodeJournal(
     return;
   }
   pFile->nJrnl = n;
-  n = kvvfsDecode(zTxt+i, pFile->aJrnl, pFile->nJrnl);
-  if( n<pFile->nJrnl ){
+  nDec = kvvfsDecode(zTxt+i, pFile->aJrnl, pFile->nJrnl);
+  if( nDec<0 || (unsigned int)nDec<pFile->nJrnl ){
     sqlite3_free(pFile->aJrnl);
     pFile->aJrnl = 0;
     pFile->nJrnl = 0;
@@ -573,6 +584,37 @@ static int kvvfsClose(sqlite3_file *pProtoFile){
 }
 
 /*
+** If the journal content is not already held in pFile->aJrnl, load
+** it from the "jrnl" record.  A journal file handle starts out empty
+** and is only filled in by this routine or by kvvfsWriteJrnl(), so
+** this must be called before the handle can report on a journal that
+** some earlier handle wrote, such as a hot journal.
+**
+** A missing or malformed "jrnl" record is not an error: pFile->aJrnl
+** is left as NULL and pFile->nJrnl as zero, so that the journal reads
+** as empty.  A malformed record cannot be rolled back, and the pager
+** treats an empty journal as not hot.  Reporting an error instead
+** would make the database unusable until the record is removed.
+** Return SQLITE_NOMEM on an allocation failure, else SQLITE_OK.
+*/
+static int kvvfsLoadJrnl(KVVfsFile *pFile){
+  int szTxt;
+  char *aTxt;
+  assert( pFile->isJournal );
+  if( pFile->aJrnl ) return SQLITE_OK;
+  szTxt = sqlite3KvvfsMethods.xRcrdRead(pFile->zClass, "jrnl", 0, 0);
+  if( szTxt<=4 ) return SQLITE_OK;
+  aTxt = sqlite3_malloc64( szTxt+1 );
+  if( aTxt==0 ) return SQLITE_NOMEM;
+  if( sqlite3KvvfsMethods.xRcrdRead(pFile->zClass, "jrnl",
+                                    aTxt, szTxt+1)>=0 ){
+    kvvfsDecodeJournal(pFile, aTxt, szTxt);
+  }
+  sqlite3_free(aTxt);
+  return SQLITE_OK;
+}
+
+/*
 ** Read from the -journal file.
 */
 static int kvvfsReadJrnl(
@@ -582,29 +624,16 @@ static int kvvfsReadJrnl(
   sqlite_int64 iOfst
 ){
   KVVfsFile *pFile = (KVVfsFile*)pProtoFile;
+  int rc;
   assert( pFile->isJournal );
   SQLITE_KV_LOG(("xRead('%s-journal',%d,%lld)\n", pFile->zClass, iAmt, iOfst));
-  if( pFile->aJrnl==0 ){
-    int rc;
-    int szTxt = sqlite3KvvfsMethods.xRcrdRead(pFile->zClass, "jrnl",
-                                              0, 0);
-    char *aTxt;
-    if( szTxt<=4 ){
-      return SQLITE_IOERR;
-    }
-    aTxt = sqlite3_malloc64( szTxt+1 );
-    if( aTxt==0 ) return SQLITE_NOMEM;
-    rc = sqlite3KvvfsMethods.xRcrdRead(pFile->zClass, "jrnl",
-                                       aTxt, szTxt+1);
-    if( rc>=0 ){
-      kvvfsDecodeJournal(pFile, aTxt, szTxt);
-      rc = 0;
-    }
-    sqlite3_free(aTxt);
-    if( rc ) return rc;
-    if( pFile->aJrnl==0 ) return SQLITE_IOERR;
-  }
+  rc = kvvfsLoadJrnl(pFile);
+  if( rc ) return rc;
   if( iOfst+iAmt>pFile->nJrnl ){
+    /* Zero-fill the part of zBuf that is past the end of the journal. */
+    int n = iOfst<pFile->nJrnl ? (int)(pFile->nJrnl-iOfst) : 0;
+    if( n>0 ) memcpy(zBuf, pFile->aJrnl+iOfst, n);
+    memset((char*)zBuf+n, 0, iAmt-n);
     return SQLITE_IOERR_SHORT_READ;
   }
   memcpy(zBuf, pFile->aJrnl+iOfst, iAmt);
@@ -659,6 +688,7 @@ static int kvvfsReadDb(
       }
     }else{
       n = kvvfsDecode(aData, zBuf, iAmt);
+      if( n<0 ) n = 0;
     }
   }
   if( n<iAmt ){
@@ -722,7 +752,12 @@ static int kvvfsWriteDb(
   rc = sqlite3KvvfsMethods.xRcrdWrite(pFile->zClass, zKey, aData);
   if( 0==rc ){
     if( iOfst+iAmt > pFile->szDb ){
+      /* Record the new size right away, not just when the transaction
+      ** commits.  Otherwise, if the transaction is interrupted, the
+      ** rollback of the hot journal does not know about the new pages,
+      ** and their records are never deleted. */
       pFile->szDb = iOfst + iAmt;
+      if( kvvfsWriteFileSize(pFile, pFile->szDb) ) rc = SQLITE_IOERR;
     }
   }
   return rc;
@@ -743,6 +778,18 @@ static int kvvfsTruncateJrnl(sqlite3_file *pProtoFile, sqlite_int64 size){
 }
 static int kvvfsTruncateDb(sqlite3_file *pProtoFile, sqlite_int64 size){
   KVVfsFile *pFile = (KVVfsFile *)pProtoFile;
+  if( pFile->szPage<=0 ){
+    /* The rollback of a hot journal truncates the database before any
+    ** whole page has been read or written through this handle, so take
+    ** the page size from the database header. */
+    unsigned char aHdr[100];
+    if( kvvfsReadDb(pProtoFile, aHdr, sizeof(aHdr), 0)==SQLITE_OK ){
+      int szPage = (aHdr[16]<<8) | (aHdr[17]<<16);
+      if( szPage>=512 && szPage<=65536 && (szPage & (szPage-1))==0 ){
+        pFile->szPage = szPage;
+      }
+    }
+  }
   if( pFile->szDb>size
    && pFile->szPage>0
    && (size % pFile->szPage)==0
@@ -771,8 +818,12 @@ static int kvvfsSyncJrnl(sqlite3_file *pProtoFile, int flags){
   KVVfsFile *pFile = (KVVfsFile *)pProtoFile;
   char *zOut;
   SQLITE_KV_LOG(("xSync('%s-journal')\n", pFile->zClass));
-  if( pFile->nJrnl<=0 ){
-    return kvvfsTruncateJrnl(pProtoFile, 0);
+  if( pFile->aJrnl==0 ){
+    /* Nothing has been written through this handle, so the "jrnl"
+    ** record, if any, is already up to date.  Do not delete it: it
+    ** might be a hot journal that is about to be rolled back. */
+    assert( pFile->nJrnl==0 );
+    return SQLITE_OK;
   }
   zOut = sqlite3_malloc64( pFile->nJrnl*2 + 50 );
   if( zOut==0 ){
@@ -784,7 +835,7 @@ static int kvvfsSyncJrnl(sqlite3_file *pProtoFile, int flags){
     zOut[i++] = 'a' + (n%26);
     n /= 26;
   }while( n>0 );
-  zOut[i++] = ' ';
+  zOut[i++] = ':' /* See kvvfsDecodeJournal() */;
   kvvfsEncode(pFile->aJrnl, pFile->nJrnl, &zOut[i]);
   i = sqlite3KvvfsMethods.xRcrdWrite(pFile->zClass, "jrnl", zOut);
   sqlite3_free(zOut);
@@ -799,9 +850,11 @@ static int kvvfsSyncDb(sqlite3_file *pProtoFile, int flags){
 */
 static int kvvfsFileSizeJrnl(sqlite3_file *pProtoFile, sqlite_int64 *pSize){
   KVVfsFile *pFile = (KVVfsFile *)pProtoFile;
+  int rc;
   SQLITE_KV_LOG(("xFileSize('%s-journal')\n", pFile->zClass));
+  rc = kvvfsLoadJrnl(pFile);
   *pSize = pFile->nJrnl;
-  return SQLITE_OK;
+  return rc;
 }
 static int kvvfsFileSizeDb(sqlite3_file *pProtoFile, sqlite_int64 *pSize){
   KVVfsFile *pFile = (KVVfsFile *)pProtoFile;

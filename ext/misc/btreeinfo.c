@@ -391,7 +391,7 @@ static int binfoColumn(
       break;
     }
     case BINFO_COLUMN_SCHEMA: {
-      sqlite3_result_text(ctx, pCsr->zSchema, -1, SQLITE_STATIC);
+      sqlite3_result_text(ctx, pCsr->zSchema, -1, SQLITE_TRANSIENT);
       break;
     }
   }
