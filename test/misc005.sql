@@ -1279,3 +1279,26 @@ SELECT c, sum(b) FROM t4 GROUP BY c HAVING c='1';
 WITH c AS MATERIALIZED (SELECT c, b FROM t4)
 SELECT c, sum(b) FROM c GROUP BY c HAVING c='1';
 .check 1|10
+
+#-----------------------------------------------------------------------------
+# OSS-Fuzz issue 593613973: an assertion fault in jsonAppendString() when
+# a JSON text result grows to exactly SQLITE_LIMIT_LENGTH+1 bytes.  The
+# result is also reported as "too big" rather than as "malformed JSON".
+#
+.open :memory:
+.limit length 160
+.testcase 3500
+SELECT length(json_set('{"a":"'||printf('%.150c','x')||'"}','$.b',1));
+.check --glob '*string or blob too big*'
+.limit length 164
+.testcase 3510
+SELECT length(json_set('{"a":"'||printf('%.150c','x')||'"}','$.b',1));
+.check 164
+.limit length 98
+.testcase 3520
+SELECT length(json_set('{"a":"'||printf('%.90c','x')||'"}','$.b',1));
+.check --glob '*string or blob too big*'
+.limit length 104
+.testcase 3530
+SELECT length(json_set('{"a":"'||printf('%.90c','x')||'"}','$.b',1));
+.check 104
