@@ -1,5 +1,5 @@
-C Fix\sthe\sshellB.test\smodule\sso\sthat\sit\sworks\son\sall\stest\sconfigurations.
-D 2026-12-05T19:17:24.770
+C Fix\stest\scode\sso\sthat\ssessionfault.test\sworks\swith\sthe\s"session_strm"\sconfiguration.
+D 2026-12-05T20:37:29.661
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -590,7 +590,7 @@ F ext/session/sessionstat1.test 5e718d5888c0c49bbb33a7a4f816366db85f59f6a4f97544
 F ext/session/sessionwor.test 6fd9a2256442cebde5b2284936ae9e0d54bde692d0f5fd009ecef8511f4cf3fc
 F ext/session/sqlite3session.c da9ffe82ff191ba04993b8e1207dc3662728249a1eb8435d26435295c1c11cf3
 F ext/session/sqlite3session.h e9a27401716dd6dc85b254d0d9e8c5c92fb5c5da9cc2ed2c76c5890c3419ce48
-F ext/session/test_session.c 83b2c81d68713e7b2808c9db23539751e733686c8348de82f8e2f58339179d03
+F ext/session/test_session.c 8d65a03b56e9bafbe60e73e7ab6aad6f86c0d0d197f992cae26474367b8a9eb5
 F ext/vec1/Makefile 791bd52e40d5b65026c63c8778dbdfc6d66083457ee50cf873d6483d98f43437
 F ext/vec1/Makefile.msc 66fbdf78ebb987bdbe646e3b1c895fc8785e14c50666f6694b840a0cdd3b7f9e
 F ext/vec1/test/vec1_common.tcl 72226d9ee7cea8ad331905b28496392e4771f7b7c9d2890575795eddefc19db3
@@ -2329,8 +2329,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 003df56d099e8e23f7fabe820d2a1fc89ffe42260ad00161def54079a6da11bd
-R c794c09a351ec42394a5eef09a69a4c7
-U drh
-Z be6451bb96200789a36922b8661a812a
+P 34cef470aa6a973dd82dad02af85a35060bd69d3ce94daaa8b212849393ac9b1
+R 5b546610f0479443c51f5c673692168b
+U dan
+Z 28909a4f13c0d7af007c0027d58fc6cf
 # Remove this line to create a well-formed Fossil manifest.
