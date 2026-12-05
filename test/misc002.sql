@@ -158,6 +158,27 @@ END
 SELECT 42;
 .check 42
 
+# Bug 2026-12-05T12:57:03Z sqlite.org/bugs/info/190097530636383a
+#
+# A heredoc line of 99 bytes or more used to overflow the line buffer
+# by one byte.
+#
+.testcase 540
+.read <<END
+SELECT length('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+END
+.check 80
+.testcase 541
+.read <<END
+SELECT length('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+END
+.check 81
+.testcase 542
+.read <<END
+SELECT length('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+END
+.check 82
+
 .if capable('geopoly')
 # Geopoly: same problem as above for the _shape blob. A 200-vertex polygon is
 # 1207 bytes as JSON but 1604 bytes as a blob, so with a 1500 byte limit
