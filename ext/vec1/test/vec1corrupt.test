@@ -570,4 +570,20 @@ do_catchsql_test 6.4 {
   INSERT INTO v1 VALUES(random_vector(16));
 } {1 {vec1: unrecognized bq codesize}}
 
+#-------------------------------------------------------------------------
+# Forged flat-index header with a huge entry count. Overflow in the
+# 32-bit size arithmetic caused a heap-buffer-overflow in vec1FindByRowid().
+#
+reset_db
+vec1_load db
+do_execsql_test 7.0 {
+  CREATE VIRTUAL TABLE v USING vec1;
+  INSERT INTO v_base DEFAULT VALUES;
+  INSERT INTO v(cmd,arg) VALUES('rebuild','{index:"flat"}');
+  UPDATE v_idx SET val=X'000000004000000000000000';
+}
+do_catchsql_test 7.1 {
+  SELECT * FROM v;
+} {1 {database disk image is malformed}}
+
 finish_test

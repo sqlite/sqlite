@@ -6504,7 +6504,7 @@ static int vec1EncodedVectorSize(const Vec1Model *pMod){
 static int vec1CheckIdxSize(Vec1Tab *p, const u8 *aBlob, i64 nBlob){
   int bRet = 1;
 
-  /* If the blob is smaller than 8 bytes, it must be corrupt */
+  /* If the blob is smaller than 12 bytes, it must be corrupt */
   if( nBlob>=VEC1_LIST_SZHDR ){
 
     /* Read the flags and number-of-entries fields */
@@ -9366,7 +9366,7 @@ static int vec1FindByRowid(
     int nEntry = 0;
     u32 nTombstone = 0;
     u32 flags = 0;
-    int szRowid = 4;
+    i64 szRowid = 4;
     i64 iIdx = sqlite3_column_int64(pSearch, 0);
 
     rc = sqlite3_blob_open(
@@ -9375,10 +9375,16 @@ static int vec1FindByRowid(
     if( rc==SQLITE_OK ){
       u8 a[VEC1_LIST_SZHDR];
       rc = sqlite3_blob_read(pBlob, a, VEC1_LIST_SZHDR, 0);
-      flags = vec1GetU32(&a[0]);
-      nEntry = (int)vec1GetU32(&a[4]);
-      nTombstone = vec1GetU32(&a[8]);
-      if( flags & VEC1_LIST_64BIT ) szRowid = 8;
+      if( rc==SQLITE_OK ){
+        if( vec1CheckIdxSize(pTab, a, sqlite3_blob_bytes(pBlob)) ){
+          rc = VEC1_CORRUPT;
+        }else{
+          flags = vec1GetU32(&a[0]);
+          nEntry = (int)vec1GetU32(&a[4]);
+          nTombstone = vec1GetU32(&a[8]);
+          if( flags & VEC1_LIST_64BIT ) szRowid = 8;
+        }
+      }
     }
 
     /* Now scan through the array of rowids at the start of the %_idx entry
