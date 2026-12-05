@@ -240,7 +240,11 @@ static int parseHhMmSs(const char *zDate, DateTime *p, int bAllowTZ){
   p->h = h;
   p->m = m;
   p->s = s + ms;
-  if( !bAllowTZ && zDate[0] ) return 1;
+  if( !bAllowTZ ){
+    /* Allow whitespace after a time shift, even if the TZ is disallowed */
+    while( sqlite3Isspace(*zDate) ) zDate++;
+    if( zDate[0] ) return 1;
+  }
   if( parseTimezone(zDate, p) ) return 1;
   return 0;
 }
