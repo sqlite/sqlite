@@ -570,4 +570,84 @@ do_catchsql_test 6.4 {
   INSERT INTO v1 VALUES(random_vector(16));
 } {1 {vec1: unrecognized bq codesize}}
 
+#-------------------------------------------------------------------------
+# Forged flat-index header with a huge entry count. Overflow in the
+# 32-bit size arithmetic caused a heap-buffer-overflow in vec1FindByRowid().
+#
+reset_db
+vec1_load db
+do_execsql_test 7.0 {
+  CREATE VIRTUAL TABLE v USING vec1;
+  INSERT INTO v_base DEFAULT VALUES;
+  INSERT INTO v(cmd,arg) VALUES('rebuild','{index:"flat"}');
+  UPDATE v_idx SET val=X'000000004000000000000000';
+}
+do_catchsql_test 7.1 {
+  SELECT * FROM v;
+} {1 {database disk image is malformed}}
+
+#-------------------------------------------------------------------------
+# A truncated model blob written within the same transaction as a
+# previous write. The failed model load freed the centroid buffer still
+# used by vec1QuantizeVector() - heap-use-after-free in vec1L2Dist().
+#
+# https://sqlite.org/bugs/forumpost/cd0661a984
+#
+reset_db
+vec1_load db
+do_execsql_test 8.0 {
+  CREATE VIRTUAL TABLE v USING vec1;
+  BEGIN;
+  INSERT INTO v(vector) VALUES(zeroblob(8));
+  INSERT INTO v_model VALUES(1,X'00000004000000010000000200000000000000010000000100');
+  INSERT INTO v_config VALUES(0,1);
+}
+do_catchsql_test 8.1 {
+  SELECT * FROM v;
+} {1 {vec1: model size mismatch: have 25, expected 32}}
+do_catchsql_test 8.2 {
+  INSERT INTO v(vector) VALUES(zeroblob(8));
+} {1 {vec1: model size mismatch: have 25, expected 32}}
+do_execsql_test 8.3 {
+  ROLLBACK;
+}
+
+#-------------------------------------------------------------------------
+# A forged model header (nElem=5, nCodebook=4) causes the last codebook
+# in vec1DecodeVector() to compute a negative length passed to memcpy().
+#
+# https://sqlite.org/bugs/forumpost/e58feda2c0
+#
+reset_db
+vec1_load db
+do_execsql_test 9.0 {
+  CREATE VIRTUAL TABLE v1 USING vec1;
+}
+do_catchsql_test 9.1 {
+  INSERT INTO v1(cmd,vector) VALUES('rebuild',
+    CAST(X'000000040000000000000005000000040000000000000000'||zeroblob(8192)
+    AS BLOB)),
+    (NULL,zeroblob(20));
+  SELECT distance FROM v1;
+} {1 {vec1: model is corrupt}}
+
+#-------------------------------------------------------------------------
+# A vector in the %_base table that is smaller than the configured nElem
+# causes a heap-buffer-overflow in vec1DotProduct() when the distance
+# column is read.
+#
+# https://sqlite.org/bugs/forumpost/3f521529e2
+#
+reset_db
+vec1_load db
+do_execsql_test 10.0 {
+  CREATE VIRTUAL TABLE v1 USING vec1;
+  INSERT INTO v1(cmd,arg) 
+    SELECT 'rebuild', vec1_train(zeroblob(32), '{quantizer:"bq",wht:0}');
+  INSERT INTO v1_base VALUES(1, X'00000000');
+}
+do_catchsql_test 10.1 {
+  SELECT distance FROM v1;
+} {1 {database disk image is malformed}}
+
 finish_test

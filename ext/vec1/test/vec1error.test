@@ -81,5 +81,27 @@ do_execsql_test 3.4 {
 
 
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-05 sqlite.org/bugs/forumpost/438cd4a0a7
+#
+# heap-use-after-free in vec1QueryFree when an index flush triggered
+# from within xFilter fails (here because of a trigger on the v_idx
+# shadow table). The cursor's query object was freed but the pointer
+# left in place, so it was freed again when the cursor was closed.
+#
+reset_db
+vec1_load db
+do_execsql_test 4.0 {
+  CREATE VIRTUAL TABLE v USING vec1(v);
+  INSERT INTO v(cmd,v) VALUES('rebuild','{index:"flat"}');
+  CREATE TRIGGER a AFTER UPDATE ON v_config BEGIN
+    INSERT INTO v(v) VALUES(zeroblob(8));
+  END;
+  CREATE TRIGGER b BEFORE INSERT ON v_idx BEGIN SELECT abs(); END;
+}
+do_catchsql_test 4.1 {
+  UPDATE v_config SET val=(SELECT * FROM v WHERE cmd=id LIMIT 1);
+} {1 {wrong number of arguments to function abs()}}
+
 finish_test
 

@@ -218,6 +218,7 @@ static Decimal *decimal_new(
 
     case SQLITE_FLOAT: {
       p = decimalFromDouble(sqlite3_value_double(pIn));
+      if( p==0 ) goto new_failed;
       break;
     }
 
@@ -229,11 +230,13 @@ static Decimal *decimal_new(
 
       if( sqlite3_value_bytes(pIn)!=sizeof(r) ) break;
       x = sqlite3_value_blob(pIn);
+      if( x==0 ) goto new_failed;
       for(i=0; i<sizeof(r); i++){
         v = (v<<8) | x[i];
       }
       memcpy(&r, &v, sizeof(r));
       p = decimalFromDouble(r);
+      if( p==0 ) goto new_failed;
       break;
     }
 
@@ -658,6 +661,7 @@ static Decimal *decimalPow2(int N){
     N >>= 1;
     if( N==0 ) break;
     decimalMul(pX, pX);
+    if( pX->oom ) goto pow2_fault;
   }
   decimal_free(pX);
   return pA;
@@ -670,6 +674,8 @@ pow2_fault:
 
 /*
 ** Use an IEEE754 binary64 ("double") to generate a new Decimal object.
+** A NaN or an Infinity yields a Decimal that holds a NULL.  Return NULL
+** only if a memory allocation fails.
 */
 static Decimal *decimalFromDouble(double r){
   sqlite3_int64 m, a;
@@ -703,7 +709,13 @@ static Decimal *decimalFromDouble(double r){
     if( isNeg ) m = -m;
     e = e - 1075;
     if( e>971 ){
-      return 0;  /* A NaN or an Infinity */
+      /* A NaN or an Infinity */
+      pA = sqlite3_malloc64( sizeof(*pA) );
+      if( pA ){
+        memset(pA, 0, sizeof(*pA));
+        pA->isNull = 1;
+      }
+      return pA;
     }
   }
 
@@ -711,6 +723,7 @@ static Decimal *decimalFromDouble(double r){
   sqlite3_snprintf(sizeof(zNum), zNum, "%lld", m);
   pA = decimalNewFromText(zNum, (int)strlen(zNum));
   pX = decimalPow2(e);
+  if( pA && pX==0 ) pA->oom = 1;
   decimalMul(pA, pX);
   decimal_free(pX);
   return pA;

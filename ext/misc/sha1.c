@@ -394,8 +394,8 @@ static void sha1QueryFunc(
             break;
           }
           case SQLITE_BLOB: {
-            int n2 = sqlite3_column_bytes(pStmt, i);
             const unsigned char *z2 = sqlite3_column_blob(pStmt, i);
+            int n2 = sqlite3_column_bytes(pStmt, i);
             hash_step_vformat(&cx,"B%d:",n2);
             hash_step(&cx, z2, n2);
             break;

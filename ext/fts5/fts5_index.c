@@ -3640,6 +3640,10 @@ static void fts5PoslistFilterCallback(
       while( i<nChunk && pChunk[i]!=0x01 ){
         fts5IndexSkipVarint(pChunk, i);
       }
+      if( i>nChunk ){
+        FTS5_CORRUPT_IDX(p);
+        break;
+      }
       if( pCtx->eState ){
         fts5BufferSafeAppendBlob(pCtx->pBuf, &pChunk[iStart], i-iStart);
       }

@@ -279,4 +279,26 @@ do_test 7.3 {
   set res
 } {{CREATE TABLE t(a, b, c)} {CREATE INDEX ti ON t(c)} 1 2 3 ok}
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-04T11:38:05Z sqlite.org/bugs/info/dc362e6e710c2993
+# Rows returned by an INSERT...RETURNING statement found in a corrupt
+# sqlite_schema table must not be run as more SQL by VACUUM.
+#
+reset_db
+sqlite3_db_config db DEFENSIVE 0
+do_execsql_test 8.0 {
+  CREATE TABLE t(x);
+  CREATE TABLE r(s);
+  INSERT INTO r VALUES('INSERT INTO t SELECT s FROM r RETURNING x');
+  PRAGMA writable_schema=ON;
+  INSERT INTO sqlite_schema(type,name,tbl_name,rootpage,sql)
+    VALUES('table','evil','evil',1,(SELECT s FROM r));
+}
+do_catchsql_test 8.1 {
+  VACUUM;
+} {0 {}}
+do_execsql_test 8.2 {
+  SELECT count(*) FROM t;
+} {1}
+
 finish_test

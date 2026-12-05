@@ -336,4 +336,50 @@ foreach {tn wo} {
 
 
 
+#-------------------------------------------------------------------------
+# Forum post 2026-12-05T03:06:37Z sqlite.org/bugs/forumpost/75d1599989
+#
+# With DQS enabled, DROP COLUMN must still fail if a view or trigger
+# refers to the column using a double-quoted name.  A double-quoted
+# string that names no column does not prevent the drop.
+#
+reset_db
+sqlite3_db_config db SQLITE_DBCONFIG_DQS_DDL 1
+sqlite3_db_config db SQLITE_DBCONFIG_DQS_DML 1
+do_execsql_test 10.0 {
+  CREATE TABLE t1(a INTEGER PRIMARY KEY, b, c);
+  INSERT INTO t1 VALUES(1, 'x', 0), (2, 'y', 1);
+  CREATE VIEW v1 AS SELECT "a", "b" FROM "t1" WHERE "c" = 0;
+  CREATE TABLE t2(a INTEGER PRIMARY KEY, b, c);
+  CREATE TABLE log(a, c);
+  CREATE TRIGGER r1 AFTER UPDATE ON t2 BEGIN
+    INSERT INTO log SELECT "a", "c" FROM "t2" WHERE "a" = new."a";
+  END;
+  INSERT INTO t2 VALUES(1, 'x', 0);
+}
+do_catchsql_test 10.1 {
+  ALTER TABLE t1 DROP COLUMN c;
+} {1 {error in view v1 after drop column: no such column: "c" - should this be a string literal in single-quotes?}}
+do_execsql_test 10.2 {
+  SELECT * FROM v1;
+} {1 x}
+do_catchsql_test 10.3 {
+  ALTER TABLE t2 DROP COLUMN c;
+} {1 {error in trigger r1 after drop column: no such column: "c" - should this be a string literal in single-quotes?}}
+do_execsql_test 10.4 {
+  UPDATE t2 SET b = 'z';
+  SELECT * FROM log;
+} {1 0}
+do_execsql_test 10.5 {
+  CREATE TABLE t3(a INTEGER PRIMARY KEY, b, c);
+  CREATE VIEW v3 AS SELECT a, "nosuch" AS s FROM t3;
+  CREATE TRIGGER r3 AFTER UPDATE ON t3 BEGIN
+    INSERT INTO log VALUES(new.a, "lit");
+  END;
+  ALTER TABLE t3 DROP COLUMN c;
+  SELECT sql FROM sqlite_schema WHERE name IN ('v3','r3') ORDER BY name;
+} {{CREATE TRIGGER r3 AFTER UPDATE ON t3 BEGIN
+    INSERT INTO log VALUES(new.a, 'lit');
+  END} {CREATE VIEW v3 AS SELECT a, 'nosuch' AS s FROM t3}}
+
 finish_test

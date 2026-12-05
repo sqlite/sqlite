@@ -777,6 +777,7 @@ static char *amatchDequote(const char *zIn){
         if( zIn[iIn]==q ) iIn++;
         zOut[iOut++] = zIn[iIn];
       }
+      zOut[iOut] = 0;
     }
     assert( (int)strlen(zOut)<=nIn );
   }
@@ -1338,7 +1339,7 @@ static int amatchColumn(sqlite3_vtab_cursor *cur, sqlite3_context *ctx, int i){
   amatch_cursor *pCur = (amatch_cursor*)cur;
   switch( i ){
     case AMATCH_COL_WORD: {
-      sqlite3_result_text(ctx, pCur->pCurrent->zWord+2, -1, SQLITE_STATIC);
+      sqlite3_result_text(ctx, pCur->pCurrent->zWord+2, -1, SQLITE_TRANSIENT);
       break;
     }
     case AMATCH_COL_DISTANCE: {

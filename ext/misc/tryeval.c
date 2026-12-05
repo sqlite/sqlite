@@ -64,8 +64,18 @@ static void tryEvalFunc(
   int rc;                 /* Result from sqlite3 API calls */
   int i;                  /* Loop counter */
   int bFail = 0;          /* True if "FAIL" seen */
+  int depth;              /* Recursion depth */
+  int *pDepth;            /* Prior depth */
+  static const char zDepth[] = "tryeval-extension-depth";
 
   db = sqlite3_context_db_handle(context);
+  pDepth = (int*)sqlite3_get_clientdata(db, zDepth);
+  depth = pDepth ? 1+*pDepth : 1;
+  if( depth>10 ){
+    sqlite3_result_error(context, "tryeval() nested too deep", -1);
+    return;
+  }
+  sqlite3_set_clientdata(db, zDepth, &depth, 0);
   for(i=0; !bDone && i<argc; i++){
     zSql = (const char*)sqlite3_value_text(argv[i]);
     if( zSql==0 ) continue;
@@ -94,6 +104,7 @@ static void tryEvalFunc(
       break;
     }
   }
+  sqlite3_set_clientdata(db, zDepth, pDepth, 0);
 }
 
 /* SQL function:   expire(v,n)

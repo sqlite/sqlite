@@ -1075,4 +1075,28 @@ foreach {tn sql} {
   } {a}
 }
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-04T18:52:57Z: An UPDATE OR REPLACE that removes two adjacent
+# entries while a SELECT is positioned on the first of them.
+#
+reset_db
+forcedelete replace.zip
+load_static_extension db zipfile
+load_static_extension db eval
+do_execsql_test 29.1 {
+  CREATE VIRTUAL TABLE zt USING zipfile('replace.zip');
+  INSERT INTO zt(name, data) VALUES('old', 'A');
+  INSERT INTO zt(name, data) VALUES('new', 'B');
+  BEGIN;
+  UPDATE zt SET name='zzz' WHERE name='no_such';
+}
+do_execsql_test 29.2 {
+  SELECT name, eval('UPDATE OR REPLACE zt SET name=''new'' WHERE name=''old''')
+  FROM zt;
+} {old {}}
+do_execsql_test 29.3 {
+  COMMIT;
+  SELECT name, data FROM zt;
+} {new A}
+
 finish_test
