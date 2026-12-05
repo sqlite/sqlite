@@ -395,6 +395,28 @@ do_execsql_test date-6.32 {
 } {{2000-10-29 12:30:00}}
 
 
+# A date that goes out of range stays NULL after a "utc" or "localtime"
+# modifier, rather than turning into some other date.
+#
+do_execsql_test date-6.33 {
+  SELECT quote(datetime('9999-12-31','+1 month','utc')),
+         quote(datetime('9999-12-31','+1 month','localtime')),
+         quote(datetime('2026-12-15','+8000 years','utc'));
+} {NULL NULL NULL}
+do_execsql_test date-6.34 {
+  SELECT quote(datetime('9999-12-31','+1 day','localtime')),
+         quote(datetime('-4713-11-24 12:00','-1 day','localtime')),
+         quote(datetime('9999-12-31','+1 day','localtime','-1 day'));
+} {NULL NULL NULL}
+do_execsql_test date-6.35 {
+  SELECT quote(datetime('9999-12-31','+1 day','utc')),
+         quote(datetime('9999-12-31 23:45','utc','localtime'));
+} {NULL NULL}
+do_execsql_test date-6.36 {
+  SELECT datetime('9999-12-31','+1 day','-1 day','utc'),
+         datetime('9999-12-31 12:00','localtime');
+} {{9999-12-30 23:30:00} {9999-12-31 12:30:00}}
+
 # Restore the use of the OS localtime_r() before going on...
 sqlite3_test_control SQLITE_TESTCTRL_LOCALTIME_FAULT 0
 
