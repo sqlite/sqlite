@@ -1,5 +1,5 @@
-C Fix\sproblems\swith\ssqlite3_last_insert_rowid()\sand\sthe\svec1\smodule.\sReport\s[bugs:/info/2026-12-05T03:04:44Z\s|\s2026-12-05T03:04:44Z].
-D 2026-12-05T14:48:20.474
+C Make\sthe\sfossildelta.c\sSQL\sextension\sfunctions\smore\srobust\sagainst\sOOM.\nBugs\s[bugs:/info/2026-12-05T12:45:17Z|2026-12-05T12:45:17Z]\sand\n[bugs:/info/2026-12-05T12:42:38Z|2026-12-05T12:42:38Z].
+D 2026-12-05T15:05:05.565
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -384,7 +384,7 @@ F ext/misc/diskused.c d78e6b27180ab2bcdd83795dd4e818cd51ddd40b8a7eb8f0771b973357
 F ext/misc/eval.c 9f3143c565716b02892cd6475b4bf953e660246659907ffe9313ecbbe420d881
 F ext/misc/explain.c 04c9270fd8cf93a9bceb12d2f5f67e3f09a4e58b3e0efe14d24531444d2fffdf
 F ext/misc/fileio.c 470f6890e095efba64d3820437474133fba39ad8dec3035e664c075c09ef77a1
-F ext/misc/fossildelta.c 6dcc3f8271101ff7c8816f754a0b3d9c1ae1bf3ea98de3420a0aa6fc2784cde1
+F ext/misc/fossildelta.c 7a5da121d1146faf2fd9298ad9325a19480569fc57bfab44ae18c641e22623e1
 F ext/misc/fuzzer.c 32cef9a29864a1bc1329ccb6dfa613f197bb83491a7612c2ca2c83ee26cd8f14
 F ext/misc/ieee754.c 01ebabce005264c14cea135f4822fee792d647e3009503e595566b0fd1987a64
 F ext/misc/memstat.c 03ab52d2d841eb3f55118105c1964d5225f152b23bd708844c648b48d14ccbcf
@@ -1225,7 +1225,7 @@ F test/fkey_malloc.test 594a7ea1fbab553c036c70813cd8bd9407d63749
 F test/fordelete.test ba98f14446b310f9c9d935b97ec748753d0144a28b356ba30d1f4f6958fdde5c
 F test/fork-test.c 9ac2e6423a1d38df3d6be0e8ac15608b545de21e2b19d9d876254c5931b63edb
 F test/format4.test eeae341953db8b6bda7f549044797c3278a6cc345d11ada81471671b654f8ef4
-F test/fossildelta.clitest 47885f9004dbb7eb36a2040e6ffd6a844a72e40d4243e0a88163e2cfac72da51
+F test/fossildelta.clitest fd10005fd2575bba8ad7965b5bb8bdd34f0dcb16734ea47ca8a48e3fd52e2ecd
 F test/fp-speed-1.c 34a2fe8dc30d0b24bb3e7c16efca0a30452287da6caff7dde86eef882db155a4
 F test/fp-speed-2.c 15830b061832bb51f68f0985cf7a06f4f5d49eb25cc399854f1ff60d6a878ee9
 F test/fpconv1.test 400d7f7525839592290d643726baf199d8df1b4eb05716674eeea28268582ec2
@@ -2328,8 +2328,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 482228772c63c48f2d25531b4f8d631916aef8220d5ded9136a28f9f48aedcdd
-R a7fdfc8bcd4e2385b57d4456612722ae
-U dan
-Z abd4ab640f61372769a675ce8655c6dd
+P 7e4f77d1932c5d0b83ce9c32839593eac2e55d11b3db147443c57ccf2ddf5952
+R abe7b273bd171eb1182a46247e8bca13
+U drh
+Z 075dc50e3f4a84251a293aed7f025cc9
 # Remove this line to create a well-formed Fossil manifest.
