@@ -9284,6 +9284,7 @@ case OP_FilterAdd: {
   pIn1 = &aMem[pOp->p1];
   assert( pIn1->flags & MEM_Blob );
   assert( pIn1->n>0 );
+  assert( pIn1->n<=10000000 );  /* Bloom filters never exceed 10MB */
   h = filterHash(aMem, pOp);
 #ifdef SQLITE_DEBUG
   if( db->flags&SQLITE_VdbeTrace ){
@@ -9291,10 +9292,11 @@ case OP_FilterAdd: {
     for(ii=pOp->p3; ii<pOp->p3+pOp->p4.i; ii++){
       registerTrace(ii, &aMem[ii]);
     }
-    printf("hash: %llu modulo %d -> %u\n", h, pIn1->n, (int)(h%pIn1->n));
+    printf("hash: %llu modulo %llu -> %llu\n", h, ((u64)pIn1->n)*8,
+           h%(((u64)pIn1->n)*8));
   }
 #endif
-  h %= (pIn1->n*8);
+  h %= ((u64)pIn1->n)*8;
   pIn1->z[h/8] |= 1<<(h&7);
   break;
 }
@@ -9320,6 +9322,7 @@ case OP_Filter: {          /* jump */
   pIn1 = &aMem[pOp->p1];
   assert( (pIn1->flags & MEM_Blob)!=0 );
   assert( pIn1->n >= 1 );
+  assert( pIn1->n<=10000000 );  /* Bloom filters never exceed 10MB */
   h = filterHash(aMem, pOp);
 #ifdef SQLITE_DEBUG
   if( db->flags&SQLITE_VdbeTrace ){
@@ -9327,10 +9330,11 @@ case OP_Filter: {          /* jump */
     for(ii=pOp->p3; ii<pOp->p3+pOp->p4.i; ii++){
       registerTrace(ii, &aMem[ii]);
     }
-    printf("hash: %llu modulo %d -> %u\n", h, pIn1->n, (int)(h%pIn1->n));
+    printf("hash: %llu modulo %llu -> %llu\n", h, ((u64)pIn1->n)*8,
+           h%(((u64)pIn1->n)*8));
   }
 #endif
-  h %= (pIn1->n*8);
+  h %= ((u64)pIn1->n)*8;
   if( (pIn1->z[h/8] & (1<<(h&7)))==0 ){
     VdbeBranchTaken(1, 2);
     p->aCounter[SQLITE_STMTSTATUS_FILTER_HIT]++;
