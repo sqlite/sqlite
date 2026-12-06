@@ -1,5 +1,5 @@
-C Resolve\sharmless\sunused\sparameter\swarnings\sin\sbuilds\swithout\smmap\s(Haiku\sOS).
-D 2026-12-06T10:53:06.227
+C Elide\sthe\sdecl\sfor\sstatic\sunixGetpagesize()\sin\sbuilds\swhere\sit's\sunused\sto\savoid\sa\swarning\sabout\san\sunused\sstatic.
+D 2026-12-06T11:11:09.840
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -799,7 +799,7 @@ F src/os.h 1ff5ae51d339d0e30d8a9d814f4b8f8e448169304d83a7ed9db66a65732f3e63
 F src/os_common.h 6c0eb8dd40ef3e12fe585a13e709710267a258e2c8dd1c40b1948a1d14582e06
 F src/os_kv.c f71e1d2a356a82a9408d6940d599bbcd4290cd1fb582d37552c01b070ee91dab
 F src/os_setup.h 8efc64eda6a6c2f221387eefc2e7e45fd5a3d5c8337a7a83519ba4fbd2957ae2
-F src/os_unix.c 0d5b932339db6ad2d666c61c3b0d55846db7aefc5f9f767ae964a2acfb59f8e5
+F src/os_unix.c aea140ff5dda102aba5f160004404623ed86f11c71998bd6fcb3c16d627e794b
 F src/os_win.c 74473c76517956865581f12e4afc06c09a499ea70002cf9cedb3316301138be8
 F src/os_win.h c06ccc3a090cf54202ea58981c298817f3309d4c9e4d52ad0a02927346493721
 F src/pager.c f99cc8a0e86bb63ea9527e8c06951ebdea8eae80259e194b6d36675dfa085be5
@@ -2329,8 +2329,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 0e428354df88460e98497b5b6ccbd08f356d5abdaa8575956eba897b878f7d9e
-R a0f96a35bed7ce4851cbebdf076e7ccd
+P 68ae3e57700453debe6d4a84d79fc972aae8f3c09e6d5e1c2c26c609766cf8ef
+R 7c58859d55fb8209b11ea3fdba182d01
 U stephan
-Z 11699109174191c86e8c2e28bb3c4f88
+Z c0369ad85ffe29e24130dd6e787d61a0
 # Remove this line to create a well-formed Fossil manifest.
