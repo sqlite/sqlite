@@ -5975,6 +5975,9 @@ static int cannotBeFunction(Parse *pParse, SrcItem *pFrom){
   return 0;
 }
 
+/* Foward declaration */
+static int selectExpanderWalk(Walker*, Select*);
+
 #ifndef SQLITE_OMIT_CTE
 /*
 ** Argument pWith (which may be NULL) points to a linked list of nested
@@ -6040,8 +6043,6 @@ With *sqlite3WithPush(Parse *pParse, With *pWith, u8 bFree){
   }
   return pWith;
 }
-
-static int selectExpanderWalk(Walker*, Select*);
 
 /*
 ** This function checks to see if argument pFrom refers to a CTE declared by
