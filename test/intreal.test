@@ -420,4 +420,38 @@ do_execsql_test 9.6 {
   PRAGMA integrity_check;
 } {ok}
 
+# Forum post 2026-12-05 sqlite.org/forum/forumpost/57e7ab664a
+#
+# A VIRTUAL REAL column of a STRICT table must have a true REAL value,
+# not an IntReal that is later written into a sorter or ephemeral table
+# as an integer.  A REAL value that is stored in a STRICT table or its
+# index is still written as an integer when it has no fractional part.
+#
+reset_db
+do_execsql_test 10.0 {
+  CREATE TABLE t1(a INTEGER, b REAL AS (a) VIRTUAL) STRICT;
+  INSERT INTO t1(a) VALUES(1),(140737488355327),(-140737488355328);
+  SELECT b, typeof(b) FROM t1 ORDER BY a;
+} {-140737488355328.0 real 1.0 real 140737488355327.0 real}
+do_execsql_test 10.1 {
+  SELECT b FROM t1 WHERE a=1 UNION SELECT 1.5;
+} {1.0 1.5}
+do_execsql_test 10.2 {
+  WITH s AS MATERIALIZED (SELECT if(1,b) AS x FROM t1)
+    SELECT x, typeof(x) FROM s ORDER BY x;
+} {-140737488355328.0 real 1.0 real 140737488355327.0 real}
+do_execsql_test 10.3 {
+  CREATE TABLE t2(k INTEGER PRIMARY KEY, v REAL) STRICT;
+  CREATE INDEX t2v ON t2(v);
+  INSERT INTO t2 VALUES(1, 5), (2, 8.5);
+  SELECT v, typeof(v) FROM t2 ORDER BY k;
+} {5.0 real 8.5 real}
+intreal_imposter t2v i2 {v,k}
+do_execsql_test 10.4 {
+  SELECT v, typeof(v) FROM i2 ORDER BY k;
+} {5 integer 8.5 real}
+do_execsql_test 10.5 {
+  PRAGMA integrity_check;
+} {ok}
+
 finish_test

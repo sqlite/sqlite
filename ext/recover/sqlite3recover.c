@@ -708,6 +708,13 @@ static void recoverPageIsUsed(
   sqlite3_recover *p = (sqlite3_recover*)sqlite3_user_data(pCtx);
   i64 pgno = sqlite3_value_int64(apArg[0]);
   assert( nArg==1 );
+  if( p->laf.pUsed==0 ){
+    /* The function was called from SQL in the schema being recovered
+    ** (for example, from a DEFAULT clause) before the lost-and-found
+    ** bitmap was allocated.  Return NULL rather than an error, so that
+    ** recovery of the rest of the database can continue. */
+    return;
+  }
   sqlite3_result_int(pCtx, recoverBitmapQuery(p->laf.pUsed, pgno));
 }
 

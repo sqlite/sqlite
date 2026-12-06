@@ -2856,10 +2856,12 @@ static RbuState *rbuLoadState(sqlite3rbu *p){
         break;
 
       case RBU_STATE_TBL:
+        sqlite3_free(pRet->zTbl);
         pRet->zTbl = rbuStrndup((char*)sqlite3_column_text(pStmt, 1), &rc);
         break;
 
       case RBU_STATE_IDX:
+        sqlite3_free(pRet->zIdx);
         pRet->zIdx = rbuStrndup((char*)sqlite3_column_text(pStmt, 1), &rc);
         break;
 
@@ -2891,6 +2893,7 @@ static RbuState *rbuLoadState(sqlite3rbu *p){
         break;
 
       case RBU_STATE_DATATBL:
+        sqlite3_free(pRet->zDataTbl);
         pRet->zDataTbl = rbuStrndup((char*)sqlite3_column_text(pStmt, 1), &rc);
         break;
 

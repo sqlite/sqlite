@@ -609,10 +609,13 @@ void sqlite3MultiValuesEnd(Parse *pParse, Select *pVal){
 /*
 ** Return true if all expressions in the expression-list passed as the
 ** only argument are both constant and have no affinity.
+**
+** Names have not been resolved yet, so treat an IS or IS NOT operator
+** as not constant, in case "true" or "false" is really a column name.
 */
 static int exprListIsNoAffinity(Parse *pParse, ExprList *pRow){
   int ii;
-  if( sqlite3ExprListIsConstant(pParse, pRow, 0)==0 ) return 0;
+  if( sqlite3ExprListIsConstant(pParse, pRow)==0 ) return 0;
   for(ii=0; ii<pRow->nExpr; ii++){
     Expr *pExpr = pRow->a[ii].pExpr;
     assert( pExpr->op!=TK_RAISE );
@@ -698,7 +701,7 @@ Select *sqlite3MultiValues(Parse *pParse, Select *pLeft, ExprList *pRow){
 
   if( pParse->bHasWith                   /* condition (a) above */
    || pParse->db->init.busy              /* condition (b) above */
-   || sqlite3ExprListIsConstant(pParse, pRow, 1)==0   /* condition (c) above */
+   || sqlite3ExprListIsConstant(pParse, pRow)==0      /* condition (c) above */
    || (pLeft->pSrc->nSrc==0 &&
        exprListIsNoAffinity(pParse,pLeft->pEList)==0) /* condition (d) above */
    || exprListHasCollate(pRow)                        /* condition (e) above */
@@ -3011,7 +3014,10 @@ int sqlite3_xferopt_count;
 ** for index pDest in an insert transfer optimization.  The rules
 ** for a compatible index:
 **
-**    *   The index is over the same set of columns
+**    *   The index is over the same set of columns, in the same order,
+**        including the columns that follow the key (the PRIMARY KEY
+**        columns of a WITHOUT ROWID table or the other columns of its
+**        PRIMARY KEY index), since those determine the record layout
 **    *   The same DESC and ASC markings occurs on all columns
 **    *   The same onError processing (OE_Abort, OE_Ignore, etc)
 **    *   The same collating sequence on each column
@@ -3027,7 +3033,7 @@ static int xferCompatibleIndex(Index *pDest, Index *pSrc){
   if( pDest->onError!=pSrc->onError ){
     return 0;   /* Different conflict resolution strategies */
   }
-  for(i=0; i<pSrc->nKeyCol; i++){
+  for(i=0; i<pSrc->nColumn; i++){
     if( pSrc->aiColumn[i]!=pDest->aiColumn[i] ){
       return 0;   /* Different columns indexed */
     }

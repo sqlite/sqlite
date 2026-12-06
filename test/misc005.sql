@@ -1112,3 +1112,193 @@ INSERT INTO t2(c0) VALUES(1) RETURNING g5;
 .check 6
 .limit expr_depth 1000
 .endif /* NOT capable('MAX_EXPR_DEPTH=0') */
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-04T20:59:01Z sqlite.org/bugs/info/d9786bfa08ab7449
+#
+# A result-set alias used as the argument of a function that uses
+# subtypes lost its subtype when the aliased expression was read from
+# an index on expressions.
+#
+.if capable('json')
+.open :memory:
+.mode list --colsep ' '
+CREATE TABLE t1(k TEXT);
+INSERT INTO t1 VALUES('[]');
+CREATE INDEX t1x ON t1(json(k));
+.testcase 3100
+SELECT min(json(k)) AS x FROM t1 HAVING json_array(x)='[[]]';
+.check []
+.testcase 3110
+SELECT min(json(k)) AS x FROM t1 HAVING json_array(x)='["[]"]';
+.check ''
+.testcase 3120
+SELECT min(json(k)) AS x FROM t1 HAVING subtype(x)=74;
+.check []
+.testcase 3130
+SELECT json(k) AS x FROM t1 WHERE subtype(x)=74;
+.check []
+.testcase 3140
+SELECT CASE WHEN k<>'' THEN json(k) END AS x FROM t1 WHERE subtype(x)=74;
+.check []
+# A scalar subquery never passes a subtype, with or without the index.
+.testcase 3150
+SELECT (SELECT json(k)) AS x FROM t1 WHERE subtype(x)=74;
+.check ''
+.endif
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-04T21:23:33Z sqlite.org/bugs/info/f5c54243c8bef87b
+#
+# A column of a vector sub-select, like a scalar sub-select, has no
+# collating sequence.  The query planner used the COLLATE of the
+# sub-select result expression when matching an index to a vector
+# range comparison, and IN used it when the sub-select was on the left.
+#
+.open :memory:
+.mode list
+CREATE TABLE t1(id INT, a TEXT, b INT);
+INSERT INTO t1 VALUES(1,'Z',1),(2,'abc',1),(3,'ABC',1),(4,'a',1);
+CREATE INDEX t1ab ON t1(a COLLATE nocase, b);
+.testcase 3200
+SELECT group_concat(id ORDER BY id) FROM t1
+ WHERE (a,b) <= (SELECT 'abc' COLLATE nocase, 1);
+.check 1,2,3,4
+.testcase 3210
+SELECT group_concat(id ORDER BY id) FROM t1
+ WHERE (SELECT 'abc' COLLATE nocase, 1) BETWEEN (a,b) AND ('zzz',99);
+.check 1,2,3,4
+.testcase 3220
+SELECT group_concat(id ORDER BY id) FROM t1
+ WHERE (a,b) >= (SELECT 'abc' COLLATE nocase, 1);
+.check 2
+.testcase 3230
+SELECT (SELECT 'ABC' COLLATE nocase, 1) IN (SELECT 'abc', 1),
+       (SELECT 'ABC' COLLATE nocase, 1) NOT IN (SELECT 'abc', 1),
+       ((SELECT 'ABC' COLLATE nocase), 1) IN (SELECT 'abc', 1);
+.check 0|1|0
+CREATE TABLE t2(a TEXT COLLATE nocase, b INT);
+INSERT INTO t2 VALUES('ABC',1);
+CREATE TABLE t3(a TEXT, b INT);
+INSERT INTO t3 VALUES('abc',1);
+.testcase 3240
+SELECT (SELECT a, b FROM t2) IN (SELECT a, b FROM t3),
+       (SELECT a, b FROM t2) = (SELECT a, b FROM t3);
+.check 0|0
+CREATE INDEX t3ab ON t3(a COLLATE nocase, b);
+.testcase 3250
+SELECT (SELECT a, b FROM t2) IN (SELECT a, b FROM t3);
+.check 0
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-04T23:21:39Z sqlite.org/bugs/forumpost/f04a05cab1
+#
+# The affinity of the left operand of IN is applied to every value in
+# the list on the right, even a column.  So a HAVING or outer WHERE term
+# that compares a TEXT value against a GROUP BY or PARTITION BY column
+# using IN cannot be pushed down, since 1 and 1.0 are in the same group
+# but become '1' and '1.0'.
+#
+.open :memory:
+.mode list
+CREATE TABLE t1(a, b);
+INSERT INTO t1 VALUES(1,10),(1.0,20);
+.testcase 3300
+SELECT a, sum(b) FROM t1 GROUP BY a HAVING CAST('1' AS TEXT) IN (a);
+.check 1|30
+.testcase 3310
+SELECT count(*), max(s)
+  FROM (SELECT a, sum(b) OVER (PARTITION BY a) AS s FROM t1)
+ WHERE CAST('1' AS TEXT) IN (a, 'z');
+.check 1|30
+.testcase 3320
+SELECT a, sum(b) FROM t1 GROUP BY a HAVING a IN (CAST('1' AS TEXT), 2);
+.check
+.testcase 3330
+SELECT a, sum(b) FROM t1 GROUP BY a
+HAVING CAST('1' AS TEXT) BETWEEN a AND a;
+.check
+CREATE TABLE t2(c TEXT, b);
+INSERT INTO t2 VALUES('1',10),('1',20),('x',5);
+.testcase 3340
+SELECT c, sum(b) FROM t2 GROUP BY c HAVING CAST('1' AS TEXT) IN (c, 'z');
+.check 1|30
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-05T02:25:22Z sqlite.org/bugs/info/dca57747b9c50f9b
+#
+# The USING column of a FULL JOIN has the affinity of the left table,
+# but a value from the right table might still be a number.  A GROUP BY
+# or PARTITION BY term like that, or a subquery column that returns it,
+# must be treated as a term that might be a number when deciding whether
+# a HAVING or WHERE term can be pushed down.
+#
+.open :memory:
+.mode list
+CREATE TABLE t1(a TEXT, x);
+CREATE TABLE t2(a, b);
+INSERT INTO t2 VALUES(1,10),(1.0,20);
+CREATE TABLE t3(a);
+INSERT INTO t3 VALUES(1);
+.testcase 3400
+SELECT a, sum(t2.b) FROM t1 FULL JOIN t2 USING(a) GROUP BY a HAVING a='1';
+.check 1|30
+.testcase 3410
+SELECT a, sum(t2.b) FROM t1 FULL JOIN t2 USING(a) GROUP BY a
+HAVING CAST('1' AS TEXT) IN (a);
+.check 1|30
+.testcase 3420
+SELECT a, sum(t2.b) FROM t1 FULL JOIN t2 USING(a) GROUP BY a
+HAVING typeof(a)='integer';
+.check 1|30
+.testcase 3430
+SELECT count(*), max(s)
+  FROM (SELECT a, sum(t2.b) OVER (PARTITION BY a) AS s
+          FROM t1 FULL JOIN t2 USING(a))
+ WHERE CAST('1' AS TEXT) IN (a, 'z');
+.check 1|30
+.testcase 3440
+SELECT a, typeof(a)
+  FROM (SELECT a FROM (SELECT a FROM t1 FULL JOIN t2 USING(a))
+        EXCEPT SELECT a FROM (SELECT a FROM t1 FULL JOIN t3 USING(a)))
+ WHERE typeof(a)='real';
+.check
+.testcase 3450
+WITH c AS MATERIALIZED (SELECT a, b FROM t1 FULL JOIN t2 USING(a))
+SELECT a, sum(b) FROM c GROUP BY a HAVING a='1';
+.check 1|30
+.testcase 3460
+SELECT a FROM t1 FULL JOIN t2 USING(a) WHERE a='1';
+.check 1
+CREATE TABLE t4(c TEXT, b);
+INSERT INTO t4 VALUES(1,10),(1.0,20);
+.testcase 3470
+SELECT c, sum(b) FROM t4 GROUP BY c HAVING c='1';
+.check 1|10
+.testcase 3480
+WITH c AS MATERIALIZED (SELECT c, b FROM t4)
+SELECT c, sum(b) FROM c GROUP BY c HAVING c='1';
+.check 1|10
+
+#-----------------------------------------------------------------------------
+# OSS-Fuzz issue 593613973: an assertion fault in jsonAppendString() when
+# a JSON text result grows to exactly SQLITE_LIMIT_LENGTH+1 bytes.  The
+# result is also reported as "too big" rather than as "malformed JSON".
+#
+.open :memory:
+.limit length 160
+.testcase 3500
+SELECT length(json_set('{"a":"'||printf('%.150c','x')||'"}','$.b',1));
+.check --glob '*string or blob too big*'
+.limit length 164
+.testcase 3510
+SELECT length(json_set('{"a":"'||printf('%.150c','x')||'"}','$.b',1));
+.check 164
+.limit length 98
+.testcase 3520
+SELECT length(json_set('{"a":"'||printf('%.90c','x')||'"}','$.b',1));
+.check --glob '*string or blob too big*'
+.limit length 104
+.testcase 3530
+SELECT length(json_set('{"a":"'||printf('%.90c','x')||'"}','$.b',1));
+.check 104

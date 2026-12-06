@@ -1041,6 +1041,49 @@ static void qrfEncodeText(Qrf *p, sqlite3_str *pOut, const char *zTxt){
 }
 
 /*
+** Append the n-byte BLOB a[] to pOut as a CSV field.  The rules for
+** quoting are the same as for text in qrfEncodeText(), except that
+** zero bytes are kept rather than ending the value.
+*/
+static void qrfEncodeCsvBlob(
+  Qrf *p,                    /* The formatter */
+  sqlite3_str *pOut,         /* Append the field here */
+  const unsigned char *a,    /* The BLOB content */
+  int n                      /* Number of bytes in a[] */
+){
+  int iStart = sqlite3_str_length(pOut);
+  const char *zSep = p->spec.zColumnSep;
+  int nSep = (int)strlen(zSep);
+  int bQuote = 0;
+  int i, j;
+  for(i=0; i<n && !bQuote; i++){
+    if( qrfCsvQuote[a[i]]
+     || (i+nSep<=n && memcmp(&a[i], zSep, nSep)==0)
+    ){
+      bQuote = 1;
+    }
+  }
+  if( !bQuote ){
+    sqlite3_str_append(pOut, (const char*)a, n);
+  }else{
+    sqlite3_str_append(pOut, "\"", 1);
+    for(i=j=0; i<n; i++){
+      if( a[i]=='"' ){
+        /* Write through the quote, then start the next run on that
+        ** same quote so that it comes out twice. */
+        sqlite3_str_append(pOut, (const char*)&a[j], i+1-j);
+        j = i;
+      }
+    }
+    sqlite3_str_append(pOut, (const char*)&a[j], n-j);
+    sqlite3_str_append(pOut, "\"", 1);
+  }
+  if( p->spec.eEsc!=QRF_ESC_Off ){
+    qrfEscape(p->spec.eEsc, pOut, iStart);
+  }
+}
+
+/*
 ** Do a quick sanity check to see aBlob[0..nBlob-1] is valid JSONB
 ** return true if it is and false if it is not.
 **
@@ -1277,6 +1320,11 @@ static void qrfRenderValue(Qrf *p, sqlite3_str *pOut, int iCol){
           if( p->spec.eBlob==QRF_BLOB_Auto && p->spec.eStyle==QRF_STYLE_Html ){
             const char *zTxt = (const char*)sqlite3_column_text(p->pStmt,iCol);
             qrfEncodeText(p, pOut, zTxt);
+          }else if( p->spec.eText==QRF_TEXT_Csv ){
+            /* Unquoted CSV output of a BLOB cannot always be read back */
+            const unsigned char *a = sqlite3_column_blob(p->pStmt,iCol);
+            int nBlob = sqlite3_column_bytes(p->pStmt,iCol);
+            qrfEncodeCsvBlob(p, pOut, a, nBlob);
           }else{
             const void *pBlob = sqlite3_column_blob(p->pStmt,iCol);
             int nBlob = sqlite3_column_bytes(p->pStmt,iCol);

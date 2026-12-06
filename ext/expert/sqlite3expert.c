@@ -418,10 +418,23 @@ static int expertConnect(
 ){
   sqlite3expert *pExpert = (sqlite3expert*)pAux;
   ExpertVtab *p = 0;
+  IdxTable *pTab = 0;
   int rc;
 
+  /* Find the table that this virtual table stands in for.  There is none
+  ** if the CREATE VIRTUAL TABLE statement was copied from the user's
+  ** schema.  Report that as a missing module, so that the statement is
+  ** skipped like any other virtual table whose module is unavailable. */
+  if( argc==4 ){
+    for(pTab=pExpert->pTable; pTab; pTab=pTab->pNext){
+      if( sqlite3_stricmp(pTab->zName, argv[2])==0 ) break;
+    }
+  }
   if( argc!=4 ){
     *pzErr = sqlite3_mprintf("internal error!");
+    rc = SQLITE_ERROR;
+  }else if( pTab==0 ){
+    *pzErr = sqlite3_mprintf("no such module: %s", argv[0]);
     rc = SQLITE_ERROR;
   }else{
     char *zCreateTable = expertDequote(argv[3]);
@@ -432,8 +445,7 @@ static int expertConnect(
       }
       if( rc==SQLITE_OK ){
         p->pExpert = pExpert;
-        p->pTab = pExpert->pTable;
-        assert( sqlite3_stricmp(p->pTab->zName, argv[2])==0 );
+        p->pTab = pTab;
       }
       sqlite3_free(zCreateTable);
     }else{

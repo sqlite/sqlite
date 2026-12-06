@@ -97,4 +97,33 @@ do_execsql_test 1.9 {
   SELECT count(*) FROM t1;
 } {100}
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-04T18:50:39Z sqlite.org/bugs/info/443227d7109f2c49
+#
+# When the underlying VFS has no shared-memory methods, cksumvfs must
+# not offer them either.  WAL mode is then available only in exclusive
+# locking mode, as for the underlying VFS.
+#
+db close
+sqlite3_unregister_cksumvfs
+testvfs tvfs -default 1 -noshm 1
+sqlite3_register_cksumvfs
+forcedelete test.db2
+sqlite3 db test.db2
+# Start in DELETE mode, since some permutations use another default.
+do_execsql_test 2.0 {
+  PRAGMA journal_mode=DELETE;
+  PRAGMA journal_mode=WAL;
+} {delete delete}
+do_execsql_test 2.1 {
+  CREATE TABLE t2(x);
+  PRAGMA locking_mode=EXCLUSIVE;
+  PRAGMA journal_mode=WAL;
+  INSERT INTO t2 VALUES(1);
+  SELECT * FROM t2;
+} {exclusive wal 1}
+db close
+sqlite3_unregister_cksumvfs
+tvfs delete
+
 finish_test

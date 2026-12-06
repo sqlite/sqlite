@@ -745,6 +745,11 @@ static EditDist3Cost *editDist3CostSort(EditDist3Cost *pList){
 
 /*
 ** Load all edit-distance weights from a table.
+**
+** The new weights are loaded into a separate object and only replace
+** the content of p after the load query has finished.  This matters
+** because the load query might itself invoke editdist3() and so reload
+** or use the same configuration object.
 */
 static int editDist3ConfigLoad(
   EditDist3Config *p,      /* The edit distance configuration to load */
@@ -756,6 +761,9 @@ static int editDist3ConfigLoad(
   char *zSql;
   int iLangPrev = -9999;
   EditDist3Lang *pLang = 0;
+  EditDist3Config sNew;    /* The new configuration being loaded */
+
+  memset(&sNew, 0, sizeof(sNew));
 
   zSql = sqlite3_mprintf("SELECT iLang, cFrom, cTo, iCost"
                          " FROM \"%w\" WHERE iLang>=0 ORDER BY iLang", zTable);
@@ -763,7 +771,6 @@ static int editDist3ConfigLoad(
   rc = sqlite3_prepare(db, zSql, -1, &pStmt, 0);
   sqlite3_free(zSql);
   if( rc ) return rc;
-  editDist3ConfigClear(p);
   while( sqlite3_step(pStmt)==SQLITE_ROW ){
     int iLang = sqlite3_column_int(pStmt, 0);
     const char *zFrom = (const char*)sqlite3_column_text(pStmt, 1);
@@ -779,11 +786,11 @@ static int editDist3ConfigLoad(
     if( iCost>=10000 ) continue;  /* Costs above 10K are considered infinite */
     if( pLang==0 || iLang!=iLangPrev ){
       EditDist3Lang *pNew;
-      pNew = sqlite3_realloc64(p->a, ((i64)p->nLang+1)*sizeof(p->a[0]));
+      pNew = sqlite3_realloc64(sNew.a, ((i64)sNew.nLang+1)*sizeof(sNew.a[0]));
       if( pNew==0 ){ rc = SQLITE_NOMEM; break; }
-      p->a = pNew;
-      pLang = &p->a[p->nLang];
-      p->nLang++;
+      sNew.a = pNew;
+      pLang = &sNew.a[sNew.nLang];
+      sNew.nLang++;
       pLang->iLang = iLang;
       pLang->iInsCost = 100;
       pLang->iDelCost = 100;
@@ -816,9 +823,14 @@ static int editDist3ConfigLoad(
   if( rc==SQLITE_OK ) rc = rc2;
   if( rc==SQLITE_OK ){
     int iLang;
-    for(iLang=0; iLang<p->nLang; iLang++){
-      p->a[iLang].pCost = editDist3CostSort(p->a[iLang].pCost);
+    for(iLang=0; iLang<sNew.nLang; iLang++){
+      sNew.a[iLang].pCost = editDist3CostSort(sNew.a[iLang].pCost);
     }
+    editDist3ConfigClear(p);
+    p->nLang = sNew.nLang;
+    p->a = sNew.a;
+  }else{
+    editDist3ConfigClear(&sNew);
   }
   return rc;
 }
@@ -2761,7 +2773,7 @@ static int spellfix1Column(
   }
   switch( i ){
     case SPELLFIX_COL_WORD: {
-      sqlite3_result_text(ctx, pCur->a[pCur->iRow].zWord, -1, SQLITE_STATIC);
+      sqlite3_result_text(ctx, pCur->a[pCur->iRow].zWord, -1, SQLITE_TRANSIENT);
       break;
     }
     case SPELLFIX_COL_RANK: {
@@ -2805,7 +2817,7 @@ static int spellfix1Column(
       break;
     }
     case SPELLFIX_COL_PHONEHASH: {
-      sqlite3_result_text(ctx, pCur->a[pCur->iRow].zHash, -1, SQLITE_STATIC);
+      sqlite3_result_text(ctx, pCur->a[pCur->iRow].zHash, -1, SQLITE_TRANSIENT);
       break;
     }
     case SPELLFIX_COL_TOP: {
