@@ -3689,6 +3689,8 @@ static void pagerFixMaplimit(Pager *pPager){
     }
     sqlite3OsFileControlHint(pPager->fd, SQLITE_FCNTL_MMAP_SIZE, &sz);
   }
+#else
+  UNUSED_PARAMETER(pPager);
 #endif
 }
 

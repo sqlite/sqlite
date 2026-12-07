@@ -2682,15 +2682,16 @@ struct sqlite3_mem_methods {
 **
 ** [[SQLITE_DBCONFIG_FP_DIGITS]]
 ** <dt>SQLITE_DBCONFIG_FP_DIGITS</dt>
-** <dd>The configuration settings is a no-op as of 2026-11-20 (first
-** release 3.55.0). Originally, the SQLITE_DBCONFIG_FP_DIGITS
+** <dd>The configuration settings is a no-op as of version 3.55.0
+** ([dateof:3.55.0]).  Originally, the SQLITE_DBCONFIG_FP_DIGITS
 ** setting was is a small integer that determines the number of significant
-** digits that SQLite will attempt to preserve when converting floating point
-** numbers (IEEE 754 "doubles") into text.  However, later discovered
-** that changing this value from its default can cause stale indexes.  For
-** that reason, the setting was removed.  There is still a test-control that
-** can be used to change the value for testing purposes, but as with all
-** test-controls, it should not be used by ordinary application.
+** digits that SQLite wwould attempt to preserve when converting floating point
+** numbers (IEEE 754 "doubles") into text.  Third-party LLM-assisted bug
+** hunters later discovered that changing this value from its default can
+** create stale indexes.  For that reason, the setting has been removed. There
+** is still a test-control that can be used to change the value for testing
+** purposes, but as with all test-controls, it should not be used by ordinary
+** application.
 **
 ** [[SQLITE_DBCONFIG_VDBE_TRACE]]
 ** <dt>SQLITE_DBCONFIG_VDBE_TRACE</dt>

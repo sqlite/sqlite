@@ -256,6 +256,31 @@ static u64 vec1HardwareTimer(void){
   return ret;
 }
 
+/*
+** Return true if vec1HardwareTimer() may be used on this host, or false
+** otherwise. On x86-64, the RDTSCP instruction is not part of the baseline
+** instruction set, so check the CPUID flag (leaf 0x80000001, EDX bit 27)
+** before using it. If this function returns false, vec1HardwareTimer()
+** must not be called.
+*/
+#if !defined(__STRICT_ANSI__) && defined(__GNUC__) && defined(__x86_64__)
+# include <cpuid.h>
+#endif
+static int vec1HasHardwareTimer(void){
+  int bRet = 0;
+#if !defined(__STRICT_ANSI__)
+# if defined(__aarch64__)
+  bRet = 1;
+# elif defined(__GNUC__) && defined(__x86_64__)
+  unsigned int eax, ebx, ecx, edx;
+  if( __get_cpuid(0x80000001, &eax, &ebx, &ecx, &edx) ){
+    bRet = (edx & (1 << 27)) ? 1 : 0;
+  }
+# endif
+#endif
+  return bRet;
+}
+
 
 /* 
 ** Figure out which threading model to use. Define VEC1_THREADS_WINDOWS
@@ -299,6 +324,7 @@ struct Vec1TabList {
   Vec1Tab *pFirst;
   int nThread;                    /* Number of threads to use for various ops */
   double nProbeArg;               /* Default "nprobe" for queries */
+  int bHwTimer;                   /* True if vec1HardwareTimer() is usable */
 };
 
 /*
@@ -1999,6 +2025,7 @@ struct Vec1TrainCtx {
   /* Calculated based on training parameters + size of first vector */
   int nCodeElem;                  /* Number of elements in codebook vectors */
 
+  int bHwTimer;                   /* True if vec1HardwareTimer() is usable */
   u64 aTime[VEC1_TRAINING_NTIMER];
 };
 
@@ -2778,8 +2805,12 @@ static void vec1TrainLog(Vec1TrainCtx *p, const char *zFmt, ...){
   }
 }
 
-#define START_TRAINING_TIMER(p, i) { p->aTime[i] -= vec1HardwareTimer(); }
-#define END_TRAINING_TIMER(p, i) { p->aTime[i] += vec1HardwareTimer(); }
+#define START_TRAINING_TIMER(p, i) { \
+  (p)->aTime[i] -= ((p)->bHwTimer ? vec1HardwareTimer() : 0); \
+}
+#define END_TRAINING_TIMER(p, i) { \
+  (p)->aTime[i] += ((p)->bHwTimer ? vec1HardwareTimer() : 0); \
+}
 
 static int vec1Ann1KMeans(
   Vec1TrainCtx *p,                /* Training data + parameters */
@@ -3379,6 +3410,7 @@ static void vec1TrainStep(
     p->eDistance = VEC1_TRAINING_DEFAULT_DISTANCE;
     p->nBucket = VEC1_TRAINING_DEFAULT_NBUCKET;
     p->nThread = pList->nThread;
+    p->bHwTimer = pList->bHwTimer;
     p->nOpqRound = VEC1_TRAINING_DEFAULT_NOPQ_ROUND;
     p->bSvdVerify = VEC1_TRAINING_DEFAULT_SVD_VERIFY;
     p->bResidual = VEC1_TRAINING_DEFAULT_RESIDUAL;
@@ -5026,7 +5058,8 @@ static void vec1TrainFindResiduals(
 
 static void vec1TrainPrepareLog(Vec1TrainCtx *p){
   if( p->zLogFunction ){
-    char *zSql = sqlite3_mprintf("SELECT %s(?, ?)", p->zLogFunction);
+    /* Quote the name, so that it can only ever name a function */
+    char *zSql = sqlite3_mprintf("SELECT \"%w\"(?, ?)", p->zLogFunction);
     if( zSql==0 ){
       sqlite3_result_error_nomem(p->pCtx);
       p->rc = SQLITE_NOMEM;
@@ -5767,13 +5800,15 @@ struct Vec1Writer {
 # define VEC1_QINSTR_NCOUNTER 9
 
 
-# define VEC1_QINSTR_START(pTab, eCounter) {         \
-  (pTab)->aCycle[eCounter] -= vec1HardwareTimer();  \
+# define VEC1_QINSTR_START(pTab, eCounter) {                          \
+  (pTab)->aCycle[eCounter] -=                                        \
+      ((pTab)->bHwTimer ? vec1HardwareTimer() : 0);                  \
 }
 
-# define VEC1_QINSTR_STOP(pTab, eCounter) {          \
-  (pTab)->aCount[eCounter]++;                       \
-  (pTab)->aCycle[eCounter] += vec1HardwareTimer();  \
+# define VEC1_QINSTR_STOP(pTab, eCounter) {                           \
+  (pTab)->aCount[eCounter]++;                                        \
+  (pTab)->aCycle[eCounter] +=                                        \
+      ((pTab)->bHwTimer ? vec1HardwareTimer() : 0);                  \
 }
 
 #else
@@ -5803,6 +5838,7 @@ struct Vec1Tab {
   int nTmpVec;                    /* Size of aTmpVector in elements */
 
   void *pModBlob;                 /* Pointer to blob to free */
+  int bHwTimer;                   /* True if vec1HardwareTimer() is usable */
 #ifdef VEC1_INSTRUMENT_QUERIES
   u64 aCycle[VEC1_QINSTR_NCOUNTER];
   u64 aCount[VEC1_QINSTR_NCOUNTER];
@@ -6314,6 +6350,7 @@ static int vec1CreateConnect(
   pTab->zTrainTbl = vec1MPrintf(&rc, "%s_model", argv[2]);
   pTab->zIdxTbl = vec1MPrintf(&rc, "%s_idx", argv[2]);
   pTab->db = db;
+  pTab->bHwTimer = pTabList->bHwTimer;
   pTab->mod.hdr.eDistance = VEC1_DISTANCE_L2;
 
   pTab->nMeta = MAX(argc-4, 0);
@@ -11483,6 +11520,7 @@ static int vec1FilterMethod(
        || (idxNum==5 && argc>=1)
   );
   vec1ResetCsr(pCsr);
+  pTab->bHwTimer = pTab->pTabList->bHwTimer;
 
   if( pCsr->bLoadConfig==0 && (idxNum & 0x01) ){
     rc = vec1LoadConfig(pTab);
@@ -12927,13 +12965,19 @@ static int vec1catRowidMethod(
 **     SELECT vec1_config(PARAM)
 **     SELECT vec1_config(PARAM, VALUE)
 **
-** There are currently two parameters:
+** There are currently three parameters:
 **
 **     nthread:
 **       Default number of threads to use for training and rebuilding.
 **
 **     nprobe:
 **       Default nprobe value for queries that do not specify one.
+**
+**     hwtimer:
+**       Boolean. True to use the hardware timer to collect the profiling
+**       data reported by vec1cat.qprofile and vec1_train(). If the host
+**       does not support a hardware timer, attempts to set this to true
+**       are silently ignored and it remains false.
 **
 */
 static void vec1ConfigFunc(
@@ -12975,6 +13019,11 @@ static void vec1ConfigFunc(
       pList->nProbeArg = fNew;
     }
     sqlite3_result_double(pCtx, pList->nProbeArg);
+  }else if( 0==sqlite3_stricmp(zParam, "hwtimer") ){
+    if( nVal==2 ){
+      pList->bHwTimer = sqlite3_value_int(aVal[1]) ? vec1HasHardwareTimer() : 0;
+    }
+    sqlite3_result_int(pCtx, pList->bHwTimer);
   }else{
     vec1ResultErrorF(pCtx, "vec1: no such parameter: %s", zParam);
   }
@@ -13100,6 +13149,7 @@ static int initExtension(
     pList->nThread = 1;
     pList->db = db;
     pList->nProbeArg = VEC1_QUERY_DEFAULT_NPROBE;
+    pList->bHwTimer = vec1HasHardwareTimer();
 
     pList->nRef = 1;
     rc = sqlite3_create_module_v2(db, "vec1", &vec1Module, pList, vec1ListFree);
