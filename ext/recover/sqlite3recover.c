@@ -1284,7 +1284,10 @@ static int recoverWriteSchema1(sqlite3_recover *p){
         char *pToFree = 0;
         if( zTail && zTail[0] ){
           int n = (int)(zTail - zSql);
-          while( n>0 && (zSql[n-1]==';' || zSql[n-1]<=' ') ){ n--; }
+          while( n>0
+              && (zSql[n-1]==';' || (unsigned char)zSql[n-1]<=' ') ){
+            n--;
+          }
           pToFree = sqlite3_mprintf("%.*s", n, zSql);
           zSql = pToFree;
          
@@ -1347,7 +1350,10 @@ static int recoverWriteSchema2(sqlite3_recover *p){
         if( zTail && zTail[0] ){
           /* Omit any extraneous text that follows the first SQL statement */
           int n = (int)(zTail - zSql);
-          while( n>0 && (zSql[n-1]==';' || zSql[n-1]<=' ') ){ n--; }
+          while( n>0
+              && (zSql[n-1]==';' || (unsigned char)zSql[n-1]<=' ') ){
+            n--;
+          }
           pToFree = sqlite3_mprintf("%.*s", n, zSql);
           zSql = pToFree;
         }

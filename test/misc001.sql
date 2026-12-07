@@ -130,6 +130,40 @@ PRAGMA writable_schema = off;
 COMMIT;
 END
 
+# Bug f1c42bd98f 2026-12-07T15:05:25Z.  The code that omits extraneous
+# text following the schema SQL must not also strip a trailing non-ASCII
+# identifier.  Cover both a UNIQUE index (recoverWriteSchema1) and a view
+# and a non-unique index (recoverWriteSchema2).
+#
+.open :memory:
+CREATE TABLE café(a,bé);
+CREATE UNIQUE INDEX i1 ON café(a) WHERE bé;
+CREATE INDEX i2 ON café(bé) WHERE bé;
+CREATE VIEW v1 AS SELECT * FROM café;
+.dbconfig defensive off
+.dbconfig writable_schema on
+UPDATE sqlite_schema SET sql=sql||'; trailing text' WHERE type<>'table';
+.testcase 415
+.recover
+.check --glob <<END
+.dbconfig defensive off
+.safe
+BEGIN;
+PRAGMA writable_schema = on;
+PRAGMA foreign_keys = off;
+PRAGMA encoding = 'UTF-8';
+PRAGMA page_size = '#';
+PRAGMA auto_vacuum = '0';
+PRAGMA user_version = '0';
+PRAGMA application_id = '0';
+CREATE TABLE café(a,bé);
+CREATE UNIQUE INDEX i1 ON café(a) WHERE bé;
+CREATE INDEX i2 ON café(bé) WHERE bé;
+CREATE VIEW v1 AS SELECT * FROM café;
+PRAGMA writable_schema = off;
+COMMIT;
+END
+
 # The ".dump" command must not allow text from a malformed schema (which is
 # included in an error message that is output as an SQL comment) to escape
 # from the comment.  In this database the name of the only schema entry is
