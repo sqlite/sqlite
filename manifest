@@ -1,5 +1,5 @@
-C Adjust\sthe\sdocumentation\sof\sSQLITE_DBCONFIG_FP_DIGITS.\s\sNo\schanges\sto\scode.
-D 2026-12-07T12:47:20.021
+C Version\s3.55.0
+D 2026-12-07T14:18:39.794
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -2329,8 +2329,11 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P c54da9ae9cdb58761647c4f62a4bcb1f2ba460125bb8dcb301ecbd749d04c540
+P d8b5c4c82159872a7ddef756361b94b054fdf1777868227f21b336970fbdc08a
 R af259f415d6fbdcc089b5432996426ed
+T +sym-major-release *
+T +sym-release *
+T +sym-version-3.55.0 *
 U drh
-Z f3378c44baad7fccb55d2dc99bce4177
+Z 0f524a04c476853b2a98c59fb42bbcb1
 # Remove this line to create a well-formed Fossil manifest.
