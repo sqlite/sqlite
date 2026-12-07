@@ -121,5 +121,60 @@ do_catchsql_test 3.1 {
   INSERT INTO v(v) VALUES(zeroblob(4));
 } {1 {invalid vector size in config}}
 
-finish_test
+#-------------------------------------------------------------------------
+# Bug 2026-12-06T23:08:09Z sqlite.org/bugs/forumpost/4eaf8f9b12
+#
+# The "progress" option names a function.  It is not SQL text.
+#
+reset_db
+vec1_load db
+set ::nprogress 0
+proc progress {args} { incr ::nprogress }
+db func progress progress
 
+do_execsql_test 4.0 {
+  CREATE TABLE t1(v);
+  WITH s(i) AS ( SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<600 )
+  INSERT INTO t1 SELECT random_vector(8) FROM s;
+}
+do_catchsql_test 4.1 {
+  SELECT vec1_train(v, '{codesize:8, progress: "progress(1,2),progress"}')
+  IS NULL FROM t1;
+} {1 {no such function: progress(1,2),progress}}
+do_test 4.2 { set ::nprogress } 0
+do_execsql_test 4.3 {
+  SELECT vec1_train(v, '{codesize:8, progress: "progress"}') IS NULL FROM t1;
+} {0}
+do_test 4.4 { expr {$::nprogress>0} } 1
+
+#-------------------------------------------------------------------------
+# Test the 'hwtimer' option. Its default value, and the value it takes
+# when set to true, depend on whether or not the host supports a hardware
+# timer.
+#
+set hw [db one { SELECT vec1_config('hwtimer') }]
+do_test 5.0 { expr {$hw==0 || $hw==1} } 1
+do_execsql_test 5.1 { SELECT vec1_config('hwtimer', 0) } {0}
+do_execsql_test 5.2 { SELECT vec1_config('hwtimer') } {0}
+do_execsql_test 5.3 { SELECT vec1_config('hwtimer', 1) } $hw
+do_execsql_test 5.4 { SELECT vec1_config('HWTIMER', 10) } $hw
+do_execsql_test 5.5 { SELECT vec1_config('hwtimer', 'abc') } {0}
+
+do_execsql_test 5.6 {
+  CREATE VIRTUAL TABLE v5 USING vec1(vec, tag);
+  INSERT INTO v5 VALUES (vec1_from_json('[1,2,3,4]'), 'a');
+  INSERT INTO v5 VALUES (vec1_from_json('[2,3,4,5]'), 'b');
+  INSERT INTO v5 VALUES (vec1_from_json('[3,4,5,6]'), 'c');
+  INSERT INTO v5 VALUES (vec1_from_json('[4,5,6,7]'), 'd');
+}
+foreach {tn val} {1 0 2 1 3 0} {
+  execsql { SELECT vec1_config('hwtimer', $val) }
+  do_execsql_test 5.7.$tn.1 {
+    SELECT rowid FROM v5(vec1_from_json('[1,2,3,4]'), '{K: 1}');
+  } {1}
+  do_execsql_test 5.7.$tn.2 {
+    SELECT vec1_train(vec, '{nbucket:1}') IS NOT NULL FROM v5;
+  } {1}
+}
+
+finish_test

@@ -1239,6 +1239,11 @@ static int zipfileReadEOCD(
     if( szFile==0 ){
       return SQLITE_OK;
     }
+    if( szFile<0 ){
+      /* The file is not seekable.  It might be a pipe. */
+      zipfileTableErr(pTab, "cannot determine the size of the archive");
+      return SQLITE_ERROR;
+    }
     nRead = (int)(MIN(szFile, ZIPFILE_BUFFER_SIZE));
     iOff = szFile - nRead;
     rc = zipfileReadData(pFile, aRead, nRead, iOff, &pTab->base.zErrMsg);
