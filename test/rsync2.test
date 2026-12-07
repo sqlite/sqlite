@@ -1,0 +1,412 @@
+# 2026 December 7
+#
+# The author disclaims copyright to this source code.  In place of
+# a legal notice, here is a blessing:
+#
+#    May you do good and not evil.
+#    May you find forgiveness for yourself and forgive others.
+#    May you share freely, never taking more than you give.
+#
+#***********************************************************************
+#
+# Tests for the --continuous option of sqlite3_rsync.  With it, the
+# origin side keeps running after the first sync and sends each new
+# commit to the replica as one transaction.
+#
+# The tests that run writers for a while take about RSYNC_SECONDS
+# seconds each (default 8).  Set that environment variable to run
+# them for longer.
+#
+set testdir [file dirname $argv0]
+source $testdir/tester.tcl
+source $testdir/rsync_common.tcl
+set testprefix rsync2
+
+set RSYNC [test_find_rsync]
+db close
+
+set O [rsync_path rsync2-o.db]
+set R [rsync_path rsync2-r.db]
+set SECS 8
+if {[info exists env(RSYNC_SECONDS)]} { set SECS $env(RSYNC_SECONDS) }
+set UNIX [expr {$tcl_platform(platform)=="unix"}]
+
+# Wait up to $ms milliseconds for [rsync_check $f] to return something
+# other than "busy".  Return what it returns.
+#
+proc check_replica {f {ms 10000}} {
+  set end [expr {[rsync_ms]+$ms}]
+  while {[set res [rsync_check $f]]=="busy" && [rsync_ms]<$end} {
+    rsync_sleep 50
+  }
+  return $res
+}
+
+# Run SQL $sql on database $f.
+#
+proc dbdo {f sql} {
+  sqlite3 dbx $f
+  dbx timeout 5000
+  set res [dbx eval $sql]
+  dbx close
+  return $res
+}
+
+# Add one row with a blob of $sz bytes to table t of database $f, and
+# update meta.n to match, in one transaction.
+#
+proc add_row {f sz} {
+  dbdo $f {
+    BEGIN;
+    INSERT INTO t(k,v) VALUES(-1, randomblob($sz));
+    UPDATE meta SET n=(SELECT count(*) FROM t);
+    COMMIT;
+  }
+}
+
+#-------------------------------------------------------------------------
+# A commit made after the first sync reaches the replica, with both
+# spellings of the option.
+#
+foreach {tn opt} {1 -c 2 --continuous} {
+  do_test 1.$tn.1 {
+    rsync_make_origin $O 200
+    rsync_delete $R
+    set chan [rsync_start $O $R $opt]
+    rsync_wait_same $O $R
+  } {0}
+  do_test 1.$tn.2 {
+    add_row $O 100
+    rsync_wait_same $O $R
+  } {0}
+  do_test 1.$tn.3 { rsync_running $chan } {1}
+  do_test 1.$tn.4 { check_replica $R } {ok}
+  do_test 1.$tn.5 {
+    set rc [rsync_stop $chan]
+    expr {$UNIX ? $rc : 0}
+  } {0}
+}
+
+#-------------------------------------------------------------------------
+# Single commits, one at a time.  Each must reach the replica before
+# the next is made.
+#
+do_test 2.1 {
+  rsync_make_origin $O 10
+  rsync_delete $R
+  set chan [rsync_start $O $R -c]
+  rsync_wait_same $O $R
+} {0}
+do_test 2.2 {
+  set nLate 0
+  sqlite3 dbo $O
+  sqlite3 dbr $R -readonly 1
+  dbr timeout 5000
+  for {set i 1} {$i<=30} {incr i} {
+    dbo eval {
+      BEGIN;
+      INSERT INTO t(id,k,v) VALUES(1000+$i, $i, randomblob(50));
+      UPDATE meta SET n=(SELECT count(*) FROM t);
+      COMMIT;
+    }
+    set end [expr {[rsync_ms]+5000}]
+    while {[dbr one {SELECT max(id) FROM t}]!=1000+$i} {
+      if {[rsync_ms]>$end} { incr nLate ; break }
+      rsync_sleep 2
+    }
+  }
+  dbo close
+  dbr close
+  set nLate
+} {0}
+do_test 2.3 { rsync_differ $O $R } {0}
+do_test 2.4 {
+  set rc [rsync_stop $chan]
+  expr {$UNIX ? $rc : 0}
+} {0}
+
+#-------------------------------------------------------------------------
+# Two processes write to the origin and a third runs checkpoints of
+# every kind, while --continuous runs.  The replica is read four times
+# a second.  Every reader must see a whole transaction, never part of
+# one.  When the writers stop, the replica must become identical to the
+# origin.
+#
+# In 3.1 the writers pause for 0.9 seconds in every 3, which lets
+# --continuous run its own checkpoints.  In 3.2 they never pause.
+#
+foreach {tn pauses} {1 1 2 0} {
+  do_test 3.$tn.1 {
+    rsync_make_origin $O 500
+    rsync_delete $R
+    set chan [rsync_start $O $R -c]
+    rsync_wait_same $O $R
+  } {0}
+  do_test 3.$tn.2 {
+    rsync_spawn w1 rsync_writer $O $SECS [expr {$tn*10+1}] $pauses
+    rsync_spawn w2 rsync_writer $O $SECS [expr {$tn*10+2}] $pauses
+    rsync_spawn ck rsync_checkpointer $O $SECS [expr {$tn*10+3}]
+    set nCheck 0
+    set bad {}
+    while {[array size rsync_child]>0} {
+      rsync_sleep 250
+      set res [rsync_check $R]
+      if {$res=="ok"} {
+        incr nCheck
+      } elseif {$res!="busy"} {
+        lappend bad $res
+      }
+    }
+    rsync_spawn_wait
+    set bad
+  } {}
+  do_test 3.$tn.3 { expr {$nCheck>0} } {1}
+  do_test 3.$tn.4 {
+    list [expr {[lindex $rsync_result(w1) 0]>0}] \
+         [expr {[lindex $rsync_result(w2) 0]>0}]
+  } {1 1}
+  do_test 3.$tn.5 { rsync_running $chan } {1}
+  do_test 3.$tn.6 { rsync_wait_same $O $R } {0}
+  do_test 3.$tn.7 { check_replica $R } {ok}
+  do_test 3.$tn.8 {
+    set rc [rsync_stop $chan]
+    expr {$UNIX ? $rc : 0}
+  } {0}
+}
+
+#-------------------------------------------------------------------------
+# The origin becomes much smaller while --continuous runs.  Pages near
+# the end of the file are changed and then cut off by VACUUM, with no
+# pause in between.
+#
+do_test 4.1 {
+  rsync_make_origin $O 6000 800
+  rsync_delete $R
+  set chan [rsync_start $O $R -c]
+  rsync_wait_same $O $R 30000
+} {0}
+do_test 4.2 {
+  set before [file size $R]
+  dbdo $O {
+    BEGIN;
+    UPDATE t SET v=randomblob(800) WHERE id>5500;
+    DELETE FROM t WHERE id>300;
+    UPDATE meta SET n=(SELECT count(*) FROM t);
+    COMMIT;
+    VACUUM;
+  }
+  rsync_wait_same $O $R
+} {0}
+do_test 4.3 { check_replica $R } {ok}
+do_test 4.4 {
+  sqlite3 dbr $R -readonly 1
+  set n [dbr one {PRAGMA page_count}]
+  dbr close
+  expr {$n < $before/1024/10}
+} {1}
+do_test 4.5 {
+  set rc [rsync_stop $chan]
+  expr {$UNIX ? $rc : 0}
+} {0}
+
+#-------------------------------------------------------------------------
+# The origin side is killed while a writer is busy, so that it is
+# likely to die part way through sending a transaction.  The replica
+# must hold the last whole transaction, and the replica side must exit.
+# A new run of --continuous must then bring the replica level.
+#
+do_test 5.1 {
+  rsync_make_origin $O 3000 800
+  rsync_delete $R
+  set chan [rsync_start $O $R -c]
+  rsync_wait_same $O $R 30000
+} {0}
+do_test 5.2 {
+  rsync_spawn w1 rsync_writer $O 4 51 0
+  rsync_sleep 2000
+  rsync_signal [pid $chan] KILL
+  rsync_finish $chan
+  check_replica $R
+} {ok}
+if {$UNIX} {
+  do_test 5.3 {
+    rsync_sleep 1000
+    catch {exec pgrep -f "sqlite3_rsync --replica .*rsync2-r.db"} res
+    regexp {^[0-9]} $res
+  } {0}
+}
+do_test 5.4 {
+  set chan [rsync_start $O $R -c]
+  rsync_spawn_wait
+  rsync_wait_same $O $R 30000
+} {0}
+do_test 5.5 { check_replica $R } {ok}
+
+# Likewise, but the replica side is killed.  The origin side must
+# notice and exit.  This needs the process id of the replica side,
+# which is found with pgrep, so it is not run on Windows.
+#
+if {$UNIX} {
+  do_test 5.6 {
+    rsync_spawn w1 rsync_writer $O 4 56 0
+    rsync_sleep 2000
+    set pids [exec pgrep -f "sqlite3_rsync --replica .*rsync2-r.db"]
+    foreach p $pids { rsync_signal $p KILL }
+    set rc [rsync_finish $chan 10000]
+    expr {$rc!=0 && $rc!="killed"}
+  } {1}
+  do_test 5.7 { check_replica $R } {ok}
+  do_test 5.8 {
+    set chan [rsync_start $O $R -c]
+    rsync_spawn_wait
+    rsync_wait_same $O $R 30000
+  } {0}
+  do_test 5.9 {
+    rsync_stop $chan
+  } {0}
+} else {
+  rsync_stop $chan
+}
+
+#-------------------------------------------------------------------------
+# Origins that --continuous cannot work with.
+#
+do_test 6.1 {
+  rsync_make_origin $O 100 400 0
+  rsync_delete $R
+  rsync_run $O $R -c
+} {1 {Origin database is not in WAL mode
+Databases were not synced due to errors}}
+
+# Protocol 2 does not support --continuous.
+do_test 6.2 {
+  rsync_delete $R
+  rsync_run $O $R -c --protocol 2
+} {1 {--continuous requires protocol 3 or later}}
+
+#-------------------------------------------------------------------------
+# Stopping --continuous.  At a terminal, Ctrl-C sends SIGINT to the
+# replica side too, which must stay alive until the origin side has
+# ended the conversation.
+#
+if {$UNIX} {
+  foreach {tn who} {1 origin 2 both} {
+    do_test 7.$tn.1 {
+      rsync_make_origin $O 100
+      rsync_delete $R
+      set chan [rsync_start $O $R -c]
+      rsync_wait_same $O $R
+    } {0}
+    do_test 7.$tn.2 {
+      add_row $O 5000
+      rsync_wait_same $O $R
+    } {0}
+    do_test 7.$tn.3 {
+      set pids [pid $chan]
+      if {$who=="both"} {
+        lappend pids {*}[exec pgrep -f "sqlite3_rsync --replica .*rsync2-r.db"]
+      }
+      foreach p $pids { rsync_signal $p INT }
+      list [rsync_finish $chan] $rsync_lastout
+    } {0 {}}
+    do_test 7.$tn.4 { check_replica $R } {ok}
+  }
+}
+
+#-------------------------------------------------------------------------
+# The WAL of the origin must not grow without bound while the writer
+# pauses now and then, even though --continuous always holds a read
+# transaction open.  The writer commits about 300 frames at a time and
+# pauses for 0.3 seconds after each commit.  Without --continuous's own
+# checkpoints the WAL would grow to over 6000 frames.
+#
+do_test 8.1 {
+  rsync_make_origin $O 2000 800
+  rsync_delete $R
+  set chan [rsync_start $O $R -c]
+  rsync_wait_same $O $R 30000
+} {0}
+do_test 8.2 {
+  set mx 0
+  sqlite3 dbo $O
+  for {set i 0} {$i<20} {incr i} {
+    set lo [expr {($i*300)%2000}]
+    dbo eval {
+      UPDATE t SET v=randomblob(800) WHERE id>$lo AND id<=$lo+300;
+      UPDATE meta SET ts=$i;
+    }
+    rsync_sleep 300
+    set sz [file size $O-wal]
+    if {$sz>$mx} { set mx $sz }
+  }
+  dbo close
+  set nFrame [expr {$mx/(1024+24)}]
+  expr {$nFrame<2500 ? "ok" : "WAL grew to $nFrame frames"}
+} {ok}
+do_test 8.3 { rsync_wait_same $O $R } {0}
+do_test 8.4 {
+  set rc [rsync_stop $chan]
+  expr {$UNIX ? $rc : 0}
+} {0}
+
+#-------------------------------------------------------------------------
+# The same over a connection to another machine, in both directions.  A
+# stand-in for ssh runs the remote command on this machine.  In 9.3 it
+# also adds "--protocol 2" to the remote replica's command line, so that
+# the replica behaves like one built before --continuous existed.  The
+# stand-in is a Tcl script, so this is not run on Windows.
+#
+if {$UNIX} {
+  proc make_ssh {file extra} {
+    set fd [open $file w]
+    puts $fd "#![info nameofexecutable]"
+    puts $fd {set i [lsearch -exact $argv --]}
+    puts $fd {set cmd [join [lrange $argv [expr {$i+2}] end] " "]}
+    puts $fd [list set extra $extra]
+    puts $fd {set cmd [string map [list " --replica " " --replica $extra "] $cmd]}
+    puts $fd {catch {exec /bin/sh -c $cmd <@ stdin >@ stdout 2>@ stderr}}
+    close $fd
+    file attributes $file -permissions 0755
+  }
+  set SSH [rsync_path rsync2-ssh]
+  set OLDSSH [rsync_path rsync2-oldssh]
+  make_ssh $SSH {}
+  make_ssh $OLDSSH {--protocol 2}
+
+  foreach {tn src dst} [list 1 $O host:$R 2 host:$O $R] {
+    do_test 9.$tn.1 {
+      rsync_make_origin $O 300
+      rsync_delete $R
+      set chan [rsync_start $src $dst -c --ssh $SSH --exe $RSYNC]
+      rsync_wait_same $O $R
+    } {0}
+    do_test 9.$tn.2 {
+      add_row $O 3000
+      rsync_wait_same $O $R
+    } {0}
+    do_test 9.$tn.3 { rsync_running $chan } {1}
+
+    # With a remote origin, the local process is the replica side.  It
+    # has no signal handler, and is simply terminated.  That is safe,
+    # since the replica is only ever changed by whole transactions.
+    do_test 9.$tn.4 {
+      set rc [rsync_stop $chan]
+      if {$tn==2 && $rc=="SIGTERM"} { set rc 0 }
+      list $rc [check_replica $R]
+    } {0 ok}
+  }
+
+  do_test 9.3.1 {
+    rsync_make_origin $O 100
+    rsync_delete $R
+    rsync_run $O host:$R -c --ssh $OLDSSH --exe $RSYNC
+  } {1 {the replica does not support --continuous
+Databases were not synced due to errors}}
+  do_test 9.3.2 {
+    list [rsync_run $O host:$R --ssh $OLDSSH --exe $RSYNC] [rsync_differ $O $R]
+  } {{0 {}} 0}
+  forcedelete $SSH $OLDSSH
+}
+
+rsync_delete $O $R
+finish_test
