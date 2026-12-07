@@ -1544,15 +1544,22 @@ static void recordWalPages(
   if( pIns==0 ) return;
   for(i=iFirst; i<=iLast; i++){
     sqlite3_int64 iOfst = 32 + (sqlite3_int64)(i-1)*(p->szPage+24);
-    if( pWal->pMethods->xRead(pWal, a, sizeof(a), iOfst)!=SQLITE_OK
-     || memcmp(&a[8], aSalt, 8)!=0
-    ){
+    int rc = pWal->pMethods->xRead(pWal, a, sizeof(a), iOfst);
+    if( rc!=SQLITE_OK ){
+      reportError(p, "cannot read frame %u of the WAL: error %d", i, rc);
+      break;
+    }
+    if( memcmp(&a[8], aSalt, 8)!=0 ){
       reportError(p, "frame %u of the WAL has been overwritten", i);
       break;
     }
     sqlite3_bind_int64(pIns, 1,
         ((unsigned int)a[0]<<24) | (a[1]<<16) | (a[2]<<8) | a[3]);
-    sqlite3_step(pIns);
+    if( sqlite3_step(pIns)!=SQLITE_DONE ){
+      reportError(p, "SQL statement [%s] failed: %s",
+                  sqlite3_sql(pIns), sqlite3_errmsg(p->db));
+      break;
+    }
     sqlite3_reset(pIns);
   }
   sqlite3_finalize(pIns);
@@ -1570,21 +1577,31 @@ static void recordWalPages(
 ** for example.  The sqlite_dbpage table has no rows for such pages, so
 ** the join omits them.  The replica is truncated to nPage pages when it
 ** processes the ORIGIN_TXN.
+**
+** If anything goes wrong, ORIGIN_TXN is not sent.  The replica then
+** never commits the pages that it has received, and so keeps the
+** last complete transaction.
 */
 static void sendNewPages(SQLiteRsync *p, unsigned int nPage){
   unsigned int nSent = 0;
   sqlite3_stmt *pStmt;
+  int rc;
 
   pStmt = prepareStmt(p,
          "SELECT pgno, data"
          "  FROM newPage JOIN sqlite_dbpage('main') USING(pgno)");
   if( pStmt==0 ) return;
-  while( sqlite3_step(pStmt)==SQLITE_ROW
+  while( (rc = sqlite3_step(pStmt))==SQLITE_ROW
       && p->nErr==0
       && p->nWrErr==0
   ){
     unsigned int pgno = (unsigned int)sqlite3_column_int64(pStmt,0);
     const void *pContent = sqlite3_column_blob(pStmt, 1);
+    if( pContent==0 || sqlite3_column_bytes(pStmt,1)!=(int)p->szPage ){
+      reportError(p, "page %u of the origin is not %u bytes",
+                  pgno, p->szPage);
+      break;
+    }
     writeByte(p, ORIGIN_PAGE);
     writeUint32(p, pgno);
     writeBytes(p, p->szPage, pContent);
@@ -1594,8 +1611,12 @@ static void sendNewPages(SQLiteRsync *p, unsigned int nPage){
       debugMessage(p, "-> ORIGIN_PAGE %u\n", pgno);
     }
   }
+  if( rc!=SQLITE_ROW && rc!=SQLITE_DONE ){
+    reportError(p, "SQL statement [%s] failed: %s",
+                sqlite3_sql(pStmt), sqlite3_errmsg(p->db));
+  }
   sqlite3_finalize(pStmt);
-  if( nSent ){
+  if( nSent && p->nErr==0 && p->nWrErr==0 ){
     writeByte(p, ORIGIN_TXN);
     writeUint32(p, nPage);
     if( p->zDebugFile ){
@@ -2049,12 +2070,17 @@ static void originSide(SQLiteRsync *p){
                  "SELECT pgno, data"
                  "  FROM badHash JOIN sqlite_dbpage('main') USING(pgno)");
           if( pStmt==0 ) break;
-          while( sqlite3_step(pStmt)==SQLITE_ROW
+          while( (rc = sqlite3_step(pStmt))==SQLITE_ROW
               && p->nErr==0
               && p->nWrErr==0
           ){
             unsigned int pgno = (unsigned int)sqlite3_column_int64(pStmt,0);
             const void *pContent = sqlite3_column_blob(pStmt, 1);
+            if( pContent==0 || sqlite3_column_bytes(pStmt,1)!=(int)szPg ){
+              reportError(p, "page %u of the origin is not %u bytes",
+                          pgno, szPg);
+              break;
+            }
             writeByte(p, ORIGIN_PAGE);
             writeUint32(p, pgno);
             writeBytes(p, szPg, pContent);
@@ -2063,16 +2089,24 @@ static void originSide(SQLiteRsync *p){
               debugMessage(p, "-> ORIGIN_PAGE %u\n", pgno);
             }
           }
-          sqlite3_finalize(pStmt);
-          writeByte(p, ORIGIN_TXN);
-          writeUint32(p, nPage);
-          if( p->zDebugFile ){
-            debugMessage(p, "-> ORIGIN_TXN %u\n", nPage);
+          if( rc!=SQLITE_ROW && rc!=SQLITE_DONE ){
+            reportError(p, "SQL statement [%s] failed: %s",
+                        sqlite3_sql(pStmt), sqlite3_errmsg(p->db));
           }
-          if( p->bWatch ){
-            /* The replica is now a copy of the origin.  Keep it that way. */
-            fflush(p->pOut);
-            originWatch(p);
+          sqlite3_finalize(pStmt);
+          /* After an error, send no ORIGIN_TXN, so that the replica does
+          ** not commit an incomplete copy */
+          if( p->nErr==0 && p->nWrErr==0 ){
+            writeByte(p, ORIGIN_TXN);
+            writeUint32(p, nPage);
+            if( p->zDebugFile ){
+              debugMessage(p, "-> ORIGIN_TXN %u\n", nPage);
+            }
+            if( p->bWatch ){
+              /* The replica is now a copy of the origin.  Keep it that way. */
+              fflush(p->pOut);
+              originWatch(p);
+            }
           }
           writeByte(p, ORIGIN_END);
         }
@@ -2421,7 +2455,7 @@ static void replicaSide(SQLiteRsync *p){
           debugMessage(p, "<- ORIGIN_PAGE %u\n", pgno);
         }
         if( p->nErr ) break;
-        if( sqlite3_get_autocommit(p->db) ){
+        if( p->db && sqlite3_get_autocommit(p->db) ){
           /* A prior ORIGIN_TXN has already committed.  This page is the
           ** start of a new transaction from an origin running --continuous.
           ** A reader of the replica can hold the write lock for a moment,
