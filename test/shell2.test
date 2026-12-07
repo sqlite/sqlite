@@ -461,5 +461,30 @@ foreach {tn hexdump expect} {
   } $expect
 }
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-06T23:08:09Z sqlite.org/bugs/forumpost/4eaf8f9b12
+#
+# The fsdir table must not be available in safe mode, even if the
+# database was opened before safe mode was set.
+#
+ifcapable vtab {
+  forcedelete safe1.db
+  sqlite3 db2 safe1.db
+  db2 eval { CREATE TABLE t1(x) }
+  db2 close
+  do_test shell2-3.1 {
+    catchcmd "-safe safe1.db" {SELECT name FROM fsdir('safe1.db');}
+  } {1 {Parse error near line 1: no such table: fsdir}}
+  do_test shell2-3.2 {
+    catchcmd "safe1.db" {SELECT 1;
+.safe
+SELECT name FROM fsdir('safe1.db');}
+  } {1 {1
+Parse error near line 3: no such table: fsdir}}
+  do_test shell2-3.3 {
+    catchcmd "safe1.db" {SELECT name FROM fsdir('safe1.db');}
+  } {0 safe1.db}
+  forcedelete safe1.db
+}
 
 finish_test

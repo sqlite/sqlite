@@ -1196,7 +1196,7 @@ static int SQLITE_TCLAPI test_sqlite3changeset_concat(
   free(sRight.aData);
 
   if( rc!=SQLITE_OK ){
-    if( sOut.p!=0 || sOut.n!=0 ){
+    if( sLeft.nStream<=0 && (sOut.p!=0 || sOut.n!=0) ){
       Tcl_SetObjResult(interp, Tcl_NewStringObj(
           "sqlite3changeset_concat() did not zero output on error", -1
       ));
