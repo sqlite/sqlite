@@ -1099,4 +1099,26 @@ do_execsql_test 29.3 {
   SELECT name, data FROM zt;
 } {new A}
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-06T23:08:09Z sqlite.org/bugs/forumpost/4eaf8f9b12
+#
+# An archive that cannot be seeked, such as a FIFO, is an error.
+#
+if {$tcl_platform(platform)=="unix"} {
+  forcedelete test.fifo
+  exec mkfifo test.fifo
+  set fd [open test.fifo {RDWR NONBLOCK}]
+  puts -nonewline $fd [string repeat x 1000]
+  flush $fd
+  do_catchsql_test 30.1 {
+    SELECT count(*) FROM zipfile('test.fifo');
+  } {1 {cannot determine the size of the archive}}
+  do_catchsql_test 30.2 {
+    CREATE VIRTUAL TABLE temp.zf USING zipfile('test.fifo');
+    INSERT INTO zf(name, data) VALUES('a', 'b');
+  } {1 {cannot determine the size of the archive}}
+  close $fd
+  forcedelete test.fifo
+}
+
 finish_test

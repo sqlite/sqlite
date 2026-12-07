@@ -218,6 +218,7 @@ proc sqlite-configure {buildMode configScript} {
         fts5                 => {Enable the FTS5 extension}
         update-limit         => {Enable the UPDATE/DELETE LIMIT clause}
         geopoly              => {Enable the GEOPOLY extension}
+        rbu                  => {Enable the RBU extension}
         rtree                => {Enable the RTREE extension}
         session              => {Enable the SESSION extension}
         dbpage               => {Enable the sqlite3_dbpage extension}
@@ -799,6 +800,7 @@ proc sqlite-handle-common-feature-flags {} {
     fts5         -DSQLITE_ENABLE_FTS5    {sqlite-affirm-have-math fts5}
     geopoly      -DSQLITE_ENABLE_GEOPOLY {proj-opt-set rtree}
     rtree        -DSQLITE_ENABLE_RTREE   {}
+    rbu          -DSQLITE_ENABLE_RBU     {}
     session      {-DSQLITE_ENABLE_SESSION -DSQLITE_ENABLE_PREUPDATE_HOOK} {}
     update-limit -DSQLITE_ENABLE_UPDATE_DELETE_LIMIT {}
     memsys5      -DSQLITE_ENABLE_MEMSYS5 {}
