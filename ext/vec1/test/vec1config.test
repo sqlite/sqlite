@@ -121,5 +121,30 @@ do_catchsql_test 3.1 {
   INSERT INTO v(v) VALUES(zeroblob(4));
 } {1 {invalid vector size in config}}
 
-finish_test
+#-------------------------------------------------------------------------
+# Bug 2026-12-06T23:08:09Z sqlite.org/bugs/forumpost/4eaf8f9b12
+#
+# The "progress" option names a function.  It is not SQL text.
+#
+reset_db
+vec1_load db
+set ::nprogress 0
+proc progress {args} { incr ::nprogress }
+db func progress progress
 
+do_execsql_test 4.0 {
+  CREATE TABLE t1(v);
+  WITH s(i) AS ( SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<600 )
+  INSERT INTO t1 SELECT random_vector(8) FROM s;
+}
+do_catchsql_test 4.1 {
+  SELECT vec1_train(v, '{codesize:8, progress: "progress(1,2),progress"}')
+  IS NULL FROM t1;
+} {1 {no such function: progress(1,2),progress}}
+do_test 4.2 { set ::nprogress } 0
+do_execsql_test 4.3 {
+  SELECT vec1_train(v, '{codesize:8, progress: "progress"}') IS NULL FROM t1;
+} {0}
+do_test 4.4 { expr {$::nprogress>0} } 1
+
+finish_test
