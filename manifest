@@ -1,5 +1,5 @@
-C Avoid\san\sOOB\sread\sthat\scould\sbe\striggered\sby\sa\scorrupt\sschema\scontaining\sa\scollision\son\san\s"sqlite_autoindex_*"\sindex\sname.\sReport\s[bugs:/info/2026-12-08T13:40:35Z\s|\s2026-12-08T13:40:35Z].
-D 2026-12-08T14:43:44.624
+C Small\sperformance\soptimization\sto\sthe\sLemon-generated\sparser.
+D 2026-12-08T15:52:16.092
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -2259,7 +2259,7 @@ F tool/genfkey.test b6afd7b825d797a1e1274f519ab5695373552ecad5cd373530c63533638a
 F tool/getlock.c f4c39b651370156cae979501a7b156bdba50e7ce
 F tool/index_usage.c f62a0c701b2c7ff2f3e21d206f093c123f222dbf07136a10ffd1ca15a5c706c5
 F tool/lemon.c fd1e0a0f2e6e002db06ba6a5ac78ddffa9b4241681e369613740d115bb66e53f
-F tool/lempar.c a8de510526f9cbfb45ff0aca9d16f1c828600246f198c1c7d49c8d5492142ffa
+F tool/lempar.c 2e0d64054a1a6c09438f8eafcd4974021cb4efc9ce44755f6153f580c3d5aadb
 F tool/libvers.c caafc3b689638a1d88d44bc5f526c2278760d9b9
 F tool/loadfts.c 63412f9790e5e8538fbde0b4f6db154aaaf80f7a10a01e3c94d14b773a8dd5a6
 F tool/logest.c c34e5944318415de513d29a6098df247a9618c96d83c38d4abd88641fe46e669
@@ -2329,8 +2329,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P d10a6ddb4da02dfd2925e489dade590ce726e6bad3edb103e4cd821e6ab3d020
-R 135f77139c357f92d59d808b5355141c
-U dan
-Z 51c36cc30a0377b9f9b7d86b4b66d465
+P 79278f57d3b4f18f63966d4631f2031a2dbc0623aaa4992fb15ad5c9974107f6
+R 0743a3cdb4af1933c53023dcae2b690f
+U drh
+Z d7cc7e608e018f2d2f7953e12957bab1
 # Remove this line to create a well-formed Fossil manifest.
