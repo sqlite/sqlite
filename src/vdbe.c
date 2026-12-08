@@ -3208,16 +3208,20 @@ op_column_restart:
       zEndHdr = zData + aOffset[0];
       testcase( zHdr>=zEndHdr );
       do{
-        if( (pC->aType[i] = t = zHdr[0])<0x80 ){
+        u8 c = zHdr[0];
+        if( c<0x80 ){
+          pC->aType[i] = c;
           zHdr++;
-          offset64 += sqlite3VdbeOneByteSerialTypeLen(t);
+          offset64 += sqlite3VdbeOneByteSerialTypeLen(c);
         }else{
-          zHdr += sqlite3GetVarint32(zHdr, &t);
-          pC->aType[i] = t;
-          offset64 += sqlite3VdbeSerialTypeLen(t);
+          zHdr += sqlite3GetVarint32(zHdr, &pC->aType[i]);
+          offset64 += sqlite3VdbeSerialTypeLen(pC->aType[i]);
         }
         aOffset[++i] = (u32)(offset64 & 0xffffffff);
-      }while( (u32)i<=p2 && zHdr<zEndHdr );
+        /* Testing the two exit conditions separately, rather than with
+        ** "&&" in the while(), lets compilers generate faster code */
+        if( zHdr>=zEndHdr ) break;
+      }while( (u32)i<=p2 );
 
       /* The record is corrupt if any of the following are true:
       ** (1) the bytes of the header extend past the declared header size
@@ -3239,8 +3243,6 @@ op_column_restart:
       pC->nHdrParsed = i;
       pC->iHdrOffset = (u32)(zHdr - zData);
       if( pC->aRow==0 ) sqlite3VdbeMemRelease(&sMem);
-    }else{
-      t = 0;
     }
 
     /* If after trying to extract new entries from the header, nHdrParsed is
@@ -3257,9 +3259,8 @@ op_column_restart:
       }
       goto op_column_out;
     }
-  }else{
-    t = pC->aType[p2];
   }
+  t = pC->aType[p2];
 
   /* Extract the content for the p2+1-th column.  Control can only
   ** reach this point if aOffset[p2], aOffset[p2+1], and pC->aType[p2] are
@@ -3274,14 +3275,15 @@ op_column_restart:
     sqlite3VdbeMemSetNull(pDest);
   }
   assert( t==pC->aType[p2] );
-  if( pC->szRow>=aOffset[p2+1] ){
+  aOffset += p2;  /* aOffset[0] and aOffset[1] now bound column p2 */
+  if( pC->szRow>=aOffset[1] ){
     /* This is the common case where the desired content fits on the original
     ** page - where the content is not on an overflow page.
     **
     ** The big switch() is an in-line variant of sqlite3VdbeSerialGet() that
     ** has been optimized for the OP_Column opcode.
     */
-    zData = pC->aRow + aOffset[p2];
+    zData = pC->aRow + aOffset[0];
     switch( t ){
       case 0:
       case 11:
@@ -3346,6 +3348,7 @@ op_column_restart:
         ** sqlite3VdbeDeephemeralize().
         */
         static const u16 aFlag[] = { MEM_Blob, MEM_Str|MEM_Term };
+        char *z;
         pDest->n = len = (t-12)/2;
         pDest->enc = encoding;
         if( pDest->szMalloc < len+2 ){
@@ -3355,9 +3358,10 @@ op_column_restart:
         }else{
           pDest->z = pDest->zMalloc;
         }
-        memcpy(pDest->z, zData, len);
-        pDest->z[len] = 0;
-        pDest->z[len+1] = 0;
+        z = pDest->z;
+        memcpy(z, zData, len);
+        z[len] = 0;
+        z[len+1] = 0;
         pDest->flags = aFlag[t&1];
       }
     } /* End of switch */
@@ -3388,7 +3392,7 @@ op_column_restart:
       */
       sqlite3VdbeSerialGet((u8*)sqlite3CtypeMap, t, pDest);
     }else{
-      rc = vdbeColumnFromOverflow(pC, p2, t, aOffset[p2],
+      rc = vdbeColumnFromOverflow(pC, p2, t, aOffset[0],
                 p->cacheCtr, colCacheCtr, pDest);
       if( rc ){
         if( rc==SQLITE_NOMEM ) goto no_mem;

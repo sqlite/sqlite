@@ -1,5 +1,5 @@
-C .recover\sextension:\sdo\snot\struncate\snon-ASCII\sidentifiers.\s[bugs:f1c42bd98f|Bug\sreport\s2026-12-07T15:05:25Z].\sBump\sVERSION\sto\s3.56.0.
-D 2026-12-07T20:51:22.621
+C Minor\sadjustments\sto\sthe\sOP_Column\sopcode\sto\smake\sit\sboth\ssmaller\sand\sfaster.
+D 2026-12-08T00:19:43.004
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -881,7 +881,7 @@ F src/upsert.c fd8bc5649c9b4159d7103f36095da5fd03d39765dd6d0c32dc5cf1b53bbebee9
 F src/utf.c c5bec56770b71fe75e12f1f7b0a512032e1fd3d1f83c50c4ab4474ced20347a4
 F src/util.c db17b15cf04d8f154233e8c924a08cee2896e2bb2eae59209e73135b2d500c0a
 F src/vacuum.c c54f789d319fa8cbb2a0a726b134f8779ecd99c62f1f79c3e4e40a6ad32c8f7b
-F src/vdbe.c 706ab0c30fc16f91671ef1f583790be7235b575121adde6392d82b36c63d50d3
+F src/vdbe.c 0883ca078b12771b7ab236912acbb5955abc117102fe22731ec22a1f01a429da
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
 F src/vdbeInt.h 3ec5d58c0d226dab54c83b8da279e942a2d5afdc1b959c368a5686a08da16c79
 F src/vdbeapi.c a630044ff582c54dc1f2be0faa22e761f8f7c619530881df12b8a5c2378b254e
@@ -2329,8 +2329,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985
-R ea482b5e46a52d6d7b0d1a7017902bbd
-U stephan
-Z a864860859a27d42739b11022af322d9
+P 9a070cd662b17af9775f3aec733e17f60856beec5d31eedb7452bea7d8b1122a
+R 08671a4ce352a170625ca4668fcc13b3
+U drh
+Z dcd9c494dd08f10e37bab918c89bc5fb
 # Remove this line to create a well-formed Fossil manifest.
