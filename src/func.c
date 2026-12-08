@@ -342,6 +342,45 @@ static SQLITE_INLINE int containsNulOrNonAscii(u64 word){
 }
 
 /*
+** Advance z over as many as n characters of UTF-8 text and return the
+** result.  Stop early at a NUL.  zEnd is one byte past the end of the
+** text.
+*/
+static SQLITE_INLINE const unsigned char *substrSkipChars(
+  const unsigned char *z,       /* Start of the text */
+  const unsigned char *zEnd,    /* One byte past the end of the text */
+  i64 n                         /* Number of characters to skip */
+){
+  if( n>0 && zEnd-z>=8 ){
+    /* In the common case where the string is mostly ASCII, skip 8 bytes
+    ** at a time using the containsNulOrNonAscii() trick.  Odd characters
+    ** that don't fit into a group of 8, or that contain multi-byte characters,
+    ** are handled in the one-by-one loop further below */
+    const unsigned char *zLast = zEnd - 8;  /* Last start for a full word */
+    do{
+      u64 word;
+      memcpy(&word, z, sizeof(word));
+      /* Handle NUL and multi-byte UTF-8 with the loop below. */
+      if( containsNulOrNonAscii(word) ) break;
+      if( n<=8 ) return z + n;
+      z += 8;
+      n -= 8;
+    }while( z<=zLast );
+  }
+  for( ; n>0; n--){
+                  /*  vvvvvv----  See tag-20260418-01 */
+    if( (u8)(z[0]-1)<(0x80-1) ){
+      z++;
+    }else if( z[0]==0 ){
+      break;
+    }else{
+      do{ z++; }while( (z[0]&0xc0)==0x80 );
+    }
+  }
+  return z;
+}
+
+/*
 ** Implementation of the substr() function.
 **
 ** substr(x,p1,p2)  returns p2 characters of x[] beginning with p1.
@@ -431,40 +470,9 @@ static void substrFunc(
   }
   assert( p1>=0 && p2>=0 );
   if( p0type!=SQLITE_BLOB ){
-    if( p1>=8 ){
-      /* Skip 8 characters at a time while all 8 bytes are in 0x01..0x7f */
-      const unsigned char *zEnd = z + sqlite3_value_bytes(argv[0]);
-      while( p1>=8 && zEnd-z>=8 ){
-        u64 word;
-        memcpy(&word, z, sizeof(word));
-        /* Handle NUL and UTF-8 with the scalar loop below. */
-        if( containsNulOrNonAscii(word) ){
-          break;
-        }
-        z += 8;
-        p1 -= 8;
-      }
-    }
-    for( ; p1>0; p1--){
-                    /*  vvvvvv----  See tag-20260418-01 */
-      if( (u8)(z[0]-1)<(0x80-1) ){
-        z++;
-      }else if( z[0]==0 ){
-        break;
-      }else{
-        do{ z++; }while( (z[0]&0xc0)==0x80 );
-      }
-    }
-    for(z2=z; p2>0; p2--){
-                     /*  vvvvvv----  See tag-20260418-01 */
-      if( (u8)(z2[0]-1)<(0x80-1) ){
-        z2++;
-      }else if( z2[0]==0 ){
-        break;
-      }else{
-        do{ z2++; }while( (z2[0]&0xc0)==0x80 );
-      }
-    }
+    const unsigned char *zEnd = z + sqlite3_value_bytes(argv[0]);
+    z = substrSkipChars(z, zEnd, p1);
+    z2 = substrSkipChars(z, zEnd, p2);
     sqlite3_result_text64(context, (char*)z, z2-z, SQLITE_TRANSIENT,
                           SQLITE_UTF8);
   }else{
