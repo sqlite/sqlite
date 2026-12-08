@@ -1,5 +1,5 @@
-C Fix\sa\sproblem\sin\sthe\ssession\smodule\scausing\sspurious\sSQLITE_SCHEMA\serrors\swhen\sa\schangeset\sis\sapplied\swith\sthe\sSQLITE_CHANGESETAPPLY_FKNOACTION\swithin\sa\stransaction\swhile\sthere\sexist\sother\sactive\sSQL\sstatements\sor\sblob\shandles.
-D 2026-12-08T16:02:48.727
+C Change\sversion\snumber\sto\s3.55.1
+D 2026-12-08T16:21:22.878
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -9,7 +9,7 @@ F Makefile.in b9e64c91cf8bea2305e1ca88bd3eb022afa93963a8561ea8290c65d4fafec03e
 F Makefile.linux-generic bd3e3cacd369821a6241d4ea1967395c962dfe3057e38cb0a435cee0e8b789d0
 F Makefile.msc 633b75b9ac8ee71d7ee411b819b042beea18a1c76496c5e372ea2371404a6011
 F README.md f0c758436af182e1307afed58e54aeb2757a8c56e20be876a190200b09368b2e
-F VERSION 2d28cf5f9376578615a3336e5dc335e1bab6480b9983a9eb66097f27b3714c23
+F VERSION 7b1ae750236cf1e25a2b145ff0b5823526dfbec2b6330449b53bcd5e5432b5d0
 F art/icon-243x273.gif 9750b734f82fdb3dc43127753d5e6fbf3b62c9f4e136c2fbf573b2f57ea87af5
 F art/icon-80x90.gif 65509ce3e5f86a9cd64fe7fca2d23954199f31fe44c1e09e208c80fb83d87031
 F art/sqlite370.eps aa97a671332b432a54e1d74ff5e8775be34200c2
@@ -2329,8 +2329,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P d0bd7ff257a13fb0048b51080387787aef65d11f7e5c51f6011ba03096fff46d
-R 66b8679bd0b8933e65dad209cb553669
-U dan
-Z efd37fa89b708c7372d77d8e05cf707e
+P f778c29b529338dde7b784450bab341075b57811efd7f9186a1d9ad92ab03ff8
+R 7a67e1f490c3f9bd80e9bad0dda1031e
+U drh
+Z b2cee074d7cbef0b9cf2c3bb392cb604
 # Remove this line to create a well-formed Fossil manifest.
