@@ -2516,6 +2516,51 @@ static SQLITE_NOINLINE u32 jsonTranslateBlobInt5ToText(
   return i+n+sz;
 }
 
+/*
+** Render the JSONB element at pParse->aBlob[i] as text, followed by the
+** single character cSep, and return the index of the next element.
+** Small strings and numbers are rendered here directly, as they are the
+** most common elements.  Everything else goes to jsonTranslateBlobToText().
+*/
+static SQLITE_INLINE u32 jsonTranslateElementToText(
+  JsonParse *pParse,             /* the complete parse of the JSON */
+  u32 i,                         /* Start rendering at this index */
+  JsonString *pOut,              /* Write JSON here */
+  char cSep                      /* Append this character afterwards */
+){
+  u8 c;
+  u32 sz;
+  assert( pParse->delta==0 );
+  if( ALWAYS(i<pParse->nBlob)    /* Already checked by caller */
+   && (sz = (c = pParse->aBlob[i])>>4)<=11
+   && i+1+sz<=pParse->nBlob
+   && pOut->nUsed+sz+3<=pOut->nAlloc
+  ){
+    char *z = pOut->zBuf + pOut->nUsed;
+    switch( c & 0x0f ){
+      case JSONB_TEXT:
+      case JSONB_TEXTJ: {
+        z[0] = '"';
+        memcpy(z+1, &pParse->aBlob[i+1], sz);
+        z[sz+1] = '"';
+        z[sz+2] = cSep;
+        pOut->nUsed += sz+3;
+        return i+1+sz;
+      }
+      case JSONB_INT:
+      case JSONB_FLOAT: {
+        if( sz==0 ) break;
+        memcpy(z, &pParse->aBlob[i+1], sz);
+        z[sz] = cSep;
+        pOut->nUsed += sz+1;
+        return i+1+sz;
+      }
+    }
+  }
+  i = jsonTranslateBlobToText(pParse, i, pOut);
+  jsonAppendChar(pOut, cSep);
+  return i;
+}
 
 /*
 ** Translate the binary JSONB representation of JSON beginning at
@@ -2696,8 +2741,7 @@ static u32 jsonTranslateBlobToText(
         jsonStringTooDeep(pOut);
       }
       while( j<iEnd && pOut->eErr==0 ){
-        j = jsonTranslateBlobToText(pParse, j, pOut);
-        jsonAppendChar(pOut, ',');
+        j = jsonTranslateElementToText(pParse, j, pOut, ',');
       }
       pParse->iDepth--;
       if( j>iEnd ) pOut->eErr |= JSTRING_MALFORMED;
@@ -2714,11 +2758,16 @@ static u32 jsonTranslateBlobToText(
         jsonStringTooDeep(pOut);
       }
       while( j<iEnd && pOut->eErr==0 ){
-        j = jsonTranslateBlobToText(pParse, j, pOut);
-        jsonAppendChar(pOut, (x++ & 1) ? ',' : ':');
+        /* Render one label and its value */
+        j = jsonTranslateElementToText(pParse, j, pOut, ':');
+        if( j>=iEnd || pOut->eErr ){
+          x = 1;  /* The label has no value */
+          break;
+        }
+        j = jsonTranslateElementToText(pParse, j, pOut, ',');
       }
       pParse->iDepth--;
-      if( (x & 1)!=0 || j>iEnd ) pOut->eErr |= JSTRING_MALFORMED;
+      if( x || j>iEnd ) pOut->eErr |= JSTRING_MALFORMED;
       if( sz>0 ) jsonStringTrimOneChar(pOut);
       jsonAppendChar(pOut, '}');
       break;

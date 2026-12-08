@@ -1232,4 +1232,26 @@ do_execsql_test json101-27.8 {
   SELECT json('{"abcdefghij":"abcdefghijklmnopq''rstuvwxyz"}');
 } {{{"abcdefghij":"abcdefghijklmnopq'rstuvwxyz"}}}
 
+# Rendering JSONB as text handles small strings and numbers inside arrays
+# and objects specially.  Check the edge cases, including truncated blobs.
+#
+do_execsql_test json101-28.1 {
+  SELECT json(jsonb('{"a":1,"bb":"xyz","ccc":[2.5,"",-7,true,null,{}],"d":"abcdefghijk"}'));
+} {{{"a":1,"bb":"xyz","ccc":[2.5,"",-7,true,null,{}],"d":"abcdefghijk"}}}
+do_execsql_test json101-28.2 {
+  SELECT json(jsonb('["abcdefghijk","abcdefghijkl",12345678901,123456789012]'));
+} {{["abcdefghijk","abcdefghijkl",12345678901,123456789012]}}
+do_catchsql_test json101-28.3 {
+  SELECT json(x'2B00');
+} {1 {malformed JSON}}
+do_catchsql_test json101-28.4 {
+  SELECT json(x'3B17');
+} {1 {malformed JSON}}
+do_catchsql_test json101-28.5 {
+  SELECT json(x'3C1761');
+} {1 {malformed JSON}}
+do_catchsql_test json101-28.6 {
+  SELECT json(x'2B03');
+} {1 {malformed JSON}}
+
 finish_test
