@@ -5757,7 +5757,6 @@ static int sessionChangesetApply(
   sqlite3_mutex_enter(sqlite3_db_mutex(db));
   if( flags & SQLITE_CHANGESETAPPLY_FKNOACTION ){
     db->flags |= ((u64)SQLITE_FkNoAction);
-    db->aDb[0].pSchema->schema_cookie -= 32;
   }
 
   pIter->in.bNoDiscard = 1;
@@ -5940,7 +5939,6 @@ static int sessionChangesetApply(
   if( (flags & SQLITE_CHANGESETAPPLY_FKNOACTION) && savedFlag==0 ){
     assert( db->flags & SQLITE_FkNoAction );
     db->flags &= ~((u64)SQLITE_FkNoAction);
-    db->aDb[0].pSchema->schema_cookie -= 32;
   }
 
   assert( rc!=SQLITE_OK || sApply.zErr==0 );
