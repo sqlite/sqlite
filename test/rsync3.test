@@ -1,0 +1,145 @@
+# 2026 December 7
+#
+# The author disclaims copyright to this source code.  In place of
+# a legal notice, here is a blessing:
+#
+#    May you do good and not evil.
+#    May you find forgiveness for yourself and forgive others.
+#    May you share freely, never taking more than you give.
+#
+#***********************************************************************
+#
+# Tests for the error handling of sqlite3_rsync.  If a page cannot be
+# read on the origin while pages are being sent, the replica must keep
+# its last complete transaction.  The --fault-after N option, which is
+# for testing only, makes the origin fail once it has sent N pages.
+# The replica side must also refuse a malformed conversation.
+#
+set testdir [file dirname $argv0]
+source $testdir/tester.tcl
+source $testdir/rsync_common.tcl
+set testprefix rsync3
+
+set RSYNC [test_find_rsync]
+db close
+
+set O [rsync_path rsync3-o.db]
+set R [rsync_path rsync3-r.db]
+
+# Return the value of meta.n in database $f, or an error message.
+#
+proc meta_n {f} {
+  sqlite3 dbx $f -readonly 1
+  if {[catch {dbx one {SELECT n FROM meta}} n]} { set n "error: $n" }
+  dbx close
+  return $n
+}
+
+# Add $n rows to database $f in a single transaction, keeping meta.n
+# equal to the number of rows.
+#
+proc add_rows {f n} {
+  set n [expr {int($n)}]
+  sqlite3 dbx $f
+  dbx timeout 5000
+  dbx eval {
+    BEGIN;
+    WITH RECURSIVE c(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM c WHERE i<$n)
+    INSERT INTO t(k,v) SELECT -i, randomblob(400) FROM c;
+    UPDATE meta SET n=(SELECT count(*) FROM t);
+    COMMIT;
+  }
+  dbx close
+}
+
+#-------------------------------------------------------------------------
+# Command-line handling of --fault-after.
+#
+do_test 1.1 {
+  rsync_run --fault-after 0 $O $R
+} {1 {invalid argument to --fault-after}}
+do_test 1.2 {
+  # Passed on to a remote origin
+  set res [rsync_run --dry-run --fault-after 7 host:$O $R]
+  list [lindex $res 0] [string match {*--origin*--fault-after 7*} $res]
+} {0 1}
+
+#-------------------------------------------------------------------------
+# A page cannot be read during the first sync onto an existing replica.
+# The replica keeps its old content, and a second run puts it right.
+#
+do_test 2.1 {
+  rsync_make_origin $O 300
+  rsync_delete $R
+  rsync_run $O $R
+} {0 {}}
+do_test 2.2 {
+  add_rows $O 200
+  set ::before [meta_n $R]
+  set res [rsync_run --fault-after 2 $O $R]
+  list [lindex $res 0] [string match {*simulated failure*} $res]
+} {1 1}
+do_test 2.3 { rsync_check $R } {ok}
+do_test 2.4 { expr {[meta_n $R]==$::before} } {1}
+do_test 2.5 { expr {[rsync_differ $O $R]>0} } {1}
+do_test 2.6 {
+  rsync_run $O $R
+  list [rsync_differ $O $R] [rsync_check $R]
+} {0 ok}
+
+#-------------------------------------------------------------------------
+# A page cannot be read while --continuous sends a later transaction.
+# sqlite3_rsync stops with an error, and the replica keeps the last
+# transaction that it received whole.
+#
+do_test 3.1 {
+  rsync_make_origin $O 300
+  rsync_delete $R
+  rsync_run $O $R
+  set ::before [meta_n $R]
+  set chan [rsync_start --fault-after 5 -c $O $R]
+  rsync_sleep 500
+  add_rows $O 200
+  set rc [rsync_finish $chan 20000]
+  list [expr {$rc ne "0" && $rc ne "killed"}] \
+       [string match {*simulated failure*} $::rsync_lastout]
+} {1 1}
+do_test 3.2 { rsync_check $R } {ok}
+do_test 3.3 { expr {[meta_n $R]==$::before} } {1}
+do_test 3.4 {
+  rsync_run $O $R
+  list [rsync_differ $O $R] [rsync_check $R]
+} {0 ok}
+
+#-------------------------------------------------------------------------
+# The replica side is given a malformed conversation directly.  It must
+# report an error and leave the replica alone.
+#
+# Run "sqlite3_rsync --replica" with bytes $data as its input, and
+# return everything that it writes.
+#
+proc replica_given {data} {
+  set chan [open [list | $::RSYNC --replica $::O $::R 2>@1] r+]
+  fconfigure $chan -translation binary -buffering none
+  puts -nonewline $chan $data
+  close $chan write
+  set out [read $chan]
+  catch {close $chan}
+  return $out
+}
+
+do_test 4.1 {
+  # ORIGIN_PAGE (0x44) for page 1, before any ORIGIN_BEGIN
+  rsync_delete $R
+  set out [replica_given [binary format cI 0x44 1][string repeat \0 4096]]
+  list [string match {*ORIGIN_PAGE received before ORIGIN_BEGIN*} $out] \
+       [file exists $R]
+} {1 0}
+do_test 4.2 {
+  # A message type that does not exist
+  set out [replica_given [binary format c 0x7f]]
+  list [string match {*Unknown message 0x7f*} $out] [file exists $R]
+} {1 0}
+
+rsync_delete $O $R
+finish_test

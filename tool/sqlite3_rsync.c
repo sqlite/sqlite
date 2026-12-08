@@ -74,6 +74,7 @@ struct SQLiteRsync {
   u64 nHashSent;           /* Hashes sent (replica to origin) */
   unsigned int nRound;     /* Number of hash batches (replica to origin) */
   unsigned int nPageSent;  /* Page contents sent (origin to replica) */
+  unsigned int nFault;     /* Testing: fail after sending this many pages */
 };
 
 /* The version number of the protocol.  Sent in the *_BEGIN message
@@ -1566,6 +1567,20 @@ static void recordWalPages(
 }
 
 /*
+** Step a statement that reads the content of pages to send to the
+** replica.  The --fault-after N option, which is for testing only,
+** makes this fail once N pages have been sent, so that the tests can
+** check what happens when a page cannot be read.
+*/
+static int pageStep(SQLiteRsync *p, sqlite3_stmt *pStmt){
+  if( p->nFault>0 && p->nPageSent>=p->nFault ){
+    reportError(p, "simulated failure after %u pages", p->nPageSent);
+    return SQLITE_IOERR;
+  }
+  return sqlite3_step(pStmt);
+}
+
+/*
 ** Send to the replica the content of every page named in the newPage
 ** table, as seen by the read transaction that is open on p->db.  Then
 ** send ORIGIN_TXN so that the replica will commit.  Leave the newPage
@@ -1591,7 +1606,7 @@ static void sendNewPages(SQLiteRsync *p, unsigned int nPage){
          "SELECT pgno, data"
          "  FROM newPage JOIN sqlite_dbpage('main') USING(pgno)");
   if( pStmt==0 ) return;
-  while( (rc = sqlite3_step(pStmt))==SQLITE_ROW
+  while( (rc = pageStep(p, pStmt))==SQLITE_ROW
       && p->nErr==0
       && p->nWrErr==0
   ){
@@ -1611,7 +1626,7 @@ static void sendNewPages(SQLiteRsync *p, unsigned int nPage){
       debugMessage(p, "-> ORIGIN_PAGE %u\n", pgno);
     }
   }
-  if( rc!=SQLITE_ROW && rc!=SQLITE_DONE ){
+  if( rc!=SQLITE_ROW && rc!=SQLITE_DONE && p->nErr==0 ){
     reportError(p, "SQL statement [%s] failed: %s",
                 sqlite3_sql(pStmt), sqlite3_errmsg(p->db));
   }
@@ -2070,7 +2085,7 @@ static void originSide(SQLiteRsync *p){
                  "SELECT pgno, data"
                  "  FROM badHash JOIN sqlite_dbpage('main') USING(pgno)");
           if( pStmt==0 ) break;
-          while( (rc = sqlite3_step(pStmt))==SQLITE_ROW
+          while( (rc = pageStep(p, pStmt))==SQLITE_ROW
               && p->nErr==0
               && p->nWrErr==0
           ){
@@ -2089,7 +2104,7 @@ static void originSide(SQLiteRsync *p){
               debugMessage(p, "-> ORIGIN_PAGE %u\n", pgno);
             }
           }
-          if( rc!=SQLITE_ROW && rc!=SQLITE_DONE ){
+          if( rc!=SQLITE_ROW && rc!=SQLITE_DONE && p->nErr==0 ){
             reportError(p, "SQL statement [%s] failed: %s",
                         sqlite3_sql(pStmt), sqlite3_errmsg(p->db));
           }
@@ -2455,7 +2470,11 @@ static void replicaSide(SQLiteRsync *p){
           debugMessage(p, "<- ORIGIN_PAGE %u\n", pgno);
         }
         if( p->nErr ) break;
-        if( p->db && sqlite3_get_autocommit(p->db) ){
+        if( p->db==0 ){
+          reportError(p, "ORIGIN_PAGE received before ORIGIN_BEGIN");
+          break;
+        }
+        if( sqlite3_get_autocommit(p->db) ){
           /* A prior ORIGIN_TXN has already committed.  This page is the
           ** start of a new transaction from an origin running --continuous.
           ** A reader of the replica can hold the write lock for a moment,
@@ -2675,6 +2694,18 @@ int main(int argc, char const * const *argv){
       ctx.bWatch = 1;
       continue;
     }
+    if( strcmp(z, "-fault-after")==0 ){
+      /* TESTING OPTION:  --fault-after N
+      ** The origin side fails as if a page could not be read, once it
+      ** has sent N pages.  Subject to change. */
+      int n = atoi(cli_opt_val);
+      if( n<1 ){
+        fprintf(stderr, "invalid argument to %s\n", argv[i-1]);
+        return 1;
+      }
+      ctx.nFault = (unsigned int)n;
+      continue;
+    }
     if( strcmp(z, "-encoded-filenames")==0 ){
       /* Internal use only */
       nEncoded = atoi(cli_opt_val);
@@ -2873,6 +2904,9 @@ int main(int argc, char const * const *argv){
       }
       if( ctx.bWatch ){
         append_escaped_arg(pStr, "--continuous", 0);
+      }
+      if( ctx.nFault ){
+        sqlite3_str_appendf(pStr, " --fault-after %u", ctx.nFault);
       }
       append_escaped_arg(pStr, zDiv, 2);
       append_escaped_arg(pStr, file_tail(ctx.zReplica), 2);
