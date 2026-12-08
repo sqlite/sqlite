@@ -140,6 +140,23 @@ do_test 4.2 {
   set out [replica_given [binary format c 0x7f]]
   list [string match {*Unknown message 0x7f*} $out] [file exists $R]
 } {1 0}
+do_test 4.3 {
+  # ORIGIN_MSG (0x46) with 70000 bytes of text, then an unknown message
+  # type.  Only the first 65536 bytes are shown, the rest is discarded,
+  # and the next message is still read correctly.
+  set out [replica_given \
+    [binary format cI 0x46 70000][string repeat x 70000][binary format c 0x7f]]
+  list [string match "*[string repeat x 65536] (truncated)*" $out] \
+       [string match "*[string repeat x 65537]*" $out] \
+       [string match {*Unknown message 0x7f*} $out]
+} {1 0 1}
+do_test 4.4 {
+  # ORIGIN_ERROR (0x43) that claims to be 4 GiB long, but the input
+  # ends after 10 bytes.  No large allocation is attempted.
+  set out [replica_given [binary format cI 0x43 0xffffffff][string repeat x 10]]
+  list [string match {*ERROR: xxxxxxxxxx (truncated)*} $out] \
+       [string match {*out-of-memory*} $out] [file exists $R]
+} {1 0 0}
 
 rsync_delete $O $R
 finish_test

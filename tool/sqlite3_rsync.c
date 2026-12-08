@@ -1158,10 +1158,34 @@ static void infoMsg(SQLiteRsync *p, const char *zFormat, ...){
   sqlite3_free(zMsg);
 }
 
+/* Read and discard nByte bytes from the wire.
+*/
+static void discardBytes(SQLiteRsync *p, unsigned int nByte){
+  char buf[4096];
+  while( nByte>0 ){
+    unsigned int n = nByte<sizeof(buf) ? nByte : (unsigned int)sizeof(buf);
+    size_t got = fread(buf, 1, n, p->pIn);
+    p->nIn += got;
+    if( got<n ){
+      logError(p, "failed to read %u bytes\n", nByte);
+      return;
+    }
+    nByte -= n;
+  }
+}
+
+/* The longest text of a *_MSG or *_ERROR message that is kept.  Every
+** such message that sqlite3_rsync sends is far shorter.  Any excess is
+** read and discarded, so that the other side cannot make this side
+** allocate an arbitrary amount of memory.
+*/
+#define MX_MSG_TEXT 65536
+
 /* Receive and report an error message coming from the other side.
 */
 static void readAndDisplayMessage(SQLiteRsync *p, int c){
   unsigned int n = 0;
+  unsigned int nKeep;
   char *zMsg;
   const char *zPrefix;
   if( c==ORIGIN_ERROR || c==REPLICA_ERROR ){
@@ -1173,14 +1197,17 @@ static void readAndDisplayMessage(SQLiteRsync *p, int c){
   if( n==0 ){
     fprintf(stderr,"ERROR: unknown (possibly out-of-memory)\n");
   }else{
-    zMsg = sqlite3_malloc64( n+1 );
+    nKeep = n<=MX_MSG_TEXT ? n : MX_MSG_TEXT;
+    zMsg = sqlite3_malloc64( (sqlite3_uint64)nKeep+1 );
     if( zMsg==0 ){
       fprintf(stderr, "ERROR: out-of-memory\n");
+      discardBytes(p, n);
       return;
     }
-    memset(zMsg, 0, n+1);
-    readBytes(p, n, zMsg);
-    fprintf(stderr,"%s%s\n", zPrefix, zMsg);
+    memset(zMsg, 0, nKeep+1);
+    readBytes(p, (int)nKeep, zMsg);
+    if( n>nKeep ) discardBytes(p, n-nKeep);
+    fprintf(stderr,"%s%s%s\n", zPrefix, zMsg, n>nKeep ? " (truncated)" : "");
     if( zPrefix[0] ) logError(p, "%s%s\n", zPrefix, zMsg);
     sqlite3_free(zMsg);
   }
