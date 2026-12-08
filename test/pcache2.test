@@ -100,4 +100,39 @@ sqlite3_initialize
 autoinstall_test_functions
 
 test_restore_config_pagecache
+
+#-------------------------------------------------------------------------
+# Forum post c1754da62b. When balance_nonroot() swaps two page numbers it
+# temporarily rekeys a page to (PENDING_BYTE/pgsz)+1. This left
+# pcache1.iMaxKey far past the end of the db, so the xTruncate() at the end
+# of the transaction scanned the entire pcache1 hash table. As a result the
+# cost of each commit grew with the number of pages in the cache.
+#
+# Test this by comparing the time taken for single-row commits to a small
+# in-memory database against the same for a large one. The per-commit cost
+# should be roughly the same. The default PENDING_BYTE is used, as the
+# temporary page number must be past the end of the db for the problem
+# to occur.
+#
+proc pcache2_commit_time {nInit} {
+  sqlite3 dbp :memory:
+  dbp eval "
+    CREATE TABLE t(k BLOB PRIMARY KEY, v BLOB) WITHOUT ROWID;
+    WITH s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<$nInit)
+    INSERT INTO t SELECT randomblob(16), zeroblob(200) FROM s;
+  "
+  set t [time {
+    dbp eval { INSERT INTO t VALUES(randomblob(16), zeroblob(200)) }
+  } 1000]
+  dbp close
+  lindex $t 0
+}
+sqlite3_test_control_pending_byte 0x40000000
+do_test pcache2-5.1 {
+  set small [pcache2_commit_time 2000]
+  set large [pcache2_commit_time 100000]
+  expr {($large / $small) < 3.0}
+} 1
+sqlite3_test_control_pending_byte $::sqlite_pending_byte
+
 finish_test

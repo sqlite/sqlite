@@ -1180,7 +1180,14 @@ static void pcache1Rekey(
   pPage->iKey = iNew;
   pPage->pNext = pCache->apHash[hNew];
   pCache->apHash[hNew] = pPage;
-  if( iNew>pCache->iMaxKey ){
+
+  /* If the new key is larger than any the cache has seen since the last
+  ** call to xTruncate, raise iMaxKey accordingly. Except, if the new key
+  ** is the pending-byte page, then the caller is only using iNew as
+  ** a temporary slot while swapping pages, and will call xRekey() to move
+  ** pPage again shortly. In this case do not adjust iMaxKey. Doing so might
+  ** slow down pcache1Truncate() unnecessarily.  */
+  if( iNew>pCache->iMaxKey && iNew!=(((u32)PENDING_BYTE/pCache->szPage) + 1) ){
     pCache->iMaxKey = iNew;
   }
 
