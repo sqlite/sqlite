@@ -651,42 +651,42 @@ static struct win_syscall {
 #else
   { "getenv",                   (SYSCALL)0,                      0 },
 #endif
-#define osGetenv ((const char *(*)(const char *))aSyscall[53].pCurrent)
+#define cygGetenv ((const char *(*)(const char *))aSyscall[53].pCurrent)
 
 #ifndef _WIN32
   { "getcwd",                   (SYSCALL)getcwd,                 0 },
 #else
   { "getcwd",                   (SYSCALL)0,                      0 },
 #endif
-#define osGetcwd ((char*(*)(char*,size_t))aSyscall[54].pCurrent)
+#define cygGetcwd ((char*(*)(char*,size_t))aSyscall[54].pCurrent)
 
 #ifndef _WIN32
   { "readlink",                 (SYSCALL)readlink,               0 },
 #else
   { "readlink",                 (SYSCALL)0,                      0 },
 #endif
-#define osReadlink ((ssize_t(*)(const char*,char*,size_t))aSyscall[55].pCurrent)
+#define cygReadlink ((ptrdiff_t(*)(const char*,char*,size_t))aSyscall[55].pCurrent)
 
 #ifndef _WIN32
   { "lstat",                    (SYSCALL)lstat,                  0 },
 #else
   { "lstat",                    (SYSCALL)0,                      0 },
 #endif
-#define osLstat ((int(*)(const char*,struct stat*))aSyscall[56].pCurrent)
+#define cygLstat ((int(*)(const char*,struct stat*))aSyscall[56].pCurrent)
 
 #ifndef _WIN32
   { "__errno",                  (SYSCALL)__errno,                0 },
 #else
   { "__errno",                  (SYSCALL)0,                      0 },
 #endif
-#define osErrno (*((int*(*)(void))aSyscall[57].pCurrent)())
+#define cygErrno (*((int*(*)(void))aSyscall[57].pCurrent)())
 
 #ifndef _WIN32
   { "cygwin_conv_path",         (SYSCALL)cygwin_conv_path,       0 },
 #else
   { "cygwin_conv_path",         (SYSCALL)0,                      0 },
 #endif
-#define osCygwin_conv_path ((size_t(*)(unsigned int, \
+#define cygConvPath ((size_t(*)(unsigned int, \
     const void *, void *, size_t))aSyscall[58].pCurrent)
 
   { "GetDriveTypeW",            (SYSCALL)GetDriveTypeW,          0 },
@@ -2860,12 +2860,12 @@ static LPWSTR winConvertFromUtf8Filename(const char *zFilename){
 #ifdef __CYGWIN__
   int nChar;
 
-  if( osCygwin_conv_path && !(winIsDriveLetterAndColon(zFilename)
+  if( cygConvPath && !(winIsDriveLetterAndColon(zFilename)
       && winIsDirSep(zFilename[2])) ){
     i64 nByte;
     int convertflag = CCP_POSIX_TO_WIN_W;
     if( !strchr(zFilename, '/') ) convertflag |= CCP_RELATIVE;
-    nByte = (i64)osCygwin_conv_path(convertflag,
+    nByte = (i64)cygConvPath(convertflag,
         zFilename, 0, 0);
     if( nByte>0 ){
       zConverted = sqlite3MallocZero(12+(u64)nByte);
@@ -2874,7 +2874,7 @@ static LPWSTR winConvertFromUtf8Filename(const char *zFilename){
       }
       /* Filenames should be prefixed, except when converted
        * full path already starts with "\\?\". */
-      if( osCygwin_conv_path(convertflag, zFilename,
+      if( cygConvPath(convertflag, zFilename,
                            zConverted+4, nByte)==0 ){
         if( (convertflag&CCP_RELATIVE) ){
           memmove(zConverted, zConverted+4, nByte);
@@ -4069,7 +4069,7 @@ static int winMakeEndInDirSep(int nBuf, char *zBuf){
       if( winIsDirSep(zBuf[nLen-1]) ){
         return 1;
       }else if( nLen+1<nBuf ){
-        if( !osGetenv ){
+        if( !cygGetenv ){
           zBuf[nLen] = winGetDirSep();
         }else if( winIsDriveLetterAndColon(zBuf) && winIsDirSep(zBuf[2]) ){
           zBuf[nLen] = '\\';
@@ -4154,7 +4154,7 @@ static int winGetTempname(sqlite3_vfs *pVfs, char **pzBuf){
   }
 
 #if defined(__CYGWIN__)
-  else if( osGetenv!=NULL ){
+  else if( cygGetenv!=NULL ){
     static const char *azDirs[] = {
        0, /* getenv("SQLITE_TMPDIR") */
        0, /* getenv("TMPDIR") */
@@ -4170,11 +4170,11 @@ static int winGetTempname(sqlite3_vfs *pVfs, char **pzBuf){
     unsigned int i;
     const char *zDir = 0;
 
-    if( !azDirs[0] ) azDirs[0] = osGetenv("SQLITE_TMPDIR");
-    if( !azDirs[1] ) azDirs[1] = osGetenv("TMPDIR");
-    if( !azDirs[2] ) azDirs[2] = osGetenv("TMP");
-    if( !azDirs[3] ) azDirs[3] = osGetenv("TEMP");
-    if( !azDirs[4] ) azDirs[4] = osGetenv("USERPROFILE");
+    if( !azDirs[0] ) azDirs[0] = cygGetenv("SQLITE_TMPDIR");
+    if( !azDirs[1] ) azDirs[1] = cygGetenv("TMPDIR");
+    if( !azDirs[2] ) azDirs[2] = cygGetenv("TMP");
+    if( !azDirs[3] ) azDirs[3] = cygGetenv("TEMP");
+    if( !azDirs[4] ) azDirs[4] = cygGetenv("USERPROFILE");
     for(i=0; i<sizeof(azDirs)/sizeof(azDirs[0]); zDir=azDirs[i++]){
       LPWSTR zConverted;
       if( zDir==0 ) continue;
@@ -4183,20 +4183,18 @@ static int winGetTempname(sqlite3_vfs *pVfs, char **pzBuf){
       ** it must be converted to a native Win32 path via the Cygwin API
       ** prior to using it.
       */
-      {
-        zConverted = winConvertFromUtf8Filename(zDir);
-        if( !zConverted ){
-          sqlite3_free(zBuf);
-          OSTRACE(("TEMP-FILENAME rc=SQLITE_IOERR_NOMEM\n"));
-          return SQLITE_IOERR_NOMEM_BKPT;
-        }
-        if( winIsDir(zConverted) ){
-          sqlite3_snprintf(nMax, zBuf, "%s", zDir);
-          sqlite3_free(zConverted);
-          break;
-        }
-        sqlite3_free(zConverted);
+      zConverted = winConvertFromUtf8Filename(zDir);
+      if( !zConverted ){
+        sqlite3_free(zBuf);
+        OSTRACE(("TEMP-FILENAME rc=SQLITE_IOERR_NOMEM\n"));
+        return SQLITE_IOERR_NOMEM_BKPT;
       }
+      if( winIsDir(zConverted) ){
+        sqlite3_snprintf(nMax, zBuf, "%s", zDir);
+        sqlite3_free(zConverted);
+        break;
+      }
+      sqlite3_free(zConverted);
     }
   }
 #endif
@@ -4780,7 +4778,7 @@ static void winSimplifyName(char *z){
       if( !z[i+1] || (winIsDirSep(z[i+1]) && (i!=0)) ){
         continue;
       }
-      z[j++] = osGetenv?'/':'\\';
+      z[j++] = cygGetenv?'/':'\\';
     }else{
       z[j++] = z[i];
     }
@@ -4798,8 +4796,8 @@ static int mkFullPathname(
   int nPath = sqlite3Strlen30(zPath);
   int iOff = 0;
   if( zPath[0]!='/' ){
-    if( osGetcwd(zOut, nOut-2)==0 ){
-      return winLogError(SQLITE_CANTOPEN_BKPT, (DWORD)osErrno, "getcwd", zPath);
+    if( cygGetcwd(zOut, nOut-2)==0 ){
+      return winLogError(SQLITE_CANTOPEN_BKPT, (DWORD)cygErrno, "getcwd", zPath);
     }
     iOff = sqlite3Strlen30(zOut);
     zOut[iOff++] = '/';
@@ -4841,7 +4839,7 @@ static int winFullPathnameNoMutex(
   SimulateIOError( return SQLITE_ERROR );
 
 #ifdef __CYGWIN__
-  if( osGetcwd ){
+  if( cygGetcwd ){
     zFull[nFull-1] = '\0';
     if( !winIsDriveLetterAndColon(zRelative) || !winIsDirSep(zRelative[2]) ){
       int rc = SQLITE_OK;
@@ -4856,9 +4854,9 @@ static int winFullPathnameNoMutex(
         /* Call lstat() on path zIn. Set bLink to true if the path
         ** is a symbolic link, or false otherwise.  */
         int bLink = 0;
-        if( osLstat && osReadlink ) {
-          if( osLstat(zIn, &buf)!=0 ){
-            int myErrno = osErrno;
+        if( cygLstat && cygReadlink ) {
+          if( cygLstat(zIn, &buf)!=0 ){
+            int myErrno = cygErrno;
             if( myErrno!=ENOENT ){
               rc = winLogError(SQLITE_CANTOPEN_BKPT, (DWORD)myErrno,
                                "lstat", zIn);
@@ -4876,9 +4874,9 @@ static int winFullPathnameNoMutex(
             }
 
             if( rc==SQLITE_OK ){
-              nByte = osReadlink(zIn, zDel, nFull-1);
+              nByte = cygReadlink(zIn, zDel, nFull-1);
               if( nByte ==(DWORD)-1 ){
-                rc = winLogError(SQLITE_CANTOPEN_BKPT, (DWORD)osErrno,
+                rc = winLogError(SQLITE_CANTOPEN_BKPT, (DWORD)cygErrno,
                                  "readlink", zIn);
               }else{
                 if( zDel[0]!='/' ){
@@ -4972,7 +4970,7 @@ static int winFullPathnameNoMutex(
     }else{
       char *p = zOut+6;
       *p = '\\';
-      if( osGetcwd ){
+      if( cygGetcwd ){
         /* On Cygwin, UNC paths use forward slashes */
         while( *p ){
           if( *p=='\\' ) *p = '/';
