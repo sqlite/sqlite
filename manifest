@@ -1,5 +1,5 @@
-C Fix\sa\sproblem\sin\sthe\ssession\smodule\scausing\sspurious\sSQLITE_SCHEMA\serrors\swhen\sa\schangeset\sis\sapplied\swith\sthe\sSQLITE_CHANGESETAPPLY_FKNOACTION\swithin\sa\stransaction\swhile\sthere\sexist\sother\sactive\sSQL\sstatements\sor\sblob\shandles.
-D 2026-12-08T16:07:21.628
+C Fix\ssome\sof\sthe\ssession\stest\slogic\sso\sthat\sit\swill\scompile\son\sgcc\s4.0.1.
+D 2026-12-08T16:12:36.882
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -590,7 +590,7 @@ F ext/session/sessionstat1.test 5e718d5888c0c49bbb33a7a4f816366db85f59f6a4f97544
 F ext/session/sessionwor.test 6fd9a2256442cebde5b2284936ae9e0d54bde692d0f5fd009ecef8511f4cf3fc
 F ext/session/sqlite3session.c f9d74cfe583564949d62f1afb0745be3bdbcf9b95405dd1d60053c47305e66c9
 F ext/session/sqlite3session.h e9a27401716dd6dc85b254d0d9e8c5c92fb5c5da9cc2ed2c76c5890c3419ce48
-F ext/session/test_session.c 8d65a03b56e9bafbe60e73e7ab6aad6f86c0d0d197f992cae26474367b8a9eb5
+F ext/session/test_session.c f545d6771af7bf6c3d8a1d0c7793e6de2888f82bb9fb500c294433abb192379a
 F ext/vec1/Makefile 791bd52e40d5b65026c63c8778dbdfc6d66083457ee50cf873d6483d98f43437
 F ext/vec1/Makefile.msc 66fbdf78ebb987bdbe646e3b1c895fc8785e14c50666f6694b840a0cdd3b7f9e
 F ext/vec1/test/vec1_common.tcl 72226d9ee7cea8ad331905b28496392e4771f7b7c9d2890575795eddefc19db3
@@ -2329,9 +2329,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P d0bd7ff257a13fb0048b51080387787aef65d11f7e5c51f6011ba03096fff46d
-Q +f778c29b529338dde7b784450bab341075b57811efd7f9186a1d9ad92ab03ff8
-R 66b8679bd0b8933e65dad209cb553669
-U dan
-Z cecbae78ee9ff3e5aca08d2016a40ae2
+P 1184da5a69e99b42cee01ffd856fb5740649bd8d3812009598ff214b3d033811
+R 2745a4cfe266d4a684fd58553981a93f
+U drh
+Z 3b92c622cf8eff443247874ce5fdcb6e
 # Remove this line to create a well-formed Fossil manifest.
