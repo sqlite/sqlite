@@ -642,6 +642,11 @@ int sqlite3RunParser(Parse *pParse, const char *zSql){
   pParentParse = db->pParse;
   db->pParse = pParse;
   while( 1 ){
+    if( zSql[0]==' ' && AtomicLoad(&db->u1.isInterrupted)==0 ){
+      /* A single space is common. Skip it here to avoid unnecessary work. */
+      zSql++;
+      mxSqlLen--;
+    }
     n = sqlite3GetToken((u8*)zSql, &tokenType);
     mxSqlLen -= n;
     if( mxSqlLen<0 ){

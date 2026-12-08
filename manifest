@@ -1,5 +1,5 @@
-C Fix\san\sOOB\sread\sin\svec1\swhen\sprocessing\scorrupt\sdatabase\srecords.
-D 2026-12-08T14:09:16.275
+C Recognize\sa\ssingle\sspace\scharacter\sas\sa\sspecial\scase\sin\sthe\sSQL\sparser\sand\nhandle\sit\simmediately,\sfor\sa\sperformance\soptimization.
+D 2026-12-08T14:21:20.976
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -873,7 +873,7 @@ F src/test_vfs.c 332f1532260621be0ef31d3a08d57fb72e8cb2fdc7a63d42dc1f3573eff0488
 F src/test_window.c 6d80e11fba89a1796525e6f0048ff0c7789aa2c6b0b11c80827dc1437bd8ea72
 F src/test_wsd.c 41cadfd9d97fe8e3e4e44f61a4a8ccd6f7ca8fe9
 F src/threads.c 85d8b9f05f78211c61e3739ab5db761d7118766d1916ae7f2764735106bc4e13
-F src/tokenize.c 003d036b59def8e19c2ac848cb1d3cef4719e6fa4d574e9c9a70d21447fd06ce
+F src/tokenize.c b1cf74a418a2a6cafc2762b82055158640daefaa26a01eff35d81b0d353b4e25
 F src/treeview.c ccc1d23e1929f809849c0581e009f75df9002898688534e4c3b8d7f231d7211d
 F src/trigger.c 8a432edd371a3aa45988c58c2cee9b6a31c74e7c2d846b83727380564ca593f7
 F src/update.c 7698fa172a8fe0ad4de17825f9ce67a15dc18a35fc6938981c2e4deaadf0c3a2
@@ -2329,8 +2329,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P aae6c0f88afedfaffee7e21539f902b2db258a506101b27062b988df375ee5ba
-R a189f472211422ccb3c9a867f155c42f
-U dan
-Z 040fa543cd69aa4195abc3b1c6494ea9
+P 0926eaae006a9e82dc19e8148a15c368909f3dff914b53659fcb025936af0899
+R 08147f51bbea49618ed526633dcb4f47
+U drh
+Z e701e7745bfaf02cdd3b309779105ddd
 # Remove this line to create a well-formed Fossil manifest.
