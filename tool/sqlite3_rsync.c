@@ -1196,7 +1196,7 @@ static void discardBytes(SQLiteRsync *p, unsigned int nByte){
 */
 static void readAndDisplayMessage(SQLiteRsync *p, int c){
   unsigned int n = 0;
-  unsigned int nKeep;
+  unsigned int nKeep, nGot, i;
   char *zMsg;
   const char *zPrefix;
   if( c==ORIGIN_ERROR || c==REPLICA_ERROR ){
@@ -1216,8 +1216,19 @@ static void readAndDisplayMessage(SQLiteRsync *p, int c){
       return;
     }
     memset(zMsg, 0, nKeep+1);
-    readBytes(p, (int)nKeep, zMsg);
-    if( n>nKeep ) discardBytes(p, n-nKeep);
+    nGot = (unsigned int)fread(zMsg, 1, nKeep, p->pIn);
+    p->nIn += nGot;
+    if( nGot<nKeep ){
+      logError(p, "failed to read %u bytes\n", nKeep);
+    }else if( n>nKeep ){
+      discardBytes(p, n-nKeep);
+    }
+    for(i=0; i<nGot; i++){
+      /* Do not pass control characters from the other side to the
+      ** terminal, where they might be taken as escape sequences */
+      unsigned char x = (unsigned char)zMsg[i];
+      if( (x<0x20 && x!='\n' && x!='\t') || x==0x7f ) zMsg[i] = '?';
+    }
     fprintf(stderr,"%s%s%s\n", zPrefix, zMsg, n>nKeep ? " (truncated)" : "");
     if( zPrefix[0] ) logError(p, "%s%s\n", zPrefix, zMsg);
     sqlite3_free(zMsg);
@@ -2013,6 +2024,7 @@ static void originSide(SQLiteRsync *p){
       }
       case REPLICA_HASH: {
         int bMatch = 0;
+        sqlite3_int64 iLast;
         if( pCkHash==0 ){
           runSql(p, "CREATE TEMP TABLE badHash("
                     " pgno INTEGER PRIMARY KEY,"
@@ -2037,8 +2049,12 @@ static void originSide(SQLiteRsync *p){
             );
             if( pCkHashN==0 ) break;
           }
+          /* Pages past the end of the origin do not change the hash, so
+          ** do not count up to a huge nHash sent by a faulty replica */
+          iLast = (sqlite3_int64)iHash + nHash - 1;
+          if( iLast>p->nPage ) iLast = p->nPage;
           sqlite3_bind_int64(pCkHashN, 1, iHash);
-          sqlite3_bind_int64(pCkHashN, 2, iHash + nHash - 1);
+          sqlite3_bind_int64(pCkHashN, 2, iLast);
           sqlite3_bind_blob(pCkHashN, 3, buf, 20, SQLITE_STATIC);
           rc = sqlite3_step(pCkHashN);
           if( rc==SQLITE_ROW ){

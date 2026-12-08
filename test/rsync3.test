@@ -157,6 +157,47 @@ do_test 4.4 {
   list [string match {*ERROR: xxxxxxxxxx (truncated)*} $out] \
        [string match {*out-of-memory*} $out] [file exists $R]
 } {1 0 0}
+do_test 4.5 {
+  # Control characters in a message are not passed to the terminal
+  set txt "\x1b\[31mred\x07\x00end"
+  set out [replica_given [binary format cI 0x46 [string length $txt]]$txt]
+  list [expr {[string first "?\[31mred??end" $out]>=0}] \
+       [regexp {[\x00\x07\x1b]} $out]
+} {1 0}
+
+#-------------------------------------------------------------------------
+# The origin side is given a REPLICA_CONFIG that claims each hash covers
+# 4294967295 pages, then one REPLICA_HASH.  It must not count through
+# all those pages: it is expected to finish within 10 seconds.
+#
+# Run "sqlite3_rsync --origin" with bytes $data as its input, and return
+# "done", or "timeout" if it had to be killed after $ms milliseconds.
+#
+proc origin_given {data ms} {
+  set chan [open [list | $::RSYNC --origin $::O $::R 2>@1] r+]
+  fconfigure $chan -translation binary -buffering none
+  puts -nonewline $chan $data
+  close $chan write
+  fconfigure $chan -blocking 0
+  set end [expr {[rsync_ms]+$ms}]
+  set res timeout
+  while {[rsync_ms]<$end} {
+    read $chan
+    if {[eof $chan]} { set res done; break }
+    rsync_sleep 20
+  }
+  if {$res=="timeout"} { rsync_signal [pid $chan] KILL }
+  fconfigure $chan -blocking 1
+  catch {close $chan}
+  return $res
+}
+do_test 5.1 {
+  rsync_make_origin $O 100 400
+  # REPLICA_CONFIG (0x67) 1 0xffffffff, REPLICA_HASH (0x64), REPLICA_END
+  set data [binary format cIIc 0x67 1 0xffffffff 0x64]
+  append data [string repeat \0 20] [binary format c 0x63]
+  origin_given $data 10000
+} {done}
 
 rsync_delete $O $R
 finish_test
