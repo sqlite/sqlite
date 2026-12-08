@@ -1682,10 +1682,12 @@ void sqlite3AddColumn(Parse *pParse, Token sName, Token sType){
     pCol->affinity = sqlite3AffinityType(zType, pCol);
     pCol->colFlags |= COLFLAG_HASTYPE;
   }
+#if SQLITE_TABLE_COLUMN_HASH_SZ
   if( p->nCol<=0xff ){
     u8 h = pCol->hName % sizeof(p->aHx);
     p->aHx[h] = p->nCol;
   }
+#endif
   p->nCol++;
   p->nNVCol++;
   assert( pParse->isCreate );

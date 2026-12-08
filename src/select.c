@@ -319,32 +319,36 @@ int sqlite3ColumnIndex(Table *pTab, const char *zCol){
   int i;
   u8 h;
   const Column *aCol;
-  int nCol;
+  const Column *pCol;
+  const Column *pEnd;
 
   h = sqlite3StrIHash(zCol);
   aCol = pTab->aCol;
-  nCol = pTab->nCol;
 
+#if SQLITE_TABLE_COLUMN_HASH_SZ
   /* See if the aHx gives us a lucky match */
   i = pTab->aHx[h % sizeof(pTab->aHx)];
-  assert( i<nCol );
+  assert( i<pTab->nCol );
   if( aCol[i].hName==h
    && sqlite3StrICmp(aCol[i].zCnName, zCol)==0
   ){
     return i;
   }
+#endif
 
-  /* No lucky match from the hash table.  Do a full search. */
-  i = 0;
-  while( 1 /*exit-by-break*/ ){
-    if( aCol[i].hName==h
-     && sqlite3StrICmp(aCol[i].zCnName, zCol)==0
+  /* No lucky match from the hash table (or no hash table at all):
+  ** Do a full search.  Stepping a pointer, rather than an index,
+  ** makes this loop faster. */
+  pCol = aCol;
+  pEnd = &aCol[pTab->nCol];
+  do{
+    if( pCol->hName==h
+     && sqlite3StrICmp(pCol->zCnName, zCol)==0
     ){
-      return i;
+      return (int)(pCol - aCol);
     }
-    i++;
-    if( i>=nCol ) break;
-  }
+    pCol++;
+  }while( pCol<pEnd );
   return -1;
 }
 

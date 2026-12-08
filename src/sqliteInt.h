@@ -2472,6 +2472,30 @@ struct VTable {
 #define SQLITE_VTABRISK_Normal       1
 #define SQLITE_VTABRISK_High         2
 
+/* 
+** Each Table object contains a hash for column name (in Table.aHx).
+** Increasing the size of this hash helps column lookups by name run
+** faster, at the cost of increasing the size of each Table object.
+** So there is a trade-off.  The following compile-time option can be
+** used to adjust that trade-off on individual builds.  The range is
+** bounded between 8 and 256.  The column name cache is disabled if
+** the value is less than 8.  For best results, the value should be 
+** a power of two.
+**
+** Prior to 3.56.0 (2026-12-08) the value was hard-coded at 16.
+*/
+#ifndef SQLITE_TABLE_COLUMN_HASH_SZ
+# define SQLITE_TABLE_COLUMN_HASH_SZ 256
+#endif
+#if SQLITE_TABLE_COLUMN_HASH_SZ>256
+# undef SQLITE_TABLE_COLUMN_HASH_SZ
+# define SQLITE_TABLE_COLUMN_HASH_SZ 256
+#endif
+#if SQLITE_TABLE_COLUMN_HASH_SZ<8
+# undef SQLITE_TABLE_COLUMN_HASH_SZ
+# define SQLITE_TABLE_COLUMN_HASH_SZ 0
+#endif
+
 /*
 ** The schema for each SQL table, virtual table, and view is represented
 ** in memory by an instance of the following structure.
@@ -2514,7 +2538,10 @@ struct Table {
   } u;
   Trigger *pTrigger;   /* List of triggers on this object */
   Schema *pSchema;     /* Schema that contains this table */
-  u8 aHx[16];          /* Column aHt[K%sizeof(aHt)] might have hash K */
+#if SQLITE_TABLE_COLUMN_HASH_SZ
+  u8 aHx[SQLITE_TABLE_COLUMN_HASH_SZ];    /* Column aHt[K%sizeof(aHt)] might
+                                          ** have hash K */
+#endif
 };
 
 /*
