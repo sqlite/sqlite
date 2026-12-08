@@ -1302,3 +1302,28 @@ SELECT length(json_set('{"a":"'||printf('%.90c','x')||'"}','$.b',1));
 .testcase 3530
 SELECT length(json_set('{"a":"'||printf('%.90c','x')||'"}','$.b',1));
 .check 104
+
+#-----------------------------------------------------------------------------
+# Forum post sqlite.org/bugs/forumpost/3651acbe9a
+# A corrupt schema contains an explicit index named the same as an implicit
+# autoindex of a later table.  Loading the schema causes a use-after-free
+# (or an assertion fault p==pIndex in sqlite3CreateIndex()).  Should be
+# reported as a malformed schema instead.
+#
+.if capable('unsafe')
+.open :memory:
+.dbconfig defensive off
+.testcase 3540
+CREATE TABLE t0(x);
+CREATE INDEX i0 ON t0(x);
+CREATE TABLE comtax(c1 UNIQUE, c2 UNIQUE, c3 UNIQUE, c4 UNIQUE, c5 UNIQUE,
+                    c6 UNIQUE, c7 UNIQUE, c8 UNIQUE, c9 UNIQUE, c10 UNIQUE);
+PRAGMA writable_schema=ON;
+UPDATE sqlite_schema SET name='sqlite_autoindex_comtax_10',
+   sql='CREATE INDEX sqlite_autoindex_comtax_10 ON t0(x)' WHERE name='i0';
+PRAGMA writable_schema=RESET;
+.check
+.testcase 3550
+SELECT * FROM comtax;
+.check --glob '*malformed database schema*'
+.endif /* capable('unsafe') */
