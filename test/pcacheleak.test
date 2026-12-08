@@ -91,9 +91,11 @@ do_test 2.0 {
   }
   foreach h {d0 d1 d2 d3} { $h close }
 
-  # More than two distinct values (0 and 1) proves the leaked rowid 
+  # More than one distinct value proves that the leaked rowid depends on
   # the buffer's memory address rather than on the (identical) file contents.
+  # The rowid comes from the second byte of PgHdr1.isBulkLocal, which follows
+  # the page buffer and is 1, so the rowid is 1 on big-endian systems.
   list [llength [lsort -unique $vals]] [lindex $vals 0]
-} {1 0}
+} [list 1 [expr {$tcl_platform(byteOrder) eq "bigEndian"}]]
 
 finish_test
