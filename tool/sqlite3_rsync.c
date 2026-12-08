@@ -75,6 +75,7 @@ struct SQLiteRsync {
   unsigned int nRound;     /* Number of hash batches (replica to origin) */
   unsigned int nPageSent;  /* Page contents sent (origin to replica) */
   unsigned int nFault;     /* Testing: fail after sending this many pages */
+  unsigned int nWrTimeout; /* Testing: override WATCH_WRITE_TIMEOUT */
 };
 
 /* The version number of the protocol.  Sent in the *_BEGIN message
@@ -1508,6 +1509,36 @@ static void watchSignal(int sig){
 }
 
 /*
+** The number of seconds that the replica may go without accepting any
+** data while --continuous is sending it a transaction.  The origin side
+** holds read transactions while it sends, and they prevent a WAL reset.
+** If the replica stops reading, for example because the network has gone
+** away without closing the connection, the origin side would otherwise
+** wait for ever while the WAL of the origin grows.  Instead it exits,
+** and the replica keeps its last complete transaction.  The limit is
+** generous, because the replica might be slow to start reading again
+** while it commits a large transaction.
+**
+** This is only done on Unix, where a blocked write can be ended by
+** SIGALRM.
+*/
+#ifndef WATCH_WRITE_TIMEOUT
+# define WATCH_WRITE_TIMEOUT 300
+#endif
+#ifdef _WIN32
+# define watchDeadline(N)
+#else
+# define watchDeadline(N) alarm(N)
+static void watchAlarm(int sig){
+  static const char zMsg[] =
+    "the replica accepted no data for too long; stopping\n";
+  (void)sig;
+  if( write(2, zMsg, sizeof(zMsg)-1) ){ /* nothing else to do */ }
+  _exit(1);
+}
+#endif
+
+/*
 ** Ignore Ctrl-C if bIgnore is true, or go back to the default if it is
 ** false.  A child process that is started while Ctrl-C is being ignored
 ** also ignores it.
@@ -1648,13 +1679,16 @@ static int pageStep(SQLiteRsync *p, sqlite3_stmt *pStmt){
 */
 static void sendNewPages(SQLiteRsync *p, unsigned int nPage){
   unsigned int nSent = 0;
+  unsigned int nTimeout = p->nWrTimeout ? p->nWrTimeout : WATCH_WRITE_TIMEOUT;
   sqlite3_stmt *pStmt;
   int rc;
 
+  (void)nTimeout;
   pStmt = prepareStmt(p,
          "SELECT pgno, data"
          "  FROM newPage JOIN sqlite_dbpage('main') USING(pgno)");
   if( pStmt==0 ) return;
+  watchDeadline(nTimeout);
   while( (rc = pageStep(p, pStmt))==SQLITE_ROW
       && p->nErr==0
       && p->nWrErr==0
@@ -1669,6 +1703,7 @@ static void sendNewPages(SQLiteRsync *p, unsigned int nPage){
     writeByte(p, ORIGIN_PAGE);
     writeUint32(p, pgno);
     writeBytes(p, p->szPage, pContent);
+    watchDeadline(nTimeout);   /* The replica is still reading */
     p->nPageSent++;
     nSent++;
     if( p->zDebugFile ){
@@ -1692,6 +1727,7 @@ static void sendNewPages(SQLiteRsync *p, unsigned int nPage){
       infoMsg(p, "sent %u pages, database is now %u pages", nSent, nPage);
     }
   }
+  watchDeadline(0);
   runSql(p, "DELETE FROM newPage");
 }
 
@@ -1816,6 +1852,9 @@ static void originWatch(SQLiteRsync *p){
                 sqlite3_filename_wal(sqlite3_db_filename(p->db,"main")));
   signal(SIGINT, watchSignal);
   signal(SIGTERM, watchSignal);
+#ifndef _WIN32
+  signal(SIGALRM, watchAlarm);
+#endif
 
   while( p->nErr==0 && p->nWrErr==0 && !watchStop ){
     int w = watchWait(p, fdNotify, bNoWait ? 0 : (nQuick ? 10 : 1000));
@@ -2763,6 +2802,20 @@ int main(int argc, char const * const *argv){
       ctx.nFault = (unsigned int)n;
       continue;
     }
+    if( strcmp(z, "-write-timeout")==0 ){
+      /* TESTING OPTION:  --write-timeout N
+      ** With --continuous on Unix, the origin side gives up once the
+      ** replica has accepted no data for N seconds while a transaction
+      ** is being sent, instead of WATCH_WRITE_TIMEOUT seconds.  Subject
+      ** to change. */
+      int n = atoi(cli_opt_val);
+      if( n<1 ){
+        fprintf(stderr, "invalid argument to %s\n", argv[i-1]);
+        return 1;
+      }
+      ctx.nWrTimeout = (unsigned int)n;
+      continue;
+    }
     if( strcmp(z, "-encoded-filenames")==0 ){
       /* Internal use only */
       nEncoded = atoi(cli_opt_val);
@@ -2964,6 +3017,9 @@ int main(int argc, char const * const *argv){
       }
       if( ctx.nFault ){
         sqlite3_str_appendf(pStr, " --fault-after %u", ctx.nFault);
+      }
+      if( ctx.nWrTimeout ){
+        sqlite3_str_appendf(pStr, " --write-timeout %u", ctx.nWrTimeout);
       }
       append_escaped_arg(pStr, zDiv, 2);
       append_escaped_arg(pStr, file_tail(ctx.zReplica), 2);

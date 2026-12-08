@@ -411,5 +411,55 @@ Databases were not synced due to errors}}
   forcedelete $SSH $OLDSSH
 }
 
+#-------------------------------------------------------------------------
+# The replica side stops reading while a transaction is being sent, as
+# if the network had gone away without closing the connection (here it
+# is stopped with SIGSTOP).  With --write-timeout 2, the origin side
+# must give up within a few seconds, so that its read transactions no
+# longer prevent a WAL reset on the origin.  The replica keeps its last
+# complete transaction.  The deadline uses SIGALRM, so this is Unix only.
+#
+if {$UNIX} {
+  do_test 10.1 {
+    rsync_make_origin $O 200
+    rsync_delete $R
+    set chan [rsync_start $O $R -c --write-timeout 2]
+    rsync_wait_same $O $R
+  } {0}
+  do_test 10.2 {
+    set before [dbdo $R {SELECT n FROM meta}]
+    set pids [exec pgrep -f "sqlite3_rsync --replica .*rsync2-r.db"]
+    foreach p $pids { exec kill -STOP $p }
+    # About 2 MB, far more than a pipe holds, so the origin side blocks
+    dbdo $O {
+      BEGIN;
+      WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c
+                              WHERE x<1000)
+        INSERT INTO t(k,v) SELECT -1, randomblob(2000) FROM c;
+      UPDATE meta SET n=(SELECT count(*) FROM t);
+      COMMIT;
+    }
+    # The stopped replica side still holds the output pipe of the origin
+    # side open, so wait for the origin side to exit by its process id,
+    # then let the replica side go on, and collect the exit status.
+    set end [expr {[rsync_ms]+15000}]
+    while {[rsync_ms]<$end} {
+      # An exited process stays a zombie (state Z) until it is collected
+      if {[catch {exec ps -o stat= -p [pid $chan]} st]} break
+      if {[string match Z* [string trim $st]]} break
+      rsync_sleep 100
+    }
+    foreach p $pids { exec kill -CONT $p }
+    set rc [rsync_finish $chan 5000]
+    expr {$rc!=0 && $rc!="killed"}
+  } {1}
+  do_test 10.3 {
+    string match "*accepted no data for too long*" $::rsync_lastout
+  } {1}
+  do_test 10.4 {
+    list [check_replica $R] [expr {[dbdo $R {SELECT n FROM meta}]==$before}]
+  } {ok 1}
+}
+
 rsync_delete $O $R
 finish_test
