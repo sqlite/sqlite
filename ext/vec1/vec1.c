@@ -9379,10 +9379,14 @@ static int vec1FindByRowid(
   Vec1Buffer buf = {0, 0, 0};
   sqlite3_stmt *pSearch = 0;      /* For looping through index entries */
   sqlite3_blob *pBlob = 0;
+  const int nBld = (pTab->mod.hdr.nBucket ? pTab->mod.hdr.nBucket : 1);
 
   assert( (pTab->mod.hdr.flags & VEC1_MODEL_INDEX) );
 
   memset(pOut, 0, sizeof(*pOut));
+  if( iBucket<0 || iBucket>=nBld ){
+    return VEC1_CORRUPT;
+  }
 
   /* Check to see if the index entry for this vector is currently 
   ** in main memory. */

@@ -650,4 +650,34 @@ do_catchsql_test 10.1 {
   SELECT distance FROM v1;
 } {1 {database disk image is malformed}}
 
+#-------------------------------------------------------------------------
+#
+reset_db
+vec1_load db
+do_execsql_test 11.0 {
+  CREATE VIRTUAL TABLE v1 USING vec1;
+  WITH s(i) AS (
+    SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<1000
+  )
+  INSERT INTO v1(cmd,arg) 
+    SELECT 'rebuild', vec1_train(random_vector(16), '{nbucket:10}') FROM s;
+
+  INSERT INTO v1(rowid, vector) VALUES (100, random_vector(16));
+  INSERT INTO v1(rowid, vector) VALUES (200, random_vector(16));
+}
+
+do_execsql_test 11.1 {
+  UPDATE v1_base SET vector = 156790 WHERE rowid=200;
+  BEGIN;
+    INSERT INTO v1(rowid, vector) VALUES(300, random_vector(16));
+}
+
+do_catchsql_test 11.2 {
+    DELETE FROM v1 WHERE rowid=200;
+} {1 {database disk image is malformed}}
+
+do_execsql_test 11.3 {
+  COMMIT
+}
+
 finish_test
