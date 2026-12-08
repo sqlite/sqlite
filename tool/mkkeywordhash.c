@@ -515,14 +515,15 @@ int main(int argc, char **argv){
   qsort(aKeywordTable, nKeyword, sizeof(aKeywordTable[0]), keywordCompare3);
 
   /* Figure out how big to make the hash table in order to minimize the
-  ** number of collisions */
-  bestSize = nKeyword;
+  ** number of collisions.  Only consider powers of two, so that the
+  ** generated code can use a mask instead of a division. */
+  bestSize = 1;
   bestCount = nKeyword*nKeyword;
-  for(i=nKeyword/2; i<=2*nKeyword; i++){
-    if( i<=0 ) continue;
+  for(i=1; i<=2*nKeyword; i*=2){
+    if( i<nKeyword/2 ) continue;
     for(j=0; j<i; j++) aKWHash[j] = 0;
     for(j=0; j<nKeyword; j++){
-      h = aKeywordTable[j].hash % i;
+      h = aKeywordTable[j].hash & (i-1);
       aKWHash[h] *= 2;
       aKWHash[h]++;
     }
@@ -536,7 +537,7 @@ int main(int argc, char **argv){
   /* Compute the hash */
   for(i=0; i<bestSize; i++) aKWHash[i] = 0;
   for(i=0; i<nKeyword; i++){
-    h = aKeywordTable[i].hash % bestSize;
+    h = aKeywordTable[i].hash & (bestSize-1);
     aKeywordTable[i].iNext = aKWHash[h];
     aKWHash[h] = i+1;
     reorder(&aKWHash[h]);
@@ -674,7 +675,7 @@ int main(int argc, char **argv){
   printf("  assert( n>=2 );\n");
   printf("  i = ((charMap(z[0])*%d) %c", HASH_C0, HASH_CC);
   printf(" (charMap(z[n-1])*%d) %c", HASH_C1, HASH_CC);
-  printf(" n*%d) %% %d;\n", HASH_C2, bestSize);
+  printf(" n*%d) & %d;\n", HASH_C2, bestSize-1);
   printf("  for(i=(int)aKWHash[i]; i>0; i=aKWNext[i]){\n");
   printf("    if( aKWLen[i]!=n ) continue;\n");
   printf("    zKW = &zKWText[aKWOffset[i]];\n");
@@ -682,7 +683,11 @@ int main(int argc, char **argv){
   printf("    if( (z[0]&~0x20)!=zKW[0] ) continue;\n");
   printf("    if( (z[1]&~0x20)!=zKW[1] ) continue;\n");
   printf("    j = 2;\n");
-  printf("    while( j<n && (z[j]&~0x20)==zKW[j] ){ j++; }\n");
+  printf("    if( j<n ){\n");
+  printf("      do{\n");
+  printf("        if( (z[j]&~0x20)!=zKW[j] ) break;\n");
+  printf("      }while( ++j<n );\n");
+  printf("    }\n");
   printf("#endif\n");
   printf("#ifdef SQLITE_EBCDIC\n");
   printf("    if( toupper(z[0])!=zKW[0] ) continue;\n");

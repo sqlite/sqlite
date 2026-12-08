@@ -1,5 +1,5 @@
-C Small\ssize\sreduction\sand\sperformance\sincrease\sin\ssqlite3BtreeIndexMoveTo()
-D 2026-12-08T12:57:39.191
+C Small\ssize\sreduction\sand\sperformance\simprovement\sin\sthe\sSQL\stokenizer.
+D 2026-12-08T13:43:25.351
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -873,7 +873,7 @@ F src/test_vfs.c 332f1532260621be0ef31d3a08d57fb72e8cb2fdc7a63d42dc1f3573eff0488
 F src/test_window.c 6d80e11fba89a1796525e6f0048ff0c7789aa2c6b0b11c80827dc1437bd8ea72
 F src/test_wsd.c 41cadfd9d97fe8e3e4e44f61a4a8ccd6f7ca8fe9
 F src/threads.c 85d8b9f05f78211c61e3739ab5db761d7118766d1916ae7f2764735106bc4e13
-F src/tokenize.c e9d52d9f7374d82dadcd11726bea8a597d43709d6672704f3f0375bf1d726912
+F src/tokenize.c 003d036b59def8e19c2ac848cb1d3cef4719e6fa4d574e9c9a70d21447fd06ce
 F src/treeview.c ccc1d23e1929f809849c0581e009f75df9002898688534e4c3b8d7f231d7211d
 F src/trigger.c 8a432edd371a3aa45988c58c2cee9b6a31c74e7c2d846b83727380564ca593f7
 F src/update.c 7698fa172a8fe0ad4de17825f9ce67a15dc18a35fc6938981c2e4deaadf0c3a2
@@ -2271,7 +2271,7 @@ F tool/mkccode.tcl c42a8f8cf78f92e83795d5447460dbce7aaf78a3bbf9082f1507dc71a3665
 F tool/mkcombo.tcl 2a5189b219c4a495e1ff7fc980bd568d3cfb82ae9d50c84e77f7a161e96fc132
 F tool/mkctimec.tcl 4116e0190e8fc1016a922d6dfd33dcf936d9ee57e0ed28fd788dc238c909729b x
 F tool/mkfptab.c 24ea40113f96584caca3f6dd06b4ad5adffa0f39023910cb83fa7ef2ffa9b0ba
-F tool/mkkeywordhash.c 82d5af1d0e677900739fba59155cddac172d8c712c2d91ab73d6e6bcb30060f0
+F tool/mkkeywordhash.c d5a429152d9324488400b60ced907197fa55a365bc28d42dc82a8eebbf68fec4
 F tool/mkmsvcmin.tcl d76c45efda1cce2d4005bcea7b8a22bb752e3256009f331120fb4fecb14ebb7a
 F tool/mkopcodec.tcl 33d20791e191df43209b77d37f0ff0904620b28465cca6990cf8d60da61a07ef
 F tool/mkopcodeh.tcl 2b4e6967a670ef21bf53a164964c35c6163277d002a4c6f56fa231d68c88d023
@@ -2329,8 +2329,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 33e3bc1589ca3feb55f832034d556076b3965479f0126e32beda968ce9b60ea3
-R 502b878f24a75978db43ac34dcdfa9c0
+P 5d88af2ce9cc4a15ea27db3016a13a489155b959a46b8d9339350fad5a8eb597
+R 58addb94eedafaa578334a3bd1965bcc
 U drh
-Z 0050e7a8a0673de3f761a1d6d90c7aa1
+Z 2a182049b9ca0370865e4b966f5c3c4d
 # Remove this line to create a well-formed Fossil manifest.

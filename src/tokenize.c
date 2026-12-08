@@ -109,7 +109,7 @@ static const unsigned char aiClass[] = {
 ** Used by keywordhash.h
 */
 #ifdef SQLITE_ASCII
-# define charMap(X) sqlite3UpperToLower[(unsigned char)X]
+# define charMap(X) ((unsigned char)(X)|0x20)
 #endif
 #ifdef SQLITE_EBCDIC
 # define charMap(X) ebcdicToAscii[(unsigned char)X]
@@ -537,13 +537,12 @@ i64 sqlite3GetToken(const unsigned char *z, int *tokenType){
       return i;
     }
     case CC_KYWD0: {
-      if( aiClass[z[1]]>CC_KYWD ){ i = 1;  break; }
+      if( aiClass[z[1]]>CC_KYWD ){ i = 0;  break; }
       for(i=2; aiClass[z[i]]<=CC_KYWD; i++){}
       if( IdChar(z[i]) ){
         /* This token started out using characters that can appear in keywords,
         ** but z[i] is a character not allowed within keywords, so this must
         ** be an identifier instead */
-        i++;
         break;
       }
       *tokenType = TK_ID;
@@ -569,7 +568,7 @@ i64 sqlite3GetToken(const unsigned char *z, int *tokenType){
     }
     case CC_KYWD:
     case CC_ID: {
-      i = 1;
+      i = 0;
       break;
     }
     case CC_BOM: {
@@ -577,7 +576,7 @@ i64 sqlite3GetToken(const unsigned char *z, int *tokenType){
         *tokenType = TK_SPACE;
         return 3;
       }
-      i = 1;
+      i = 0;
       break;
     }
     case CC_NUL: {
@@ -589,7 +588,7 @@ i64 sqlite3GetToken(const unsigned char *z, int *tokenType){
       return 1;
     }
   }
-  while( IdChar(z[i]) ){ i++; }
+  do{ i++; }while( IdChar(z[i]) );
   *tokenType = TK_ID;
   return i;
 }
