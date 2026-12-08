@@ -1,5 +1,5 @@
-C Simplify\sthe\ssource\scode\sand\simprove\sperformance\sin\sthe\ssubstr()\sSQL\sfunction.
-D 2026-12-08T17:29:37.265
+C TCL\stest\sinfrastructure\schange\sto\sfix\sa\sbad\sregexp\scall\sthat\swas\npreviously\smasked\sby\sa\sTCL\sbug.\n[bugs:/info/2026-12-08T17:18:35Z|Bug\s2026-12-08T17:18:35Z]
+D 2026-12-08T17:41:00.281
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1836,7 +1836,7 @@ F test/temptable2.test 76821347810ecc88203e6ef0dd6897b6036ac788e9dd3e6b04fd4d163
 F test/temptable3.test d11a0974e52b347e45ee54ef1923c91ed91e4637
 F test/temptrigfault.test a52cf8e33e32af8bfff7b2554488c450412fde9870118de05619470a482b18d0
 F test/temptrigger.test a00f258ed8d21a0e8fd4f322f15e8cfb5cef2e43655670e07a753e3fb4769d61
-F test/tester.tcl dfd8dd05b54bc493a8db6cc1263ee364c36e3c27fab258dad7305cd79b948f3f
+F test/tester.tcl a58355e1b87571e31631e650c03dd0f9396a5e197cb2872f5158ddc7d0dd3df9
 F test/testloadext.c 862b848783eaed9985fbce46c65cd214664376b549fae252b364d5d1ef350a27
 F test/testrunner.tcl 1b6aabb1cc05daea5e45f9f68e5714e0f515e6f7e36fa6801e080483c447cd05 x
 F test/testrunner_data.tcl 0432a09767947c19fbf39ba567cdfeac442441b27bfa8285c72647d05e0bcf27
@@ -2329,8 +2329,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 41174434aefe51a31b62e64f7cb82bd0022052c730818e9e61113833d5ee9a3f
-R f20e05c3f0a86958a057f33b168967d1
+P a279c41dd90b7dd1b847d3415df0d845262d8a0b257d297b4fb96c379325f506
+R 28cd34aac3ad855abfc132950fd80121
 U drh
-Z 26bd9b24365e8f8a4914792ebdd43e22
+Z f0fda9039eaf5d404d4942dd8edb18c9
 # Remove this line to create a well-formed Fossil manifest.
