@@ -342,11 +342,11 @@ do_test malloc5-6.2.1 {
   execsql {SELECT * FROM abc} db2
   execsql {SELECT * FROM abc} db
   expr [nPage db] + [nPage db2]
-} {4}
+} {3}
 
 do_test malloc5-6.2.2 {
   # If we now try to reclaim some memory, it should come from the db2 cache.
-  sqlite3_release_memory 3000
+  sqlite3_release_memory 2000
   expr [nPage db] + [nPage db2]
 } {1}
 do_test malloc5-6.2.3 {

@@ -1017,11 +1017,12 @@ static SQLITE_NOINLINE sqlite3_pcache_page *pcache1FetchStage2(
 **      as purgeable, and if one of the following is true:
 **
 **       (a) The number of pages allocated for the cache is already
-**           PCache1.nMax, or
+**           at least PCache1.nMax-1, or
 **
-**       (b) The number of pages allocated for all purgeable caches is
-**           already equal to or greater than the sum of nMax for all
-**           purgeable caches,
+**       (b) SQLITE_ENABLE_MEMORY_MANAGEMENT is defined and the number
+**           of pages allocated for all purgeable caches is already at
+**           least one less than the sum of nMax for all purgeable
+**           caches, or
 **
 **       (c) The system is under memory pressure and wants to avoid
 **           unnecessary pages cache entry allocations

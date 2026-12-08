@@ -1,5 +1,5 @@
-C In\sthe\sJSON\sparser,\suse\svector\sprocessing\sto\saccelerate\ssearching\sfor\sthe\nend\sof\sa\sstring\sliteral.
-D 2026-12-08T18:55:46.526
+C Correct\sa\stest\sexpectation\swhich\swas\sinvalidated\sfor\sbuilds\swith\sSQLITE_ENABLE_MEMORY_MANAGEMENT\sby\s[f3d94ddc6c5c93b0].\sUpdate\srelated\sinternal\sdocs\sto\smatch\stheir\scode,\sbut\sno\scode\schanges.\s[bugs:55a31cfe15|Bug\sreport\s2026-12-08T13:29:22Z].
+D 2026-12-08T19:50:59.546
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -807,7 +807,7 @@ F src/pager.h 53cabc1fd881a9c078eab7db6c233bc0ed29d8938fc05585f0e75e80d905d308
 F src/parse.y aa4c941122ad16aa648434db4ea917188ad5d9f9ac0cb63c4ac56b7f044630ba
 F src/pcache.c 588cc3c5ccaaadde689ed35ce5c5c891a1f7b1f4d1f56f6cf0143b74d8ee6484
 F src/pcache.h 00c5797ddf546ee0fe2828d7f75d1afbf1b40ba054f362905326c5ccca15e60c
-F src/pcache1.c ebe8a00a0f0e3f25df4e1be281cd407ce549104dbedec0870104eb6a141cf76b
+F src/pcache1.c 5dc40fc7b09dd5862bcf72bfa8221df99d4a704c1df25cc1fbef0f8a6ad44480
 F src/pragma.c 3695e828730e5bd86b53d7099a13d73b749c812749a5d845c1f5fa3c85215afc
 F src/prepare.c 159e1710a9d5e8890ee4f8c3b554d8b12027782b26e4230ebfbaf3a9303a4fa9
 F src/printf.c 39902e3117dac804c4948eb12df73d6b4016b6c532310de4ebb56a66c271b2fe
@@ -1501,7 +1501,7 @@ F test/make-where7.tcl 05c16b5d4f5d6512881dfec560cb793915932ef9
 F test/malloc.test f7781c8151179fe4b7f743044a737ac2dfd87bf9cc18dd01398caf28d34e09c5
 F test/malloc3.test 6e88bae6312854a4adb4ecc2a6a5ea8c59b4db778b724ba718e1c43fc8c3c136
 F test/malloc4.test 957337613002b7058a85116493a262f679f3a261
-F test/malloc5.test 2e4ad7684a13389a44a840499cd47173a8d05f22f082d7d083eece433a7a64eb
+F test/malloc5.test 04d05187bda88f1a92f3a26285bc161ebe275fbb16575192f5f90596208ec751
 F test/malloc6.test 2f039d9821927eacae43e1831f815e157659a151
 F test/malloc7.test 7c68a32942858bc715284856c5507446bba88c3a
 F test/malloc8.test 9b7a3f8cb9cf0b12fff566e80a980b1767bd961d
@@ -2329,8 +2329,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P b56129e7f9a4b669dc95bf2af48ebb7346a5372f68930a48f86d665f0bf0550f
-R 0ac73d10841c2f7deae92c989d224d34
-U drh
-Z 8162d0d51dbc525dbcd3634fe0930be1
+P 1bf3100225ce57d8b284c6d8688d3c4d4708220be75c7eb6f573fb942bd2ec9f
+R 80da733c549b6bdd9b57b10a35969ac6
+U stephan
+Z 4c42cd57b9018f269a7ed60379b2301f
 # Remove this line to create a well-formed Fossil manifest.
