@@ -126,6 +126,8 @@ static void win32_fatal_error(const char *zMsg){
   exit(1);
 }
 extern int _open_osfhandle(intptr_t,int);
+/* The child process started by the most recent popen2(), for pclose2() */
+static HANDLE hChildProcess = 0;
 #else
 #include <unistd.h>
 #include <signal.h>
@@ -206,7 +208,9 @@ static int win32_create_child_process(
      &pi    /* Process Info */
   );
   if( rc ){
-    CloseHandle( pi.hProcess );
+    /* Keep the process handle, so that pclose2() can get the exit code */
+    if( hChildProcess ) CloseHandle( hChildProcess );
+    hChildProcess = pi.hProcess;
     CloseHandle( pi.hThread );
     *pChildPid = pi.dwProcessId;
   }else{
@@ -336,10 +340,17 @@ static int popen2(
 */
 static int pclose2(FILE *pIn, FILE *pOut, int childPid){
 #ifdef _WIN32
-  /* Not implemented, yet */
+  DWORD rc = 0;
+  (void)childPid;
   fclose(pIn);
   fclose(pOut);
-  return 0;
+  if( hChildProcess ){
+    WaitForSingleObject(hChildProcess, INFINITE);
+    if( !GetExitCodeProcess(hChildProcess, &rc) ) rc = 0;
+    CloseHandle(hChildProcess);
+    hChildProcess = 0;
+  }
+  return (int)rc;
 #else
   int wp, rc = 0;
   fclose(pIn);

@@ -243,30 +243,33 @@ do_test 5.4 {
 do_test 5.5 { check_replica $R } {ok}
 
 # Likewise, but the replica side is killed.  The origin side must
-# notice and exit.  This needs the process id of the replica side,
-# which is found with pgrep, so it is not run on Windows.
+# notice and exit with an error.  On Windows this also checks that
+# pclose2() collects the exit code of the replica side.
 #
-if {$UNIX} {
-  do_test 5.6 {
-    rsync_spawn w1 rsync_writer $O 4 56 0
-    rsync_sleep 2000
-    set pids [exec pgrep -f "sqlite3_rsync --replica .*rsync2-r.db"]
-    foreach p $pids { rsync_signal $p KILL }
-    set rc [rsync_finish $chan 10000]
-    expr {$rc!=0 && $rc!="killed"}
-  } {1}
-  do_test 5.7 { check_replica $R } {ok}
-  do_test 5.8 {
-    set chan [rsync_start $O $R -c]
-    rsync_spawn_wait
-    rsync_wait_same $O $R 30000
-  } {0}
-  do_test 5.9 {
-    rsync_stop $chan
-  } {0}
-} else {
-  rsync_stop $chan
+proc replica_pids {chan} {
+  if {$::UNIX} {
+    return [exec pgrep -f "sqlite3_rsync --replica .*rsync2-r.db"]
+  }
+  exec powershell -NoProfile -Command "(Get-CimInstance Win32_Process\
+     -Filter 'ParentProcessId=[pid $chan]').ProcessId"
 }
+do_test 5.6 {
+  rsync_spawn w1 rsync_writer $O 4 56 0
+  rsync_sleep 2000
+  foreach p [replica_pids $chan] { rsync_signal $p KILL }
+  set rc [rsync_finish $chan 10000]
+  expr {$rc!=0 && $rc!="killed"}
+} {1}
+do_test 5.7 { check_replica $R } {ok}
+do_test 5.8 {
+  set chan [rsync_start $O $R -c]
+  rsync_spawn_wait
+  rsync_wait_same $O $R 30000
+} {0}
+do_test 5.9 {
+  set rc [rsync_stop $chan]
+  expr {$UNIX ? $rc : 0}
+} {0}
 
 #-------------------------------------------------------------------------
 # Origins that --continuous cannot work with.
