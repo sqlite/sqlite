@@ -1316,6 +1316,16 @@ case OP_HaltIfNull: {      /* in3 */
   /* no break */ deliberate_fall_through
 }
 
+/* Not a real opcode.  Including case 255 in the switch means that the
+** jump table for the switch covers every u8 value, so the compiler can
+** omit the range check on each opcode, resulting in a significant
+** performance increase for opcode dispatch.
+*/
+case 255: {
+  /* Fall through into OP_Halt */
+  /* no break */ deliberate_fall_through
+}
+
 /* Opcode:  Halt P1 P2 P3 P4 P5
 **
 ** Exit immediately.  All open cursors, etc are closed
