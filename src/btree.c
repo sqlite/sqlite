@@ -6153,7 +6153,8 @@ bypass_moveto_root:
   assert( pCur->curIntKey==0 );
   assert( pIdxKey!=0 );
   for(;;){
-    int lwr, upr, idx, c;
+    uptr lwr, upr, idx;  /* Binary search over cells lwr through upr-1 */
+    int c;
     Pgno chldPg;
     MemPage *pPage = pCur->pPage;
     u8 *pCell;                          /* Pointer to current cell in pPage */
@@ -6167,8 +6168,8 @@ bypass_moveto_root:
     assert( pPage->nCell>0 );
     assert( pPage->intKey==0 );
     lwr = 0;
-    upr = pPage->nCell-1;
-    idx = upr>>1; /* idx = (lwr+upr)/2; */
+    upr = pPage->nCell;
+    idx = (upr-1)>>1;  /* idx = (lwr+upr-1)/2 */
     for(;;){
       int nCell;  /* Size of the pCell cell in bytes */
       pCell = findCellPastPtr(pPage, idx);
@@ -6244,7 +6245,7 @@ bypass_moveto_root:
       if( c<0 ){
         lwr = idx+1;
       }else if( c>0 ){
-        upr = idx-1;
+        upr = idx;
       }else{
         assert( c==0 );
         *pRes = 0;
@@ -6253,11 +6254,10 @@ bypass_moveto_root:
         if( pIdxKey->errCode ) rc = SQLITE_CORRUPT_BKPT;
         goto moveto_index_finish;
       }
-      if( lwr>upr ) break;
-      assert( lwr+upr>=0 );
-      idx = (lwr+upr)>>1;  /* idx = (lwr+upr)/2 */
+      if( lwr>=upr ) break;
+      idx = (lwr+upr-1)>>1;  /* idx = (lwr+upr-1)/2 */
     }
-    assert( lwr==upr+1 || (pPage->intKey && !pPage->leaf) );
+    assert( lwr==upr || (pPage->intKey && !pPage->leaf) );
     assert( pPage->isInit );
     if( pPage->leaf ){
       assert( pCur->ix<pCur->pPage->nCell || CORRUPT_DB );
