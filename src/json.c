@@ -256,6 +256,27 @@ static const char jsonIsOk[256] = {
 #endif
 };
 
+#ifdef SQLITE_ASCII
+/*
+** Return true if all eight bytes of w are characters for which jsonIsOk[]
+** is true.  In other words, return false if any byte is a control
+** character (less than 0x20) or one of '"', '\'', or '\\'.
+*/
+static SQLITE_INLINE int jsonWordIsOk(u64 w){
+  const u64 ones = UINT64_C(0x0101010101010101);
+  const u64 hi = UINT64_C(0x8080808080808080);
+  u64 x;
+  /* A byte that is zero after the subtraction or XOR borrows into its
+  ** high bit.  Bytes of 0x80 or more are never special, so mask them out
+  ** using the high bits of w itself. */
+  x = (w - 0x20*ones)
+    | ((w ^ ('"'*ones)) - ones)
+    | ((w ^ ('\''*ones)) - ones)
+    | ((w ^ ('\\'*ones)) - ones);
+  return (x & ~w & hi)==0;
+}
+#endif
+
 /* Objects */
 typedef struct JsonCache JsonCache;
 typedef struct JsonString JsonString;
@@ -1801,6 +1822,16 @@ json_parse_restart:
           j += 2;
         }else{
           j += 3;
+#ifdef SQLITE_ASCII
+          /* The string is not short, so try to skip eight ordinary
+          ** characters at a time. */
+          while( j+8<=(u32)pParse->nJson ){
+            u64 w;
+            memcpy(&w, &z[j], 8);
+            if( !jsonWordIsOk(w) ) break;
+            j += 8;
+          }
+#endif
           continue;
         }
       }

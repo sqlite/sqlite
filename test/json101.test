@@ -1203,4 +1203,33 @@ do_execsql_test json101-26.2 {
   SELECT json_valid(x'CC141761133117621332176313331764133437656565',8);
 } {0}
 
+# The JSON parser skips ordinary characters in a long string eight bytes
+# at a time.  Make sure special characters are still found.
+#
+do_execsql_test json101-27.1 {
+  SELECT json('"abcdefghijklmnopqrstuvwxyz"');
+} {{"abcdefghijklmnopqrstuvwxyz"}}
+do_execsql_test json101-27.2 {
+  SELECT json('"abcdefghijk\"lmnopqrstuvwxyz"');
+} {{"abcdefghijk\"lmnopqrstuvwxyz"}}
+do_execsql_test json101-27.3 {
+  SELECT json('"abcdefghijklm\\nopqrstuvwxyz"');
+} {{"abcdefghijklm\\nopqrstuvwxyz"}}
+do_execsql_test json101-27.4 {
+  SELECT json_valid('"abcdefghijklm'||char(10)||'nopqrstuvwxyz"'),
+         json_valid('"abcdefghijklm'||char(10)||'nopqrstuvwxyz"',2);
+} {0 1}
+do_execsql_test json101-27.5 {
+  SELECT json('[''abcdefghijk"lmnopqrstuvwxyz'']');
+} {{["abcdefghijk\"lmnopqrstuvwxyz"]}}
+do_execsql_test json101-27.6 {
+  SELECT json('"abcdéfghijk€lmnopqrstuvwxyz"');
+} {{"abcdéfghijk€lmnopqrstuvwxyz"}}
+do_execsql_test json101-27.7 {
+  SELECT json_error_position('"abcdefghijklmnopqrstuvwxyz');
+} {28}
+do_execsql_test json101-27.8 {
+  SELECT json('{"abcdefghij":"abcdefghijklmnopq''rstuvwxyz"}');
+} {{{"abcdefghij":"abcdefghijklmnopq'rstuvwxyz"}}}
+
 finish_test
