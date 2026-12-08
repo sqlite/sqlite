@@ -253,5 +253,51 @@ do_test 4.3 {
 
 S delete
 
+#-------------------------------------------------------------------------
+# Applying a changeset with -noaction that writes to an rtree table (via
+# a trigger) leaves the rtree module's cached incremental-blob handle
+# open. That handle used to prevent the schema from being reloaded after
+# the apply, causing subsequent statements in the same transaction to
+# fail with SQLITE_SCHEMA.
+#
+ifcapable rtree {
+  foreach {tn nosp} {1 0 2 1} {
+    reset_db
+    do_execsql_test 5.$tn.0 {
+      CREATE TABLE items(id INTEGER PRIMARY KEY, x0 REAL, x1 REAL);
+      CREATE VIRTUAL TABLE items_rtree USING rtree(id, minX, maxX);
+      CREATE TRIGGER items_ai AFTER INSERT ON items BEGIN
+        INSERT INTO items_rtree(id, minX, maxX) VALUES(new.id, new.x0, new.x1);
+      END;
+      CREATE TABLE other(id INTEGER PRIMARY KEY, val TEXT);
+    }
+
+    sqlite3session S db main
+    S attach items
+    execsql { INSERT INTO items(id, x0, x1) VALUES(1, 0.0, 10.0) }
+    set C [S changeset]
+    S delete
+    execsql { DELETE FROM items; DELETE FROM items_rtree; }
+
+    do_test 5.$tn.1 {
+      execsql BEGIN
+      if {$nosp} {
+        sqlite3changeset_apply_v2 -nosavepoint -noaction db $C conflict
+      } else {
+        sqlite3changeset_apply_v2 -noaction db $C conflict
+      }
+    } {}
+
+    do_execsql_test 5.$tn.2 {
+      SELECT count(*) FROM other;
+    } {0}
+    do_execsql_test 5.$tn.3 {
+      SELECT * FROM items;
+      SELECT * FROM items_rtree;
+    } {1 0.0 10.0 1 0.0 10.0}
+    do_execsql_test 5.$tn.4 { COMMIT }
+  }
+}
+
 finish_test
 
