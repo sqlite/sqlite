@@ -1801,6 +1801,7 @@ static void originWatch(SQLiteRsync *p){
   if( walPosition(p, &nFrame, aSalt) ) return;
   runSql(p, "CREATE TEMP TABLE newPage(pgno INTEGER PRIMARY KEY)");
   rc = sqlite3_open_v2(p->zOrigin, &dbAlt, SQLITE_OPEN_READWRITE, 0);
+  if( rc==SQLITE_OK ) sqlite3_busy_timeout(dbAlt, 5000);
   if( rc ){
     reportError(p, "cannot open origin \"%s\": %s",
                 p->zOrigin, sqlite3_errmsg(dbAlt));
@@ -1952,6 +1953,8 @@ static void originSide(SQLiteRsync *p){
       closeDb(p);
       return;
     }
+    /* Wait out a lock held for a moment by another connection */
+    sqlite3_busy_timeout(p->db, 5000);
     hashRegister(p->db);
     runSql(p, "BEGIN");
     if( p->bWalOnly || p->bWatch ){

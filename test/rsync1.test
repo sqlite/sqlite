@@ -215,5 +215,29 @@ do_test 6.3 {
   rsync_differ $O $R
 } {0}
 
+#-------------------------------------------------------------------------
+# Another connection holds the origin locked when sqlite3_rsync starts,
+# and lets it go a moment later.  sqlite3_rsync must wait for the lock
+# rather than fail at once.  A rollback-journal origin is used, as there
+# a writer's EXCLUSIVE lock keeps readers out.  tester.tcl moves the lock
+# bytes, so they are put back where sqlite3_rsync looks for them.
+#
+do_test 7.1 {
+  rsync_make_origin $O 100 400 0
+  rsync_delete $R
+  sqlite3_test_control_pending_byte 0x40000000
+  sqlite3 db $O
+  db eval {BEGIN EXCLUSIVE; UPDATE meta SET ts=1}
+  set chan [rsync_start $O $R]
+  rsync_sleep 1000
+  set res [rsync_running $chan]
+  db eval COMMIT
+  db close
+  sqlite3_test_control_pending_byte 0x0010000
+  lappend res [rsync_finish $chan] $rsync_lastout
+} {1 0 {}}
+do_test 7.2 { rsync_differ $O $R } {0}
+do_test 7.3 { rsync_check $R } {ok}
+
 rsync_delete $O $R
 finish_test
