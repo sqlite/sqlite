@@ -70,11 +70,6 @@ void sqlite3VdbeError(Vdbe *p, const char *zFormat, ...){
 void sqlite3VdbeSetSql(Vdbe *p, const char *z, int n, u8 prepFlags){
   if( p==0 ) return;
   p->prepFlags = prepFlags;
-  if( (prepFlags & SQLITE_PREPARE_SAVESQL)==0 ){
-    /* Without the SQL text, the statement cannot be reprepared */
-    int i;
-    for(i=0; i<p->nVar; i++) p->aVar[i].uTemp = 0;
-  }
   assert( p->zSql==0 );
   p->zSql = sqlite3DbStrNDup(p->db, z, n);
 }
@@ -2782,7 +2777,12 @@ void sqlite3VdbeMakeReady(
     p->nVar = (ynVar)nVar;
     initMemArray(p->aVar, nVar, db, MEM_Null);
     for(n=0; n<nVar; n++){
-      p->aVar[n].uTemp = n<pParse->nVarRep ? pParse->aVarRep[n] : 0;
+      /* Without the SQL text, the statement cannot be reprepared */
+      if( n<pParse->nVarRep && (pParse->prepFlags & SQLITE_PREPARE_SAVESQL) ){
+        p->aVar[n].uTemp = pParse->aVarRep[n];
+      }else{
+        p->aVar[n].uTemp = 0;
+      }
     }
     p->nMem = nMem;
     initMemArray(p->aMem, nMem, db, MEM_Undefined);
