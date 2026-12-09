@@ -461,5 +461,35 @@ if {$UNIX} {
   } {ok 1}
 }
 
+#-------------------------------------------------------------------------
+# Writers that never pause make the WAL of the origin grow without bound,
+# since --continuous always holds a read transaction and never finds a
+# quiet moment for its own checkpoint.  With --max-wal 1000000, it must
+# stop once the WAL passes 1000000 bytes.  The replica keeps its last
+# complete transaction, and a later run brings it up to date.
+#
+do_test 11.1 {
+  rsync_make_origin $O 500
+  rsync_delete $R
+  set chan [rsync_start $O $R -c --max-wal 1000000]
+  rsync_wait_same $O $R
+} {0}
+do_test 11.2 {
+  rsync_spawn w1 rsync_writer $O 8 111 0
+  rsync_spawn w2 rsync_writer $O 8 112 0
+  rsync_spawn_wait
+  set rc [rsync_finish $chan 5000]
+  expr {$rc!=0 && $rc!="killed"}
+} {1}
+do_test 11.3 {
+  string match "*WAL of the origin has grown past 1000000 bytes*" \
+      $::rsync_lastout
+} {1}
+do_test 11.4 { check_replica $R } {ok}
+do_test 11.5 {
+  rsync_run $O $R
+  rsync_differ $O $R
+} {0}
+
 rsync_delete $O $R
 finish_test

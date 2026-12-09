@@ -76,6 +76,7 @@ struct SQLiteRsync {
   unsigned int nPageSent;  /* Page contents sent (origin to replica) */
   unsigned int nFault;     /* Testing: fail after sending this many pages */
   unsigned int nWrTimeout; /* Testing: override WATCH_WRITE_TIMEOUT */
+  sqlite3_int64 mxWal;     /* Testing: override WATCH_MAX_WAL */
 };
 
 /* The version number of the protocol.  Sent in the *_BEGIN message
@@ -1498,6 +1499,17 @@ static void closeDb(SQLiteRsync *p){
 # define WATCH_CKPT_FRAMES  1000
 #endif
 
+/* Stop --continuous if the WAL of the origin grows past this many bytes.
+** The WAL can only be reset while no reader is using it, and the origin
+** side always holds a read transaction.  It ends that transaction
+** whenever the origin is quiet, so this is reached only if writers never
+** pause.  Stopping lets the WAL be reset.  A single large transaction
+** can legitimately make the WAL bigger than 1 GiB, so the limit is high.
+*/
+#ifndef WATCH_MAX_WAL
+# define WATCH_MAX_WAL  ((sqlite3_int64)4*1024*1024*1024)
+#endif
+
 /* Set to true to cause --continuous to stop at the next opportunity.
 */
 static volatile int watchStop = 0;
@@ -1831,6 +1843,7 @@ static void originWatch(SQLiteRsync *p){
   int nQuick = 0;               /* Number of short waits remaining */
   int bCkpt = 0;                /* True if a checkpoint might be useful */
   int bNoWait = 0;              /* True to skip the next wait */
+  sqlite3_int64 mxWal = p->mxWal ? p->mxWal : WATCH_MAX_WAL;
   int rc;
 
   if( p->nErr || p->nWrErr ) return;
@@ -1903,6 +1916,10 @@ static void originWatch(SQLiteRsync *p){
       ** new read transaction without waiting. */
       bCkpt = 0;
       bNoWait = 1;
+    }
+    if( 32 + (sqlite3_int64)nFrame*(p->szPage+24) > mxWal ){
+      reportError(p, "the WAL of the origin has grown past %lld bytes;"
+                     " stopping", mxWal);
     }
 
     /* End the old read transaction, even if nothing has changed, so that
@@ -2816,6 +2833,18 @@ int main(int argc, char const * const *argv){
       ctx.nWrTimeout = (unsigned int)n;
       continue;
     }
+    if( strcmp(z, "-max-wal")==0 ){
+      /* TESTING OPTION:  --max-wal N
+      ** With --continuous, stop once the WAL of the origin has grown past
+      ** N bytes, instead of WATCH_MAX_WAL bytes.  Subject to change. */
+      sqlite3_int64 n = strtoll(cli_opt_val, 0, 10);
+      if( n<1 ){
+        fprintf(stderr, "invalid argument to %s\n", argv[i-1]);
+        return 1;
+      }
+      ctx.mxWal = n;
+      continue;
+    }
     if( strcmp(z, "-encoded-filenames")==0 ){
       /* Internal use only */
       nEncoded = atoi(cli_opt_val);
@@ -3020,6 +3049,9 @@ int main(int argc, char const * const *argv){
       }
       if( ctx.nWrTimeout ){
         sqlite3_str_appendf(pStr, " --write-timeout %u", ctx.nWrTimeout);
+      }
+      if( ctx.mxWal ){
+        sqlite3_str_appendf(pStr, " --max-wal %lld", ctx.mxWal);
       }
       append_escaped_arg(pStr, zDiv, 2);
       append_escaped_arg(pStr, file_tail(ctx.zReplica), 2);
