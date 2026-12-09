@@ -2407,6 +2407,7 @@ static void replicaSide(SQLiteRsync *p){
   int c;
   sqlite3_stmt *pIns = 0;
   char eJMode = 0;               /* Journal mode prior to sync */
+  unsigned int iDataVersion = 0; /* replica.data_version after last COMMIT */
   char buf[65536];
 
   p->isReplica = 1;
@@ -2578,6 +2579,9 @@ static void replicaSide(SQLiteRsync *p){
           p->nPage = nOPage;
           runSql(p, "COMMIT");
         }
+        if( p->nErr==0 && p->db ){
+          runSqlReturnUInt(p, &iDataVersion, "PRAGMA replica.data_version");
+        }
         break;
       }
       case ORIGIN_PAGE: {
@@ -2594,8 +2598,20 @@ static void replicaSide(SQLiteRsync *p){
         }
         if( sqlite3_get_autocommit(p->db) ){
           /* A prior ORIGIN_TXN has already committed.  This page is the
-          ** start of a new transaction from an origin running --continuous. */
+          ** start of a new transaction from an origin running --continuous.
+          ** Refuse it if another connection has written the replica since
+          ** that COMMIT, as the pages to come were chosen to fit the
+          ** replica as it was then.  A RESTART or TRUNCATE checkpoint by
+          ** another connection also changes data_version, and is refused
+          ** too: a needless stop, but never a damaged replica. */
+          unsigned int iNow = 0;
           runSql(p, "BEGIN IMMEDIATE");
+          runSqlReturnUInt(p, &iNow, "PRAGMA replica.data_version");
+          if( p->nErr==0 && iNow!=iDataVersion ){
+            reportError(p, "the replica was written by another connection "
+                           "and no longer matches the origin");
+            break;
+          }
         }
         if( pIns==0 ){
           pIns = prepareStmt(p,

@@ -499,5 +499,43 @@ do_test 11.5 {
   rsync_differ $ODB $RDB
 } {0}
 
+#-------------------------------------------------------------------------
+# Another connection writes the replica while --continuous is running.
+# The pages of the next transaction from the origin were chosen to fit
+# the replica as it was, so they must not be applied.  The replica side
+# must refuse them and stop with an error, leaving the replica as the
+# other connection left it.  Reading the replica, or checkpointing it,
+# is not writing it, and must not stop --continuous.
+#
+do_test 12.1 {
+  rsync_make_origin $ODB 300
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 12.2 {
+  dbdo $RDB {SELECT count(*) FROM t}
+  dbdo $RDB {PRAGMA wal_checkpoint(FULL)}
+  add_row $ODB 500
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 12.3 {
+  dbdo $RDB {UPDATE meta SET ts=-1}
+  add_row $ODB 500
+  set rc [rsync_finish $chan 10000]
+  expr {$rc!=0 && $rc!="killed"}
+} {1}
+do_test 12.4 {
+  string match "*replica was written by another connection*" \
+      $::rsync_lastout
+} {1}
+do_test 12.5 {
+  list [check_replica $RDB] [dbdo $RDB {SELECT ts FROM meta}]
+} {ok -1}
+do_test 12.6 {
+  rsync_run $ODB $RDB
+  rsync_differ $ODB $RDB
+} {0}
+
 rsync_delete $ODB $RDB
 rsync_finish_test
