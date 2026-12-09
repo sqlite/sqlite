@@ -1208,7 +1208,10 @@ static void readAndDisplayMessage(SQLiteRsync *p, int c){
   }
   readUint32(p, &n);
   if( n==0 ){
-    fprintf(stderr,"ERROR: unknown (possibly out-of-memory)\n");
+    /* An empty *_MSG is ignored, so that it can serve as a keep-alive */
+    if( zPrefix[0] ){
+      fprintf(stderr,"ERROR: unknown (possibly out-of-memory)\n");
+    }
   }else{
     nKeep = n<=MX_MSG_TEXT ? n : MX_MSG_TEXT;
     zMsg = sqlite3_malloc64( (sqlite3_uint64)nKeep+1 );

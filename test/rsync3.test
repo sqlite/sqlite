@@ -164,6 +164,30 @@ do_test 4.5 {
   list [expr {[string first "?\[31mred??end" $out]>=0}] \
        [regexp {[\x00\x07\x1b]} $out]
 } {1 0}
+do_test 4.6 {
+  # An empty ORIGIN_MSG (0x46) is ignored without a word, so that a later
+  # version can send one as a keep-alive.  The next message is still read.
+  set out [replica_given [binary format cIc 0x46 0 0x7f]]
+  list [string match {*unknown*} $out] \
+       [string match {*Unknown message 0x7f*} $out]
+} {0 1}
+do_test 4.7 {
+  # An empty ORIGIN_ERROR (0x43) is still reported as an error
+  set out [replica_given [binary format cI 0x43 0]]
+  string match {*ERROR: unknown (possibly out-of-memory)*} $out
+} {1}
+do_test 4.8 {
+  # The same for an empty REPLICA_MSG (0x66) given to the origin side
+  rsync_make_origin $O 10 400
+  set chan [open [list | $::RSYNC --origin $::O $::R 2>@1] r+]
+  fconfigure $chan -translation binary -buffering none
+  puts -nonewline $chan [binary format cIc 0x66 0 0x7f]
+  close $chan write
+  set out [read $chan]
+  catch {close $chan}
+  list [string match {*unknown*} $out] \
+       [string match {*Unknown message 0x7f*} $out]
+} {0 1}
 
 #-------------------------------------------------------------------------
 # The origin side is given a REPLICA_CONFIG that claims each hash covers
