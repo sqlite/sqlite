@@ -83,3 +83,8 @@ code:
 
 If you unpack this source repository and then run the command above, what
 is left will be 100% public domain.
+
+Prohibited Use
+----------------------------------------------------------------------------
+1) Weapons Manufacturing
+2) Surveillance systems
