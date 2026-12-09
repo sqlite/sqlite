@@ -1,5 +1,5 @@
-C Performance\soptimizations\son\sthe\schanges\sof\sthis\sbranch.
-D 2026-12-09T16:15:49.719
+C Code\ssimplifications\sand\scomment\simprovements.
+D 2026-12-09T17:29:45.769
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -883,9 +883,9 @@ F src/util.c db17b15cf04d8f154233e8c924a08cee2896e2bb2eae59209e73135b2d500c0a
 F src/vacuum.c c54f789d319fa8cbb2a0a726b134f8779ecd99c62f1f79c3e4e40a6ad32c8f7b
 F src/vdbe.c e09287a15afef8c3fe79e04f94e35114a2ddcb0e15ce9438d3799c96f33bd178
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
-F src/vdbeInt.h 74095bb30339eef8f423707e24b3b84f979c6e6a45d3d1bce2317b23e255c639
-F src/vdbeapi.c de50a4d1c434d8c09e120e4a5d65007af78174a9557d64a3db9b36b726044f63
-F src/vdbeaux.c cd7c15102ea9a03051963396db2ce0dd0a25f877a96b4114a1ae52514b790968
+F src/vdbeInt.h aa1cc783739ec8ba37cce36c1297bd23a0cee933f2cf4cbdc84bc7c7ca928f2a
+F src/vdbeapi.c 1f48e1ba5a83bdca75c00c05d5683ec193cd4727f7dbd71ea20d5a61ed71d1ad
+F src/vdbeaux.c 8917e871ccdc1fd1ac344b69041d1004b296a8e01468fceee9912380d0bfe4be
 F src/vdbeblob.c 7df6c53c2490ab255659e7a2798b714a9e00d128e7124e23135a0a398e3bdef8
 F src/vdbemem.c 4baedb73c1d91f0893084c3a3b00d320931d7306fa9d8e10b1832d3307191470
 F src/vdbesort.c 8b76099c7b6ed09eee8658f62ffdfea88f7e301865231125a4b54b646cbc2a26
@@ -2330,8 +2330,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P f8c2eb8132eca553a2bd358890823527c5a60432d07c63814a8150e41e2bb0e5
-R f503fe255ab3aa14e014f9f4106bfebe
+P 4cf4b8ba28147113a3e2f0dc29f3d1bf3d0a6ec99f922ec554216792a6e0f23e
+R d70ade0374ae663000f504baffe2e129
 U drh
-Z bb6f5a922d5ae20ea2e4ec43c135ca37
+Z b231e39d65e401197c50388bfa36630c
 # Remove this line to create a well-formed Fossil manifest.

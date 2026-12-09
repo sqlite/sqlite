@@ -2206,9 +2206,9 @@ static void initMemArray(Mem *p, int N, sqlite3 *db, u16 flags){
 }
 
 /*
-** Initialize the N bind parameters in p[] to NULL.  This is the same as
-** initMemArray(p,N,db,MEM_Null), except that it also sets Mem.uTemp to
-** zero, so that by default no new binding causes a reprepare.
+** Initialize the N bind parameters in p[] to NULL.  This is similar to
+** initMemArray(p,N,db,MEM_Null) except that the subset of fields that
+** needs to be initialized is slightly different.
 */
 static void initVarArray(Mem *p, int N, sqlite3 *db){
   assert( db!=0 );
@@ -2218,10 +2218,6 @@ static void initVarArray(Mem *p, int N, sqlite3 *db){
       p->db = db;
       p->szMalloc = 0;
       p->uTemp = 0;
-#ifdef SQLITE_DEBUG
-      p->pScopyFrom = 0;
-      p->bScopy = 0;
-#endif
       p++;
     }while( (--N)>0 );
   }
@@ -2798,8 +2794,6 @@ void sqlite3VdbeMakeReady(
     p->nCursor = nCursor;
     p->nVar = (ynVar)nVar;
     initVarArray(p->aVar, nVar, db);
-    /* Copy the reprepare flags, but only if the SQL text is kept, since
-    ** a statement without its SQL text cannot be reprepared. */
     if( pParse->nVarRep>0 && (pParse->prepFlags & SQLITE_PREPARE_SAVESQL)!=0 ){
       int nRep = pParse->nVarRep<nVar ? pParse->nVarRep : nVar;
       for(n=0; n<nRep; n++) p->aVar[n].uTemp = pParse->aVarRep[n];
@@ -5483,16 +5477,21 @@ sqlite3_value *sqlite3VdbeGetBoundValue(Vdbe *v, int iVar, u8 aff){
 
 /*
 ** Configure SQL variable iVar so that binding a new value to it causes
-** the statement to be reprepared, since that might give a better query
-** plan.  The flags are collected in pParse->aVarRep[] while the statement
-** is being coded, and sqlite3VdbeMakeReady() copies them into the
+** the statement to be reprepared.
+**
+** The flags are collected in pParse->aVarRep[] while the statement
+** is being coded, and sqlite3VdbeMakeReady() copies those flags into the
 ** Mem.uTemp field of each entry in Vdbe.aVar[].
 **
-** If bSmallint is 0, any change to the binding causes a reprepare.
-** Otherwise, only a change between integer 0 or 1 and any other value
-** causes a reprepare.  In that case, bSmallint is 2 if the value of the
-** variable was integer 0 or 1 when the statement was prepared, and 1 if
-** it was anything else.
+**   bSmallint == 0   ->  trigger a reprepare on any binding change
+**
+**   bSmallint == 1   ->  trigger a reprepare if the value of a binding
+**                        changes between small-integer (0 or 1) and
+**                        any other non-small-integer value.
+**
+**   bSmallint == 2   ->  only reprepare if the value of the variable
+**                        changed between small-integer and something else
+**                        relative to the previous reprepare.
 */
 void sqlite3VdbeReprepareOnBind(Vdbe *v, int iVar, int bSmallint){
   Parse *pParse = v->pParse;

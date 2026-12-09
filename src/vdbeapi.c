@@ -155,10 +155,7 @@ int sqlite3_reset(sqlite3_stmt *pStmt){
 /*
 ** Set all the parameters in the compiled SQL statement to NULL.
 **
-** A parameter with VAR_REPREP_SMALL does not expire the statement here.
-** Applications usually bind new values right after clearing the old ones,
-** and the next binding is compared with the value that the statement
-** was prepared with.
+** If any parameter has VAR_REPREP_ANY, then expire the statement as well.
 */
 int sqlite3_clear_bindings(sqlite3_stmt *pStmt){
   int i;

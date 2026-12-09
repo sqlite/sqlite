@@ -229,7 +229,14 @@ struct VdbeFrame {
 ** Internally, the vdbe manipulates nearly all SQL values as Mem
 ** structures. Each Mem struct may cache multiple representations (string,
 ** integer etc.) of the same value.
-*/
+**
+** uTemp    This field is used for two completely different things depending
+**          on whether the Mem object is used in Vdbe.aMem[] or Vdbe.aVar[].
+**          In aMem[], uTemp is used for temporary storage by the
+**          OP_MakeRecord.  In aVar[], uTemp is a bitmask used to control
+**          expire-on-bind behavior.
+**
+**     vvvvvvvvvvvvv---- Formerly "Mem". "Mem" is still typedef-ed to this */
 struct sqlite3_value {
   union MemValue {
     double r;           /* Real value used when MEM_Real is set in flags */
@@ -265,7 +272,7 @@ struct sqlite3_value {
 /*
 ** Bits of Mem.uTemp for the parameters in Vdbe.aVar[].  They say whether
 ** or not a new binding for the parameter means that the statement should
-** be reprepared, because the new value might give a better query plan.
+** be reprepared, because the value of the binding affects the query plan.
 ** If uTemp is zero, the binding never causes a reprepare.
 */
 #define VAR_REPREP_ANY    0x01  /* Reprepare after any change to the binding */
