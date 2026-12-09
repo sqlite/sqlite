@@ -1,5 +1,5 @@
-C Fix\sthread-race\sadded\sby\s[22f47cf430]\s(2018-07-26,\sfirst\sreleased\nin\sversion\s3.25.0)\sthat\scan\scause\sa\sPOSIX\sadvisory\slock\sto\sgo\smissing\non\sa\sdatabase\sand\shence\slead\sto\sdatabase\scorruption\sif\sthe\sdatabase\sis\nused\saccessed\sby\smore\sthan\sone\sprocess\sin\saddition\sto\smore\sthan\sone\sthread.\n[bugs:/info/2026-12-08T21:10:50Z|Bug\s2026-12-08T21:10:50Z]
-D 2026-12-09T12:28:14.824
+C Restore\sthe\sfast-path\sfor\sthe\sone-argument\sversion\sof\sround()\sthat\swas\nremoved\sby\sbug-fix\s[439cec35a883ee6f],\sthough\smake\sit\swork\sthis\stime.\n[forum:/info/2026-12-09T11:59:48Z|Forum\spost\s2026-12-09T11:59:48Z]
+D 2026-12-09T14:19:01.445
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -768,7 +768,7 @@ F src/delete.c f3f07c1fb6ac87fac2425d48fd40ecb2f24a4495a9966f5a939668d3576916c8
 F src/expr.c 34e2bb44409e9fe686eaf548a17e315fbb319622df95f4cf11b9a684c91d497f
 F src/fault.c 460f3e55994363812d9d60844b2a6de88826e007
 F src/fkey.c da7d812abc5e5f2988679f968d4a7ef30a6f03e164238b666dbae5f86b5deef1
-F src/func.c e2bf0e45026c9ce7d6bfad944e0f0e5206d6cca20a7e2035e1295f442339e429
+F src/func.c 23442a06783392f8464ecdff8b89ed43ee42254bbce83fff8f469a42c7c02784
 F src/global.c 52d8fae837a309da86d8dd81b35cfcebfebd46fc8a00a0f419e9277a9cf95a72
 F src/hash.c 73934a7f7ab1cb110614a9388cb516893b0cf5b7b69e4fd1a0780ac4ce166be7
 F src/hash.h 46b92795a95bfefb210f52f0c316e9d7cdbcdd7e7fcfb0d8be796d3a5767cddf
@@ -1332,7 +1332,7 @@ F test/fts4umlaut.test fcaca4471de7e78c9d1f7e8976e3e8704d7d8ad979d57a739d00f3f75
 F test/fts4unicode.test 82a9c16b68ba2f358a856226bb2ee02f81583797bc4744061c54401bf1a0f4c9
 F test/fts4upfrom.test f25835162c989dffd5e2ef91ec24c4848cc9973093e2d492d1c7b32afac1b49d
 F test/full.test 6b3c8fb43c6beab6b95438c1675374b95fab245d
-F test/func.test b6b6942b29e1b00120cb4ed00ba8ed8ef561e7ba6ae1c41cc005143c7e6f5bf6
+F test/func.test be7cd6a9466d8ce5db78288ce97d2264ba3baede180aad043a96b92f2bff1656
 F test/func2.test 69f6ae3751b4ec765bdc3b803c0a255aa0f693f28f44805bef03e6b4a3fd242f
 F test/func3.test 6b22dfada95b778d01dba75aa00fa8e6a1fb90d30b859241638e7540edcfb3ca
 F test/func4.test a02e695f62beb31cb092dccf6873ff97543407fff97a5f3ec4da70b5b337bc84
@@ -2330,8 +2330,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P d2761b8ffc21bf74ea4b5f2b5b07e975eb632f4e216cf3404a6d061391ba5b9b
-R 9bb2097fe4548a6d7c9e828e01cf66c2
+P 332c520993112f1bf9a22a1542f4004b86bfdd37da2e5aa219709a7ea0cb0520
+R c7b016ef0c9e0e42ce3c9d8fba8305c1
 U drh
-Z 3568425454b4fd0c968289058f45e2fc
+Z ea44f57326758cd00408bc05ad7243a4
 # Remove this line to create a well-formed Fossil manifest.

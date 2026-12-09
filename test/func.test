@@ -351,6 +351,31 @@ ifcapable floatingpoint {
   do_execsql_test func-4.40 {
     SELECT round(123.456 , 4294967297);
   } {123.456}
+
+  # Values just below one half round down, ties round away from zero,
+  # and negative values that round to zero give +0.0.
+  do_execsql_test func-4.41 {
+    SELECT round(0.49999999999999994), round(-0.49999999999999994),
+           round(2.5), round(-2.5),
+           CAST(round(4503599627370495.5) AS INTEGER),
+           CAST(round(-4503599627370495.5) AS INTEGER);
+  } {0.0 0.0 3.0 -3.0 4503599627370496 -4503599627370496}
+  do_execsql_test func-4.42 {
+    SELECT printf('%.1f', round(-0.25)), printf('%.1f', round(-0.0)),
+           printf('%.1f', round(-0.5));
+  } {0.0 0.0 -1.0}
+
+  # round(X) gives the same result as formatting X with no decimal places.
+  do_execsql_test func-4.43 {
+    WITH RECURSIVE s(value) AS (
+      SELECT -40000 UNION ALL SELECT value+1 FROM s WHERE value<40000
+    )
+    SELECT count(*) FROM s
+     WHERE printf('%!.20e', round(value/8.0))
+        <> printf('%!.20e', CAST(printf('%#!.0f', value/8.0) AS REAL))
+        OR printf('%!.20e', round(value*0.1))
+        <> printf('%!.20e', CAST(printf('%#!.0f', value*0.1) AS REAL));
+  } {0}
 }
 
 # Test the upper() and lower() functions

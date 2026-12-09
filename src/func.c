@@ -509,6 +509,15 @@ static void roundFunc(sqlite3_context *context, int argc, sqlite3_value **argv){
   */
   if( r<-4503599627370496.0 || r>+4503599627370496.0 ){
     /* The value has no fractional part so there is nothing to round */
+  }else if( n==0 ){
+    i64 i = (i64)r;
+    double f = r - (double)i;
+    if( f>=0.5 ){
+      i++;
+    }else if( f<=-0.5 ){
+      i--;
+    }
+    r = (double)i;
   }else{
     zBuf = sqlite3_mprintf("%#!.*f",(int)n,r);
     if( zBuf==0 ){
