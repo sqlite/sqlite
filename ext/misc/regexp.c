@@ -28,6 +28,7 @@
 **     X?      zero or one occurrences of X
 **     X{p,q}  between p and q occurrences of X
 **     X{p,}   p or more occurrences of X
+**     X*?     same as X*.  Likewise X+?, X??, X{p,q}?, and X{p,}?
 **     (X)     match X
 **     X|Y     X or Y
 **     ^X      X occurring at the beginning of the string
@@ -500,6 +501,18 @@ static const char *re_subcompile_re(ReCompiled *p){
   return 0;
 }
 
+/* A quantifier has just been applied to the term that begins at opcode
+** iPrev.  Skip over a "?" that makes the quantifier non-greedy, as in
+** "X*?".  A non-greedy quantifier changes which text is matched but not
+** whether or not there is a match, so "X*?" is the same as "X*" here.
+** Return iPrev, so that a further quantifier, as in "X+*", applies to
+** the whole of "X+" and not only to its last opcode.
+*/
+static int re_end_quantifier(ReCompiled *p, int iPrev){
+  if( rePeek(p)=='?' ) p->sIn.i++;
+  return iPrev;
+}
+
 /* Compile an element of regular expression text (anything that can be
 ** an operand to the "|" operator).  Return NULL on success or a pointer
 ** to the error message if there is a problem.
@@ -540,16 +553,19 @@ static const char *re_subcompile_string(ReCompiled *p){
         if( iPrev<0 ) return "'*' without operand";
         re_insert(p, iPrev, RE_OP_GOTO, p->nState - iPrev + 1);
         re_append(p, RE_OP_FORK, iPrev - p->nState + 1);
+        iStart = re_end_quantifier(p, iPrev);
         break;
       }
       case '+': {
         if( iPrev<0 ) return "'+' without operand";
         re_append(p, RE_OP_FORK, iPrev - p->nState);
+        iStart = re_end_quantifier(p, iPrev);
         break;
       }
       case '?': {
         if( iPrev<0 ) return "'?' without operand";
         re_insert(p, iPrev, RE_OP_FORK, p->nState - iPrev+1);
+        iStart = re_end_quantifier(p, iPrev);
         break;
       }
       case '$': {
@@ -584,6 +600,7 @@ static const char *re_subcompile_string(ReCompiled *p){
         if( c!='}' ) return "unmatched '{'";
         if( !bOpen && n<m ) return "n less than m in '{m,n}'";
         p->sIn.i++;
+        iStart = re_end_quantifier(p, iPrev);
         sz = p->nState - iPrev;
         if( m==0 && bOpen ){
           /* X{0,} is the same as X* */
