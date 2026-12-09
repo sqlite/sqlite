@@ -2206,6 +2206,28 @@ static void initMemArray(Mem *p, int N, sqlite3 *db, u16 flags){
 }
 
 /*
+** Initialize the N bind parameters in p[] to NULL.  This is the same as
+** initMemArray(p,N,db,MEM_Null), except that it also sets Mem.uTemp to
+** zero, so that by default no new binding causes a reprepare.
+*/
+static void initVarArray(Mem *p, int N, sqlite3 *db){
+  assert( db!=0 );
+  if( N>0 ){
+    do{
+      p->flags = MEM_Null;
+      p->db = db;
+      p->szMalloc = 0;
+      p->uTemp = 0;
+#ifdef SQLITE_DEBUG
+      p->pScopyFrom = 0;
+      p->bScopy = 0;
+#endif
+      p++;
+    }while( (--N)>0 );
+  }
+}
+
+/*
 ** Release auxiliary memory held in an array of N Mem elements.
 **
 ** After this routine returns, all Mem elements in the array will still
@@ -2775,14 +2797,12 @@ void sqlite3VdbeMakeReady(
   }else{
     p->nCursor = nCursor;
     p->nVar = (ynVar)nVar;
-    initMemArray(p->aVar, nVar, db, MEM_Null);
-    for(n=0; n<nVar; n++){
-      /* Without the SQL text, the statement cannot be reprepared */
-      if( n<pParse->nVarRep && (pParse->prepFlags & SQLITE_PREPARE_SAVESQL) ){
-        p->aVar[n].uTemp = pParse->aVarRep[n];
-      }else{
-        p->aVar[n].uTemp = 0;
-      }
+    initVarArray(p->aVar, nVar, db);
+    /* Copy the reprepare flags, but only if the SQL text is kept, since
+    ** a statement without its SQL text cannot be reprepared. */
+    if( pParse->nVarRep>0 && (pParse->prepFlags & SQLITE_PREPARE_SAVESQL)!=0 ){
+      int nRep = pParse->nVarRep<nVar ? pParse->nVarRep : nVar;
+      for(n=0; n<nRep; n++) p->aVar[n].uTemp = pParse->aVarRep[n];
     }
     p->nMem = nMem;
     initMemArray(p->aMem, nMem, db, MEM_Undefined);

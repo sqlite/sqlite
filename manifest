@@ -1,5 +1,5 @@
-C Do\snot\stouch\sVdbe.aVar&#91;&#93;\sin\ssqlite3VdbeSetSql(),\swhere\sit\smight\snot\shave\sbeen\ninitialized.
-D 2026-12-09T15:15:30.750
+C Performance\soptimizations\son\sthe\schanges\sof\sthis\sbranch.
+D 2026-12-09T16:15:49.719
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -885,7 +885,7 @@ F src/vdbe.c e09287a15afef8c3fe79e04f94e35114a2ddcb0e15ce9438d3799c96f33bd178
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
 F src/vdbeInt.h 74095bb30339eef8f423707e24b3b84f979c6e6a45d3d1bce2317b23e255c639
 F src/vdbeapi.c de50a4d1c434d8c09e120e4a5d65007af78174a9557d64a3db9b36b726044f63
-F src/vdbeaux.c d5d4464e8c513b39ac7937dd4d8a098fcb5b6d63f872a5cad2ba4d4d1ab62860
+F src/vdbeaux.c cd7c15102ea9a03051963396db2ce0dd0a25f877a96b4114a1ae52514b790968
 F src/vdbeblob.c 7df6c53c2490ab255659e7a2798b714a9e00d128e7124e23135a0a398e3bdef8
 F src/vdbemem.c 4baedb73c1d91f0893084c3a3b00d320931d7306fa9d8e10b1832d3307191470
 F src/vdbesort.c 8b76099c7b6ed09eee8658f62ffdfea88f7e301865231125a4b54b646cbc2a26
@@ -2330,8 +2330,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 5310235264f16333e752e36fe5faa698f18e910cc557fb6ece9d4e99fad5f5f9
-R e1c2c2d810778f2d44d321fb55f16b51
+P f8c2eb8132eca553a2bd358890823527c5a60432d07c63814a8150e41e2bb0e5
+R f503fe255ab3aa14e014f9f4106bfebe
 U drh
-Z 85a66f8149de8e666f125337954dda75
+Z bb6f5a922d5ae20ea2e4ec43c135ca37
 # Remove this line to create a well-formed Fossil manifest.
