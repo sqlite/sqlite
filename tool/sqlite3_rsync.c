@@ -2601,9 +2601,9 @@ static void replicaSide(SQLiteRsync *p){
           ** start of a new transaction from an origin running --continuous.
           ** Refuse it if another connection has written the replica since
           ** that COMMIT, as the pages to come were chosen to fit the
-          ** replica as it was then.  A RESTART or TRUNCATE checkpoint by
-          ** another connection also changes data_version, and is refused
-          ** too: a needless stop, but never a damaged replica. */
+          ** replica as it was then.  A TRUNCATE checkpoint by another
+          ** connection also changes data_version, and is refused too: a
+          ** needless stop, but never a damaged replica. */
           unsigned int iNow = 0;
           runSql(p, "BEGIN IMMEDIATE");
           runSqlReturnUInt(p, &iNow, "PRAGMA replica.data_version");
@@ -3101,6 +3101,12 @@ int main(int argc, char const * const *argv){
       if( ctx.nHashSent==0 && iRetry==0 ){
         pclose2(ctx.pIn, ctx.pOut, childPid);
         continue;
+      }
+      if( ctx.bWatch && ctx.nIn==0 ){
+        /* An origin side built before --continuous existed rejects the
+        ** option and sends nothing.  Its own message names no host. */
+        fprintf(stderr, "the sqlite3_rsync on the ORIGIN host sent nothing;"
+                        " it may be too old for --continuous\n");
       }
       break;
     }

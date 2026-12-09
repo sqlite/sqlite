@@ -363,25 +363,30 @@ do_test 8.4 {
 # The same over a connection to another machine, in both directions.  A
 # stand-in for ssh runs the remote command on this machine.  In 9.3 it
 # also adds "--protocol 2" to the remote replica's command line, so that
-# the replica behaves like one built before --continuous existed.  The
+# the replica behaves like one built before --continuous existed.  In 9.4
+# it turns a remote origin's --continuous into an option that does not
+# exist, as an origin built before --continuous would see it.  The
 # stand-in is a Tcl script, so this is not run on Windows.
 #
 if {$UNIX} {
-  proc make_ssh {file extra} {
+  proc make_ssh {file map} {
     set fd [open $file w]
     puts $fd "#![info nameofexecutable]"
     puts $fd {set i [lsearch -exact $argv --]}
     puts $fd {set cmd [join [lrange $argv [expr {$i+2}] end] " "]}
-    puts $fd [list set extra $extra]
-    puts $fd {set cmd [string map [list " --replica " " --replica $extra "] $cmd]}
-    puts $fd {catch {exec /bin/sh -c $cmd <@ stdin >@ stdout 2>@ stderr}}
+    puts $fd [list set cmd2 [list string map $map]]
+    puts $fd {set cmd [{*}$cmd2 $cmd]}
+    # Exit with a failure if the remote command fails, as ssh does
+    puts $fd {exit [catch {exec /bin/sh -c $cmd <@ stdin >@ stdout 2>@ stderr}]}
     close $fd
     file attributes $file -permissions 0755
   }
   set SSH [rsync_path rsync2-ssh]
   set OLDSSH [rsync_path rsync2-oldssh]
+  set OLDOSSH [rsync_path rsync2-oldossh]
   make_ssh $SSH {}
-  make_ssh $OLDSSH {--protocol 2}
+  make_ssh $OLDSSH {" --replica " " --replica --protocol 2 "}
+  make_ssh $OLDOSSH {" --continuous " " --no-such-option "}
 
   foreach {tn src dst} [list 1 $ODB host:$RDB 2 host:$ODB $RDB] {
     do_test 9.$tn.1 {
@@ -416,7 +421,19 @@ Databases were not synced due to errors}}
     set res [rsync_run $ODB host:$RDB --ssh $OLDSSH --exe $RSYNC]
     list $res [rsync_differ $ODB $RDB]
   } {{0 {}} 0}
-  forcedelete $SSH $OLDSSH
+  do_test 9.4.1 {
+    rsync_delete $RDB
+    set res [rsync_run host:$ODB $RDB -c --ssh $OLDOSSH --exe $RSYNC]
+    list [lindex $res 0] \
+         [string match "*ORIGIN host sent nothing;*too old for --continuous*" \
+             [lindex $res 1]] \
+         [file exists $RDB]
+  } {1 1 0}
+  do_test 9.4.2 {
+    set res [rsync_run host:$ODB $RDB --ssh $OLDOSSH --exe $RSYNC]
+    list $res [rsync_differ $ODB $RDB]
+  } {{0 {}} 0}
+  forcedelete $SSH $OLDSSH $OLDOSSH
 }
 
 #-------------------------------------------------------------------------
