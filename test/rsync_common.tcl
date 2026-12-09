@@ -19,10 +19,29 @@ source $testdir/lock_common.tcl
 # Find the sqlite3_rsync program.  If it has not been built, invoke
 # [finish_test ; return] in the caller's context.
 #
+# sqlite3_rsync takes its file locks at 1 GiB, as any ordinary build
+# does, but tester.tcl moves them to 64 KiB.  Put them back at 1 GiB, so
+# that this process and the testfixture processes it starts see the locks
+# sqlite3_rsync holds, and the other way round.  [rsync_finish_test] puts
+# them back where tester.tcl had them.
+#
 proc test_find_rsync {} {
   set prog [test_find_binary sqlite3_rsync]
   if {$prog==""} { return -code return }
+  if {![capable vtab]} {
+    # sqlite3_rsync needs the sqlite_dbpage virtual table
+    finish_test
+    return -code return
+  }
+  db close
+  sqlite3_test_control_pending_byte 0x40000000
+  sqlite3 db test.db
   return $prog
+}
+proc rsync_finish_test {} {
+  catch {db close}
+  sqlite3_test_control_pending_byte 0x0010000
+  finish_test
 }
 
 # Return the absolute name of file $f in the current directory.

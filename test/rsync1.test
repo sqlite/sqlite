@@ -13,6 +13,8 @@
 # origin and the replica are local files, so the program starts the
 # replica side itself and no ssh is needed.
 #
+# TESTRUNNER: rsync
+#
 set testdir [file dirname $argv0]
 source $testdir/tester.tcl
 source $testdir/rsync_common.tcl
@@ -21,8 +23,8 @@ set testprefix rsync1
 set RSYNC [test_find_rsync]
 db close
 
-set O [rsync_path rsync1-o.db]
-set R [rsync_path rsync1-r.db]
+set ODB [rsync_path rsync1-o.db]
+set RDB [rsync_path rsync1-r.db]
 
 #-------------------------------------------------------------------------
 # Command-line handling.
@@ -43,7 +45,7 @@ do_test 1.5 {
   rsync_run
 } {1 {missing ORIGIN database filename}}
 do_test 1.6 {
-  rsync_run $O
+  rsync_run $ODB
 } {1 {missing REPLICA database filename}}
 do_test 1.7 {
   rsync_run a:x.db b:y.db
@@ -54,97 +56,97 @@ You provided two remote databases.}}
 # A new replica, and then updates to it.
 #
 do_test 2.1 {
-  rsync_make_origin $O 1000
-  rsync_delete $R
-  rsync_run $O $R
+  rsync_make_origin $ODB 1000
+  rsync_delete $RDB
+  rsync_run $ODB $RDB
 } {0 {}}
-do_test 2.2 { rsync_differ $O $R } {0}
-do_test 2.3 { rsync_check $R } {ok}
+do_test 2.2 { rsync_differ $ODB $RDB } {0}
+do_test 2.3 { rsync_check $RDB } {ok}
 do_test 2.4 {
-  sqlite3 db $R
+  sqlite3 db $RDB
   set res [db one {PRAGMA journal_mode}]
   db close
   set res
 } {wal}
 
 do_test 2.5 {
-  sqlite3 db $O
+  sqlite3 db $ODB
   db eval {
     UPDATE t SET v=randomblob(400) WHERE id%10==0;
     INSERT INTO t(k,v) SELECT k, v FROM t WHERE id<=200;
     UPDATE meta SET n=(SELECT count(*) FROM t);
   }
   db close
-  list [expr {[rsync_differ $O $R]>0}] [rsync_run $O $R]
+  list [expr {[rsync_differ $ODB $RDB]>0}] [rsync_run $ODB $RDB]
 } {1 {0 {}}}
-do_test 2.6 { rsync_differ $O $R } {0}
-do_test 2.7 { rsync_check $R } {ok}
+do_test 2.6 { rsync_differ $ODB $RDB } {0}
+do_test 2.7 { rsync_check $RDB } {ok}
 
 # Running it again when nothing has changed sends no pages, except
 # perhaps page 1 once, to bring the file change counter level.
 do_test 2.8 {
-  rsync_run $O $R
-  set res [rsync_run $O $R -vvv]
+  rsync_run $ODB $RDB
+  set res [rsync_run $ODB $RDB -vvv]
   regexp {page updates: (\d+)} [lindex $res 1] all n
   list [lindex $res 0] $n
 } {0 0}
 
 # The origin becomes much smaller.
 do_test 2.9 {
-  sqlite3 db $O
+  sqlite3 db $ODB
   db eval {
     DELETE FROM t WHERE id>100;
     UPDATE meta SET n=(SELECT count(*) FROM t);
     VACUUM;
   }
   db close
-  rsync_run $O $R
+  rsync_run $ODB $RDB
 } {0 {}}
-do_test 2.10 { rsync_differ $O $R } {0}
-do_test 2.11 { rsync_check $R } {ok}
+do_test 2.10 { rsync_differ $ODB $RDB } {0}
+do_test 2.11 { rsync_check $RDB } {ok}
 do_test 2.12 {
-  expr {[file size $R] < 200*1024}
+  expr {[file size $RDB] < 200*1024}
 } {1}
 
 # An existing replica with different content is overwritten.
 do_test 2.13 {
-  sqlite3 db $R
+  sqlite3 db $RDB
   db eval {
     DELETE FROM t;
     INSERT INTO t(k,v) VALUES(1,2);
     UPDATE meta SET n=1;
   }
   db close
-  rsync_run $O $R
+  rsync_run $ODB $RDB
 } {0 {}}
-do_test 2.14 { rsync_differ $O $R } {0}
+do_test 2.14 { rsync_differ $ODB $RDB } {0}
 
 #-------------------------------------------------------------------------
 # An origin that is not in WAL mode.
 #
 do_test 3.1 {
-  rsync_make_origin $O 500 400 0
-  rsync_delete $R
-  rsync_run $O $R
+  rsync_make_origin $ODB 500 400 0
+  rsync_delete $RDB
+  rsync_run $ODB $RDB
 } {0 {}}
-do_test 3.2 { rsync_differ $O $R } {0}
-do_test 3.3 { rsync_check $R } {ok}
+do_test 3.2 { rsync_differ $ODB $RDB } {0}
+do_test 3.3 { rsync_check $RDB } {ok}
 do_test 3.4 {
-  rsync_delete $R
-  rsync_run --wal-only $O $R
+  rsync_delete $RDB
+  rsync_run --wal-only $ODB $RDB
 } {1 {Origin database is not in WAL mode
 Databases were not synced due to errors}}
 
 # A replica in WAL mode stays in WAL mode, even though the origin is not.
 do_test 3.5 {
-  rsync_delete $R
-  sqlite3 db $R
+  rsync_delete $RDB
+  sqlite3 db $RDB
   db eval {PRAGMA journal_mode=WAL; CREATE TABLE x(y);}
   db close
-  rsync_run $O $R
+  rsync_run $ODB $RDB
 } {0 {}}
 do_test 3.6 {
-  sqlite3 db $R
+  sqlite3 db $RDB
   set res [list [db one {PRAGMA journal_mode}] [db one {SELECT n FROM meta}]]
   db close
   set res
@@ -154,15 +156,15 @@ do_test 3.6 {
 # A replica with a different page size is refused.
 #
 do_test 4.1 {
-  rsync_make_origin $O 100
-  rsync_delete $R
-  sqlite3 db $R
+  rsync_make_origin $ODB 100
+  rsync_delete $RDB
+  sqlite3 db $RDB
   db eval {PRAGMA page_size=8192; CREATE TABLE x(y);}
   db close
-  lindex [rsync_run $O $R] 0
+  lindex [rsync_run $ODB $RDB] 0
 } {1}
 do_test 4.2 {
-  sqlite3 db $R
+  sqlite3 db $RDB
   set res [db one {SELECT name FROM sqlite_schema}]
   db close
   set res
@@ -173,8 +175,8 @@ do_test 4.2 {
 #
 foreach {tn enc} {1 UTF-16le 2 UTF-16be} {
   do_test 5.$tn.1 {
-    rsync_delete $O $R
-    sqlite3 db $O
+    rsync_delete $ODB $RDB
+    sqlite3 db $ODB
     db eval "PRAGMA encoding='$enc'"
     db eval {
       PRAGMA journal_mode=WAL;
@@ -184,11 +186,11 @@ foreach {tn enc} {1 UTF-16le 2 UTF-16be} {
       INSERT INTO meta VALUES(2,0);
     }
     db close
-    rsync_run $O $R
+    rsync_run $ODB $RDB
   } {0 {}}
-  do_test 5.$tn.2 { rsync_differ $O $R } {0}
+  do_test 5.$tn.2 { rsync_differ $ODB $RDB } {0}
   do_test 5.$tn.3 {
-    sqlite3 db $R
+    sqlite3 db $RDB
     set res [db eval {PRAGMA encoding; SELECT v FROM t ORDER BY id}]
     db close
     set res
@@ -200,64 +202,59 @@ foreach {tn enc} {1 UTF-16le 2 UTF-16be} {
 # a copy of the origin as it was at some moment.
 #
 do_test 6.1 {
-  rsync_make_origin $O 3000 800
-  rsync_delete $R
-  rsync_spawn w1 rsync_writer $O 3 61 0
+  rsync_make_origin $ODB 3000 800
+  rsync_delete $RDB
+  rsync_spawn w1 rsync_writer $ODB 3 61 0
   rsync_sleep 200
-  set res [rsync_run $O $R]
+  set res [rsync_run $ODB $RDB]
   rsync_spawn_wait
   set res
 } {0 {}}
-do_test 6.2 { rsync_check $R } {ok}
+do_test 6.2 { rsync_check $RDB } {ok}
 do_test 6.2.1 { expr {[lindex $rsync_result(w1) 0]>0} } {1}
 do_test 6.3 {
-  rsync_run $O $R
-  rsync_differ $O $R
+  rsync_run $ODB $RDB
+  rsync_differ $ODB $RDB
 } {0}
 
 #-------------------------------------------------------------------------
 # Another connection holds the origin locked when sqlite3_rsync starts,
 # and lets it go a moment later.  sqlite3_rsync must wait for the lock
 # rather than fail at once.  A rollback-journal origin is used, as there
-# a writer's EXCLUSIVE lock keeps readers out.  tester.tcl moves the lock
-# bytes, so they are put back where sqlite3_rsync looks for them.
+# a writer's EXCLUSIVE lock keeps readers out.
 #
 do_test 7.1 {
-  rsync_make_origin $O 100 400 0
-  rsync_delete $R
-  sqlite3_test_control_pending_byte 0x40000000
-  sqlite3 db $O
+  rsync_make_origin $ODB 100 400 0
+  rsync_delete $RDB
+  sqlite3 db $ODB
   db eval {BEGIN EXCLUSIVE; UPDATE meta SET ts=1}
-  set chan [rsync_start $O $R]
+  set chan [rsync_start $ODB $RDB]
   rsync_sleep 1000
   set res [rsync_running $chan]
   db eval COMMIT
   db close
-  sqlite3_test_control_pending_byte 0x0010000
   lappend res [rsync_finish $chan] $rsync_lastout
 } {1 0 {}}
-do_test 7.2 { rsync_differ $O $R } {0}
-do_test 7.3 { rsync_check $R } {ok}
+do_test 7.2 { rsync_differ $ODB $RDB } {0}
+do_test 7.3 { rsync_check $RDB } {ok}
 
 # Likewise for a reader of a rollback-journal replica, whose shared lock
 # keeps the replica side from committing until it lets go.
 #
 do_test 7.4 {
-  sqlite3 db $O
+  sqlite3 db $ODB
   db eval {UPDATE meta SET ts=2}
   db close
-  sqlite3_test_control_pending_byte 0x40000000
-  sqlite3 db $R
+  sqlite3 db $RDB
   db eval {BEGIN; SELECT count(*) FROM t}
-  set chan [rsync_start $O $R]
+  set chan [rsync_start $ODB $RDB]
   rsync_sleep 1000
   set res [rsync_running $chan]
   db eval COMMIT
   db close
-  sqlite3_test_control_pending_byte 0x0010000
   lappend res [rsync_finish $chan] $rsync_lastout
 } {1 0 {}}
-do_test 7.5 { rsync_differ $O $R } {0}
+do_test 7.5 { rsync_differ $ODB $RDB } {0}
 
-rsync_delete $O $R
-finish_test
+rsync_delete $ODB $RDB
+rsync_finish_test

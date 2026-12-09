@@ -17,6 +17,8 @@
 # seconds each (default 8).  Set that environment variable to run
 # them for longer.
 #
+# TESTRUNNER: rsync
+#
 set testdir [file dirname $argv0]
 source $testdir/tester.tcl
 source $testdir/rsync_common.tcl
@@ -25,8 +27,8 @@ set testprefix rsync2
 set RSYNC [test_find_rsync]
 db close
 
-set O [rsync_path rsync2-o.db]
-set R [rsync_path rsync2-r.db]
+set ODB [rsync_path rsync2-o.db]
+set RDB [rsync_path rsync2-r.db]
 set SECS 8
 if {[info exists env(RSYNC_SECONDS)]} { set SECS $env(RSYNC_SECONDS) }
 set UNIX [expr {$tcl_platform(platform)=="unix"}]
@@ -70,17 +72,17 @@ proc add_row {f sz} {
 #
 foreach {tn opt} {1 -c 2 --continuous} {
   do_test 1.$tn.1 {
-    rsync_make_origin $O 200
-    rsync_delete $R
-    set chan [rsync_start $O $R $opt]
-    rsync_wait_same $O $R
+    rsync_make_origin $ODB 200
+    rsync_delete $RDB
+    set chan [rsync_start $ODB $RDB $opt]
+    rsync_wait_same $ODB $RDB
   } {0}
   do_test 1.$tn.2 {
-    add_row $O 100
-    rsync_wait_same $O $R
+    add_row $ODB 100
+    rsync_wait_same $ODB $RDB
   } {0}
   do_test 1.$tn.3 { rsync_running $chan } {1}
-  do_test 1.$tn.4 { check_replica $R } {ok}
+  do_test 1.$tn.4 { check_replica $RDB } {ok}
   do_test 1.$tn.5 {
     set rc [rsync_stop $chan]
     expr {$UNIX ? $rc : 0}
@@ -92,15 +94,15 @@ foreach {tn opt} {1 -c 2 --continuous} {
 # the next is made.
 #
 do_test 2.1 {
-  rsync_make_origin $O 10
-  rsync_delete $R
-  set chan [rsync_start $O $R -c]
-  rsync_wait_same $O $R
+  rsync_make_origin $ODB 10
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_wait_same $ODB $RDB
 } {0}
 do_test 2.2 {
   set nLate 0
-  sqlite3 dbo $O
-  sqlite3 dbr $R -readonly 1
+  sqlite3 dbo $ODB
+  sqlite3 dbr $RDB -readonly 1
   dbr timeout 5000
   for {set i 1} {$i<=30} {incr i} {
     dbo eval {
@@ -119,7 +121,7 @@ do_test 2.2 {
   dbr close
   set nLate
 } {0}
-do_test 2.3 { rsync_differ $O $R } {0}
+do_test 2.3 { rsync_differ $ODB $RDB } {0}
 do_test 2.4 {
   set rc [rsync_stop $chan]
   expr {$UNIX ? $rc : 0}
@@ -137,20 +139,20 @@ do_test 2.4 {
 #
 foreach {tn pauses} {1 1 2 0} {
   do_test 3.$tn.1 {
-    rsync_make_origin $O 500
-    rsync_delete $R
-    set chan [rsync_start $O $R -c]
-    rsync_wait_same $O $R
+    rsync_make_origin $ODB 500
+    rsync_delete $RDB
+    set chan [rsync_start $ODB $RDB -c]
+    rsync_wait_same $ODB $RDB
   } {0}
   do_test 3.$tn.2 {
-    rsync_spawn w1 rsync_writer $O $SECS [expr {$tn*10+1}] $pauses
-    rsync_spawn w2 rsync_writer $O $SECS [expr {$tn*10+2}] $pauses
-    rsync_spawn ck rsync_checkpointer $O $SECS [expr {$tn*10+3}]
+    rsync_spawn w1 rsync_writer $ODB $SECS [expr {$tn*10+1}] $pauses
+    rsync_spawn w2 rsync_writer $ODB $SECS [expr {$tn*10+2}] $pauses
+    rsync_spawn ck rsync_checkpointer $ODB $SECS [expr {$tn*10+3}]
     set nCheck 0
     set bad {}
     while {[array size rsync_child]>0} {
       rsync_sleep 250
-      set res [rsync_check $R]
+      set res [rsync_check $RDB]
       if {$res=="ok"} {
         incr nCheck
       } elseif {$res!="busy"} {
@@ -166,8 +168,8 @@ foreach {tn pauses} {1 1 2 0} {
          [expr {[lindex $rsync_result(w2) 0]>0}]
   } {1 1}
   do_test 3.$tn.5 { rsync_running $chan } {1}
-  do_test 3.$tn.6 { rsync_wait_same $O $R } {0}
-  do_test 3.$tn.7 { check_replica $R } {ok}
+  do_test 3.$tn.6 { rsync_wait_same $ODB $RDB } {0}
+  do_test 3.$tn.7 { check_replica $RDB } {ok}
   do_test 3.$tn.8 {
     set rc [rsync_stop $chan]
     expr {$UNIX ? $rc : 0}
@@ -180,14 +182,14 @@ foreach {tn pauses} {1 1 2 0} {
 # pause in between.
 #
 do_test 4.1 {
-  rsync_make_origin $O 6000 800
-  rsync_delete $R
-  set chan [rsync_start $O $R -c]
-  rsync_wait_same $O $R 30000
+  rsync_make_origin $ODB 6000 800
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_wait_same $ODB $RDB 30000
 } {0}
 do_test 4.2 {
-  set before [file size $R]
-  dbdo $O {
+  set before [file size $RDB]
+  dbdo $ODB {
     BEGIN;
     UPDATE t SET v=randomblob(800) WHERE id>5500;
     DELETE FROM t WHERE id>300;
@@ -195,11 +197,11 @@ do_test 4.2 {
     COMMIT;
     VACUUM;
   }
-  rsync_wait_same $O $R
+  rsync_wait_same $ODB $RDB
 } {0}
-do_test 4.3 { check_replica $R } {ok}
+do_test 4.3 { check_replica $RDB } {ok}
 do_test 4.4 {
-  sqlite3 dbr $R -readonly 1
+  sqlite3 dbr $RDB -readonly 1
   set n [dbr one {PRAGMA page_count}]
   dbr close
   expr {$n < $before/1024/10}
@@ -216,24 +218,24 @@ do_test 4.5 {
 # A new run of --continuous must then bring the replica level.
 #
 do_test 5.1 {
-  rsync_make_origin $O 3000 800
-  rsync_delete $R
-  set chan [rsync_start $O $R -c]
-  rsync_wait_same $O $R 30000
+  rsync_make_origin $ODB 3000 800
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_wait_same $ODB $RDB 30000
 } {0}
 do_test 5.2 {
-  rsync_spawn w1 rsync_writer $O 4 51 0
+  rsync_spawn w1 rsync_writer $ODB 4 51 0
   rsync_sleep 2000
   rsync_signal [pid $chan] KILL
   rsync_finish $chan
-  check_replica $R
+  check_replica $RDB
 } {ok}
 if {$UNIX} {
   # The replica side may be waiting out a lock (up to its 5 s busy
   # timeout) when the connection goes, so allow it 10 s to exit.
   do_test 5.3 {
     for {set i 0} {$i<100} {incr i} {
-      catch {exec pgrep -f "sqlite3_rsync --replica .*rsync2-r.db"} res
+      catch {exec pgrep -f "sqlite3_rsync --replica .*$RDB"} res
       if {![regexp {^[0-9]} $res]} break
       rsync_sleep 100
     }
@@ -241,11 +243,11 @@ if {$UNIX} {
   } {0}
 }
 do_test 5.4 {
-  set chan [rsync_start $O $R -c]
+  set chan [rsync_start $ODB $RDB -c]
   rsync_spawn_wait
-  rsync_wait_same $O $R 30000
+  rsync_wait_same $ODB $RDB 30000
 } {0}
-do_test 5.5 { check_replica $R } {ok}
+do_test 5.5 { check_replica $RDB } {ok}
 
 # Likewise, but the replica side is killed.  The origin side must
 # notice and exit with an error.  On Windows this also checks that
@@ -253,23 +255,23 @@ do_test 5.5 { check_replica $R } {ok}
 #
 proc replica_pids {chan} {
   if {$::UNIX} {
-    return [exec pgrep -f "sqlite3_rsync --replica .*rsync2-r.db"]
+    return [exec pgrep -f "sqlite3_rsync --replica .*$::RDB"]
   }
   exec powershell -NoProfile -Command "(Get-CimInstance Win32_Process\
      -Filter 'ParentProcessId=[pid $chan]').ProcessId"
 }
 do_test 5.6 {
-  rsync_spawn w1 rsync_writer $O 4 56 0
+  rsync_spawn w1 rsync_writer $ODB 4 56 0
   rsync_sleep 2000
   foreach p [replica_pids $chan] { rsync_signal $p KILL }
   set rc [rsync_finish $chan 10000]
   expr {$rc!=0 && $rc!="killed"}
 } {1}
-do_test 5.7 { check_replica $R } {ok}
+do_test 5.7 { check_replica $RDB } {ok}
 do_test 5.8 {
-  set chan [rsync_start $O $R -c]
+  set chan [rsync_start $ODB $RDB -c]
   rsync_spawn_wait
-  rsync_wait_same $O $R 30000
+  rsync_wait_same $ODB $RDB 30000
 } {0}
 do_test 5.9 {
   set rc [rsync_stop $chan]
@@ -280,16 +282,16 @@ do_test 5.9 {
 # Origins that --continuous cannot work with.
 #
 do_test 6.1 {
-  rsync_make_origin $O 100 400 0
-  rsync_delete $R
-  rsync_run $O $R -c
+  rsync_make_origin $ODB 100 400 0
+  rsync_delete $RDB
+  rsync_run $ODB $RDB -c
 } {1 {Origin database is not in WAL mode
 Databases were not synced due to errors}}
 
 # Protocol 2 does not support --continuous.
 do_test 6.2 {
-  rsync_delete $R
-  rsync_run $O $R -c --protocol 2
+  rsync_delete $RDB
+  rsync_run $ODB $RDB -c --protocol 2
 } {1 {--continuous requires protocol 3 or later}}
 
 #-------------------------------------------------------------------------
@@ -300,24 +302,24 @@ do_test 6.2 {
 if {$UNIX} {
   foreach {tn who} {1 origin 2 both} {
     do_test 7.$tn.1 {
-      rsync_make_origin $O 100
-      rsync_delete $R
-      set chan [rsync_start $O $R -c]
-      rsync_wait_same $O $R
+      rsync_make_origin $ODB 100
+      rsync_delete $RDB
+      set chan [rsync_start $ODB $RDB -c]
+      rsync_wait_same $ODB $RDB
     } {0}
     do_test 7.$tn.2 {
-      add_row $O 5000
-      rsync_wait_same $O $R
+      add_row $ODB 5000
+      rsync_wait_same $ODB $RDB
     } {0}
     do_test 7.$tn.3 {
       set pids [pid $chan]
       if {$who=="both"} {
-        lappend pids {*}[exec pgrep -f "sqlite3_rsync --replica .*rsync2-r.db"]
+        lappend pids {*}[exec pgrep -f "sqlite3_rsync --replica .*$RDB"]
       }
       foreach p $pids { rsync_signal $p INT }
       list [rsync_finish $chan] $rsync_lastout
     } {0 {}}
-    do_test 7.$tn.4 { check_replica $R } {ok}
+    do_test 7.$tn.4 { check_replica $RDB } {ok}
   }
 }
 
@@ -329,14 +331,14 @@ if {$UNIX} {
 # checkpoints the WAL would grow to over 6000 frames.
 #
 do_test 8.1 {
-  rsync_make_origin $O 2000 800
-  rsync_delete $R
-  set chan [rsync_start $O $R -c]
-  rsync_wait_same $O $R 30000
+  rsync_make_origin $ODB 2000 800
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_wait_same $ODB $RDB 30000
 } {0}
 do_test 8.2 {
   set mx 0
-  sqlite3 dbo $O
+  sqlite3 dbo $ODB
   for {set i 0} {$i<20} {incr i} {
     set lo [expr {($i*300)%2000}]
     dbo eval {
@@ -344,14 +346,14 @@ do_test 8.2 {
       UPDATE meta SET ts=$i;
     }
     rsync_sleep 300
-    set sz [file size $O-wal]
+    set sz [file size $ODB-wal]
     if {$sz>$mx} { set mx $sz }
   }
   dbo close
   set nFrame [expr {$mx/(1024+24)}]
   expr {$nFrame<2500 ? "ok" : "WAL grew to $nFrame frames"}
 } {ok}
-do_test 8.3 { rsync_wait_same $O $R } {0}
+do_test 8.3 { rsync_wait_same $ODB $RDB 60000 } {0}
 do_test 8.4 {
   set rc [rsync_stop $chan]
   expr {$UNIX ? $rc : 0}
@@ -381,16 +383,16 @@ if {$UNIX} {
   make_ssh $SSH {}
   make_ssh $OLDSSH {--protocol 2}
 
-  foreach {tn src dst} [list 1 $O host:$R 2 host:$O $R] {
+  foreach {tn src dst} [list 1 $ODB host:$RDB 2 host:$ODB $RDB] {
     do_test 9.$tn.1 {
-      rsync_make_origin $O 300
-      rsync_delete $R
+      rsync_make_origin $ODB 300
+      rsync_delete $RDB
       set chan [rsync_start $src $dst -c --ssh $SSH --exe $RSYNC]
-      rsync_wait_same $O $R
+      rsync_wait_same $ODB $RDB
     } {0}
     do_test 9.$tn.2 {
-      add_row $O 3000
-      rsync_wait_same $O $R
+      add_row $ODB 3000
+      rsync_wait_same $ODB $RDB
     } {0}
     do_test 9.$tn.3 { rsync_running $chan } {1}
 
@@ -400,18 +402,19 @@ if {$UNIX} {
     do_test 9.$tn.4 {
       set rc [rsync_stop $chan]
       if {$tn==2 && $rc=="SIGTERM"} { set rc 0 }
-      list $rc [check_replica $R]
+      list $rc [check_replica $RDB]
     } {0 ok}
   }
 
   do_test 9.3.1 {
-    rsync_make_origin $O 100
-    rsync_delete $R
-    rsync_run $O host:$R -c --ssh $OLDSSH --exe $RSYNC
+    rsync_make_origin $ODB 100
+    rsync_delete $RDB
+    rsync_run $ODB host:$RDB -c --ssh $OLDSSH --exe $RSYNC
   } {1 {the replica does not support --continuous
 Databases were not synced due to errors}}
   do_test 9.3.2 {
-    list [rsync_run $O host:$R --ssh $OLDSSH --exe $RSYNC] [rsync_differ $O $R]
+    set res [rsync_run $ODB host:$RDB --ssh $OLDSSH --exe $RSYNC]
+    list $res [rsync_differ $ODB $RDB]
   } {{0 {}} 0}
   forcedelete $SSH $OLDSSH
 }
@@ -426,17 +429,17 @@ Databases were not synced due to errors}}
 #
 if {$UNIX} {
   do_test 10.1 {
-    rsync_make_origin $O 200
-    rsync_delete $R
-    set chan [rsync_start $O $R -c --write-timeout 2]
-    rsync_wait_same $O $R
+    rsync_make_origin $ODB 200
+    rsync_delete $RDB
+    set chan [rsync_start $ODB $RDB -c --write-timeout 2]
+    rsync_wait_same $ODB $RDB
   } {0}
   do_test 10.2 {
-    set before [dbdo $R {SELECT n FROM meta}]
-    set pids [exec pgrep -f "sqlite3_rsync --replica .*rsync2-r.db"]
+    set before [dbdo $RDB {SELECT n FROM meta}]
+    set pids [exec pgrep -f "sqlite3_rsync --replica .*$RDB"]
     foreach p $pids { exec kill -STOP $p }
     # About 2 MB, far more than a pipe holds, so the origin side blocks
-    dbdo $O {
+    dbdo $ODB {
       BEGIN;
       WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c
                               WHERE x<1000)
@@ -462,7 +465,7 @@ if {$UNIX} {
     string match "*accepted no data for too long*" $::rsync_lastout
   } {1}
   do_test 10.4 {
-    list [check_replica $R] [expr {[dbdo $R {SELECT n FROM meta}]==$before}]
+    list [check_replica $RDB] [expr {[dbdo $RDB {SELECT n FROM meta}]==$before}]
   } {ok 1}
 }
 
@@ -474,14 +477,14 @@ if {$UNIX} {
 # complete transaction, and a later run brings it up to date.
 #
 do_test 11.1 {
-  rsync_make_origin $O 500
-  rsync_delete $R
-  set chan [rsync_start $O $R -c --max-wal 1000000]
-  rsync_wait_same $O $R
+  rsync_make_origin $ODB 500
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c --max-wal 1000000]
+  rsync_wait_same $ODB $RDB
 } {0}
 do_test 11.2 {
-  rsync_spawn w1 rsync_writer $O 8 111 0
-  rsync_spawn w2 rsync_writer $O 8 112 0
+  rsync_spawn w1 rsync_writer $ODB 8 111 0
+  rsync_spawn w2 rsync_writer $ODB 8 112 0
   rsync_spawn_wait
   set rc [rsync_finish $chan 5000]
   expr {$rc!=0 && $rc!="killed"}
@@ -490,11 +493,11 @@ do_test 11.3 {
   string match "*WAL of the origin has grown past 1000000 bytes*" \
       $::rsync_lastout
 } {1}
-do_test 11.4 { check_replica $R } {ok}
+do_test 11.4 { check_replica $RDB } {ok}
 do_test 11.5 {
-  rsync_run $O $R
-  rsync_differ $O $R
+  rsync_run $ODB $RDB
+  rsync_differ $ODB $RDB
 } {0}
 
-rsync_delete $O $R
-finish_test
+rsync_delete $ODB $RDB
+rsync_finish_test

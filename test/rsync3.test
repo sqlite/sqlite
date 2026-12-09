@@ -15,6 +15,8 @@
 # for testing only, makes the origin fail once it has sent N pages.
 # The replica side must also refuse a malformed conversation.
 #
+# TESTRUNNER: rsync
+#
 set testdir [file dirname $argv0]
 source $testdir/tester.tcl
 source $testdir/rsync_common.tcl
@@ -23,8 +25,8 @@ set testprefix rsync3
 set RSYNC [test_find_rsync]
 db close
 
-set O [rsync_path rsync3-o.db]
-set R [rsync_path rsync3-r.db]
+set ODB [rsync_path rsync3-o.db]
+set RDB [rsync_path rsync3-r.db]
 
 # Return the value of meta.n in database $f, or an error message.
 #
@@ -56,11 +58,11 @@ proc add_rows {f n} {
 # Command-line handling of --fault-after.
 #
 do_test 1.1 {
-  rsync_run --fault-after 0 $O $R
+  rsync_run --fault-after 0 $ODB $RDB
 } {1 {invalid argument to --fault-after}}
 do_test 1.2 {
   # Passed on to a remote origin
-  set res [rsync_run --dry-run --fault-after 7 host:$O $R]
+  set res [rsync_run --dry-run --fault-after 7 host:$ODB $RDB]
   list [lindex $res 0] [string match {*--origin*--fault-after 7*} $res]
 } {0 1}
 
@@ -69,22 +71,22 @@ do_test 1.2 {
 # The replica keeps its old content, and a second run puts it right.
 #
 do_test 2.1 {
-  rsync_make_origin $O 300
-  rsync_delete $R
-  rsync_run $O $R
+  rsync_make_origin $ODB 300
+  rsync_delete $RDB
+  rsync_run $ODB $RDB
 } {0 {}}
 do_test 2.2 {
-  add_rows $O 200
-  set ::before [meta_n $R]
-  set res [rsync_run --fault-after 2 $O $R]
+  add_rows $ODB 200
+  set ::before [meta_n $RDB]
+  set res [rsync_run --fault-after 2 $ODB $RDB]
   list [lindex $res 0] [string match {*simulated failure*} $res]
 } {1 1}
-do_test 2.3 { rsync_check $R } {ok}
-do_test 2.4 { expr {[meta_n $R]==$::before} } {1}
-do_test 2.5 { expr {[rsync_differ $O $R]>0} } {1}
+do_test 2.3 { rsync_check $RDB } {ok}
+do_test 2.4 { expr {[meta_n $RDB]==$::before} } {1}
+do_test 2.5 { expr {[rsync_differ $ODB $RDB]>0} } {1}
 do_test 2.6 {
-  rsync_run $O $R
-  list [rsync_differ $O $R] [rsync_check $R]
+  rsync_run $ODB $RDB
+  list [rsync_differ $ODB $RDB] [rsync_check $RDB]
 } {0 ok}
 
 #-------------------------------------------------------------------------
@@ -93,22 +95,22 @@ do_test 2.6 {
 # transaction that it received whole.
 #
 do_test 3.1 {
-  rsync_make_origin $O 300
-  rsync_delete $R
-  rsync_run $O $R
-  set ::before [meta_n $R]
-  set chan [rsync_start --fault-after 5 -c $O $R]
+  rsync_make_origin $ODB 300
+  rsync_delete $RDB
+  rsync_run $ODB $RDB
+  set ::before [meta_n $RDB]
+  set chan [rsync_start --fault-after 5 -c $ODB $RDB]
   rsync_sleep 500
-  add_rows $O 200
+  add_rows $ODB 200
   set rc [rsync_finish $chan 20000]
   list [expr {$rc ne "0" && $rc ne "killed"}] \
        [string match {*simulated failure*} $::rsync_lastout]
 } {1 1}
-do_test 3.2 { rsync_check $R } {ok}
-do_test 3.3 { expr {[meta_n $R]==$::before} } {1}
+do_test 3.2 { rsync_check $RDB } {ok}
+do_test 3.3 { expr {[meta_n $RDB]==$::before} } {1}
 do_test 3.4 {
-  rsync_run $O $R
-  list [rsync_differ $O $R] [rsync_check $R]
+  rsync_run $ODB $RDB
+  list [rsync_differ $ODB $RDB] [rsync_check $RDB]
 } {0 ok}
 
 #-------------------------------------------------------------------------
@@ -119,10 +121,11 @@ do_test 3.4 {
 # return everything that it writes.
 #
 proc replica_given {data} {
-  set chan [open [list | $::RSYNC --replica $::O $::R 2>@1] r+]
+  set chan [open [list | $::RSYNC --replica $::ODB $::RDB 2>@1] r+]
   fconfigure $chan -translation binary -buffering none
-  puts -nonewline $chan $data
-  close $chan write
+  # The other side may exit before it has read all of $data
+  catch {puts -nonewline $chan $data}
+  catch {close $chan write}
   set out [read $chan]
   catch {close $chan}
   return $out
@@ -130,15 +133,15 @@ proc replica_given {data} {
 
 do_test 4.1 {
   # ORIGIN_PAGE (0x44) for page 1, before any ORIGIN_BEGIN
-  rsync_delete $R
+  rsync_delete $RDB
   set out [replica_given [binary format cI 0x44 1][string repeat \0 4096]]
   list [string match {*ORIGIN_PAGE received before ORIGIN_BEGIN*} $out] \
-       [file exists $R]
+       [file exists $RDB]
 } {1 0}
 do_test 4.2 {
   # A message type that does not exist
   set out [replica_given [binary format c 0x7f]]
-  list [string match {*Unknown message 0x7f*} $out] [file exists $R]
+  list [string match {*Unknown message 0x7f*} $out] [file exists $RDB]
 } {1 0}
 do_test 4.3 {
   # ORIGIN_MSG (0x46) with 70000 bytes of text, then an unknown message
@@ -155,7 +158,7 @@ do_test 4.4 {
   # ends after 10 bytes.  No large allocation is attempted.
   set out [replica_given [binary format cI 0x43 0xffffffff][string repeat x 10]]
   list [string match {*ERROR: xxxxxxxxxx (truncated)*} $out] \
-       [string match {*out-of-memory*} $out] [file exists $R]
+       [string match {*out-of-memory*} $out] [file exists $RDB]
 } {1 0 0}
 do_test 4.5 {
   # Control characters in a message are not passed to the terminal
@@ -178,8 +181,8 @@ do_test 4.7 {
 } {1}
 do_test 4.8 {
   # The same for an empty REPLICA_MSG (0x66) given to the origin side
-  rsync_make_origin $O 10 400
-  set chan [open [list | $::RSYNC --origin $::O $::R 2>@1] r+]
+  rsync_make_origin $ODB 10 400
+  set chan [open [list | $::RSYNC --origin $::ODB $::RDB 2>@1] r+]
   fconfigure $chan -translation binary -buffering none
   puts -nonewline $chan [binary format cIc 0x66 0 0x7f]
   close $chan write
@@ -198,10 +201,11 @@ do_test 4.8 {
 # "done", or "timeout" if it had to be killed after $ms milliseconds.
 #
 proc origin_given {data ms} {
-  set chan [open [list | $::RSYNC --origin $::O $::R 2>@1] r+]
+  set chan [open [list | $::RSYNC --origin $::ODB $::RDB 2>@1] r+]
   fconfigure $chan -translation binary -buffering none
-  puts -nonewline $chan $data
-  close $chan write
+  # The other side may exit before it has read all of $data
+  catch {puts -nonewline $chan $data}
+  catch {close $chan write}
   fconfigure $chan -blocking 0
   set end [expr {[rsync_ms]+$ms}]
   set res timeout
@@ -216,12 +220,12 @@ proc origin_given {data ms} {
   return $res
 }
 do_test 5.1 {
-  rsync_make_origin $O 100 400
+  rsync_make_origin $ODB 100 400
   # REPLICA_CONFIG (0x67) 1 0xffffffff, REPLICA_HASH (0x64), REPLICA_END
   set data [binary format cIIc 0x67 1 0xffffffff 0x64]
   append data [string repeat \0 20] [binary format c 0x63]
   origin_given $data 10000
 } {done}
 
-rsync_delete $O $R
-finish_test
+rsync_delete $ODB $RDB
+rsync_finish_test
