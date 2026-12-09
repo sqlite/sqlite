@@ -3930,6 +3930,11 @@ static int winFetch(sqlite3_file *fd, i64 iOff, int nAmt, void **pp){
       pFd->nFetchOut++;
     }
   }
+#else
+  UNUSED_PARAMETER(fd);
+  UNUSED_PARAMETER(iOff);
+  UNUSED_PARAMETER(nAmt);
+  UNUSED_PARAMETER(pp);
 #endif
 
   OSTRACE(("FETCH pid=%lu, pFile=%p, pp=%p, *pp=%p, rc=SQLITE_OK\n",
@@ -3973,6 +3978,10 @@ static int winUnfetch(sqlite3_file *fd, i64 iOff, void *p){
   }
 
   assert( pFd->nFetchOut>=0 );
+#else
+  UNUSED_PARAMETER(fd);
+  UNUSED_PARAMETER(iOff);
+  UNUSED_PARAMETER(p);
 #endif
 
   OSTRACE(("UNFETCH pid=%lu, pFile=%p, rc=SQLITE_OK\n",
@@ -4875,7 +4884,7 @@ static int winFullPathnameNoMutex(
 
             if( rc==SQLITE_OK ){
               nByte = cygReadlink(zIn, zDel, nFull-1);
-              if( nByte ==(DWORD)-1 ){
+              if( nByte==(int)(DWORD)-1 ){
                 rc = winLogError(SQLITE_CANTOPEN_BKPT, (DWORD)cygErrno,
                                  "readlink", zIn);
               }else{

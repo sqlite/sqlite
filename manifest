@@ -1,5 +1,5 @@
-C Various\sCygwin\sfixes\sand\scleanups\sfrom\sJan\sNijtmans:\s(1)\sfix\sbuild\sfor\sgcc\s<\s11.\s(2)\sheader\sand\sptrdiff_t\sportability\stweaks.\s(3)\srename\sCygwin-specific\sosXyz\ssymbols\sto\scygXyz\sto\savoid\san\sosReadlink\sname\scollision\sand\sprovide\smore\sclarity.\sFixes\sthe\swalsetlk\stest\sand\sdoes\snot\sfail\sany\swhich\strunk\salso\sdoes\snot\sfail.
-D 2026-12-09T15:02:18.103
+C Add\sa\sfew\sUNUSED_PARAMETER()\sentries\sfor\smsys\sbuilds.\sSquelch\sa\ssigned-vs-unsigned\scomparison\swarning.
+D 2026-12-09T15:30:07.003
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -800,7 +800,7 @@ F src/os_common.h 6c0eb8dd40ef3e12fe585a13e709710267a258e2c8dd1c40b1948a1d14582e
 F src/os_kv.c f71e1d2a356a82a9408d6940d599bbcd4290cd1fb582d37552c01b070ee91dab
 F src/os_setup.h 8efc64eda6a6c2f221387eefc2e7e45fd5a3d5c8337a7a83519ba4fbd2957ae2
 F src/os_unix.c 086a30642d3c83790e1d8462b9831ffed7140c50a11e76b75606e5031347f44c
-F src/os_win.c 39edab951bbf17c8a2f1da0b76dbd4e15b2576107f1db7599ab832b596d73109
+F src/os_win.c fed2d8891c559feb141d39d3bcdd2dfffbf899b3f9ac1ef284edf64b0954a990
 F src/os_win.h bc7792c60f1d990f651b6bc9e2f417738f49586de7b06ab64644c48fb653f352
 F src/pager.c f99cc8a0e86bb63ea9527e8c06951ebdea8eae80259e194b6d36675dfa085be5
 F src/pager.h 53cabc1fd881a9c078eab7db6c233bc0ed29d8938fc05585f0e75e80d905d308
@@ -2330,9 +2330,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 333598543683b600d423b444151ac22a58d703497c8db3ff8cbe49828c479be1 241dcb1cab0a377e2e68d551791c6b6363776fbdcf39d3a8bea6d5db8adc5280
-R de39dd5bde550fcb50f2bad5937970b2
-T +closed 241dcb1cab0a377e2e68d551791c6b6363776fbdcf39d3a8bea6d5db8adc5280 Closed\sby\sintegrate-merge.
+P 2b40b6a8170369df5c3cf49c3e02a918caace238746a7d8d9d80c3d12306c24e
+R 24f8ff66492bda4c4cdd6eb5b706f702
 U stephan
-Z a75d8990800746d24d3f101e6c107861
+Z 084266558fa1fd5a3ef087fdc5c06967
 # Remove this line to create a well-formed Fossil manifest.
