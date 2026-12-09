@@ -7170,7 +7170,7 @@ static int fillInCell(
     assert( nSrc<=nPayload );
     testcase( nSrc<nPayload );
     memcpy(pPayload, pSrc, nSrc);
-    memset(pPayload+nSrc, 0, nPayload-nSrc);
+    if( nSrc<nPayload ) memset(pPayload+nSrc, 0, nPayload-nSrc);
     return SQLITE_OK;
   }
 
