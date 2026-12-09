@@ -229,7 +229,14 @@ struct VdbeFrame {
 ** Internally, the vdbe manipulates nearly all SQL values as Mem
 ** structures. Each Mem struct may cache multiple representations (string,
 ** integer etc.) of the same value.
-*/
+**
+** uTemp    This field is used for two completely different things depending
+**          on whether the Mem object is used in Vdbe.aMem[] or Vdbe.aVar[].
+**          In aMem[], uTemp is used for temporary storage by the
+**          OP_MakeRecord.  In aVar[], uTemp is a bitmask used to control
+**          expire-on-bind behavior.
+**
+**     vvvvvvvvvvvvv---- Formerly "Mem". "Mem" is still typedef-ed to this */
 struct sqlite3_value {
   union MemValue {
     double r;           /* Real value used when MEM_Real is set in flags */
@@ -246,7 +253,7 @@ struct sqlite3_value {
   /* ShallowCopy only needs to copy the information above */
   sqlite3 *db;        /* The associated database connection */
   int szMalloc;       /* Size of the zMalloc allocation */
-  u32 uTemp;          /* Transient storage for serial_type in OP_MakeRecord */
+  u32 uTemp;          /* OP_MakeRecord serial type, or VAR_REPREP_* in aVar[] */
   char *zMalloc;      /* Space to hold MEM_Str or MEM_Blob if szMalloc>0 */
   void (*xDel)(void*);/* Destructor for Mem.z - only valid if MEM_Dyn */
 #ifdef SQLITE_DEBUG
@@ -261,6 +268,16 @@ struct sqlite3_value {
 ** follows.
 */
 #define MEMCELLSIZE offsetof(Mem,db)
+
+/*
+** Bits of Mem.uTemp for the parameters in Vdbe.aVar[].  They say whether
+** or not a new binding for the parameter means that the statement should
+** be reprepared, because the value of the binding affects the query plan.
+** If uTemp is zero, the binding never causes a reprepare.
+*/
+#define VAR_REPREP_ANY    0x01  /* Reprepare after any change to the binding */
+#define VAR_REPREP_SMALL  0x02  /* Reprepare on change to/from integer 0 or 1 */
+#define VAR_REPREP_WAS01  0x04  /* Was integer 0 or 1 when last prepared */
 
 /* One or more of the following flags are set to indicate the
 ** representations of the value stored in the Mem struct.
@@ -520,9 +537,6 @@ struct Vdbe {
   VdbeFrame *pFrame;      /* Parent frame */
   VdbeFrame *pDelFrame;   /* List of frame objects to free on VM reset */
   int nFrame;             /* Number of frames in pFrame list */
-  u32 expmask;            /* Binding to these vars might invalidate VM */
-  u32 smimask;            /* Only invalid if changing to/from small integer */
-                          /* Note: smimask is always a subset of expmask */
   SubProgram *pProgram;   /* Linked list of all sub-programs used by VM */
   AuxData *pAuxData;      /* Linked list of auxdata allocations */
 #ifdef SQLITE_ENABLE_STMT_SCANSTATUS

@@ -70,10 +70,6 @@ void sqlite3VdbeError(Vdbe *p, const char *zFormat, ...){
 void sqlite3VdbeSetSql(Vdbe *p, const char *z, int n, u8 prepFlags){
   if( p==0 ) return;
   p->prepFlags = prepFlags;
-  if( (prepFlags & SQLITE_PREPARE_SAVESQL)==0 ){
-    p->expmask = 0;
-    p->smimask = 0;
-  }
   assert( p->zSql==0 );
   p->zSql = sqlite3DbStrNDup(p->db, z, n);
 }
@@ -2210,6 +2206,24 @@ static void initMemArray(Mem *p, int N, sqlite3 *db, u16 flags){
 }
 
 /*
+** Initialize the N bind parameters in p[] to NULL.  This is similar to
+** initMemArray(p,N,db,MEM_Null) except that the subset of fields that
+** needs to be initialized is slightly different.
+*/
+static void initVarArray(Mem *p, int N, sqlite3 *db){
+  assert( db!=0 );
+  if( N>0 ){
+    do{
+      p->flags = MEM_Null;
+      p->db = db;
+      p->szMalloc = 0;
+      p->uTemp = 0;
+      p++;
+    }while( (--N)>0 );
+  }
+}
+
+/*
 ** Release auxiliary memory held in an array of N Mem elements.
 **
 ** After this routine returns, all Mem elements in the array will still
@@ -2779,7 +2793,11 @@ void sqlite3VdbeMakeReady(
   }else{
     p->nCursor = nCursor;
     p->nVar = (ynVar)nVar;
-    initMemArray(p->aVar, nVar, db, MEM_Null);
+    initVarArray(p->aVar, nVar, db);
+    if( pParse->nVarRep>0 && (pParse->prepFlags & SQLITE_PREPARE_SAVESQL)!=0 ){
+      int nRep = pParse->nVarRep<nVar ? pParse->nVarRep : nVar;
+      for(n=0; n<nRep; n++) p->aVar[n].uTemp = pParse->aVarRep[n];
+    }
     p->nMem = nMem;
     initMemArray(p->aMem, nMem, db, MEM_Undefined);
     memset(p->apCsr, 0, nCursor*sizeof(VdbeCursor*));
@@ -5458,32 +5476,45 @@ sqlite3_value *sqlite3VdbeGetBoundValue(Vdbe *v, int iVar, u8 aff){
 }
 
 /*
-** Configure SQL variable iVar so that binding a new value to it signals
-** to sqlite3_reoptimize() that re-preparing the statement may result
-** in a better query plan. If parameter bSmallint is true, then the
-** statement is only re-prepared if the new value is integer value 0 or 1.
+** Configure SQL variable iVar so that binding a new value to it causes
+** the statement to be reprepared.
 **
-** The v->expmask bit is always set.  expmask means that a reprepare is
-** possible.  The v->smimask bit is only set if we want to restrict
-** reprepare when the value changes from (0,1) to something else, or from
-** something else to (0,1).
+** The flags are collected in pParse->aVarRep[] while the statement
+** is being coded, and sqlite3VdbeMakeReady() copies those flags into the
+** Mem.uTemp field of each entry in Vdbe.aVar[].
+**
+**   bSmallint == 0   ->  trigger a reprepare on any binding change
+**
+**   bSmallint == 1   ->  trigger a reprepare if the value of a binding
+**                        changes between small-integer (0 or 1) and
+**                        any other non-small-integer value.
+**
+**   bSmallint == 2   ->  only reprepare if the value of the variable
+**                        changed between small-integer and something else
+**                        relative to the previous reprepare.
 */
 void sqlite3VdbeReprepareOnBind(Vdbe *v, int iVar, int bSmallint){
-  u32 m;
+  Parse *pParse = v->pParse;
+  u8 m;
   assert( iVar>0 );
-  assert( (v->db->flags & SQLITE_EnableQPSG)==0 
+  assert( bSmallint>=0 && bSmallint<=2 );
+  assert( (v->db->flags & SQLITE_EnableQPSG)==0
        || (v->db->mDbFlags & DBFLAG_InternalFunc)!=0 );
-
-  m = (iVar>=32) ? 0x80000000 : ((u32)1 << (iVar-1));
-  if( bSmallint ){
-    if( (v->expmask & m)==0 ) v->smimask |= m;
-  }else{
-    v->smimask &= ~m;
+  if( iVar>pParse->nVarRep ){
+    int nNew = iVar<8 ? 8 : iVar*2;
+    u8 *aNew = sqlite3DbRealloc(v->db, pParse->aVarRep, nNew);
+    if( aNew==0 ) return;
+    memset(&aNew[pParse->nVarRep], 0, nNew - pParse->nVarRep);
+    pParse->aVarRep = aNew;
+    pParse->nVarRep = nNew;
   }
-  v->expmask |= m;
-
-  /* smimask is always a subset of expmask */
-  assert( (v->smimask & v->expmask) == v->smimask );
+  m = pParse->aVarRep[iVar-1];
+  if( bSmallint==0 ){
+    m = VAR_REPREP_ANY;
+  }else if( m==0 ){
+    m = VAR_REPREP_SMALL | (bSmallint==2 ? VAR_REPREP_WAS01 : 0);
+  }
+  pParse->aVarRep[iVar-1] = m;
 }
 
 /*

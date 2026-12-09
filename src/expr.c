@@ -3270,7 +3270,8 @@ int sqlite3ExprIsInteger(const Expr *p, int *pValue, Parse *pParse, int bRSI){
          && vv<=0x7fffffff
         ){
           *pValue = (int)vv;
-          rc = 1;       
+          rc = 1;
+          if( bRSI && vv<=1 ) bRSI = 2;
         }
         sqlite3ValueFree(pVal);
       }
@@ -7011,8 +7012,8 @@ static SQLITE_NOINLINE int exprCompareVariable(
 **
 ** If pParse is not NULL and SQLITE_EnableQPSG is off then TK_VARIABLE
 ** terms in pA with bindings in pParse->pReprepare can be matched against
-** literals in pB.  The pParse->pVdbe->expmask bitmask is updated for
-** each variable referenced.
+** literals in pB.  Each variable referenced is marked so that a new
+** binding causes a reprepare.  See sqlite3VdbeReprepareOnBind().
 */
 int sqlite3ExprCompare(
   const Parse *pParse,
@@ -7289,8 +7290,8 @@ static int sqlite3ExprIsIIF(sqlite3 *db, const Expr *pExpr){
 ** Expr.iTable<0 then assume a table number given by iTab.
 **
 ** If pParse is not NULL, then the values of bound variables in pE1 are
-** compared against literal values in pE2 and pParse->pVdbe->expmask is
-** modified to record which bound variables are referenced.  If pParse
+** compared against literal values in pE2, and each bound variable that
+** is referenced is marked for reprepare-on-bind.  If pParse
 ** is NULL, then false will be returned if pE1 contains any bound variables.
 **
 ** When in doubt, return false.  Returning true might give a performance
