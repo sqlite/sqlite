@@ -1888,13 +1888,13 @@ static int vec1JobQueueFinishJobs(Vec1JobQueue *pQueue, int rcin){
   return rcin;
 }
 static void vec1JobQueueFree(Vec1JobQueue *pQueue){}
-static Vec1JobQueue *vec1JobQueueNew(int a){ return 0; }
 static int vec1JobQueueAddJob(
   Vec1JobQueue *pQueue,
   void (*xWork)(void *pCtx),
   int (*xFinish)(void *pCtx, int),
   void *pCtx
 ){
+  (void)pQueue;
   xWork(pCtx);
   return xFinish ? xFinish(pCtx, SQLITE_OK) : SQLITE_OK;
 }
@@ -2227,7 +2227,11 @@ static int vec1KMeansInitOne(
   float *aOut,                    /* Array to populate with centroids */
   u32 *aHist                      /* Array to populate with histogram */
 ){
+#if VEC1_THREADS
   const int nJob = (pQueue ? pQueue->nWorker + 1 : 1);
+#else
+  const int nJob = 1;
+#endif
   const int nElem = pVec->nElem;
   const int nVByte = nElem * sizeof_f32;
 

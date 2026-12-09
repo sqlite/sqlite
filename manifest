@@ -1,5 +1,5 @@
-C Create\sa\sfast-path\sfor\sthe\scommon\scases\swhen\srendering\sJSONB\sas\stext.
-D 2026-12-08T20:10:26.090
+C Fix\svec1\scompilation\swhen\sVEC1_THREADS=0.\s[bugs:9c4a84536a|Bug\sreport\s2026-12-09T11:23:51Z].
+D 2026-12-09T11:57:28.499
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -653,7 +653,7 @@ F ext/vec1/tool/vec1_algo_test.c 2777488a8b9ab9545732562c93988aa2424d7afd8b4895d
 F ext/vec1/tool/vec1bench.tcl a117caee3cb99712f0477fe2fa85c94c260866951d3a9d667b62631b480c2d2d
 F ext/vec1/tool/vec1bench_addcols.tcl 8c509253d07b179928f2ee32e3591a2c70d13c914217e1328c01afa148717051
 F ext/vec1/tool/vec1bench_vibe2db.py 84ddb0236bc3d02a0393abce41986a1b7dad7f0d83884576f8318c2883e3aed3
-F ext/vec1/vec1.c 3a5a6dbfcf66a2d6489fa051a7c0ac1ffa2c8b37a5601d705aeb067c17485eb7
+F ext/vec1/vec1.c ae733d588140717f0a66943a15b773c49c56054851faf52f47a5c981114c52a9
 F ext/wasm/GNUmakefile 309d4e8d8915885da3d0bdb7e4db4b0fab9d7e407decc4431a4f776b09b79a72
 F ext/wasm/README-dist.txt f01081a850ce38a56706af6b481e3a7878e24e42b314cfcd4b129f0f8427066a
 F ext/wasm/README.md a84fffbb50568f135ac19f121978b80473068ceee7075501ce2e64a62bb64df0
@@ -2329,8 +2329,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 39a23c027dbd8432f87446f5f600faf4eaf6363f6870efe1ee0b816b79310ecc
-R 59c2c1bb04b48e9c8f718634203da3d0
-U drh
-Z 4eae6eb0a836e06af5147b18802d2c8d
+P f7d808fee9bec31fc972e306e1fc1342c95a4330ba189880a363cc415419fb41
+R d3c8f356dee6577247b09ea356259d1e
+U stephan
+Z c50493a2a2134c00d13be98f5bb527e3
 # Remove this line to create a well-formed Fossil manifest.
