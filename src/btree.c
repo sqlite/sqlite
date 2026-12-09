@@ -8251,6 +8251,37 @@ static void copyNodeContent(MemPage *pFrom, MemPage *pTo, int *pRC){
 }
 
 /*
+** Store in apCell[] pointers to the N cells whose 2-byte offsets are in
+** the cell pointer array that starts at piCell, on the page aData[].
+** Return a pointer to the first cell pointer not used.
+**
+** This is a hot spot in balance_nonroot(), so do four cells at a time.
+*/
+static u8 *balanceLoadCells(
+  u8 **apCell,          /* Write cell pointers here */
+  u8 *piCell,           /* First entry of the cell pointer array to read */
+  int N,                /* Number of cells */
+  u8 *aData,            /* The page */
+  u16 maskPage          /* Mask applied to each cell offset */
+){
+  while( N>=4 ){
+    apCell[0] = aData + (maskPage & get2byteAligned(piCell));
+    apCell[1] = aData + (maskPage & get2byteAligned(piCell+2));
+    apCell[2] = aData + (maskPage & get2byteAligned(piCell+4));
+    apCell[3] = aData + (maskPage & get2byteAligned(piCell+6));
+    apCell += 4;
+    piCell += 8;
+    N -= 4;
+  }
+  while( N>0 ){
+    *(apCell++) = aData + (maskPage & get2byteAligned(piCell));
+    piCell += 2;
+    N--;
+  }
+  return piCell;
+}
+
+/*
 ** This routine redistributes cells on the iParentIdx'th child of pParent
 ** (hereafter "the page") and up to 2 siblings so that all pages have about the
 ** same amount of free space. Usually a single sibling on either side of the
@@ -8480,7 +8511,6 @@ static int balance_nonroot(
     u16 maskPage = pOld->maskPage;
     u8 *piCell = aData + pOld->cellOffset;
     u8 *piEnd;
-    u8 **ppCell;
     VVA_ONLY( int nCellAtStart = b.nCell; )
 
     /* Verify that all sibling pages are of the same "type" (table-leaf,
@@ -8515,10 +8545,9 @@ static int balance_nonroot(
         goto balance_cleanup;
       }
       limit = pOld->aiOvfl[0];
-      for(j=0; j<limit; j++){
-        b.apCell[b.nCell+j] = aData + (maskPage & get2byteAligned(piCell));
-        piCell += 2;
-      }
+      assert( b.nCell+limit<=nMaxCells );
+      piCell = balanceLoadCells(&b.apCell[b.nCell], piCell, limit,
+                                aData, maskPage);
       b.nCell += limit;
       for(k=0; k<pOld->nOverflow; k++){
         assert( k==0 || pOld->aiOvfl[k-1]+1==pOld->aiOvfl[k] );/* NOTE 1 */
@@ -8528,13 +8557,10 @@ static int balance_nonroot(
     }
     piEnd = aData + pOld->cellOffset + 2*pOld->nCell;
     /* Collect cell pointers before updating the cell count. */
-    ppCell = &b.apCell[b.nCell];
-    while( piCell<piEnd ){
-      assert( ppCell<&b.apCell[nMaxCells] );
-      *ppCell++ = aData + (maskPage & get2byteAligned(piCell));
-      piCell += 2;
-    }
-    b.nCell = (int)(ppCell - b.apCell);
+    j = (int)(piEnd - piCell)/2;
+    assert( b.nCell+j<=nMaxCells );
+    balanceLoadCells(&b.apCell[b.nCell], piCell, j, aData, maskPage);
+    b.nCell += j;
     assert( (b.nCell-nCellAtStart)==(pOld->nCell+pOld->nOverflow) );
 
     cntOld[i] = b.nCell;
