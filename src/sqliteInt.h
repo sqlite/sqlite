@@ -4030,6 +4030,8 @@ struct Parse {
   TriggerPrg *pTriggerPrg;  /* Linked list of coded triggers */
   ParseCleanup *pCleanup;   /* List of cleanup operations to run after parse */
   Trigger *pTrigCoded;      /* Trigger whose sub-program is being coded */
+  u8 *aVarRep;              /* VAR_REPREP_* flags for each parameter */
+  int nVarRep;              /* Number of entries in aVarRep[] */
 
   /**************************************************************************
   ** Fields above must be initialized to zero.  The fields that follow,

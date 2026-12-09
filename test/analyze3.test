@@ -463,10 +463,12 @@ do_test analyze3-3.6.1 {
   } -1 dummy]
   sqlite3_expired $S
 } {0}
+# Parameter ?32 is only used in the IN list, so binding it does not
+# expire the statement, even though ?33 (used in b>?33) does.
 do_test analyze3-3.6.2 {
   sqlite3_bind_text $S 32 "abc" 3
   sqlite3_expired $S
-} {1}
+} {0}
 do_test analyze3-3.6.3 {
   sqlite3_bind_text $S 33 "def" 3
   sqlite3_expired $S
