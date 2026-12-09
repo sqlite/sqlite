@@ -2470,6 +2470,8 @@ static void replicaSide(SQLiteRsync *p){
           break;
         }
         sqlite3_db_config(p->db, SQLITE_DBCONFIG_WRITABLE_SCHEMA, 1, 0);
+        /* Wait out a reader of the replica that holds a lock for a moment */
+        sqlite3_busy_timeout(p->db, 5000);
         runSql(p, "ATTACH %Q AS 'replica'", p->zReplica);
         if( p->wrongEncoding ){
           p->wrongEncoding = 0;
@@ -2592,10 +2594,7 @@ static void replicaSide(SQLiteRsync *p){
         }
         if( sqlite3_get_autocommit(p->db) ){
           /* A prior ORIGIN_TXN has already committed.  This page is the
-          ** start of a new transaction from an origin running --continuous.
-          ** A reader of the replica can hold the write lock for a moment,
-          ** if it sees the wal-index header while it is being changed. */
-          sqlite3_busy_timeout(p->db, 5000);
+          ** start of a new transaction from an origin running --continuous. */
           runSql(p, "BEGIN IMMEDIATE");
         }
         if( pIns==0 ){

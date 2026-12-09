@@ -229,9 +229,14 @@ do_test 5.2 {
   check_replica $R
 } {ok}
 if {$UNIX} {
+  # The replica side may be waiting out a lock (up to its 5 s busy
+  # timeout) when the connection goes, so allow it 10 s to exit.
   do_test 5.3 {
-    rsync_sleep 1000
-    catch {exec pgrep -f "sqlite3_rsync --replica .*rsync2-r.db"} res
+    for {set i 0} {$i<100} {incr i} {
+      catch {exec pgrep -f "sqlite3_rsync --replica .*rsync2-r.db"} res
+      if {![regexp {^[0-9]} $res]} break
+      rsync_sleep 100
+    }
     regexp {^[0-9]} $res
   } {0}
 }

@@ -239,5 +239,25 @@ do_test 7.1 {
 do_test 7.2 { rsync_differ $O $R } {0}
 do_test 7.3 { rsync_check $R } {ok}
 
+# Likewise for a reader of a rollback-journal replica, whose shared lock
+# keeps the replica side from committing until it lets go.
+#
+do_test 7.4 {
+  sqlite3 db $O
+  db eval {UPDATE meta SET ts=2}
+  db close
+  sqlite3_test_control_pending_byte 0x40000000
+  sqlite3 db $R
+  db eval {BEGIN; SELECT count(*) FROM t}
+  set chan [rsync_start $O $R]
+  rsync_sleep 1000
+  set res [rsync_running $chan]
+  db eval COMMIT
+  db close
+  sqlite3_test_control_pending_byte 0x0010000
+  lappend res [rsync_finish $chan] $rsync_lastout
+} {1 0 {}}
+do_test 7.5 { rsync_differ $O $R } {0}
+
 rsync_delete $O $R
 finish_test
