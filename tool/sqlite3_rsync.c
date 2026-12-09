@@ -1023,7 +1023,7 @@ static void debugMessage(SQLiteRsync *p, const char *zFormat, ...){
 static int readUint32(SQLiteRsync *p, unsigned int *pU){
   unsigned char buf[4];
   if( fread(buf, sizeof(buf), 1, p->pIn)==1 ){
-    *pU = (buf[0]<<24) | (buf[1]<<16) | (buf[2]<<8) | buf[3];
+    *pU = ((unsigned int)buf[0]<<24) | (buf[1]<<16) | (buf[2]<<8) | buf[3];
     p->nIn += 4;
     return 0;
   }else{
