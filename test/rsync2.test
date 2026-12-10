@@ -257,13 +257,27 @@ proc replica_pids {chan} {
   if {$::UNIX} {
     return [exec pgrep -f "sqlite3_rsync --replica .*$::RDB"]
   }
-  exec powershell -NoProfile -Command "(Get-CimInstance Win32_Process\
-     -Filter 'ParentProcessId=[pid $chan]').ProcessId"
+  # PowerShell can fail now and then on a busy machine, so try again
+  for {set i 0} {$i<5} {incr i} {
+    set rc [catch {
+      exec powershell -NoProfile -Command "(Get-CimInstance Win32_Process\
+         -Filter 'ParentProcessId=[pid $chan]').ProcessId"
+    } res]
+    if {$rc==0 && [regexp {^[0-9]} $res]} { return $res }
+    rsync_sleep 1000
+  }
+  error "could not find the replica side: $res"
 }
 do_test 5.6 {
   rsync_spawn w1 rsync_writer $ODB 4 56 0
   rsync_sleep 2000
-  foreach p [replica_pids $chan] { rsync_signal $p KILL }
+  if {[catch {replica_pids $chan} pids]} {
+    # End the run anyway, so that the tests that follow do not wait on it
+    rsync_signal [pid $chan] KILL
+    rsync_finish $chan
+    error $pids
+  }
+  foreach p $pids { rsync_signal $p KILL }
   set rc [rsync_finish $chan 10000]
   expr {$rc!=0 && $rc!="killed"}
 } {1}

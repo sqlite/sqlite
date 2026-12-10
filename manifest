@@ -1,5 +1,5 @@
-C When\s--continuous\sstops\swith\san\serror\safter\sthe\sfirst\scopy,\ssqlite3_rsync\snow\sends\swith\s"Replication\sstopped\sdue\sto\serrors;\sthe\sreplica\sholds\sthe\slast\scomplete\stransaction"\sinstead\sof\s"Databases\swere\snot\ssynced\sdue\sto\serrors".\n
-D 2026-12-10T07:01:28.046
+C In\srsync2.test\son\sWindows,\sretry\sthe\sPowerShell\slookup\sof\sthe\sreplica\sside's\sprocess,\sand\sif\sit\sstill\sfails,\send\sthe\srun\sso\sthat\slater\stests\sdo\snot\swait\son\sit.\n
+D 2026-12-10T09:20:10.144
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1683,7 +1683,7 @@ F test/rowvalueA.test a71f11b6aab9bf7829a73faad199ca4e84eba8d817a92d98872f6a3afd
 F test/rowvaluefault.test 963ae9cdaed30a85a29668dd514e639f3556cae903ee9f172ea972d511c54fff
 F test/rowvaluevtab.test cd9747bb3f308086944c07968f547ad6b05022e698d80b9ffbdfe09ce0b8da6f
 F test/rsync1.test 9a0e7680e9f8c7ceba698f21590fee3dd432ce66d28ca7a5b989c74e4e0e415d
-F test/rsync2.test aa2f426641758a75fc457a59552295dd08eaad60bbfd438978ce110be3bf46d4
+F test/rsync2.test 0968d322035b139c189d9725f61cf36976228f95b1c5eefbf20718c53ec01372
 F test/rsync3.test f3510bdd6b262354ada3b619af5fe7332410a9bd53727b4b70c07aca0309e955
 F test/rsync_common.tcl 50c8fe710bf610f753e61882c7f0be3132ff9944f2c44f7a9c3d90388aeb1e1c
 F test/rtree.test 0c8d9dd458d6824e59683c19ab2ffa9ef946f798
@@ -2333,8 +2333,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P a329c7d932586f681a82e468571de314525242ab54b68cfe1b3d23c619762fb1
-R 741309c26b7845317f917c3cdff642fe
+P c2bf882b6629c9dab20c999230096e44e5a2ba3d84864277b398f768fb04c0a9
+R aa3ac4bfc035e92a17b60f4087c11fcc
 U stevel
-Z 95dcaf8cfe29bea392fb91c4c58cb0ae
+Z ee95f3dc2a798fc538456c1b60511de9
 # Remove this line to create a well-formed Fossil manifest.
