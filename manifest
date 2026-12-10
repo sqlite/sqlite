@@ -1,5 +1,5 @@
-C In\sthe\sCLI,\sfix\sthe\sbuilt-in\s".help"\sfor\scommands\s".if",\s".else",\s".elseif",\nand\s".endif".\n[forum:/info/2026-12-08T13:34:58Z|Forum\spost\s2026-12-08T13:34:58Z].
-D 2026-12-10T12:30:12.224
+C Attempt\sto\sfix\sharmless\scompiler\swarnings\scoming\sfrom\sMSVC2026.\n[forum:/info/2026-12-10T08:55:18Z|Forum\spost\s2026-12-10T08:55:18Z]
+D 2026-12-10T13:02:06.360
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -787,7 +787,7 @@ F src/mem3.c 30301196cace2a085cbedee1326a49f4b26deff0af68774ca82c1f7c06fda4f6
 F src/mem5.c b7da5c10a726aacacc9ad7cdcb0667deec643e117591cc69cf9b4b9e7f3e96ff
 F src/memdb.c 5978d771e0b7e22af9ac42a7e4dd31d2bc172d4d010421a991d7e54f4c665344
 F src/memjournal.c c283c6c95d940eb9dc70f1863eef3ee40382dbd35e5a1108026e7817c206e8a0
-F src/msvc.h 80b35f95d93bf996ccb3e498535255f2ef1118c78764719a7cd15ab4106ccac9
+F src/msvc.h e7dc08511bbdb3997263c80641893aa85dd2ad15acb56e9396aa28f5554c7560
 F src/mutex.c 8b34ded0298d2e16060ad4b8cdc890f512d2582de7e420dc3b39f20bb6a3f97c
 F src/mutex.h e2159f6ce3201c90d63045701f0eaa669e9154e8b79d000982d2fa1467432a94
 F src/mutex_noop.c 9d4309c075ba9cc7249e19412d3d62f7f94839c4
@@ -2330,8 +2330,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P ffdcaad7d395ee019eb31d378165a9c68eef66a898decf5587cf79186911618e
-R 483ef6917f752b647a0d828f7b0094ca
+P 6a9470da0f155b477004024a407e28f413819fec31ce0ffb5bfa4af91ad16cc1
+R 701e41d964975489efcb00b26d561b32
 U drh
-Z 73aa5c5e079013b102fe7380810a0acb
+Z 512987840eb4a1ba318d8b25bc0420d1
 # Remove this line to create a well-formed Fossil manifest.
