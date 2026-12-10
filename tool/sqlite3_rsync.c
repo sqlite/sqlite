@@ -67,6 +67,7 @@ struct SQLiteRsync {
   u8 wrongEncoding;        /* ATTACH failed due to wrong encoding */
   u8 bWalOnly;             /* Require WAL mode */
   u8 bWatch;               /* Keep running and send changes as they occur */
+  u8 bSynced;              /* A whole copy was sent, or committed */
   sqlite3_uint64 nOut;     /* Bytes transmitted */
   sqlite3_uint64 nIn;      /* Bytes received */
   unsigned int nPage;      /* Total number of pages in the database */
@@ -2235,6 +2236,7 @@ static void originSide(SQLiteRsync *p){
             }
             if( p->bWatch ){
               /* The replica is now a copy of the origin.  Keep it that way. */
+              p->bSynced = 1;
               fflush(p->pOut);
               originWatch(p);
             }
@@ -2581,6 +2583,7 @@ static void replicaSide(SQLiteRsync *p){
         }
         if( p->nErr==0 && p->db ){
           runSqlReturnUInt(p, &iDataVersion, "PRAGMA replica.data_version");
+          p->bSynced = 1;
         }
         break;
       }
@@ -3208,7 +3211,11 @@ int main(int argc, char const * const *argv){
   if( ctx.pLog ) fclose(ctx.pLog);
   tmEnd = currentTime();
   tmElapse = tmEnd - tmStart;  /* Elapse time in milliseconds */
-  if( ctx.nErr ){
+  if( ctx.nErr && ctx.bWatch && ctx.bSynced ){
+    /* Each transaction since the first copy was applied whole */
+    printf("Replication stopped due to errors;"
+           " the replica holds the last complete transaction\n");
+  }else if( ctx.nErr ){
     printf("Databases were not synced due to errors\n");
   }
   if( ctx.eVerbose>=1 ){

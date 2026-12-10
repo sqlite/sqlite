@@ -104,8 +104,9 @@ do_test 3.1 {
   add_rows $ODB 200
   set rc [rsync_finish $chan 20000]
   list [expr {$rc ne "0" && $rc ne "killed"}] \
-       [string match {*simulated failure*} $::rsync_lastout]
-} {1 1}
+       [string match {*simulated failure*} $::rsync_lastout] \
+       [string match {*Replication stopped due to errors;*} $::rsync_lastout]
+} {1 1 1}
 do_test 3.2 { rsync_check $RDB } {ok}
 do_test 3.3 { expr {[meta_n $RDB]==$::before} } {1}
 do_test 3.4 {

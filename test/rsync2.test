@@ -433,6 +433,23 @@ Databases were not synced due to errors}}
     set res [rsync_run host:$ODB $RDB --ssh $OLDOSSH --exe $RSYNC]
     list $res [rsync_differ $ODB $RDB]
   } {{0 {}} 0}
+
+  # With a remote origin, the local replica side reports the end of -c.
+  # A write to the replica by another connection stops it.
+  do_test 9.5.1 {
+    rsync_make_origin $ODB 100
+    rsync_delete $RDB
+    set chan [rsync_start host:$ODB $RDB -c --ssh $SSH --exe $RSYNC]
+    rsync_wait_same $ODB $RDB
+  } {0}
+  do_test 9.5.2 {
+    dbdo $RDB {UPDATE meta SET ts=-1}
+    add_row $ODB 500
+    set rc [rsync_finish $chan 10000]
+    list [expr {$rc!=0 && $rc!="killed"}] \
+         [string match "*Replication stopped due to errors; the replica*" \
+              $::rsync_lastout]
+  } {1 1}
   forcedelete $SSH $OLDSSH $OLDOSSH
 }
 
@@ -507,9 +524,11 @@ do_test 11.2 {
   expr {$rc!=0 && $rc!="killed"}
 } {1}
 do_test 11.3 {
-  string match "*WAL of the origin has grown past 1000000 bytes*" \
-      $::rsync_lastout
-} {1}
+  list [string match "*WAL of the origin has grown past 1000000 bytes*" \
+            $::rsync_lastout] \
+       [string match "*Replication stopped due to errors; the replica holds*" \
+            $::rsync_lastout]
+} {1 1}
 do_test 11.4 { check_replica $RDB } {ok}
 do_test 11.5 {
   rsync_run $ODB $RDB
@@ -543,9 +562,11 @@ do_test 12.3 {
   expr {$rc!=0 && $rc!="killed"}
 } {1}
 do_test 12.4 {
-  string match "*replica was written by another connection*" \
-      $::rsync_lastout
-} {1}
+  list [string match "*replica was written by another connection*" \
+            $::rsync_lastout] \
+       [string match "*Replication stopped due to errors; the replica holds*" \
+            $::rsync_lastout]
+} {1 1}
 do_test 12.5 {
   list [check_replica $RDB] [dbdo $RDB {SELECT ts FROM meta}]
 } {ok -1}
