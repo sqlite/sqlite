@@ -386,5 +386,19 @@ do_execsql_test 7.8 {
   PRAGMA integrity_check;
 } {ok}
 
+#-------------------------------------------------------------------------
+# Query an empty table configured with distance:"cos". At one point this
+# caused an assertion failure in vec1DoKANNQuery().
+#
+reset_db
+vec1_load db
+do_execsql_test 8.0 {
+  CREATE VIRTUAL TABLE v0 USING vec1(v);
+  INSERT INTO v0(cmd, arg) VALUES('rebuild', '{index:"flat", distance:"cos"}');
+}
+do_execsql_test 8.1 {
+  SELECT * FROM v0(vec1_from_json('[1,2,3,4]'), 5);
+} {}
+
 finish_test
 

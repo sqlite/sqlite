@@ -11567,7 +11567,10 @@ static int vec1FilterMethod(
     }
 
     if( rc==SQLITE_OK ){
-      if( (pTab->mod.hdr.flags & VEC1_MODEL_INDEX)==0 ){
+      if( (pTab->mod.hdr.flags & VEC1_MODEL_INDEX)==0 || pTab->cfg.nElem==0 ){
+        /* If there is no index in %_idx, or if the table does not yet have
+        ** a vector size (and so must be completely empty), just do a regular
+        ** SQL scan of the %_base table. */
         rc = vec1QueryToSql(pCsr);
         assert( pCsr->pQuery==0 );
         assert( pCsr->bSqlNNQuery );
