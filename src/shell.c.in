@@ -4744,6 +4744,9 @@ static const char *(azHelp[]) = {
   "   OBJECTS is a LIKE pattern for tables, indexes, triggers or views to dump",
   "   Additional LIKE patterns can be given in subsequent arguments",
   ".echo on|off             Turn command echo on or off",
+  ".else                    Invert the sense of the previous \".if\"",
+  ".elseif EXPR             Change the condition of previous \".if\" to EXPR",
+  ".endif                   End of an \".if\"",
   ".eqp on|off|full|...     Enable or disable automatic EXPLAIN QUERY PLAN",
   "   Other Modes:",
 #ifdef SQLITE_DEBUG
@@ -4768,6 +4771,7 @@ static const char *(azHelp[]) = {
   ".fullschema ?--indent?   Show schema and the content of sqlite_stat tables",
   ".headers on|off          Turn display of headers on or off",
   ".help ?-all? ?PATTERN?   Show help text for PATTERN",
+  ".if EXPR                 Process subsubsquent lines if EXPR is true",
 #ifndef SQLITE_SHELL_FIDDLE
   ".import FILE TABLE       Import data from FILE into TABLE",
 #endif
@@ -4995,7 +4999,8 @@ static int showHelp(FILE *out, const char *zPattern){
   int i = 0;
   int j = 0;
   int n = 0;
-  char *zPat;
+  int k = 0;
+  char *zPat = 0;
   const char *zHit = 0;
   if( zPattern==0 ){
     /* Show just the first line for all help topics */
@@ -5003,6 +5008,7 @@ static int showHelp(FILE *out, const char *zPattern){
   }else if( cli_strcmp(zPattern,"-a")==0
          || cli_strcmp(zPattern,"-all")==0
          || cli_strcmp(zPattern,"--all")==0
+         || cli_strcmp(zPattern,"*")==0
   ){
     /* Show everything except undocumented commands */
     zPattern = ".";
@@ -5024,16 +5030,28 @@ static int showHelp(FILE *out, const char *zPattern){
   }
 
   /* Seek documented commands for which zPattern is an exact prefix */
-  zPat = sqlite3_mprintf(".%s*", zPattern[0]=='.' ? &zPattern[1] : zPattern);
-  shell_check_oom(zPat);
-  for(i=0; i<ArraySize(azHelp); i++){
-    if( sqlite3_strglob(zPat, azHelp[i])==0 ){
-      if( zHit ) cli_printf(out, "%s\n", zHit);
-      zHit = azHelp[i];
-      j = i+1;
-      n++;
+  do{
+    sqlite3_free(zPat);
+    zPat = sqlite3_mprintf(".%s%s*",
+                zPattern[0]=='.' ? &zPattern[1] : zPattern,
+                k==0 ? " " :"");
+    shell_check_oom(zPat);
+    for(i=0; i<ArraySize(azHelp); i++){
+      if( sqlite3_strglob(zPat, azHelp[i])==0 ){
+        if( zHit ) cli_printf(out, "%s\n", zHit);
+        zHit = azHelp[i];
+        j = i+1;
+        n++;
+        if( k==0 ){
+          sqlite3_free(zPat);
+          zPat = sqlite3_mprintf(".%s*",
+                                  zPattern[0]=='.' ? &zPattern[1] : zPattern);
+          shell_check_oom(zPat);
+          break;
+        }
+      }
     }
-  }
+  }while( n==0 && (++k)<2 );
   if( n ){
     if( n==1 ){
       const char *zUsage = findUsage(zPat);
@@ -10450,10 +10468,43 @@ static int dotCmdIf(ShellState *p){
 }
 
 /*
+** DOT-COMMAND: .else
+** USAGE: .else
+**
+** Invert the sense of the inner-most .if.  Start processing if the prior
+** .if and all subsequent .elseif lines were all false.  Stop processing
+** if the prior .if or any .elseif was true.  Logically equivalent to
+** ".elseif TRUE".  Only one .else is allowed per .if.
+*/
+static int dotCmdElse(ShellState *p){
+  int ii;
+  if( p->nIfLevel<=p->nIfAtStart ){
+    dotCmdError(p, 0, 0, ".else without a .if");
+    return 1;
+  }
+  ii = p->nIfLevel-1;
+  if( (p->mElse & (1<<ii))!=0 ){
+    dotCmdError(p, 0, 0, "already saw a .else at line %lld", p->lnElse[ii]);
+    return 1;
+  }
+  if( p->mIfHasBeenTrue & (1<<ii) ){
+    p->mIf |= (1<<ii);
+  }else{
+    p->mIf &= ~(1<<ii);
+  }
+  p->mElse |= (1<<ii);
+  p->lnElse[ii] = p->lineno;
+  return 0;
+}
+
+/*
 ** DOT-COMMAND: .elseif
 ** USAGE: .elseif SQL-EXPRESSION
 **
-** An "else-if".  The prior .if is finished and a new condition is applied.
+** Change the condition of the innermost .if to SQL-EXPRESSION.  If the
+** innermost .if was false, then begin processing text if SQL-EXPRESSION
+** is true.  If the prior .if or .elseif at the same level was true,
+** then do stop processing subsequent statements.
 */
 static int dotCmdElseif(ShellState *p){
   int jj = p->nIfLevel-1;
@@ -10474,34 +10525,6 @@ static int dotCmdElseif(ShellState *p){
   }else{
     p->mIf |= 1<<jj;
   }
-  return 0;
-}
-
-/*
-** DOT-COMMAND: .else
-** USAGE: .else
-**
-** Invert the sense of the inner-most .if.  Start processing if the prior
-** .if was false.  Stop processing if the prior .if was true.
-*/
-static int dotCmdElse(ShellState *p){
-  int ii;
-  if( p->nIfLevel<=p->nIfAtStart ){
-    dotCmdError(p, 0, 0, ".else without a .if");
-    return 1;
-  }
-  ii = p->nIfLevel-1;
-  if( (p->mElse & (1<<ii))!=0 ){
-    dotCmdError(p, 0, 0, "already saw a .else at line %lld", p->lnElse[ii]);
-    return 1;
-  }
-  if( p->mIfHasBeenTrue & (1<<ii) ){
-    p->mIf |= (1<<ii);
-  }else{
-    p->mIf &= ~(1<<ii);
-  }
-  p->mElse |= (1<<ii);
-  p->lnElse[ii] = p->lineno;
   return 0;
 }
 
