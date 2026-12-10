@@ -1468,4 +1468,25 @@ do_test shell1-13.1 {
 } {0 ok}
 forcedelete empty.db
 
+#----------------------------------------------------------------------------
+# https://sqlite.org/bugs/info/e7981a8497c2b336
+# A successful .parameter command must not report an error.  With -bail,
+# an error would stop the script before the final SELECT.
+#
+do_test shell1-14.1 {
+  catchcmd {-bail :memory:} {.parameter init
+.parameter set :x 5
+SELECT :x;
+.parameter list
+.parameter unset :x
+.parameter clear
+SELECT 'ok';}
+} {0 {5
+:x 5
+ok}}
+do_test shell1-14.2 {
+  lindex [catchcmd {-bail :memory:} {.parameter bogus
+SELECT 'ok';}] 0
+} {1}
+
 finish_test

@@ -12219,11 +12219,12 @@ static int do_meta_command(const char *zLine, ShellState *p){
       shell_check_oom(zSql);
       sqlite3_exec(p->db, zSql, 0, 0, 0);
       sqlite3_free(zSql);
-    }else
-    /* If no command name matches, show a syntax error */
-    parameter_syntax_error:
-    showHelp(p->out, "parameter");
-    rc = 1;
+    }else{
+      /* If no command name matches, show a syntax error */
+      parameter_syntax_error:
+      showHelp(p->out, "parameter");
+      rc = 1;
+    }
   }else
 
   if( c=='p' && n>=3 && cli_strncmp(azArg[0], "print", n)==0 ){
