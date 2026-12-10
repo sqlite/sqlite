@@ -267,5 +267,39 @@ do_execsql_test 7.4 {
   3 1 real 1 real
 }
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-10T02:30:22Z sqlite.org/bugs/info/b967173cf1a73aa3
+# PRAGMA reverse_unordered_selects must not reverse the scan of the
+# sorted subquery that holds the input rows for window functions.
+# That subquery is materialized when co-routines are disabled.
+#
+reset_db
+do_execsql_test 8.0 {
+  CREATE TABLE t(a INT, b INT);
+  INSERT INTO t VALUES(1,10),(2,20),(3,30);
+  PRAGMA reverse_unordered_selects=ON;
+}
+optimization_control db Coroutines 0
+do_execsql_test 8.1 {
+  SELECT a, sum(b) OVER (ORDER BY a) FROM t ORDER BY a;
+} {1 10 2 30 3 60}
+do_execsql_test 8.2 {
+  SELECT a, row_number() OVER (ORDER BY a) FROM t ORDER BY a;
+} {1 1 2 2 3 3}
+do_execsql_test 8.3 {
+  SELECT a, sum(b) OVER (ORDER BY a) FROM t;
+} {1 10 2 30 3 60}
+do_execsql_test 8.4 {
+  SELECT t.a, lag(t.b) OVER (ORDER BY t.a) FROM t, (SELECT 1)
+   ORDER BY t.a;
+} {1 {} 2 10 3 20}
+
+# A subquery that is not marked SF_OrderByReqd, such as a MATERIALIZED
+# common table expression, is reversed like any other table.
+do_execsql_test 8.5 {
+  WITH c AS MATERIALIZED (SELECT a FROM t ORDER BY a) SELECT a FROM c;
+} {3 2 1}
+optimization_control db all 1
+
 finish_test
 
