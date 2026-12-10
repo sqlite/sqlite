@@ -1944,10 +1944,10 @@ typedef struct SumCtx SumCtx;
 struct SumCtx {
   double rSum;      /* Running sum as as a double */
   double rErr;      /* Error term for Kahan-Babushka-Neumaier summation */
-  i64 iSum;         /* Running sum as a signed integer */
-  i64 cnt;          /* Number of elements summed */
-  u8 approx;        /* True if any non-integer value was input to the sum */
-  u8 ovrfl;         /* Integer overflow seen */
+  i64 iLo;          /* Sum of integer inputs is iHi*2^64 + iLo */
+  i64 iHi;          /* Net number of times iLo has overflowed */
+  i64 nAll;         /* Number of elements summed */
+  i64 nNonInt;      /* Number of non-integer values in the sum */
 };
 
 /*
@@ -2005,14 +2005,93 @@ static void kahanBabuskaNeumaierInit(
 }
 
 /*
+** The exact sum of all integer inputs is iHi*2^64 + iLo, where iLo is
+** a signed 64-bit integer.  This sum cannot overflow because there are
+** fewer than 2^31 inputs.  These routines add iVal to that sum and
+** subtract iVal from it.  The fast path is an ordinary 64-bit add.
+*/
+static void sumAddInt128(SumCtx *p, i64 iVal){
+  i64 x = p->iLo;
+  if( sqlite3AddInt64(&x, iVal) ){
+    x = (i64)((u64)p->iLo + (u64)iVal);
+    p->iHi += iVal>0 ? 1 : -1;
+  }
+  p->iLo = x;
+}
+#ifndef SQLITE_OMIT_WINDOWFUNC
+static void sumSubInt128(SumCtx *p, i64 iVal){
+  i64 x = p->iLo;
+  if( sqlite3SubInt64(&x, iVal) ){
+    x = (i64)((u64)p->iLo - (u64)iVal);
+    p->iHi -= iVal>0 ? 1 : -1;
+  }
+  p->iLo = x;
+}
+#endif
+
+/*
+** Return the double that is nearest to the sum of integer inputs, for
+** the case where that sum does not fit in an i64.  Convert the sum to
+** a 128-bit two's-complement value and take its magnitude.  Then shift
+** the magnitude right until it fits in a u64, keeping any bits shifted
+** out as a sticky low-order bit, so that the conversion to double
+** rounds correctly.
+*/
+static double sumInt128ToDouble(SumCtx *p){
+  u64 h = (u64)p->iHi - (p->iLo<0);
+  u64 l = (u64)p->iLo;
+  int neg = (i64)h<0;
+  double r;
+  if( neg ){
+    l = ~l + 1;
+    h = ~h + (l==0);
+  }
+  r = 1.0;
+  while( h ){
+    l = (l>>1) | (h<<63) | (l&1);
+    h >>= 1;
+    r *= 2.0;
+  }
+  r *= (double)l;
+  return neg ? -r : r;
+}
+
+/*
+** Initialize the Kahan-Babuska-Neumaier sum from the sum of integer
+** inputs.  This happens when the first non-integer value is added.
+*/
+static void sumInitApprox(SumCtx *p){
+  kahanBabuskaNeumaierInit(p, p->iLo);
+  if( p->iHi ){
+    kahanBabuskaNeumaierStep(p, (double)p->iHi * 18446744073709551616.0);
+  }
+}
+
+/*
+** Return the sum of all inputs as a double.
+*/
+static double sumAsDouble(SumCtx *p){
+  double r;
+  if( p->nNonInt ){
+    r = p->rSum;
+    if( !sqlite3IsOverflow(p->rErr) ) r += p->rErr;
+  }else if( p->iHi==0 ){
+    r = (double)p->iLo;
+  }else{
+    r = sumInt128ToDouble(p);
+  }
+  return r;
+}
+
+/*
 ** Routines used to compute the sum, average, and total.
 **
 ** The SUM() function follows the (broken) SQL standard which means
 ** that it returns NULL if it sums over no inputs.  TOTAL returns
 ** 0.0 in that case.  In addition, TOTAL always returns a float where
-** SUM might return an integer if it never encounters a floating point
-** value.  TOTAL never fails, but SUM might throw an exception if
-** it overflows an integer.
+** SUM might return an integer if all inputs are integers.  If all
+** inputs are integers but the sum does not fit in a 64-bit signed
+** integer, then SUM returns the nearest floating point value.
 */
 static void sumStep(sqlite3_context *context, int argc, sqlite3_value **argv){
   SumCtx *p;
@@ -2022,57 +2101,19 @@ static void sumStep(sqlite3_context *context, int argc, sqlite3_value **argv){
   p = sqlite3_aggregate_context(context, sizeof(*p));
   type = sqlite3_value_numeric_type(argv[0]);
   if( p && type!=SQLITE_NULL ){
-    p->cnt++;
-    if( p->approx==0 ){
-      if( type!=SQLITE_INTEGER ){
-        kahanBabuskaNeumaierInit(p, p->iSum);
-        p->approx = 1;
-        kahanBabuskaNeumaierStep(p, sqlite3_value_double(argv[0]));
-      }else{
-        i64 x = p->iSum;
-        if( sqlite3AddInt64(&x, sqlite3_value_int64(argv[0]))==0 ){
-          p->iSum = x;
-        }else{
-          i64 iVal = sqlite3_value_int64(argv[0]);
-          p->ovrfl = 1;
-          kahanBabuskaNeumaierInit(p, p->iSum);
-          p->approx = 1;
-          kahanBabuskaNeumaierStepInt64(p, iVal);
-          p->iSum = (i64)((u64)p->iSum + (u64)iVal);
-        }
-      }
+    p->nAll++;
+    if( type==SQLITE_INTEGER ){
+      i64 iVal = sqlite3_value_int64(argv[0]);
+      sumAddInt128(p, iVal);
+      if( p->nNonInt ) kahanBabuskaNeumaierStepInt64(p, iVal);
     }else{
-      if( type==SQLITE_INTEGER ){
-        i64 iVal = sqlite3_value_int64(argv[0]);
-        kahanBabuskaNeumaierStepInt64(p, iVal);
-        if( p->ovrfl ) p->iSum = (i64)((u64)p->iSum + (u64)iVal);
-      }else{
-        p->ovrfl = 0;
-        kahanBabuskaNeumaierStep(p, sqlite3_value_double(argv[0]));
-      }
+      if( p->nNonInt==0 ) sumInitApprox(p);
+      p->nNonInt++;
+      kahanBabuskaNeumaierStep(p, sqlite3_value_double(argv[0]));
     }
   }
 }
 #ifndef SQLITE_OMIT_WINDOWFUNC
-/*
-** If p->ovrfl is set, then the sum so far consisted of integers only and
-** overflowed an i64 at some point.  In that case p->iSum holds the exact
-** value of the sum modulo 2^64, and the Kahan-Babuska-Neumaier accumulator
-** holds an approximation of the true sum that is accurate to far less than
-** 2^63.  If the approximation shows that the true sum is once again within
-** the range of an i64, then it is equal to p->iSum, so return to exact
-** integer arithmetic.  This happens in window frames when an xInverse
-** call removes a row after the xStep call for a new row caused a transient
-** overflow.
-*/
-static void sumRecoverFromOverflow(SumCtx *p){
-  double d = (p->rSum + p->rErr - (double)p->iSum)/18446744073709551616.0;
-  if( d>-0.5 && d<0.5 ){
-    p->approx = 0;
-    p->ovrfl = 0;
-  }
-}
-
 static void sumInverse(sqlite3_context *context, int argc, sqlite3_value**argv){
   SumCtx *p;
   int type;
@@ -2083,31 +2124,24 @@ static void sumInverse(sqlite3_context *context, int argc, sqlite3_value**argv){
   /* p is always non-NULL because sumStep() will have been called first
   ** to initialize it */
   if( ALWAYS(p) && type!=SQLITE_NULL ){
-    assert( p->cnt>0 );
-    p->cnt--;
-    if( !p->approx ){
-      i64 x = p->iSum;
-      if( sqlite3SubInt64(&x, sqlite3_value_int64(argv[0]))==0 ){
-        p->iSum = x;
-        return;
-      }
-      p->ovrfl = 1;
-      p->approx = 1;
-      kahanBabuskaNeumaierInit(p, p->iSum);
-    }
+    assert( p->nAll>0 );
+    p->nAll--;
     if( type==SQLITE_INTEGER ){
       i64 iVal = sqlite3_value_int64(argv[0]);
-      if( iVal!=SMALLEST_INT64 ){
-        kahanBabuskaNeumaierStepInt64(p, -iVal);
-      }else{
-        kahanBabuskaNeumaierStepInt64(p, LARGEST_INT64);
-        kahanBabuskaNeumaierStepInt64(p, 1);
-      }
-      if( p->ovrfl ){
-        p->iSum = (i64)((u64)p->iSum - (u64)iVal);
-        sumRecoverFromOverflow(p);
+      sumSubInt128(p, iVal);
+      if( p->nNonInt ){
+        if( iVal!=SMALLEST_INT64 ){
+          kahanBabuskaNeumaierStepInt64(p, -iVal);
+        }else{
+          kahanBabuskaNeumaierStepInt64(p, LARGEST_INT64);
+          kahanBabuskaNeumaierStepInt64(p, 1);
+        }
       }
     }else{
+      /* Once the last non-integer value is removed, the result comes
+      ** from the exact integer sum again. */
+      assert( p->nNonInt>0 );
+      p->nNonInt--;
       kahanBabuskaNeumaierStep(p, -sqlite3_value_double(argv[0]));
     }
   }
@@ -2118,46 +2152,26 @@ static void sumInverse(sqlite3_context *context, int argc, sqlite3_value**argv){
 static void sumFinalize(sqlite3_context *context){
   SumCtx *p;
   p = sqlite3_aggregate_context(context, 0);
-  if( p && p->cnt>0 ){
-    if( p->approx ){
-      if( p->ovrfl ){
-        sqlite3_result_error(context,"integer overflow",-1);
-      }else if( !sqlite3IsOverflow(p->rErr) ){
-        sqlite3_result_double(context, p->rSum+p->rErr);
-      }else{
-        sqlite3_result_double(context, p->rSum);
-      }
+  if( p && p->nAll>0 ){
+    if( p->nNonInt==0 && p->iHi==0 ){
+      sqlite3_result_int64(context, p->iLo);
     }else{
-      sqlite3_result_int64(context, p->iSum);
+      sqlite3_result_double(context, sumAsDouble(p));
     }
   }
 }
 static void avgFinalize(sqlite3_context *context){
   SumCtx *p;
   p = sqlite3_aggregate_context(context, 0);
-  if( p && p->cnt>0 ){
-    double r;
-    if( p->approx ){
-      r = p->rSum;
-      if( !sqlite3IsOverflow(p->rErr) ) r += p->rErr;
-    }else{
-      r = (double)(p->iSum);
-    }
-    sqlite3_result_double(context, r/(double)p->cnt);
+  if( p && p->nAll>0 ){
+    sqlite3_result_double(context, sumAsDouble(p)/(double)p->nAll);
   }
 }
 static void totalFinalize(sqlite3_context *context){
   SumCtx *p;
   double r = 0.0;
   p = sqlite3_aggregate_context(context, 0);
-  if( p ){
-    if( p->approx ){
-      r = p->rSum;
-      if( !sqlite3IsOverflow(p->rErr) ) r += p->rErr;
-    }else{
-      r = (double)(p->iSum);
-    }
-  }
+  if( p ) r = sumAsDouble(p);
   sqlite3_result_double(context, r);
 }
 

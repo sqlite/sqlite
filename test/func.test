@@ -888,6 +888,9 @@ do_test func-18.6 {
 # an error. The non-standard TOTAL() function continues to give a helpful
 # result.
 #
+# Update 2026-12-10: If the sum of integers overflows a 64-bit integer,
+# SUM() returns the nearest floating point value instead of an error.
+#
 do_test func-18.10 {
   execsql {
     CREATE TABLE t6(x INTEGER);
@@ -905,7 +908,7 @@ ifcapable floatingpoint {
   do_catchsql_test func-18.12 {
     INSERT INTO t6 VALUES(1<<62);
     SELECT sum(x) - ((1<<62)*2.0+1) from t6;
-  } {1 {integer overflow}}
+  } {0 0.0}
   do_catchsql_test func-18.13 {
     SELECT total(x) - ((1<<62)*2.0+1) FROM t6
   } {0 0.0}
@@ -925,7 +928,7 @@ do_test func-18.15 {
        (SELECT 9223372036854775807 AS x UNION ALL
         SELECT 10 AS x);
   }
-} {1 {integer overflow}}
+} {0 9.22337203685478e+18}
 if {[working_64bit_int]} {
   do_test func-18.16 {
     catchsql {
@@ -948,7 +951,7 @@ do_test func-18.18 {
        (SELECT -9223372036854775807 AS x UNION ALL
         SELECT -10 AS x);
   }
-} {1 {integer overflow}}
+} {0 -9.22337203685478e+18}
 do_test func-18.19 {
   catchsql {
     SELECT sum(x) FROM (SELECT 9 AS x UNION ALL SELECT -10 AS x);
@@ -1580,16 +1583,50 @@ reset_db
 do_catchsql_test func-37.100 {
   WITH c(x) AS (VALUES(9223372036854775807),(9223372036854775807),
                       (123),(-9223372036854775807),(-9223372036854775807))
-  SELECT sum(x) FROM c;
-} {1 {integer overflow}}
+  SELECT sum(x), typeof(sum(x)) FROM c;
+} {0 {123 integer}}
 do_catchsql_test func-37.110 {
   WITH c(x) AS (VALUES(9223372036854775807),(1))
-  SELECT sum(x) FROM c;
-} {1 {integer overflow}}
+  SELECT sum(x)==9223372036854775808.0, typeof(sum(x)) FROM c;
+} {0 {1 real}}
 do_catchsql_test func-37.120 {
   WITH c(x) AS (VALUES(9223372036854775807),(10000),(-10010))
-  SELECT sum(x) FROM c;
-} {1 {integer overflow}}
+  SELECT sum(x), typeof(sum(x)) FROM c;
+} {0 {9223372036854775797 integer}}
+
+# 2026-12-10: SUM() keeps an exact 128-bit sum of integer inputs.  When
+# that sum does not fit in 64 bits, SUM() returns the nearest double.
+# Tests 37.140 and 37.150 check rounding with a sticky bit and a tie.
+#
+do_execsql_test func-37.130 {
+  WITH c(x) AS (VALUES(9223372036854775807),(9223372036854775807),
+                      (9223372036854775807))
+  SELECT sum(x)==27670116110564327424.0, typeof(sum(x)),
+         avg(x)==9223372036854775808.0, total(x)==27670116110564327424.0
+    FROM c;
+} {1 real 1 1}
+do_execsql_test func-37.140 {
+  WITH c(x) AS (VALUES(9223372036854775807),(9223372036854775807),(2051))
+  SELECT sum(x)==18446744073709555712.0 FROM c;
+} {1}
+do_execsql_test func-37.150 {
+  WITH c(x) AS (VALUES(9223372036854775807),(9223372036854775807),(2050))
+  SELECT sum(x)==18446744073709551616.0 FROM c;
+} {1}
+do_execsql_test func-37.160 {
+  WITH c(x) AS (VALUES(9223372036854775807),(9223372036854775807),(6146))
+  SELECT sum(x)==18446744073709559808.0 FROM c;
+} {1}
+do_execsql_test func-37.170 {
+  WITH c(x) AS (VALUES(-9223372036854775808),(-9223372036854775808),
+                      (-9223372036854775808))
+  SELECT sum(x)==-27670116110564327424.0, typeof(sum(x)) FROM c;
+} {1 real}
+do_execsql_test func-37.180 {
+  WITH c(x) AS (VALUES(9223372036854775807),(9223372036854775807),(0.5),
+                      (-9223372036854775807))
+  SELECT sum(x), typeof(sum(x)) FROM c;
+} {9.22337203685478e+18 real}
 
 # 2023-08-28 forum post https://sqlite.org/forum/forumpost/1c06ddcacc86032a
 # Incorrect handling of infinity by SUM().

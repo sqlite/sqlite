@@ -207,5 +207,65 @@ foreach {tn ins res} {
   } $res
 }
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-09T21:46:45Z sqlite.org/bugs/info/2d8b01e91c0ac3ef
+# A windowed sum() must return to exact integer arithmetic once the
+# last non-integer value leaves the frame.  Column a uses xInverse and
+# column b recomputes each frame.  Both must agree.
+#
+reset_db
+do_execsql_test 7.1 {
+  WITH t(i,x) AS (VALUES(1,0.5),(2,9007199254740992),(3,1))
+  SELECT i, sum(x) OVER w1 AS a, typeof(sum(x) OVER w1),
+            sum(x) OVER w2 AS b, typeof(sum(x) OVER w2) FROM t
+  WINDOW w1 AS (ORDER BY i ROWS 1 PRECEDING),
+         w2 AS (ORDER BY i ROWS 1 PRECEDING EXCLUDE NO OTHERS);
+} {
+  1 0.5 real 0.5 real
+  2 9007199254740990.0 real 9007199254740990.0 real
+  3 9007199254740993 integer 9007199254740993 integer
+}
+do_execsql_test 7.2 {
+  WITH t(i,x) AS (VALUES(1,9223372036854775807),(2,0.5),
+                        (3,9223372036854775807),(4,-9223372036854775807),
+                        (5,1),(6,2))
+  SELECT i, sum(x) OVER w1, sum(x) OVER w2 FROM t
+  WINDOW w1 AS (ORDER BY i ROWS 2 PRECEDING),
+         w2 AS (ORDER BY i ROWS 2 PRECEDING EXCLUDE NO OTHERS);
+} {
+  1 9223372036854775807 9223372036854775807
+  2 9.22337203685478e+18 9.22337203685478e+18
+  3 1.84467440737096e+19 1.84467440737096e+19
+  4 0.5 0.5
+  5 1 1
+  6 -9223372036854775804 -9223372036854775804
+}
+do_execsql_test 7.3 {
+  WITH t(i,x) AS (VALUES(1,-9223372036854775808),(2,0.5),(3,-1),(4,5),
+                        (5,-9223372036854775808),(6,0))
+  SELECT i, sum(x) OVER w1, sum(x) OVER w2 FROM t
+  WINDOW w1 AS (ORDER BY i ROWS 1 PRECEDING),
+         w2 AS (ORDER BY i ROWS 1 PRECEDING EXCLUDE NO OTHERS);
+} {
+  1 -9223372036854775808 -9223372036854775808
+  2 -9.22337203685478e+18 -9.22337203685478e+18
+  3 -0.5 -0.5
+  4 4 4
+  5 -9223372036854775803 -9223372036854775803
+  6 -9223372036854775808 -9223372036854775808
+}
+do_execsql_test 7.4 {
+  WITH t(i,x) AS (VALUES(1,0.5),(2,9223372036854775807),(3,1))
+  SELECT i, sum(x) OVER w1 = 9223372036854775808.0, typeof(sum(x) OVER w1),
+            sum(x) OVER w2 = 9223372036854775808.0, typeof(sum(x) OVER w2)
+    FROM t
+  WINDOW w1 AS (ORDER BY i ROWS 1 PRECEDING),
+         w2 AS (ORDER BY i ROWS 1 PRECEDING EXCLUDE NO OTHERS);
+} {
+  1 0 real 0 real
+  2 1 real 1 real
+  3 1 real 1 real
+}
+
 finish_test
 

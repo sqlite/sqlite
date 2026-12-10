@@ -194,21 +194,25 @@ SELECT a, sum(c) OVER (ORDER BY a RANGE BETWEEN 5 PRECEDING AND 0 PRECEDING)
 50|-5
 END
 
-# Sums that really overflow are still reported as errors.
+# Sums that really overflow 64 bits return the nearest floating point
+# value.  Sums that overflow only temporarily are exact.
 #
 DELETE FROM t;
 INSERT INTO t VALUES(1,9223372036854775807),(2,9223372036854775807);
 .testcase 320
 SELECT sum(c) OVER (ORDER BY a ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)
   FROM t;
-.check --glob '*integer overflow*'
+.check <<END
+9223372036854775807
+1.8446744073709552e+19
+END
 .testcase 330
 SELECT sum(c) FROM (SELECT 9223372036854775807 AS c UNION ALL SELECT 1
                     UNION ALL SELECT -1);
-.check --glob '*integer overflow*'
+.check 9223372036854775807
 
 # The frame sum is still out of range after the inverse step, in both
-# directions, so sum() must keep reporting the overflow.
+# directions, so sum() returns a floating point value.
 #
 DELETE FROM t;
 INSERT INTO t VALUES(1,-9223372036854775807),(4,9223372036854775807),
@@ -216,14 +220,22 @@ INSERT INTO t VALUES(1,-9223372036854775807),(4,9223372036854775807),
 .testcase 340
 SELECT sum(c) OVER (ORDER BY a RANGE BETWEEN 5 PRECEDING AND 0 PRECEDING)
   FROM t;
-.check --glob '-9223372036854775807*0*integer overflow*'
+.check <<END
+-9223372036854775807
+0
+1.8446744073709552e+19
+END
 DELETE FROM t;
 INSERT INTO t VALUES(1,9223372036854775807),(4,-9223372036854775807),
                     (8,-9223372036854775807);
 .testcase 350
 SELECT sum(c) OVER (ORDER BY a RANGE BETWEEN 5 PRECEDING AND 0 PRECEDING)
   FROM t;
-.check --glob '9223372036854775807*0*integer overflow*'
+.check <<END
+9223372036854775807
+0
+-1.8446744073709552e+19
+END
 
 # Bug 2026-10-26T16:31:22Z sqlite.org/bugs/info/b9dfb3ca9dfc0438
 # Rows that are in no window frame must not be passed to xStep or xInverse

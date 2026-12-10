@@ -910,6 +910,7 @@ COMMIT;
 # Bug sqlite.org/bugs/forumpost/d5684dd903
 # A multi-row UPDATE or INSERT that fails inside an aggregate function must
 # roll back the rows it has already changed when run inside a transaction.
+# The percentile() fraction k*30 is out of range for k=4.
 #
 .testcase 1900
 CREATE TABLE t1900(k INTEGER PRIMARY KEY, b INT);
@@ -917,8 +918,9 @@ INSERT INTO t1900 VALUES(1,1),(2,2),(3,3),(4,4);
 CREATE TABLE t1900b(k INT, x INT);
 INSERT INTO t1900b VALUES(1,100),(2,200),(3,9223372036854775807),(3,1),(4,400);
 BEGIN;
-UPDATE t1900 SET b=(SELECT sum(x) FROM t1900b WHERE t1900b.k=t1900.k);
-.check -glob "*rror near line *: integer overflow*"
+UPDATE t1900 SET b=(SELECT percentile(x, t1900b.k*30) FROM t1900b
+                    WHERE t1900b.k=t1900.k);
+.check -glob "*rror near line *: the fraction argument to percentile()*"
 .testcase 1901
 SELECT * FROM t1900;
 COMMIT;
@@ -929,31 +931,33 @@ COMMIT;
 CREATE TABLE t1900c(k, s);
 BEGIN;
 INSERT INTO t1900c
-  SELECT k, (SELECT sum(x) FROM t1900b WHERE t1900b.k=t1900.k) FROM t1900;
-.check -glob "*rror near line *: integer overflow*"
+  SELECT k, (SELECT percentile(x, t1900b.k*30) FROM t1900b
+             WHERE t1900b.k=t1900.k) FROM t1900;
+.check -glob "*rror near line *: the fraction argument to percentile()*"
 .testcase 1903
 SELECT count(*) FROM t1900c;
 COMMIT;
 .check 0
 
-# INSERT ... SELECT with GROUP BY. The error occurs while finalizing the
-# aggregate for the second group, after the first group has been inserted.
+# INSERT ... SELECT with GROUP BY. The error occurs in the aggregate for
+# the last group, after the earlier groups have been inserted.
 .testcase 1904
 CREATE TABLE t1900d(k, s);
 BEGIN;
-INSERT INTO t1900d SELECT k, sum(x) FROM t1900b GROUP BY k ORDER BY k;
-.check -glob "*rror near line *: integer overflow*"
+INSERT INTO t1900d
+  SELECT k, percentile(x, k*30) FROM t1900b GROUP BY k ORDER BY k;
+.check -glob "*rror near line *: the fraction argument to percentile()*"
 .testcase 1905
 SELECT count(*) FROM t1900d;
 COMMIT;
 .check 0
 
-# A window function.
+# A window function.  The fraction changes after the first row.
 .testcase 1906
 CREATE TABLE t1900e(k, s);
 BEGIN;
-INSERT INTO t1900e SELECT k, sum(x) OVER (ORDER BY k) FROM t1900b;
-.check -glob "*rror near line *: integer overflow*"
+INSERT INTO t1900e SELECT k, percentile(x, k*30) OVER (ORDER BY k) FROM t1900b;
+.check -glob "*rror near line *: the fraction argument to percentile()*"
 .testcase 1907
 SELECT count(*) FROM t1900e;
 COMMIT;
