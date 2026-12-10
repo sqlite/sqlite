@@ -7328,7 +7328,7 @@ static int vec1ReadMeta(
     if( SQLITE_ROW==sqlite3_step(pStmt) ){
       int nByte = sqlite3_column_bytes(pStmt, 0);
       rc = vec1BufferGrow(pBuf, nByte + VEC1_META_PADDING);
-      if( rc==SQLITE_OK ){
+      if( rc==SQLITE_OK && nByte>0 ){
         const u8 *a = sqlite3_column_blob(pStmt, 0);
         memcpy(pBuf->a, a, nByte);
         memset(&pBuf->a[nByte], 0, VEC1_META_PADDING);
@@ -10107,7 +10107,9 @@ static int vec1ListBuilderFlush(Vec1ListBuilder *p){
       vec1PutU32(&aBlob[4], nEntry);
       vec1PutU32(&aBlob[8], p->nTombstone);
       memcpy(&aBlob[VEC1_LIST_SZHDR], p->bufRowid.a, p->bufRowid.n);
-      memcpy(&aBlob[VEC1_LIST_SZHDR+p->bufRowid.n], p->bufData.a, p->bufData.n);
+      if( p->bufData.n>0 ){
+        memcpy(&aBlob[VEC1_LIST_SZHDR+p->bufRowid.n], p->bufData.a, p->bufData.n);
+      }
 
       if( p->iId>0 ){
         /* If there is an existing entry, remove it */
@@ -10416,8 +10418,10 @@ static int vec1ListBuilderAdd(
 
     /* Write the vector or PQ data */
     if( p->eBlocked==VEC1_BLOCKED_NONE ){
-      memcpy(&p->bufData.a[p->bufData.n], aPQ, p->nVectorSize);
-      p->bufData.n += p->nVectorSize;
+      if( p->nVectorSize>0 ){
+        memcpy(&p->bufData.a[p->bufData.n], aPQ, p->nVectorSize);
+        p->bufData.n += p->nVectorSize;
+      }
     }else{
       const int iEntry = (p->bufRowid.n / p->szRowid);
       const int iBlkOff = (iEntry / VEC1_PQ_BLOCKSIZE) * vs * VEC1_PQ_BLOCKSIZE;
@@ -10664,11 +10668,15 @@ static int vec1AppendMetaValue(
     case SQLITE_TEXT: {
       const char *z = (const char*)sqlite3_value_text(pVal);
       int n = sqlite3_value_bytes(pVal);
-      rc = vec1BufferGrow(pBuf, n+5);
-      if( rc==SQLITE_OK ){
-        pBuf->n += vec1PutVarint(&pBuf->a[pBuf->n], (n*2 + 5));
-        memcpy(&pBuf->a[pBuf->n], z, n);
-        pBuf->n += n;
+      if( z==0 ){
+        rc = SQLITE_NOMEM;
+      }else{
+        rc = vec1BufferGrow(pBuf, n+5);
+        if( rc==SQLITE_OK ){
+          pBuf->n += vec1PutVarint(&pBuf->a[pBuf->n], (n*2 + 5));
+          memcpy(&pBuf->a[pBuf->n], z, n);
+          pBuf->n += n;
+        }
       }
       break;
     }
@@ -11236,7 +11244,6 @@ static int vec1RebuildIndex(Vec1Tab *pTab, int nThread){
   }
 
   if( rc!=SQLITE_OK || (pTab->mod.hdr.flags & VEC1_MODEL_INDEX)==0 ) return rc;
-
 
   /* Allocate a writer object. Create transposed centroids if required. */
   rc = vec1WriterAlloc(pTab, 1, &p);
