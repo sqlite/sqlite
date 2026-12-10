@@ -1,0 +1,149 @@
+# 2026 December 11
+#
+# The author disclaims copyright to this source code.  In place of
+# a legal notice, here is a blessing:
+#
+#    May you do good and not evil.
+#    May you find forgiveness for yourself and forgive others.
+#    May you share freely, never taking more than you need.
+#
+#*************************************************************************
+#
+# Tests for automatic indexes used by subqueries in the SET clause of
+# a two-pass (ONEPASS_OFF) UPDATE, and for statements within trigger
+# bodies.
+#
+# Forum post sqlite.org/bugs/forumpost/e3ca58f316: in an UPDATE that
+# does not use the one-pass optimization, correlated subqueries in the
+# SET clause were planned as if they would run only once, so no
+# automatic index was used and the subquery's FROM was scanned once
+# for each row updated.
+#
+
+set testdir [file dirname $argv0]
+source $testdir/tester.tcl
+set testprefix autoindex6
+
+ifcapable !autoindex||!cte {
+  finish_test
+  return
+}
+
+#-------------------------------------------------------------------------
+# A correlated subquery in the SET clause on a CTE that is also used in
+# the WHERE clause. The subquery in the WHERE clause disables the
+# one-pass optimization.
+#
+do_execsql_test 1.0 {
+  CREATE TABLE t1(id INTEGER PRIMARY KEY, x INT);
+  INSERT INTO t1 VALUES(1, 50), (2, 40), (3, 30), (4, 20), (5, 10);
+}
+
+do_eqp_test 1.1 {
+  WITH p(id, v) AS MATERIALIZED (SELECT id, x FROM t1)
+  UPDATE t1 SET x = (SELECT v FROM p WHERE p.id = t1.id)
+  WHERE id IN (SELECT id FROM p);
+} {/SEARCH p USING AUTOMATIC COVERING INDEX .id=../}
+
+# The equivalent SELECT, for comparison.
+do_eqp_test 1.2 {
+  WITH p(id, v) AS MATERIALIZED (SELECT id, x FROM t1)
+  SELECT (SELECT v FROM p WHERE p.id = t1.id) FROM t1
+  WHERE id IN (SELECT id FROM p);
+} {/SEARCH p USING AUTOMATIC COVERING INDEX .id=../}
+
+do_execsql_test 1.3 {
+  WITH p(id, v) AS (
+    SELECT id, row_number() OVER (ORDER BY x) FROM t1 WHERE id>1
+  )
+  UPDATE t1 SET x = (SELECT v FROM p WHERE p.id = t1.id)
+  WHERE id IN (SELECT id FROM p WHERE v>1);
+  SELECT * FROM t1 ORDER BY id;
+} {1 50  2 4  3 3  4 2  5 10}
+
+# Same again with a WITHOUT ROWID table.
+do_execsql_test 1.4 {
+  CREATE TABLE t2(id INT PRIMARY KEY, x INT) WITHOUT ROWID;
+  INSERT INTO t2 SELECT id, x FROM t1;
+}
+do_eqp_test 1.5 {
+  WITH p(id, v) AS MATERIALIZED (SELECT id, x FROM t2)
+  UPDATE t2 SET x = (SELECT v FROM p WHERE p.id = t2.id)
+  WHERE id IN (SELECT id FROM p);
+} {/SEARCH p USING AUTOMATIC COVERING INDEX .id=../}
+
+#-------------------------------------------------------------------------
+# A trigger on the table being updated also disables the one-pass
+# optimization.
+#
+reset_db
+do_execsql_test 2.0 {
+  CREATE TABLE t1(id INTEGER PRIMARY KEY, x INT);
+  CREATE TABLE t2(id INT, v INT);
+  CREATE TABLE log(id, x);
+  CREATE TRIGGER tr1 AFTER UPDATE ON t1 BEGIN
+    INSERT INTO log VALUES(new.id, new.x);
+  END;
+  INSERT INTO t1 VALUES(1, 1), (2, 2), (3, 3);
+  INSERT INTO t2 VALUES(1, 10), (2, 20), (3, 30);
+}
+
+do_eqp_test 2.1 {
+  WITH p(id, v) AS MATERIALIZED (SELECT id, v FROM t2)
+  UPDATE t1 SET x = (SELECT v FROM p WHERE p.id = t1.id);
+} {/SEARCH p USING AUTOMATIC COVERING INDEX .id=../}
+
+do_execsql_test 2.2 {
+  WITH p(id, v) AS MATERIALIZED (SELECT id, v FROM t2)
+  UPDATE t1 SET x = (SELECT v FROM p WHERE p.id = t1.id);
+  SELECT * FROM t1 ORDER BY id;
+  SELECT * FROM log ORDER BY id;
+} {1 10 2 20 3 30   1 10 2 20 3 30}
+
+#-------------------------------------------------------------------------
+# A trigger program is planned as if it runs once, not once for each
+# iteration of the loop that fires it, since automatic indexes are not
+# reused between invocations of a trigger program. Previously, an UPDATE
+# within a trigger body could be planned to use both an automatic index
+# on the table being updated and the one-pass optimization, a combination
+# that did not update any rows.
+#
+reset_db
+do_execsql_test 3.0 {
+  CREATE TABLE t1(a INT, b INT, c INT, d INT);
+  WITH RECURSIVE c(x) AS (VALUES(0) UNION ALL SELECT x+1 FROM c WHERE x<95)
+    INSERT INTO t1(a,b,c,d) SELECT x, x+100, x+200, x+300 FROM c;
+  CREATE TABLE t3(c INT, y INT);
+  INSERT INTO t3(c,y) SELECT c, a FROM t1 WHERE a%3=0;
+  CREATE INDEX t3c ON t3(c);
+  ANALYZE;
+  CREATE VIEW v1 AS SELECT * FROM t1 RIGHT JOIN t3 ON t1.c=t3.c AND t3.y>0;
+  CREATE TRIGGER v1r1 INSTEAD OF UPDATE OF c ON v1 BEGIN
+    UPDATE t1 SET c=new.c WHERE (a,b,c,d) IS (old.a,old.b,old.c,old.d);
+    UPDATE t3 SET c=new.c WHERE (c,y) IS (old.c,old.y);
+  END;
+}
+
+do_execsql_test 3.1 {
+  UPDATE v1 SET c=c+1000 WHERE y BETWEEN 30 AND 40;
+  SELECT * FROM v1 WHERE y BETWEEN 30 AND 40 ORDER BY y;
+} {
+  30 130 1230 330 1230 30
+  33 133 1233 333 1233 33
+  36 136 1236 336 1236 36
+  39 139 1239 339 1239 39
+}
+
+# The same, but with the trigger fired by an UPDATE on a real table
+# rather than a view.
+do_execsql_test 3.2 {
+  CREATE TABLE t4(a INT, b INT, c INT, d INT, nc INT);
+  INSERT INTO t4 SELECT a, b, c, d, c+2000 FROM t1 WHERE a%4=0;
+  CREATE TRIGGER t4r1 AFTER UPDATE ON t4 BEGIN
+    UPDATE t1 SET c=new.nc WHERE (a,b,c,d) IS (old.a,old.b,old.c,old.d);
+  END;
+  UPDATE t4 SET nc=nc+1;
+  SELECT count(*) FROM t1 WHERE c>2000;
+} {24}
+
+finish_test

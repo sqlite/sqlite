@@ -1327,3 +1327,25 @@ PRAGMA writable_schema=RESET;
 SELECT * FROM comtax;
 .check --glob '*malformed database schema*'
 .endif /* capable('unsafe') */
+
+#-----------------------------------------------------------------------------
+# Forum post sqlite.org/bugs/forumpost/e3ca58f316
+# In an UPDATE, a correlated scalar subquery in SET on a CTE that is also
+# used in a "WHERE ... IN (SELECT ...)" no longer gets an automatic index.
+# The materialized CTE is scanned once per updated row.  The equivalent
+# SELECT does use an automatic index.
+#
+.open :memory:
+.testcase 3560
+CREATE TABLE t(id INTEGER PRIMARY KEY, x INT);
+EXPLAIN QUERY PLAN
+WITH p(id, v) AS MATERIALIZED (SELECT id, x FROM t)
+SELECT (SELECT v FROM p WHERE p.id = t.id) FROM t
+WHERE id IN (SELECT id FROM p);
+.check -glob '*SEARCH p USING AUTOMATIC COVERING INDEX (id=?)*'
+.testcase 3570
+EXPLAIN QUERY PLAN
+WITH p(id, v) AS MATERIALIZED (SELECT id, x FROM t)
+UPDATE t SET x = (SELECT v FROM p WHERE p.id = t.id)
+WHERE id IN (SELECT id FROM p);
+.check -glob '*SEARCH p USING AUTOMATIC COVERING INDEX (id=?)*'

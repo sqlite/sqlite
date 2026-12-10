@@ -1,5 +1,5 @@
-C Fix\subsan\scomplaints\sin\svec1.\sReport\s[bugs:/info/2026-12-10T02:41:55Z\s|\s2026-12-10T02:41:55Z].
-D 2026-12-10T19:16:42.048
+C When\splanning\sany\ssub-selects\swithin\sthe\ssecond\spass\sof\sa\stwo-pass\sUPDATE,\suse\sthe\sParse.nQueryLoop\svalue\sfrom\sthe\sbody\sof\sthe\sfirst\sloop\sfor\splanning\spurposes.\sReport\s[bugs:/info/2026-12-10T12:33:12Z\s|\s2026-12-10T12:33:12Z].
+D 2026-12-10T21:04:41.495
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -875,8 +875,8 @@ F src/test_wsd.c 41cadfd9d97fe8e3e4e44f61a4a8ccd6f7ca8fe9
 F src/threads.c 85d8b9f05f78211c61e3739ab5db761d7118766d1916ae7f2764735106bc4e13
 F src/tokenize.c b1cf74a418a2a6cafc2762b82055158640daefaa26a01eff35d81b0d353b4e25
 F src/treeview.c ccc1d23e1929f809849c0581e009f75df9002898688534e4c3b8d7f231d7211d
-F src/trigger.c 8a432edd371a3aa45988c58c2cee9b6a31c74e7c2d846b83727380564ca593f7
-F src/update.c 7698fa172a8fe0ad4de17825f9ce67a15dc18a35fc6938981c2e4deaadf0c3a2
+F src/trigger.c 307baea6dbb18f57213db82fc57b9294f32a4f62228067bd3d1c7a13f4171d1a
+F src/update.c fec3336da349f086a8d850da4198fc7ff855bc251084bf21c9502d7aca71a4ae
 F src/upsert.c fd8bc5649c9b4159d7103f36095da5fd03d39765dd6d0c32dc5cf1b53bbebee9
 F src/utf.c c5bec56770b71fe75e12f1f7b0a512032e1fd3d1f83c50c4ab4474ced20347a4
 F src/util.c db17b15cf04d8f154233e8c924a08cee2896e2bb2eae59209e73135b2d500c0a
@@ -969,6 +969,7 @@ F test/autoindex2.test 12ef578928102baaa0dc23ad397601a2f4ecb0df
 F test/autoindex3.test ca502c8050166ac6107a7b4fe4e951f4d3270a23a958af02b14f1b962b83c4b6
 F test/autoindex4.test 3c2105e9172920e26f950ba3c5823e4972190e022c1e6f260ba476b0af24c593
 F test/autoindex5.test 3fb938cbf4e7f3896563ce04e2a24b0bc653fc6245b4bf3268cd7b20f441d87f
+F test/autoindex6.test 34e0162c262aece7a6390a8fe4a956495e52d7d594d9f8c02db5e8c9464dcab5
 F test/autovacuum.test 00671369bbf96c6a49989a9425f5b78b94075d6a4b031e5e00000c2c32f365df
 F test/autovacuum2.test 76f7eb4fe6a6bf6d33a196a7141dba98886d2fb53a268d7feca285d5da4759d7
 F test/autovacuum_ioerr2.test 8a367b224183ad801e0e24dcb7d1501f45f244b4
@@ -1542,7 +1543,7 @@ F test/misc001.sql 44c7b7e3ac77e3803647d7dc11bcf7caf119109aa6488b706b1dc307b859e
 F test/misc002.sql 7dc674b8792e89b5346e00624949a3ccd68fbbc6329aee08458608e5915caed2
 F test/misc003.sql 9b5e2d019e6c56607fd25a98ea1d36c6d57b2d23ad2c4d3e72772586ce2f2344
 F test/misc004.sql ea791283ec3aea6c9cfa6842d97170080a1bcd567f758484e9bf82a2458a9f83
-F test/misc005.sql 594066287933476569247c819157ce4968b4b2adc1027a274735f615b3cbbd6e
+F test/misc005.sql 780c8f452c4bd12081dbd70911b2ec5e434a7afc791227e267db26f488429aef
 F test/misc1.test e3e36262aff1bd9b8b9bf1eeb3af04adb3fc1e23f0a92dbff708bba9e939ace1
 F test/misc2.test a1a3573cc02662becd967766021d6f16c54684d56df5f227481c7ef0d9df0bd0
 F test/misc3.test 252118219f59672835c93da66679500f251e474f43e6aaecdc59a0794bb9c65b
@@ -2330,8 +2331,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 71c644e43b4e8150a28c857ffebd1e06d8fe9f6561efb10f1826077024045b74
-R d63c393f4c09ac19768a9337522c5094
+P aa720fda51c5c622aeb02cd8d60934cf2b9473aa991c0caca30c42f2809fc881
+R 3dcb11e09bbf793dd01572e968caee52
 U dan
-Z 897dc1c3058becd63092660c51e5204c
+Z 7c8b526fcbb560c1a046ee3417bffbc0
 # Remove this line to create a well-formed Fossil manifest.
