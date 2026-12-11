@@ -662,6 +662,24 @@ CREATE VIEW v7("a*/;SELECT 12345;/*") AS SELECT 234;
 /* v7("a**;SELECT 12345;/*") */}}
 forcedelete test7.db
 
+# Ticket 1a15ea1851: A .schema pattern that includes a schema name
+# must match objects in that schema.
+forcedelete test8.db test8b.db
+do_test shell1-3.21.8 {
+  catchcmd "test8.db" {
+CREATE TABLE t8(x);
+ATTACH 'test8b.db' AS aux;
+CREATE TABLE aux.t9(y);
+.schema main.t8
+.schema MAIN.T8
+.schema aux.*
+.schema aux.t8
+  }
+} {0 {CREATE TABLE t8(x);
+CREATE TABLE t8(x);
+CREATE TABLE aux.t9(y);}}
+forcedelete test8.db test8b.db
+
 # .separator STRING  Change column separator used by output and .import
 do_test shell1-3.22.1 {
   catchcmd "test.db" ".separator"

@@ -12624,7 +12624,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
       bGlob = strchr(zName, '*') != 0 || strchr(zName, '?') != 0 ||
               strchr(zName, '[') != 0;
       if( strchr(zName, '.') ){
-        sqlite3_str_appendall(pSql, "lower(format('%%s.%%s',sname,tbl_name))");
+        sqlite3_str_appendall(pSql, "lower(format('%s.%s',sname,tbl_name))");
       }else{
         sqlite3_str_appendall(pSql, "lower(tbl_name)");
       }
