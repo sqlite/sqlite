@@ -1,5 +1,5 @@
-C Fix\sfault-sim\s900\sis\senabled,\sallow\sOP_Destroy\sto\srun\sfor\san\sordinary\stable\neven\sif\sother\sstatements\sare\sreading.\s\sFor\srobustness\stesting.
-D 2026-12-11T12:54:45.393
+C Documentation\senhancements\sto\sclarify\sthe\sbehavior\swhen\sthe\sbizarre\nand\sunusual\sconditions\sthat\sthis\sbranch\sdeals\swith\sare\sencountered.
+D 2026-12-11T14:09:16.584
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -816,7 +816,7 @@ F src/resolve.c edb212096375c87c9bb36a86061075bc28f18faf08dec94b57701026e3a89201
 F src/rowset.c 8432130e6c344b3401a8874c3cb49fefe6873fec593294de077afea2dce5ec97
 F src/select.c 71ece0ecc7924141ad7a4a00b7b1cff6eee0dea5b261c768f7b598700dc45b4b
 F src/shell.c.in 8e575c73053d0d58098a4c5a540fe0202280527023a04758370ebe0e7bd797d2
-F src/sqlite.h.in b2b2e6bcb2abeb56262508a277ad0fc6b9d44cfb17d7a1a3f5c9074b2549db2d
+F src/sqlite.h.in 9553ed94f30315e7eb9ab0c0303a7790c1f25e769b4691305e355162738fa91d
 F src/sqlite3.rc 015537e6ac1eec6c7050e17b616c2ffe6f70fca241835a84a4f0d5937383c479
 F src/sqlite3ext.h 5e113c4c0442f2f1b3345d44cbe4b82fad45f2fc0c35f0ed4eef27fb8f1cb394
 F src/sqliteInt.h da29b5097385b288a0aa31be57cc79c789ebcf35f731305b51e3544540b02e9b
@@ -2331,8 +2331,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 2fd006de632fd4e807cc26325710c28ff6b8231c0623a507585302b644792aa4
-R 82e5c504438c545a8ee54b3009643519
+P a03ffbf9925ef6c37c86d50cadd2090a8b54140cdd0ba5495dbfe0fef88fa515
+R d70253c231c66c1a93227496751d2276
 U drh
-Z 9ee1fadc8d59ef7bc16e56230411bd24
+Z 216d0505739325aa67039ec15426ddbf
 # Remove this line to create a well-formed Fossil manifest.
