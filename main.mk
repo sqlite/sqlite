@@ -1013,7 +1013,8 @@ FUZZCHECK_SRC = sqlite3.c \
    $(TOP)/ext/misc/shathree.c \
    $(TOP)/ext/misc/sha1.c \
    $(TOP)/ext/misc/stmtrand.c \
-   $(TOP)/ext/misc/strdup.c
+   $(TOP)/ext/misc/strdup.c \
+   $(TOP)/ext/misc/tryeval.c
 
 FUZZCHECK_DEP = sqlite3.h
 DBFUZZ_OPT =
