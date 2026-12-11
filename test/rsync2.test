@@ -589,5 +589,55 @@ do_test 12.6 {
   rsync_differ $ODB $RDB
 } {0}
 
+#-------------------------------------------------------------------------
+# The origin is on another machine, and the connection is lost without
+# being closed (here the remote origin side is stopped with SIGSTOP).
+# The local replica side must notice that nothing arrives and exit with
+# an error, instead of waiting for ever.  An idle origin sends keep-alives
+# so -c must keep running through a quiet spell longer than the timeout.
+# The deadline uses SIGALRM, and the stand-in for ssh is a Tcl script, so
+# this is Unix only.
+#
+if {$UNIX} {
+  set SSH [rsync_path rsync2-ssh]
+  make_ssh $SSH {}
+  do_test 13.1 {
+    rsync_make_origin $ODB 200
+    rsync_delete $RDB
+    set chan [rsync_start host:$ODB $RDB -c --write-timeout 3 \
+                  --ssh $SSH --exe $RSYNC]
+    rsync_wait_same $ODB $RDB
+  } {0}
+  do_test 13.2 {
+    rsync_sleep 8000
+    add_row $ODB 500
+    list [rsync_wait_same $ODB $RDB] [rsync_running $chan]
+  } {0 1}
+  do_test 13.3 {
+    set before [dbdo $RDB {SELECT n FROM meta}]
+    set pids [exec pgrep -f "sqlite3_rsync --origin .*$ODB"]
+    foreach p $pids { exec kill -STOP $p }
+    # The stopped origin side holds the output of the replica side open,
+    # so wait for the replica side to exit by its process id, then let
+    # the origin side go on, and collect the exit status.
+    set end [expr {[rsync_ms]+15000}]
+    while {[rsync_ms]<$end} {
+      if {[catch {exec ps -o stat= -p [pid $chan]} st]} break
+      if {[string match Z* [string trim $st]]} break
+      rsync_sleep 100
+    }
+    foreach p $pids { catch {exec kill -CONT $p} }
+    set rc [rsync_finish $chan 5000]
+    expr {$rc!=0 && $rc!="killed"}
+  } {1}
+  do_test 13.4 {
+    string match "*origin sent no data for too long*" $::rsync_lastout
+  } {1}
+  do_test 13.5 {
+    list [check_replica $RDB] [expr {[dbdo $RDB {SELECT n FROM meta}]==$before}]
+  } {ok 1}
+  forcedelete $SSH
+}
+
 rsync_delete $ODB $RDB
 rsync_finish_test

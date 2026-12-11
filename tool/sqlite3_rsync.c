@@ -1525,18 +1525,27 @@ static void watchSignal(int sig){
 }
 
 /*
-** The number of seconds that the replica may go without accepting any
-** data while --continuous is sending it a transaction.  The origin side
-** holds read transactions while it sends, and they prevent a WAL reset.
-** If the replica stops reading, for example because the network has gone
-** away without closing the connection, the origin side would otherwise
-** wait for ever while the WAL of the origin grows.  Instead it exits,
-** and the replica keeps its last complete transaction.  The limit is
-** generous, because the replica might be slow to start reading again
-** while it commits a large transaction.
+** The number of seconds that either side of --continuous may wait on the
+** other before giving up.
 **
-** This is only done on Unix, where a blocked write can be ended by
-** SIGALRM.
+** The origin side holds read transactions while it sends a transaction,
+** and they prevent a WAL reset.  If the replica stops reading, for
+** example because the network has gone away without closing the
+** connection, the origin side would otherwise wait for ever while the
+** WAL of the origin grows.  Instead it exits, and the replica keeps its
+** last complete transaction.  The limit is generous, because the replica
+** might be slow to start reading again while it commits a large
+** transaction.
+**
+** Once the replica holds a complete copy, the replica side exits if
+** nothing at all arrives from the origin for this long.  An idle origin
+** sends an empty ORIGIN_MSG every tenth of this time, so that silence
+** means that the origin or the connection has gone, and the replica
+** does not wait for ever on a connection that was lost without being
+** closed.
+**
+** The deadlines are only enforced on Unix, where a blocked read or write
+** can be ended by SIGALRM.
 */
 #ifndef WATCH_WRITE_TIMEOUT
 # define WATCH_WRITE_TIMEOUT 300
@@ -1545,14 +1554,35 @@ static void watchSignal(int sig){
 # define watchDeadline(N)
 #else
 # define watchDeadline(N) alarm(N)
-static void watchAlarm(int sig){
-  static const char zMsg[] =
+static const char *watchAlarmMsg =
     "the replica accepted no data for too long; stopping\n";
+static void watchAlarm(int sig){
   (void)sig;
-  if( write(2, zMsg, sizeof(zMsg)-1) ){ /* nothing else to do */ }
+  if( write(2, watchAlarmMsg, strlen(watchAlarmMsg)) ){ /* nothing to do */ }
   _exit(1);
 }
 #endif
+
+/*
+** Return the number of seconds for the deadlines described above.
+*/
+static unsigned int watchTimeout(SQLiteRsync *p){
+  return p->nWrTimeout ? p->nWrTimeout : WATCH_WRITE_TIMEOUT;
+}
+
+/*
+** On the replica side, once the replica holds a complete copy, start
+** (bOn true) or cancel (bOn false) the deadline for the next data from
+** the origin.  It is cancelled while the replica side is busy with work
+** of its own that might take a while, such as a large COMMIT.
+*/
+static void replicaDeadline(SQLiteRsync *p, int bOn){
+  (void)p;
+  (void)bOn;
+  if( p->bSynced ){ watchDeadline(bOn ? watchTimeout(p) : 0); }
+}
+
+sqlite3_int64 currentTime(void);
 
 /*
 ** Ignore Ctrl-C if bIgnore is true, or go back to the default if it is
@@ -1695,7 +1725,7 @@ static int pageStep(SQLiteRsync *p, sqlite3_stmt *pStmt){
 */
 static void sendNewPages(SQLiteRsync *p, unsigned int nPage){
   unsigned int nSent = 0;
-  unsigned int nTimeout = p->nWrTimeout ? p->nWrTimeout : WATCH_WRITE_TIMEOUT;
+  unsigned int nTimeout = watchTimeout(p);
   sqlite3_stmt *pStmt;
   int rc;
 
@@ -1848,8 +1878,16 @@ static void originWatch(SQLiteRsync *p){
   int bCkpt = 0;                /* True if a checkpoint might be useful */
   int bNoWait = 0;              /* True to skip the next wait */
   sqlite3_int64 mxWal = p->mxWal ? p->mxWal : WATCH_MAX_WAL;
+  unsigned int nTimeout = watchTimeout(p);
+  sqlite3_int64 msBeat;         /* Milliseconds between keep-alives */
+  sqlite3_int64 tmSent;         /* When data was last sent to the replica */
   int rc;
 
+  int msWait;                   /* Longest wait between checks */
+  (void)nTimeout;
+  msBeat = (nTimeout>=10 ? 100 : 250)*(sqlite3_int64)nTimeout;
+  msWait = msBeat>=2000 ? 1000 : (int)(msBeat/2);
+  tmSent = currentTime();
   if( p->nErr || p->nWrErr ) return;
   if( walPosition(p, &nFrame, aSalt) ) return;
   runSql(p, "CREATE TEMP TABLE newPage(pgno INTEGER PRIMARY KEY)");
@@ -1874,7 +1912,7 @@ static void originWatch(SQLiteRsync *p){
 #endif
 
   while( p->nErr==0 && p->nWrErr==0 && !watchStop ){
-    int w = watchWait(p, fdNotify, bNoWait ? 0 : (nQuick ? 10 : 1000));
+    int w = watchWait(p, fdNotify, bNoWait ? 0 : (nQuick ? 10 : msWait));
     bNoWait = 0;
     if( w & 0x01 ){
       int c = readByte(p);
@@ -1905,12 +1943,14 @@ static void originWatch(SQLiteRsync *p){
 
     if( nNew!=nFrame || memcmp(aNew, aSalt, 8)!=0 ){
       /* Send whatever has changed since the old transaction */
+      unsigned int nBefore = p->nPageSent;
       if( memcmp(aNew, aSalt, 8)!=0 ){
         /* The WAL has been reset.  Every frame is new. */
         nFrame = 0;
       }
       recordWalPages(p, nFrame+1, nNew, aNew);
       sendNewPages(p, nPage);
+      if( p->nPageSent!=nBefore ) tmSent = currentTime();
       nFrame = nNew;
       memcpy(aSalt, aNew, 8);
       bCkpt = 1;
@@ -1932,6 +1972,21 @@ static void originWatch(SQLiteRsync *p){
     if( bNoWait ){
       sqlite3_wal_checkpoint_v2(dbOld, "main", SQLITE_CHECKPOINT_PASSIVE,
                                 0, 0);
+    }
+
+    /* If nothing has been sent for a while, send an empty ORIGIN_MSG so
+    ** that the replica knows that the origin is still there.  A clock
+    ** that has gone backwards also sends one. */
+    {
+      sqlite3_int64 tmNow = currentTime();
+      if( p->nErr==0 && (tmNow-tmSent>=msBeat || tmNow<tmSent) ){
+        watchDeadline(nTimeout);
+        writeByte(p, ORIGIN_MSG);
+        writeUint32(p, 0);
+        fflush(p->pOut);
+        watchDeadline(0);
+        tmSent = tmNow;
+      }
     }
   }
 
@@ -2424,7 +2479,10 @@ static void replicaSide(SQLiteRsync *p){
   /* Respond to message from the origin.  The origin will initiate the
   ** the conversation with an ORIGIN_BEGIN message.
   */
-  while( p->nErr<=p->nWrErr && (c = readByte(p))!=EOF && c!=ORIGIN_END ){
+  while( p->nErr<=p->nWrErr ){
+    replicaDeadline(p, 1);
+    c = readByte(p);
+    if( c==EOF || c==ORIGIN_END ) break;
     switch( c ){
       case ORIGIN_MSG:
       case ORIGIN_ERROR: {
@@ -2557,6 +2615,7 @@ static void replicaSide(SQLiteRsync *p){
       case ORIGIN_TXN: {
         unsigned int nOPage = 0;
         readUint32(p, &nOPage);
+        replicaDeadline(p, 0);
         if( p->zDebugFile ){
           debugMessage(p, "<- ORIGIN_TXN %u\n", nOPage);
         }
@@ -2583,6 +2642,12 @@ static void replicaSide(SQLiteRsync *p){
         }
         if( p->nErr==0 && p->db ){
           runSqlReturnUInt(p, &iDataVersion, "PRAGMA replica.data_version");
+#ifndef _WIN32
+          if( !p->bSynced ){
+            watchAlarmMsg = "the origin sent no data for too long; stopping\n";
+            signal(SIGALRM, watchAlarm);
+          }
+#endif
           p->bSynced = 1;
         }
         break;
@@ -2608,6 +2673,7 @@ static void replicaSide(SQLiteRsync *p){
           ** connection also changes data_version, and is refused too: a
           ** needless stop, but never a damaged replica. */
           unsigned int iNow = 0;
+          replicaDeadline(p, 0);
           runSql(p, "BEGIN IMMEDIATE");
           runSqlReturnUInt(p, &iNow, "PRAGMA replica.data_version");
           if( p->nErr==0 && iNow!=iDataVersion ){
@@ -2615,6 +2681,7 @@ static void replicaSide(SQLiteRsync *p){
                            "and no longer matches the origin");
             break;
           }
+          replicaDeadline(p, 1);
         }
         if( pIns==0 ){
           pIns = prepareStmt(p,
@@ -2647,6 +2714,7 @@ static void replicaSide(SQLiteRsync *p){
       }
     }
   }
+  replicaDeadline(p, 0);
 
   closeDb(p);
 }
@@ -2842,10 +2910,9 @@ int main(int argc, char const * const *argv){
     }
     if( strcmp(z, "-write-timeout")==0 ){
       /* TESTING OPTION:  --write-timeout N
-      ** With --continuous on Unix, the origin side gives up once the
-      ** replica has accepted no data for N seconds while a transaction
-      ** is being sent, instead of WATCH_WRITE_TIMEOUT seconds.  Subject
-      ** to change. */
+      ** With --continuous on Unix, each side gives up once the other
+      ** has accepted or sent no data for N seconds, instead of
+      ** WATCH_WRITE_TIMEOUT seconds.  Subject to change. */
       int n = atoi(cli_opt_val);
       if( n<1 ){
         fprintf(stderr, "invalid argument to %s\n", argv[i-1]);
@@ -3141,6 +3208,9 @@ int main(int argc, char const * const *argv){
       if( ctx.bWalOnly ){
         append_escaped_arg(pStr, "--wal-only", 0);
       }
+      if( ctx.nWrTimeout ){
+        sqlite3_str_appendf(pStr, " --write-timeout %u", ctx.nWrTimeout);
+      }
       append_escaped_arg(pStr, file_tail(ctx.zOrigin), 2);
       append_escaped_arg(pStr, zDiv, 2);
       if( nHexEncode>0 ){
@@ -3190,6 +3260,9 @@ int main(int argc, char const * const *argv){
     if( zRemoteDebugFile ){
       append_escaped_arg(pStr, "--debugfile", 0);
       append_escaped_arg(pStr, zRemoteDebugFile, 2);
+    }
+    if( ctx.nWrTimeout ){
+      sqlite3_str_appendf(pStr, " --write-timeout %u", ctx.nWrTimeout);
     }
     append_escaped_arg(pStr, ctx.zOrigin, 2);
     append_escaped_arg(pStr, ctx.zReplica, 2);
