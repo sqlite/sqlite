@@ -35,7 +35,9 @@
 **     SELECT * FROM t1;
 **
 ** The schema= argument defines the schema of the virtual table.  The
-** rows= argument defines the number of rows.  The command= argument is
+** rows= argument defines the number of rows.  The number of rows is
+** capped at VTABLOG_MAX_ROWS, which defaults to 100000 and can be changed
+** at compile-time using -DVTABLOG_MAX_ROWS=N.  The command= argument is
 ** SQL to which the logging information is sent.  The following parameters
 ** are available to the command:
 **
@@ -67,11 +69,13 @@
 **
 ********************************* COMPILING ***********************************
 **
-** Compile as a loadable extension using a command like one of the folowing:
+** Compile as a loadable extension using a command like one of the following:
 **
 **   (linux)    gcc -fPIC -shared vtablog.c -o vtablog.so
 **   (mac)      clang -fPIC -dynamiclib vtablog.c -o vtablog.dylib
 **   (windows)  cl vtablog.c -link -dll -out:vtablog.dll
+**
+** Add -DVTABLOG_MAX_ROWS=N to change the maximum number of rows.
 */
 #ifndef TH3_VERSION
   /* These bits for separate compilation as a loadable extension, only */
@@ -88,9 +92,11 @@
   #define ATOI(X)    (int)th3atoi64(X)
 #endif
 
-/* vtablog_vtab is a subclass of sqlite3_vtab which will
-** serve as the underlying representation of a vtablog virtual table
-*/
+/* The maximum number of rows in a vtablog table */
+#ifndef VTABLOG_MAX_ROWS
+# define VTABLOG_MAX_ROWS 100000
+#endif
+
 /* Index of each method in vtablog_vtab.azCmd[] and azVtablogMethod[] */
 #define VTABLOG_XCREATE        0
 #define VTABLOG_XCONNECT       1
@@ -129,6 +135,9 @@ static const char *const azVtablogMethod[VTABLOG_NMETHOD] = {
   "xRelease",    "xRollbackTo",  "xIntegrity"
 };
 
+/* vtablog_vtab is a subclass of sqlite3_vtab which will
+** serve as the underlying representation of a vtablog virtual table
+*/
 typedef struct vtablog_vtab vtablog_vtab;
 struct vtablog_vtab {
   sqlite3_vtab base;  /* Base class - must be first */
@@ -163,7 +172,7 @@ static const char *vtablog_skip_whitespace(const char *z){
 /* Remove trailing whitespace from the end of string z[] */
 static void vtablog_trim_whitespace(char *z){
   size_t n = strlen(z);
-  while( n>0 && ISSPACE(z[n]) ) n--;
+  while( n>0 && ISSPACE(z[n-1]) ) n--;
   z[n] = 0;
 }
 
@@ -294,7 +303,6 @@ static const char *vtablogCmd(vtablog_vtab *pTab, int iMethod){
 ** Run the command for method iMethod of virtual table pTab.  Return
 ** an error code if the command fails and relay_errors=1 is set, leaving
 ** the error message in pTab->base.zErrMsg.  Otherwise return SQLITE_OK.
-** Errors in the default command are never relayed.
 */
 static int vtablogLog(
   vtablog_vtab *pTab,
@@ -391,11 +399,15 @@ static int vtablogConnectCreate(
   if( rc==SQLITE_OK ){
     pNew = sqlite3_malloc( sizeof(*pNew) );
     *ppVtab = (sqlite3_vtab*)pNew;
-    if( pNew==0 ) return SQLITE_NOMEM;
+    if( pNew==0 ){
+      rc = SQLITE_NOMEM;
+      goto vtablog_end_connect;
+    }
     memset(pNew, 0, sizeof(*pNew));
     pNew->db = db;
     pNew->nRow = 10;
     if( zNRow ) pNew->nRow = ATOI(zNRow);
+    if( pNew->nRow>VTABLOG_MAX_ROWS ) pNew->nRow = VTABLOG_MAX_ROWS;
     sqlite3_str_appendf(pOut,",nrow:%d", pNew->nRow);
     pNew->zDb = sqlite3_mprintf("%s", argv[1]);
     pNew->zName = sqlite3_mprintf("%s", argv[2]);
@@ -550,10 +562,10 @@ static int vtablogColumn(
   char zVal[50];
 
   if( i<26 ){
-    sqlite3_snprintf(sizeof(zVal),zVal,"%c%d", 
-                     "abcdefghijklmnopqrstuvwyz"[i], pCur->iRowid);
+    sqlite3_snprintf(sizeof(zVal),zVal,"%c%lld", 
+                     "abcdefghijklmnopqrstuvwxyz"[i], pCur->iRowid);
   }else{
-    sqlite3_snprintf(sizeof(zVal),zVal,"{%d}%d", i, pCur->iRowid);
+    sqlite3_snprintf(sizeof(zVal),zVal,"{%d}%lld", i, pCur->iRowid);
   }
   sqlite3_str_appendf(pOut,"{cursor:%d, i:%d, val:\"%s\"}",
                       pCur->iCursor, i, zVal);
@@ -625,6 +637,7 @@ static void vtablogQuote(sqlite3_str *pOut, sqlite3_value *p){
       const char *z = (const char*)sqlite3_value_text(p);
       int i;
       char c;
+      if( z==0 ) z = "";
       sqlite3_str_appendchar(pOut,1,'"');
       for(i=0; (c = z[i])!=0; i++){
         if( c>=' ' && c!='\\' && c!='"' ){
@@ -863,7 +876,7 @@ static int vtablogIntegrity(
   vtablog_vtab *pTab = (vtablog_vtab*)tab;
   sqlite3 *db = pTab->db;
   sqlite3_str *pOut = sqlite3_str_new(db);
-  sqlite3_str_appendf(pOut,"{zSchema:%d, zTabName:\"%s\", mFlags=%d}",
+  sqlite3_str_appendf(pOut,"{zSchema:\"%s\", zTabName:\"%s\", mFlags=%d}",
                       zSchema, zTabName, mFlags);
   return vtablogLog(pTab, VTABLOG_XINTEGRITY, pOut);
 }
@@ -891,7 +904,7 @@ static sqlite3_module vtablogModule = {
   vtablogSync,               /* xSync */
   vtablogCommit,             /* xCommit */
   vtablogRollback,           /* xRollback */
-  vtablogFindMethod,         /* xFindMethod */
+  vtablogFindMethod,         /* xFindFunction */
   vtablogRename,             /* xRename */
   vtablogSavepoint,          /* xSavepoint */
   vtablogRelease,            /* xRelease */

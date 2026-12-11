@@ -1,5 +1,5 @@
-C Enhance\sthe\sext/misc/vtablog.c\sextension\s(used\sfor\stesting\sand\sdebugging\sonly)\nso\sthat\sseparate\scommands\scan\sbe\sspecified\sfor\seach\svirtual\stable\smethod.
-D 2026-12-11T20:28:15.658
+C Add\sthe\svtablog\sextension\sto\sfuzzcheck,\swith\sat\smost\s25\srows\sper\stable.\nLimit\sthe\snumber\sof\srows\sin\sa\svtablog\stable\sto\sVTABLOG_MAX_ROWS,\sdefault\n100000.\s\sAlso\smake\svarious\sincidental\sfixes\sto\svtablog.
+D 2026-12-11T21:08:07.538
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -7,7 +7,7 @@ F AGENTS.md 0897213937da2a978ae0638891965a8fe9c9442ed883547aa7a0008488796080
 F LICENSE.md 3aa673c9c864ea8ee3ac46c7a52d270543a8fb8e1dd7e7b02df8f41dca1b80b6
 F Makefile.in b9e64c91cf8bea2305e1ca88bd3eb022afa93963a8561ea8290c65d4fafec03e
 F Makefile.linux-generic bd3e3cacd369821a6241d4ea1967395c962dfe3057e38cb0a435cee0e8b789d0
-F Makefile.msc de1535b348eecb86157b6f3f254df7fe51ff1b97206ef71e1f0e7554a2d68254
+F Makefile.msc 3f37a0726f4cedacb82b572b4350053028cf94b9ba6dfef5876b13d333ae8066
 F README.md f0c758436af182e1307afed58e54aeb2757a8c56e20be876a190200b09368b2e
 F VERSION 2d28cf5f9376578615a3336e5dc335e1bab6480b9983a9eb66097f27b3714c23
 F art/icon-243x273.gif 9750b734f82fdb3dc43127753d5e6fbf3b62c9f4e136c2fbf573b2f57ea87af5
@@ -424,7 +424,7 @@ F ext/misc/uuid.c 37297e61935c2d0c425b742100f904d02c866fdeabe0427fe59aed1543e7c0
 F ext/misc/vfslog.c ff30e90c76abe7ae2c6908e3b676abb4e48602288366f8f4321db03ee95b67aa
 F ext/misc/vfsstat.c 54ceaeaa5ebc3bdfbcebd0c72a85a4ba71c08ff32d952f932f91e08a49892355
 F ext/misc/vfstrace.c 0b6775d05f3e546b956a475d39c4e5fb58ad95d13cb354fe1a0ddc05d60a2047
-F ext/misc/vtablog.c 3d977144f538a6bda035d54911dd258acd11e3680d5ec53c7d681ea62e71fdfe
+F ext/misc/vtablog.c 889365d22dc6f6e280c182c47107059321eb4b3a10294461bcd1502694a9a45a
 F ext/misc/wholenumber.c e41953e078894e66a0ff05dd6c76a61f904828c9a4620c7255fac26754f30d3a
 F ext/misc/windirent.h 02211ce51f3034c675f2dbf4d228194d51b3ee05734678bad5106fff6292e60c
 F ext/misc/zipfile.c 7829a71132cb606389e68a88ac1423fd7d8529632463fd7798f328f6ccea4e19
@@ -736,7 +736,7 @@ F ext/wasm/tests/opfs/sahpool/index.html be736567fd92d3ecb9754c145755037cbbd2bca
 F ext/wasm/tests/opfs/sahpool/sahpool-pausing.js f264925cfc82155de38cecb3d204c36e0f6991460fff0cb7c15079454679a4e2
 F ext/wasm/tests/opfs/sahpool/sahpool-worker.js bd25a43fc2ab2d1bafd8f2854ad3943ef673f7c3be03e95ecf1612ff6e8e2a61
 F magic.txt 5ade0bc977aa135e79e3faaea894d5671b26107cc91e70783aa7dc83f22f3ba0
-F main.mk 27b66d8dbff61892e69a655880939b121c9e148b8fd3c0065589f1b2da12343a
+F main.mk 5c75de79662cfe3c089e878c5e73f655d58764fca4a9407284fa959361bdfa02
 F make.bat a136fd0b1c93e89854a86d5f4edcf0386d211e5d5ec2434480f6eea436c7420c
 F mptest/config01.test 3c6adcbc50b991866855f1977ff172eb6d901271
 F mptest/config02.test 4415dfe36c48785f751e16e32c20b077c28ae504
@@ -1349,7 +1349,7 @@ F test/fuzz3.test 70ba57260364b83e964707b9d4b5625284239768ab907dd387c740c0370ce3
 F test/fuzz4.test a3e243cf06ca50dbbd9f4439c1f1d9be28ea6c0fe3141a45255c1262064196da
 F test/fuzz_common.tcl b7197de6ed1ee8250a4f82d67876f4561b42ee8cbbfc6160dcb66331bad3f830
 F test/fuzz_malloc.test f348276e732e814802e39f042b1f6da6362a610af73a528d8f76898fde6b22f2
-F test/fuzzcheck.c 152a810094e5f6f738a5da5b071c41368d68f1318853c7755bac78af84dd0d55
+F test/fuzzcheck.c 41360ff9edf4bad0949bbf2a784179aefcc628ec9e44c1c390df7a7cce97c8b4
 F test/fuzzdata1.db 3e86d9cf5aea68ddb8e27c02d7dfdaa226347426c7eb814918e4d95475bf8517
 F test/fuzzdata2.db 128b3feeb78918d075c9b14b48610145a0dd4c8d6f1ca7c2870c7e425f5bf31f
 F test/fuzzdata3.db c6586d3e3cef0fbc18108f9bb649aa77bfc38aba
@@ -2331,8 +2331,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P efbe18476293910389b77465c0253d10e434e1ce481bb84a2929c1b3da7825d9
-R 7deb6a2e7a63ab38be5a36531e662738
+P f735613450c6bcc5466ba05b4b1dd1673dd6b54ffe7da44f3c4dc192ec5d9f11
+R b27a36ebe3fd4253d1be2e3ad71bffb0
 U drh
-Z 0a03feb4d5f85e606bf5d6fd86c7b29c
+Z c312570f0f4f3fea4a0b816cddec8dcc
 # Remove this line to create a well-formed Fossil manifest.
