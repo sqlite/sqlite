@@ -7210,7 +7210,7 @@ case OP_Destroy: {     /* out2 */
   assert( pOp->p1>1 );
   pOut = out2Prerelease(p, pOp);
   pOut->flags = MEM_Null;
-  if( db->nVdbeRead > db->nVDestroy+1 ){
+  if( db->nVdbeRead > db->nVDestroy+1 && !sqlite3FaultSim(900) ){
     rc = SQLITE_LOCKED;
     p->errorAction = OE_Abort;
     goto abort_due_to_error;

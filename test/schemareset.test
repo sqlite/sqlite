@@ -279,4 +279,44 @@ ifcapable autovacuum {
   } {last-row}
 }
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-10T14:35:43Z sqlite.org/bugs/info/8536800dde723119
+#
+# The same problem as in section 4, but for an ordinary table.  Fault
+# 900 lets the first OP_Destroy of DROP TABLE s run even though the
+# outer SELECT is reading.  That moves the root page of "last".  The
+# second OP_Destroy fails with SQLITE_LOCKED before the schema cookie
+# changes, and the schema reset is deferred while the outer SELECT runs.
+#
+proc fault900 {id} {
+  if {$id==900 && $::nFault900>0} { incr ::nFault900 -1; return 1 }
+  return 0
+}
+reset_db
+load_static_extension db tryeval
+do_execsql_test 5.0 {
+  PRAGMA auto_vacuum=FULL;
+  CREATE TABLE one(y);
+  INSERT INTO one VALUES(1);
+  CREATE TABLE a0(x);
+  CREATE TABLE s(a, b);
+  CREATE INDEX s_b ON s(b);
+  INSERT INTO s VALUES('s-row', 1);
+  DROP TABLE a0;
+  CREATE TABLE last(x);
+  INSERT INTO last VALUES('last-row');
+  SELECT name, rootpage FROM sqlite_schema ORDER BY rootpage;
+} {one 3 s_b 4 s 5 last 6}
+set ::nFault900 1
+sqlite3_test_control_fault_install fault900
+do_execsql_test 5.1 {
+  SELECT quote(tryeval('DROP TABLE s', 'FAIL', 'SELECT x FROM last'))
+    FROM one;
+} {'last-row'}
+sqlite3_test_control_fault_install
+do_execsql_test 5.2 {
+  SELECT x FROM last;
+  PRAGMA integrity_check;
+} {last-row ok}
+
 finish_test
