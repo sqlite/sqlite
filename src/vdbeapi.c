@@ -933,8 +933,15 @@ static int sqlite3Step(Vdbe *p){
 #endif /* SQLITE_OMIT_EXPLAIN */
   {
     db->nVdbeExec++;
+    p->bInExec = 1;
     rc = sqlite3VdbeExec(p);
+    p->bInExec = 0;
     db->nVdbeExec--;
+  }
+
+  /* Do any schema reset that was deferred while bytecode was running */
+  if( db->bPendingSchemaReset && db->nVdbeExec==0 ){
+    sqlite3ResetOneSchema(db, -1, 0);
   }
 
   if( rc==SQLITE_ROW ){
@@ -994,6 +1001,10 @@ int sqlite3_step(sqlite3_stmt *pStmt){
   }
   db = v->db;
   sqlite3_mutex_enter(db->mutex);
+
+  /* A statement that has already returned rows cannot be restarted */
+  if( v->pResultRow ) cnt = SQLITE_MAX_SCHEMA_RETRY;
+
   while( (rc = sqlite3Step(v))==SQLITE_SCHEMA
          && cnt++ < SQLITE_MAX_SCHEMA_RETRY ){
     int savedPc = v->pc;

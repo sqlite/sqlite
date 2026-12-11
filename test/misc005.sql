@@ -1349,3 +1349,31 @@ WITH p(id, v) AS MATERIALIZED (SELECT id, x FROM t)
 UPDATE t SET x = (SELECT v FROM p WHERE p.id = t.id)
 WHERE id IN (SELECT id FROM p);
 .check -glob '*SEARCH p USING AUTOMATIC COVERING INDEX (id=?)*'
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-10T14:35:43Z sqlite.org/bugs/info/8536800dde723119
+#
+# Interrupt a DROP TABLE of an FTS5 table after a shadow table has been
+# destroyed but before the schema cookie changes.  Auto-vacuum has moved
+# the root page of table "last", but the schema reset that would undo
+# that change is deferred while the outer SELECT runs.  A statement
+# prepared inside that SELECT must not use the stale root page.
+#
+.if capable('fts5')
+.open :memory:
+.mode list
+PRAGMA auto_vacuum=INCREMENTAL;
+CREATE VIRTUAL TABLE f USING fts5(a);
+INSERT INTO f VALUES('one two');
+CREATE TABLE last(x);
+INSERT INTO last VALUES('last-row');
+.testcase 3600
+.progress 1 --limit 80 --once --quiet --reset
+SELECT quote(tryeval('DROP TABLE f', 'FAIL', 'SELECT x FROM last'));
+.check --glob "*'last-row'"
+.testcase 3630
+.progress 0
+SELECT x FROM last;
+PRAGMA integrity_check;
+.check "last-row\nok"
+.endif /* capable('fts5') */

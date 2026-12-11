@@ -796,6 +796,21 @@ static int sqlite3Prepare(
     }
   }
 
+  /* A schema reset might have been deferred because some other statement
+  ** was still using the schema.  The in-memory schema might then disagree
+  ** with the database file, perhaps without any change to the schema
+  ** cookie.  Retry the reset, and if it is still deferred, do not compile
+  ** against the stale schema.
+  */
+  if( db->bPendingSchemaReset && db->nSchemaLock==0 ){
+    sqlite3ResetOneSchema(db, -1, 0);
+    if( db->bPendingSchemaReset ){
+      rc = SQLITE_SCHEMA;
+      sqlite3ErrorWithMsg(db, rc, "database schema has changed");
+      goto end_prepare;
+    }
+  }
+
 #ifndef SQLITE_OMIT_VIRTUALTABLE
   if( db->pDisconnect ) sqlite3VtabUnlockList(db);
 #endif
