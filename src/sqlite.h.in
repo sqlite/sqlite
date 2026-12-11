@@ -4653,6 +4653,11 @@ int sqlite3_limit(sqlite3*, int id, int newVal);
 ** always used to do, [sqlite3_step()] will automatically recompile the SQL
 ** statement and try to run it again. As many as [SQLITE_MAX_SCHEMA_RETRY]
 ** retries will occur before sqlite3_step() gives up and returns an error.
+** ^A statement is only recompiled and restarted if it has not yet
+** returned any rows during the current run.  ^If the schema is reset
+** after the statement has returned one or more rows, the statement
+** is not restarted, since that would return the same rows a second time.
+** Instead, a later call to [sqlite3_step()] might return [SQLITE_SCHEMA].
 ** </li>
 **
 ** <li>
@@ -5366,6 +5371,20 @@ const void *sqlite3_column_decltype16(sqlite3_stmt*,int);
 ** can be obtained by calling [sqlite3_reset()] on the
 ** [prepared statement].  ^In the "v2" interface,
 ** the more specific error code is returned directly by sqlite3_step().
+**
+** [SQLITE_SCHEMA] is usually returned, if at all, by the first call to
+** sqlite3_step() of a run, and with the "v2" interfaces only after the
+** statement has been automatically recompiled [SQLITE_MAX_SCHEMA_RETRY]
+** times.  ^However, if the schema is reset while a statement is paused
+** between rows, then a later call to sqlite3_step() for that statement
+** might return [SQLITE_SCHEMA] instead of [SQLITE_ROW] or [SQLITE_DONE].
+** This can happen when the same [database connection] runs
+** [PRAGMA writable_schema=RESET] or a DDL statement that fails partway
+** through, either directly or from within an application-defined SQL
+** function or virtual table method, while the statement is paused.
+** ^The statement is not automatically restarted in that case, because
+** the rows it has already returned would be returned again.  The
+** application should call [sqlite3_reset()] and start over, if desired.
 **
 ** [SQLITE_MISUSE] means that this routine was called inappropriately.
 ** Perhaps it was called on a [prepared statement] that has

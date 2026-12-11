@@ -1607,6 +1607,7 @@ TESTEXT = \
   $(TOP)\ext\misc\totype.c \
   $(TOP)\ext\misc\tryeval.c \
   $(TOP)\ext\misc\unionvtab.c \
+  $(TOP)\ext\misc\vtablog.c \
   $(TOP)\ext\misc\wholenumber.c \
   $(TOP)\ext\rtree\test_rtreedoc.c \
   $(TOP)\ext\recover\sqlite3recover.c \

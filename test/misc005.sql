@@ -1349,3 +1349,70 @@ WITH p(id, v) AS MATERIALIZED (SELECT id, x FROM t)
 UPDATE t SET x = (SELECT v FROM p WHERE p.id = t.id)
 WHERE id IN (SELECT id FROM p);
 .check -glob '*SEARCH p USING AUTOMATIC COVERING INDEX (id=?)*'
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-10T14:35:43Z sqlite.org/bugs/info/8536800dde723119
+#
+# Interrupt a DROP TABLE of an FTS5 table after a shadow table has been
+# destroyed but before the schema cookie changes.  Auto-vacuum has moved
+# the root page of table "last", but the schema reset that would undo
+# that change is deferred while the outer SELECT runs.  A statement
+# prepared inside that SELECT must not use the stale root page.
+#
+.if capable('fts5')
+.open :memory:
+.mode list
+PRAGMA auto_vacuum=INCREMENTAL;
+CREATE VIRTUAL TABLE f USING fts5(a);
+INSERT INTO f VALUES('one two');
+CREATE TABLE last(x);
+INSERT INTO last VALUES('last-row');
+.testcase 3600
+.progress 1 --limit 80 --once --quiet --reset
+SELECT quote(tryeval('DROP TABLE f', 'FAIL', 'SELECT x FROM last'));
+.check --glob "*'last-row'"
+.testcase 3630
+.progress 0
+SELECT x FROM last;
+PRAGMA integrity_check;
+.check "last-row\nok"
+.endif /* capable('fts5') */
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-10T14:35:43Z sqlite.org/bugs/info/8536800dde723119
+#
+# Fault 900 lets the first OP_Destroy of DROP TABLE s run even though
+# the outer SELECT is reading.  That OP_Destroy moves the root page of
+# table "last".  The second OP_Destroy then fails with SQLITE_LOCKED,
+# before the schema cookie changes.  The schema reset that would undo
+# the root page move is deferred while the outer SELECT runs, so the
+# SELECT of "last" must not be compiled against the stale schema.  Its
+# SQLITE_SCHEMA error makes the outer SELECT start over, and the second
+# DROP fails without moving anything.
+#
+.if capable('unsafe-testing')
+.open :memory:
+.mode list
+PRAGMA auto_vacuum=FULL;
+CREATE TABLE one(y);
+INSERT INTO one VALUES(1);
+CREATE TABLE a0(x);
+CREATE TABLE s(a, b);
+CREATE INDEX s_b ON s(b);
+INSERT INTO s VALUES('s-row', 1);
+DROP TABLE a0;
+CREATE TABLE last(x);
+INSERT INTO last VALUES('last-row');
+.testcase 3640
+SELECT name, rootpage FROM sqlite_schema ORDER BY rootpage;
+.check "one|3\ns_b|4\ns|5\nlast|6"
+.testcase 3650
+.testctrl fault_install -id 900 -repeat 1 on
+SELECT quote(tryeval('DROP TABLE s', 'FAIL', 'SELECT x FROM last')) FROM one;
+.testctrl fault_install off
+.check "'last-row'"
+.testcase 3660
+SELECT x FROM last;
+PRAGMA integrity_check;
+.check "last-row\nok"
+.endif /* capable('unsafe-testing') */

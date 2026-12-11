@@ -824,6 +824,7 @@ TESTSRC += \
   $(TOP)/ext/misc/totype.c \
   $(TOP)/ext/misc/tryeval.c \
   $(TOP)/ext/misc/unionvtab.c \
+  $(TOP)/ext/misc/vtablog.c \
   $(TOP)/ext/misc/wholenumber.c \
   $(TOP)/ext/misc/zipfile.c \
   $(TOP)/ext/rtree/test_rtreedoc.c

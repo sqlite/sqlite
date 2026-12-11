@@ -146,4 +146,177 @@ foreach {tn sql op} {
 }
 db2 close
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-10T14:35:43Z sqlite.org/bugs/info/8536800dde723119
+#
+# A DDL statement that fails while another statement is paused between
+# rows must not leave the connection unable to prepare new statements.
+#
+reset_db
+do_execsql_test 3.0 {
+  CREATE TABLE t0(x);
+  CREATE TABLE t1(a INTEGER PRIMARY KEY, b);
+  CREATE TABLE t2(x);
+  CREATE TRIGGER r2 AFTER INSERT ON t2 BEGIN SELECT 1; END;
+}
+do_test 3.1 {
+  set res {}
+  db eval {INSERT INTO t0 VALUES(1),(2) RETURNING x} {
+    lappend res $x [catch {db eval {DROP TABLE t2}} msg] $msg
+    lappend res [catchsql {SELECT count(*) FROM t1}]
+  }
+  set res
+} {1 1 {database table is locked} {0 0} 2 1 {database table is locked} {0 0}}
+do_execsql_test 3.2 {
+  DROP TABLE t2;
+  SELECT name FROM sqlite_schema;
+} {t0 t1}
+
+# A paused statement whose schema is reset stops with SQLITE_SCHEMA if
+# it later needs the schema.  It must not use freed schema objects, and
+# it must not start over and return the same rows a second time.
+#
+do_test 3.3 {
+  set res {}
+  set rc [catch {
+    db eval {EXPLAIN INSERT INTO t1 VALUES(5,6)} {
+      if {$addr==0} { db eval {PRAGMA writable_schema=RESET} }
+      if {$opcode=="Insert"} { lappend res $p4 }
+    }
+  } msg]
+  list $rc $msg $res
+} {1 {database schema has changed} {}}
+do_execsql_test 3.4 {
+  CREATE TABLE t3(a INT, v INT AS (a*2)) STRICT;
+  INSERT INTO t3(a) VALUES(1),(2),(3);
+}
+do_test 3.5 {
+  set res {}
+  set rc [catch {
+    db eval {SELECT a, v FROM t3} {
+      lappend res $a $v
+      if {$a==2} { db eval {PRAGMA writable_schema=RESET} }
+    }
+  } msg]
+  list $rc $msg $res
+} {1 {database schema has changed} {1 2 2 4}}
+do_execsql_test 3.6 {
+  SELECT a, v FROM t3;
+} {1 2 2 4 3 6}
+
+# An open incremental blob handle must not pass a freed Table object to
+# the preupdate hook after a schema reset.
+#
+ifcapable preupdate {
+  do_execsql_test 3.7.1 {
+    CREATE TABLE t4(x);
+    INSERT INTO t4 VALUES(zeroblob(4));
+  }
+  proc preupdate_hook {args} { lappend ::preupdate_calls $args }
+  do_test 3.7.2 {
+    set ::preupdate_calls {}
+    db preupdate hook preupdate_hook
+    set fd [db incrblob t4 x 1]
+    fconfigure $fd -translation binary
+    db eval {PRAGMA writable_schema=RESET}
+    set rc [catch { puts -nonewline $fd "abc"; flush $fd }]
+    catch {close $fd}
+    db preupdate hook {}
+    list $rc $::preupdate_calls
+  } {1 {}}
+  do_execsql_test 3.7.3 {
+    SELECT hex(x) FROM t4;
+  } {00000000}
+}
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-10T14:35:43Z sqlite.org/bugs/info/8536800dde723119
+#
+# The xDestroy method of virtual table "v" drops table "v_shadow".  That
+# DROP moves the root page of table "last" and then fails on a corrupt
+# index page, before it changes the schema cookie.  The schema reset
+# that undoes the root page move is deferred while the outer SELECT
+# runs.  A statement prepared inside that SELECT must not read the
+# root page of "v_shadow" thinking that it belongs to "last".
+#
+ifcapable autovacuum {
+  proc open_db4 {} {
+    sqlite3 db test.db
+    sqlite3_db_config db DEFENSIVE 0
+    load_static_extension db tryeval vtablog
+  }
+  reset_db
+  db close
+  open_db4
+  do_execsql_test 4.0 {
+    PRAGMA auto_vacuum=FULL;
+    CREATE TABLE a0(x);
+    CREATE TABLE v_shadow(a, b);
+    CREATE INDEX v_shadow_b ON v_shadow(b);
+    INSERT INTO v_shadow VALUES('shadow-row', 1);
+    DROP TABLE a0;
+    CREATE TABLE last(x);
+    INSERT INTO last VALUES('last-row');
+    CREATE VIRTUAL TABLE v USING vtablog(
+      schema='CREATE TABLE x(a)', rows=1, relay_errors=1,
+      command='SELECT CASE WHEN $api=''xDestroy''
+               THEN tryeval(''FAIL'',''DROP TABLE v_shadow'') END'
+    );
+    SELECT name, rootpage FROM sqlite_schema ORDER BY rootpage;
+  } {v 0 v_shadow_b 3 v_shadow 4 last 5}
+
+  # Corrupt the root page of index v_shadow_b.
+  set pgsz [db one {PRAGMA page_size}]
+  db close
+  hexio_write test.db [expr {2*$pgsz}] 00
+  open_db4
+
+  do_execsql_test 4.1 {
+    SELECT quote(tryeval('DROP TABLE v', 'SELECT x FROM last'));
+  } {'last-row'}
+  do_execsql_test 4.2 {
+    SELECT x FROM last;
+  } {last-row}
+}
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-10T14:35:43Z sqlite.org/bugs/info/8536800dde723119
+#
+# The same problem as in section 4, but for an ordinary table.  Fault
+# 900 lets the first OP_Destroy of DROP TABLE s run even though the
+# outer SELECT is reading.  That moves the root page of "last".  The
+# second OP_Destroy fails with SQLITE_LOCKED before the schema cookie
+# changes, and the schema reset is deferred while the outer SELECT runs.
+#
+proc fault900 {id} {
+  if {$id==900 && $::nFault900>0} { incr ::nFault900 -1; return 1 }
+  return 0
+}
+reset_db
+load_static_extension db tryeval
+do_execsql_test 5.0 {
+  PRAGMA auto_vacuum=FULL;
+  CREATE TABLE one(y);
+  INSERT INTO one VALUES(1);
+  CREATE TABLE a0(x);
+  CREATE TABLE s(a, b);
+  CREATE INDEX s_b ON s(b);
+  INSERT INTO s VALUES('s-row', 1);
+  DROP TABLE a0;
+  CREATE TABLE last(x);
+  INSERT INTO last VALUES('last-row');
+  SELECT name, rootpage FROM sqlite_schema ORDER BY rootpage;
+} {one 3 s_b 4 s 5 last 6}
+set ::nFault900 1
+sqlite3_test_control_fault_install fault900
+do_execsql_test 5.1 {
+  SELECT quote(tryeval('DROP TABLE s', 'FAIL', 'SELECT x FROM last'))
+    FROM one;
+} {'last-row'}
+sqlite3_test_control_fault_install
+do_execsql_test 5.2 {
+  SELECT x FROM last;
+  PRAGMA integrity_check;
+} {last-row ok}
+
 finish_test
