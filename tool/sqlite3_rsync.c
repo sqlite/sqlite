@@ -78,6 +78,8 @@ struct SQLiteRsync {
   unsigned int nFault;     /* Testing: fail after sending this many pages */
   unsigned int nWrTimeout; /* Testing: override WATCH_WRITE_TIMEOUT */
   sqlite3_int64 mxWal;     /* Testing: override WATCH_MAX_WAL */
+  unsigned int msDelay;    /* Testing: replica waits this long for each page */
+  u8 bStall;               /* Testing: replica stops part way into a message */
 };
 
 /* The version number of the protocol.  Sent in the *_BEGIN message
@@ -1537,9 +1539,13 @@ static void watchSignal(int sig){
 ** example because the network has gone away without closing the
 ** connection, the origin side would otherwise wait for ever while the
 ** WAL of the origin grows.  Instead it exits, and the replica keeps its
-** last complete transaction.  The limit is generous, because the replica
-** might be slow to start reading again while it commits a large
-** transaction.
+** last complete transaction.  The replica has this long, plus this long
+** again for each full 4 MiB, to accept the whole transaction, so that a
+** replica that reads only a trickle cannot hold the read transactions
+** for ever either.  The limit is generous, because the replica might be
+** slow to start reading again while it commits a large transaction.
+** The origin side also gives up if the replica takes this long to send
+** the rest of a message that it has started.
 **
 ** Once the replica holds a complete copy, the replica side exits if
 ** nothing at all arrives from the origin for this long.  An idle origin
@@ -1556,10 +1562,11 @@ static void watchSignal(int sig){
 #endif
 #ifdef _WIN32
 # define watchDeadline(N)
+# define watchAlarmText(Z)
 #else
 # define watchDeadline(N) alarm(N)
-static const char *watchAlarmMsg =
-    "the replica accepted no data for too long; stopping\n";
+# define watchAlarmText(Z) (watchAlarmMsg = (Z))
+static const char *watchAlarmMsg = "";
 static void watchAlarm(int sig){
   (void)sig;
   if( write(2, watchAlarmMsg, strlen(watchAlarmMsg)) ){ /* nothing to do */ }
@@ -1572,6 +1579,17 @@ static void watchAlarm(int sig){
 */
 static unsigned int watchTimeout(SQLiteRsync *p){
   return p->nWrTimeout ? p->nWrTimeout : WATCH_WRITE_TIMEOUT;
+}
+
+/*
+** Return the number of seconds that the replica has to accept a
+** transaction of nNew pages: the timeout, plus the timeout again for
+** each full 4 MiB.
+*/
+static unsigned int watchSendTimeout(SQLiteRsync *p, unsigned int nNew){
+  sqlite3_int64 n = watchTimeout(p);
+  n += n*(((sqlite3_int64)nNew*p->szPage)>>22);
+  return n>100000000 ? 100000000 : (unsigned int)n;
 }
 
 /*
@@ -1729,16 +1747,18 @@ static int pageStep(SQLiteRsync *p, sqlite3_stmt *pStmt){
 */
 static void sendNewPages(SQLiteRsync *p, unsigned int nPage){
   unsigned int nSent = 0;
-  unsigned int nTimeout = watchTimeout(p);
+  unsigned int nNew = 0;
   sqlite3_stmt *pStmt;
   int rc;
 
-  (void)nTimeout;
+  if( runSqlReturnUInt(p, &nNew, "SELECT count(*) FROM newPage") ) return;
   pStmt = prepareStmt(p,
          "SELECT pgno, data"
          "  FROM newPage JOIN sqlite_dbpage('main') USING(pgno)");
   if( pStmt==0 ) return;
-  watchDeadline(nTimeout);
+  /* One deadline for the whole transaction, so that a replica that
+  ** reads only a trickle cannot keep the read transactions open */
+  watchDeadline(watchSendTimeout(p, nNew));
   while( (rc = pageStep(p, pStmt))==SQLITE_ROW
       && p->nErr==0
       && p->nWrErr==0
@@ -1753,7 +1773,6 @@ static void sendNewPages(SQLiteRsync *p, unsigned int nPage){
     writeByte(p, ORIGIN_PAGE);
     writeUint32(p, pgno);
     writeBytes(p, p->szPage, pContent);
-    watchDeadline(nTimeout);   /* The replica is still reading */
     p->nPageSent++;
     nSent++;
     if( p->zDebugFile ){
@@ -1920,13 +1939,19 @@ static void originWatch(SQLiteRsync *p){
     int w = watchWait(p, fdNotify, bNoWait ? 0 : (nQuick ? 10 : msWait));
     bNoWait = 0;
     if( w & 0x01 ){
-      int c = readByte(p);
-      if( c==REPLICA_MSG || c==REPLICA_ERROR ){
-        readAndDisplayMessage(p, c);
-        continue;
-      }
+      /* Do not wait for ever on a replica that stops part way through
+      ** a message, as the read transaction prevents a WAL reset */
+      int c;
+      watchAlarmText("the replica took too long to send a message;"
+                     " stopping\n");
+      watchDeadline(nTimeout);
+      c = readByte(p);
+      if( c==REPLICA_MSG || c==REPLICA_ERROR ) readAndDisplayMessage(p, c);
+      watchDeadline(0);
+      if( c==REPLICA_MSG || c==REPLICA_ERROR ) continue;
       break;
     }
+    watchAlarmText("the replica took too long to accept data; stopping\n");
     if( w & 0x02 ){
       /* The new frames might not be visible to readers yet.  Check back
       ** a few times in quick succession. */
@@ -2426,6 +2451,20 @@ static void subdivideHashRange(
 }
 
 /*
+** For testing only (--stall-replica): send the start of a REPLICA_MSG
+** and no more, then read and discard everything until the origin side
+** goes away.  The origin side waits for the rest of the message.
+*/
+static void replicaStall(SQLiteRsync *p){
+  replicaDeadline(p, 0);
+  writeByte(p, REPLICA_MSG);
+  writeUint32(p, 100);
+  writeBytes(p, 10, "incomplete");
+  fflush(p->pOut);
+  while( readByte(p)!=EOF ){}
+}
+
+/*
 ** Run the replica-side protocol.  The protocol is passive in the sense
 ** that it only response to message from the origin side.
 **
@@ -2658,17 +2697,19 @@ static void replicaSide(SQLiteRsync *p){
           runSqlReturnUInt(p, &iDataVersion, "PRAGMA replica.data_version");
 #ifndef _WIN32
           if( !p->bSynced ){
-            watchAlarmMsg = "the origin sent no data for too long; stopping\n";
+            watchAlarmText("the origin sent no data for too long; stopping\n");
             signal(SIGALRM, watchAlarm);
           }
 #endif
           p->bSynced = 1;
+          if( p->bStall ) replicaStall(p);
         }
         break;
       }
       case ORIGIN_PAGE: {
         unsigned int pgno = 0;
         int rc;
+        if( p->msDelay && p->bSynced ) sqlite3_sleep((int)p->msDelay);
         readUint32(p, &pgno);
         if( p->zDebugFile ){
           debugMessage(p, "<- ORIGIN_PAGE %u\n", pgno);
@@ -2924,9 +2965,9 @@ int main(int argc, char const * const *argv){
     }
     if( strcmp(z, "-write-timeout")==0 ){
       /* TESTING OPTION:  --write-timeout N
-      ** With --continuous on Unix, each side gives up once the other
-      ** has accepted or sent no data for N seconds, instead of
-      ** WATCH_WRITE_TIMEOUT seconds.  Subject to change. */
+      ** With --continuous on Unix, use N seconds in place of
+      ** WATCH_WRITE_TIMEOUT for the deadlines described there.
+      ** Subject to change. */
       int n = atoi(cli_opt_val);
       if( n<1 ){
         fprintf(stderr, "invalid argument to %s\n", argv[i-1]);
@@ -2945,6 +2986,25 @@ int main(int argc, char const * const *argv){
         return 1;
       }
       ctx.mxWal = n;
+      continue;
+    }
+    if( strcmp(z, "-slow-replica")==0 ){
+      /* TESTING OPTION:  --slow-replica N
+      ** Once the replica holds a complete copy, the replica side waits
+      ** N milliseconds before it reads each page.  Subject to change. */
+      int n = atoi(cli_opt_val);
+      if( n<1 ){
+        fprintf(stderr, "invalid argument to %s\n", argv[i-1]);
+        return 1;
+      }
+      ctx.msDelay = (unsigned int)n;
+      continue;
+    }
+    if( strcmp(z, "-stall-replica")==0 ){
+      /* TESTING OPTION:  --stall-replica
+      ** Once the replica holds a complete copy, the replica side sends
+      ** the start of a message and no more.  Subject to change. */
+      ctx.bStall = 1;
       continue;
     }
     if( strcmp(z, "-encoded-filenames")==0 ){
@@ -3225,6 +3285,12 @@ int main(int argc, char const * const *argv){
       if( ctx.nWrTimeout ){
         sqlite3_str_appendf(pStr, " --write-timeout %u", ctx.nWrTimeout);
       }
+      if( ctx.msDelay ){
+        sqlite3_str_appendf(pStr, " --slow-replica %u", ctx.msDelay);
+      }
+      if( ctx.bStall ){
+        append_escaped_arg(pStr, "--stall-replica", 0);
+      }
       append_escaped_arg(pStr, file_tail(ctx.zOrigin), 2);
       append_escaped_arg(pStr, zDiv, 2);
       if( nHexEncode>0 ){
@@ -3277,6 +3343,12 @@ int main(int argc, char const * const *argv){
     }
     if( ctx.nWrTimeout ){
       sqlite3_str_appendf(pStr, " --write-timeout %u", ctx.nWrTimeout);
+    }
+    if( ctx.msDelay ){
+      sqlite3_str_appendf(pStr, " --slow-replica %u", ctx.msDelay);
+    }
+    if( ctx.bStall ){
+      append_escaped_arg(pStr, "--stall-replica", 0);
     }
     append_escaped_arg(pStr, ctx.zOrigin, 2);
     append_escaped_arg(pStr, ctx.zReplica, 2);

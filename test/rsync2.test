@@ -513,7 +513,7 @@ if {$UNIX} {
     expr {$rc!=0 && $rc!="killed"}
   } {1}
   do_test 10.3 {
-    string match "*accepted no data for too long*" $::rsync_lastout
+    string match "*replica took too long to accept data*" $::rsync_lastout
   } {1}
   do_test 10.4 {
     list [check_replica $RDB] [expr {[dbdo $RDB {SELECT n FROM meta}]==$before}]
@@ -695,6 +695,72 @@ do_test 14.7 {
   set rc [rsync_stop $chan]
   expr {$UNIX ? $rc : 0}
 } {0}
+
+#-------------------------------------------------------------------------
+# The replica side reads a transaction so slowly that it never goes long
+# without reading, yet takes far longer than the deadline for the whole
+# transaction (here --slow-replica makes it wait 10 ms for each page, so
+# a transaction of about 3 MB takes over 20 seconds).  With
+# --write-timeout 3, the origin side must give up after about 3 seconds,
+# as its read transactions prevent a WAL reset.  Small transactions still
+# get through, and the replica keeps its last complete transaction.  The
+# deadline uses SIGALRM, so this is Unix only.
+#
+if {$UNIX} {
+  do_test 15.1 {
+    rsync_make_origin $ODB 200
+    rsync_delete $RDB
+    set chan [rsync_start $ODB $RDB -c --write-timeout 3 --slow-replica 10]
+    rsync_wait_same $ODB $RDB
+  } {0}
+  do_test 15.2 {
+    add_row $ODB 500
+    list [rsync_wait_same $ODB $RDB] [rsync_running $chan]
+  } {0 1}
+  do_test 15.3 {
+    set before [dbdo $RDB {SELECT n FROM meta}]
+    dbdo $ODB {
+      BEGIN;
+      WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c
+                              WHERE x<1000)
+        INSERT INTO t(k,v) SELECT -1, randomblob(2000) FROM c;
+      UPDATE meta SET n=(SELECT count(*) FROM t);
+      COMMIT;
+    }
+    set rc [rsync_finish $chan 15000]
+    expr {$rc!=0 && $rc!="killed"}
+  } {1}
+  do_test 15.4 {
+    string match "*replica took too long to accept data*" $::rsync_lastout
+  } {1}
+  do_test 15.5 {
+    list [check_replica $RDB] [expr {[dbdo $RDB {SELECT n FROM meta}]==$before}]
+  } {ok 1}
+}
+
+#-------------------------------------------------------------------------
+# The replica side sends the start of a message and then no more (here
+# --stall-replica makes it do so as soon as it holds a complete copy).
+# The origin side must not wait for ever for the rest of the message, as
+# its read transaction prevents a WAL reset.  With --write-timeout 2, it
+# must give up within a few seconds.  The deadline uses SIGALRM, so this
+# is Unix only.
+#
+if {$UNIX} {
+  do_test 16.1 {
+    rsync_make_origin $ODB 200
+    rsync_delete $RDB
+    set chan [rsync_start $ODB $RDB -c --write-timeout 2 --stall-replica]
+    set rc [rsync_finish $chan 15000]
+    expr {$rc!=0 && $rc!="killed"}
+  } {1}
+  do_test 16.2 {
+    string match "*replica took too long to send a message*" $::rsync_lastout
+  } {1}
+  do_test 16.3 {
+    list [check_replica $RDB] [rsync_differ $ODB $RDB]
+  } {ok 0}
+}
 
 rsync_delete $ODB $RDB
 rsync_finish_test
