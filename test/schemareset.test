@@ -259,8 +259,7 @@ ifcapable autovacuum {
     INSERT INTO last VALUES('last-row');
     CREATE VIRTUAL TABLE v USING vtablog(
       schema='CREATE TABLE x(a)', rows=1, relay_errors=1,
-      command='SELECT CASE WHEN $api=''xDestroy''
-               THEN tryeval(''FAIL'',''DROP TABLE v_shadow'') END'
+      xDestroy='SELECT tryeval(''FAIL'',''DROP TABLE v_shadow'')'
     );
     SELECT name, rootpage FROM sqlite_schema ORDER BY rootpage;
   } {v 0 v_shadow_b 3 v_shadow 4 last 5}

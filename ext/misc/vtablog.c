@@ -48,12 +48,18 @@
 **     $api                Name of the virtual table method that provoked
 **                         the command.
 **
+** A command can also be given for a single method using an argument
+** whose name is the name of that method, in any case.  For example,
+** xDestroy='SELECT 1' or XUPDATE='SELECT 2'.  A method that has its own
+** command runs that command in place of the command= command.  Every
+** method of sqlite3_module except xShadowName can have its own command.
+**
 ** Errors in the command are normally ignored.  If the relay_errors=1
-** argument is given together with command=, then an error in the command
-** becomes an error of the virtual table method that ran it, and so is
-** relayed to the statement that invoked that method.  Errors in the
-** command run by xDisconnect, xEof, and xFindFunction are still ignored,
-** since those methods have no way to report an error.
+** argument is given, then an error in a command given by command= or
+** by a method argument becomes an error of the virtual table method that
+** ran it, and so is relayed to the statement that invoked that method.
+** Errors in the command run by xDisconnect, xEof, and xFindFunction are
+** still ignored, since those methods have no way to report an error.
 **
 ** Any other table whose name starts with the name of this virtual table
 ** followed by "_" and contains the text "shadow" is considered a shadow
@@ -85,6 +91,44 @@
 /* vtablog_vtab is a subclass of sqlite3_vtab which will
 ** serve as the underlying representation of a vtablog virtual table
 */
+/* Index of each method in vtablog_vtab.azCmd[] and azVtablogMethod[] */
+#define VTABLOG_XCREATE        0
+#define VTABLOG_XCONNECT       1
+#define VTABLOG_XBESTINDEX     2
+#define VTABLOG_XDISCONNECT    3
+#define VTABLOG_XDESTROY       4
+#define VTABLOG_XOPEN          5
+#define VTABLOG_XCLOSE         6
+#define VTABLOG_XFILTER        7
+#define VTABLOG_XNEXT          8
+#define VTABLOG_XEOF           9
+#define VTABLOG_XCOLUMN       10
+#define VTABLOG_XROWID        11
+#define VTABLOG_XUPDATE       12
+#define VTABLOG_XBEGIN        13
+#define VTABLOG_XSYNC         14
+#define VTABLOG_XCOMMIT       15
+#define VTABLOG_XROLLBACK     16
+#define VTABLOG_XFINDFUNCTION 17
+#define VTABLOG_XRENAME       18
+#define VTABLOG_XSAVEPOINT    19
+#define VTABLOG_XRELEASE      20
+#define VTABLOG_XROLLBACKTO   21
+#define VTABLOG_XINTEGRITY    22
+#define VTABLOG_NMETHOD       23
+
+/* Names of the methods.  These are also the names of the arguments
+** that set a command for a single method.
+*/
+static const char *const azVtablogMethod[VTABLOG_NMETHOD] = {
+  "xCreate",     "xConnect",     "xBestIndex",   "xDisconnect",
+  "xDestroy",    "xOpen",        "xClose",       "xFilter",
+  "xNext",       "xEof",         "xColumn",      "xRowid",
+  "xUpdate",     "xBegin",       "xSync",        "xCommit",
+  "xRollback",   "xFindFunction","xRename",      "xSavepoint",
+  "xRelease",    "xRollbackTo",  "xIntegrity"
+};
+
 typedef struct vtablog_vtab vtablog_vtab;
 struct vtablog_vtab {
   sqlite3_vtab base;  /* Base class - must be first */
@@ -92,9 +136,10 @@ struct vtablog_vtab {
   char *zDb;          /* Schema name.  argv[1] of xConnect/xCreate */
   char *zName;        /* Table name.  argv[2] of xConnect/xCreate */
   char *zCommand;     /* SQL used to log API operations */
+  char *azCmd[VTABLOG_NMETHOD];  /* SQL for each method, or NULL */
   int nRow;           /* Number of rows in the table */
   int nCursor;        /* Number of cursors created */
-  int bRelayErr;      /* Relay errors in zCommand to the caller */
+  int bRelayErr;      /* Relay errors in commands to the caller */
 };
 
 /* vtablog_cursor is a subclass of sqlite3_vtab_cursor which will
@@ -139,12 +184,13 @@ static void vtablog_dequote(char *z){
 }
 
 /* Check to see if the string is of the form:  "TAG = VALUE" with optional
-** whitespace before and around tokens.  If it is, return a pointer to the
-** first character of VALUE.  If it is not, return NULL.
+** whitespace before and around tokens.  TAG is matched without regard
+** to case.  If it is, return a pointer to the first character of VALUE.
+** If it is not, return NULL.
 */
 static const char *vtablog_parameter(const char *zTag, int nTag, const char *z){
   z = vtablog_skip_whitespace(z);
-  if( strncmp(zTag, z, nTag)!=0 ) return 0;
+  if( sqlite3_strnicmp(zTag, z, nTag)!=0 ) return 0;
   z = vtablog_skip_whitespace(z+nTag);
   if( z[0]!='=' ) return 0;
   return vtablog_skip_whitespace(z+1);
@@ -152,7 +198,8 @@ static const char *vtablog_parameter(const char *zTag, int nTag, const char *z){
 
 /* Decode a parameter that requires a dequoted string.
 **
-** Return non-zero on an error.
+** Return 0 if zArg is not parameter zParam, 1 if it is and was decoded
+** into *pzVal, or -1 on an error.
 */
 static int vtablog_string_parameter(
   char **pzErr,            /* Leave the error message here, if there is one */
@@ -165,16 +212,16 @@ static int vtablog_string_parameter(
   if( zValue==0 ) return 0;
   if( *pzVal ){
     *pzErr = sqlite3_mprintf("more than one '%s' parameter", zParam);
-    return 1;
+    return -1;
   }
   *pzVal = sqlite3_mprintf("%s", zValue);
   if( *pzVal==0 ){
     *pzErr = sqlite3_mprintf("out of memory");
-    return 1;
+    return -1;
   }
   vtablog_trim_whitespace(*pzVal);
   vtablog_dequote(*pzVal);
-  return 0;
+  return 1;
 }
 
 /*
@@ -197,7 +244,8 @@ static int vtablogDoLog(
   char *zContent = pOut ? sqlite3_str_finish(pOut) : 0;
 
   if( zCmd==0 ){
-    zCmd = "SELECT th3puts(format('%s.%s():%s',$table,$api,$content));";
+    rc = SQLITE_OK;
+    goto done_log;
   }
   rc = sqlite3_prepare_v2(db, zCmd, -1, &pStmt, 0);
   if( rc!=SQLITE_OK || pStmt==0 ){
@@ -233,17 +281,42 @@ done_log:
 }
 
 /*
-** Run the command for method zApiName of virtual table pTab.  Return
+** Return the command for method iMethod of virtual table pTab.  This is
+** the command given for that method, or else the command= command, or
+** else NULL.
+*/
+static const char *vtablogCmd(vtablog_vtab *pTab, int iMethod){
+  const char *zCmd = pTab->azCmd[iMethod];
+  return zCmd ? zCmd : pTab->zCommand;
+}
+
+/*
+** Run the command for method iMethod of virtual table pTab.  Return
 ** an error code if the command fails and relay_errors=1 is set, leaving
 ** the error message in pTab->base.zErrMsg.  Otherwise return SQLITE_OK.
+** Errors in the default command are never relayed.
 */
 static int vtablogLog(
   vtablog_vtab *pTab,
-  const char *zApiName,
+  int iMethod,
   sqlite3_str *pOut
 ){
-  return vtablogDoLog(pTab->db, pTab->zCommand, pTab->zName, zApiName, pOut,
-                      pTab->bRelayErr ? &pTab->base.zErrMsg : 0);
+  const char *zCmd = vtablogCmd(pTab, iMethod);
+  return vtablogDoLog(pTab->db, zCmd, pTab->zName, azVtablogMethod[iMethod],
+                      pOut, pTab->bRelayErr && zCmd ? &pTab->base.zErrMsg : 0);
+}
+
+/*
+** Free a vtablog_vtab object and everything it owns.
+*/
+static void vtablogFree(vtablog_vtab *pTab){
+  int i;
+  sqlite3_free(pTab->zDb);
+  sqlite3_free(pTab->zName);
+  sqlite3_free(pTab->zCommand);
+  for(i=0; i<VTABLOG_NMETHOD; i++) sqlite3_free(pTab->azCmd[i]);
+  sqlite3_free(pTab->base.zErrMsg);
+  sqlite3_free(pTab);
 }
 
 /*
@@ -268,15 +341,19 @@ static int vtablogConnectCreate(
   int isCreate
 ){
   vtablog_vtab *pNew = 0;
-  int i;
-  int rc;
+  int i, j;
+  int rc = SQLITE_OK;
   int bRelayErr = 0;
   char *zSchema = 0;
   char *zNRow = 0;
   char *zCommand = 0;
   char *zRelay = 0;
-  const char *zApi = isCreate ? "xCreate" : "xConnect";
+  char *azCmd[VTABLOG_NMETHOD];
+  int iApi = isCreate ? VTABLOG_XCREATE : VTABLOG_XCONNECT;
+  const char *zCmd;
   sqlite3_str *pOut = sqlite3_str_new(db);
+
+  memset(azCmd, 0, sizeof(azCmd));
 
   sqlite3_str_appendf(pOut, "{argc:%d,\n argv:[", argc);
   for(i=0; i<argc; i++){
@@ -290,24 +367,22 @@ static int vtablogConnectCreate(
 
   for(i=3; i<argc; i++){
     const char *z = argv[i];
-    if( vtablog_string_parameter(pzErr, "schema", z, &zSchema) ){
-      rc = SQLITE_ERROR;
-      goto vtablog_end_connect;
+    int k;   /* 0: no match yet.  1: matched.  -1: error */
+
+    /* Stop at the first parameter name that matches */
+    k = vtablog_string_parameter(pzErr, "schema", z, &zSchema);
+    if( k==0 ) k = vtablog_string_parameter(pzErr, "rows", z, &zNRow);
+    if( k==0 ) k = vtablog_string_parameter(pzErr, "command", z, &zCommand);
+    if( k==0 ) k = vtablog_string_parameter(pzErr, "relay_errors", z, &zRelay);
+    for(j=0; k==0 && j<VTABLOG_NMETHOD; j++){
+      k = vtablog_string_parameter(pzErr, azVtablogMethod[j], z, &azCmd[j]);
     }
-    if( vtablog_string_parameter(pzErr, "rows", z, &zNRow) ){
-      rc = SQLITE_ERROR;
-      goto vtablog_end_connect;
-    }
-    if( vtablog_string_parameter(pzErr, "command", z, &zCommand) ){
-      rc = SQLITE_ERROR;
-      goto vtablog_end_connect;
-    }
-    if( vtablog_string_parameter(pzErr, "relay_errors", z, &zRelay) ){
+    if( k<0 ){
       rc = SQLITE_ERROR;
       goto vtablog_end_connect;
     }
   }
-  if( zRelay && zCommand ) bRelayErr = ATOI(zRelay)!=0;
+  if( zRelay ) bRelayErr = ATOI(zRelay)!=0;
   if( zSchema==0 ){
     zSchema = sqlite3_mprintf("%s","CREATE TABLE x(a,b);");
   }
@@ -324,33 +399,44 @@ static int vtablogConnectCreate(
     sqlite3_str_appendf(pOut,",nrow:%d", pNew->nRow);
     pNew->zDb = sqlite3_mprintf("%s", argv[1]);
     pNew->zName = sqlite3_mprintf("%s", argv[2]);
-    if( zCommand ){
-      pNew->zCommand = sqlite3_mprintf("%s", zCommand);
-    }
     pNew->bRelayErr = bRelayErr;
     sqlite3_str_appendf(pOut, ",command:%Q", zCommand);
+    for(j=0; j<VTABLOG_NMETHOD; j++){
+      if( azCmd[j] ){
+        sqlite3_str_appendf(pOut, ",%s:%Q", azVtablogMethod[j], azCmd[j]);
+      }
+    }
     sqlite3_str_appendf(pOut, ",relay_errors:%d", bRelayErr);
+
+    /* Move the commands into the new object */
+    pNew->zCommand = zCommand;
+    zCommand = 0;
+    memcpy(pNew->azCmd, azCmd, sizeof(azCmd));
+    memset(azCmd, 0, sizeof(azCmd));
   }
 
 vtablog_end_connect:
   sqlite3_str_appendchar(pOut, 1, '}');
-  if( rc==SQLITE_OK && bRelayErr ){
-    rc = vtablogDoLog(db, zCommand, argv[2], zApi, pOut, pzErr);
+  if( pNew ){
+    zCmd = vtablogCmd(pNew, iApi);
+  }else{
+    zCmd = azCmd[iApi] ? azCmd[iApi] : zCommand;
+  }
+  if( rc==SQLITE_OK && bRelayErr && zCmd ){
+    rc = vtablogDoLog(db, zCmd, argv[2], azVtablogMethod[iApi], pOut, pzErr);
     if( rc!=SQLITE_OK ){
       /* SQLite does not call xDisconnect after a failed constructor */
-      sqlite3_free(pNew->zDb);
-      sqlite3_free(pNew->zName);
-      sqlite3_free(pNew->zCommand);
-      sqlite3_free(pNew);
+      vtablogFree(pNew);
       *ppVtab = 0;
     }
   }else{
-    vtablogDoLog(db, zCommand, argv[2], zApi, pOut, 0);
+    vtablogDoLog(db, zCmd, argv[2], azVtablogMethod[iApi], pOut, 0);
   }
   sqlite3_free(zSchema);
   sqlite3_free(zNRow);
   sqlite3_free(zCommand);
   sqlite3_free(zRelay);
+  for(j=0; j<VTABLOG_NMETHOD; j++) sqlite3_free(azCmd[j]);
   return rc;
 }
 static int vtablogCreate(
@@ -378,12 +464,9 @@ static int vtablogConnect(
 */
 static int vtablogDisconnect(sqlite3_vtab *pVtab){
   vtablog_vtab *pTab = (vtablog_vtab*)pVtab;
-  vtablogDoLog(pTab->db, pTab->zCommand, pTab->zName, "xDisconnect", 0, 0);
-  sqlite3_free(pTab->zDb);
-  sqlite3_free(pTab->zName);
-  sqlite3_free(pTab->zCommand);
-  sqlite3_free(pTab->base.zErrMsg);
-  sqlite3_free(pVtab);
+  vtablogDoLog(pTab->db, vtablogCmd(pTab, VTABLOG_XDISCONNECT),
+               pTab->zName, "xDisconnect", 0, 0);
+  vtablogFree(pTab);
   return SQLITE_OK;
 }
 
@@ -392,16 +475,12 @@ static int vtablogDisconnect(sqlite3_vtab *pVtab){
 */
 static int vtablogDestroy(sqlite3_vtab *pVtab){
   vtablog_vtab *pTab = (vtablog_vtab*)pVtab;
-  int rc = vtablogLog(pTab, "xDestroy", 0);
+  int rc = vtablogLog(pTab, VTABLOG_XDESTROY, 0);
   if( rc!=SQLITE_OK ){
     /* The DROP TABLE fails and the table remains in use */
     return rc;
   }
-  sqlite3_free(pTab->zDb);
-  sqlite3_free(pTab->zName);
-  sqlite3_free(pTab->zCommand);
-  sqlite3_free(pTab->base.zErrMsg);
-  sqlite3_free(pVtab);
+  vtablogFree(pTab);
   return SQLITE_OK;
 }
 
@@ -415,7 +494,7 @@ static int vtablogOpen(sqlite3_vtab *p, sqlite3_vtab_cursor **ppCursor){
   sqlite3_str *pOut = sqlite3_str_new(db);
   int rc;
   sqlite3_str_appendf(pOut,"{cursor=%d}", ++pTab->nCursor);
-  rc = vtablogLog(pTab, "xOpen", pOut);
+  rc = vtablogLog(pTab, VTABLOG_XOPEN, pOut);
   if( rc!=SQLITE_OK ) return rc;
   pCur = sqlite3_malloc( sizeof(*pCur) );
   if( pCur==0 ) return SQLITE_NOMEM;
@@ -435,7 +514,7 @@ static int vtablogClose(sqlite3_vtab_cursor *cur){
   sqlite3_str *pOut = sqlite3_str_new(db);
   int rc;
   sqlite3_str_appendf(pOut,"{cursor=%d}", pCur->iCursor);
-  rc = vtablogLog(pTab, "xClose", pOut);
+  rc = vtablogLog(pTab, VTABLOG_XCLOSE, pOut);
   sqlite3_free(cur);
   return rc;
 }
@@ -452,7 +531,7 @@ static int vtablogNext(sqlite3_vtab_cursor *cur){
   sqlite3_str_appendf(pOut,"{cursor=%d,old_rowid:%lld,new_rowid:%lld}",
                       pCur->iCursor, pCur->iRowid, pCur->iRowid+1);
   pCur->iRowid++;
-  return vtablogLog(pTab, "xNext", pOut);
+  return vtablogLog(pTab, VTABLOG_XNEXT, pOut);
 }
 
 /*
@@ -479,7 +558,7 @@ static int vtablogColumn(
   sqlite3_str_appendf(pOut,"{cursor:%d, i:%d, val:\"%s\"}",
                       pCur->iCursor, i, zVal);
   sqlite3_result_text(ctx, zVal, -1, SQLITE_TRANSIENT);
-  return vtablogLog(pTab, "xColumn", pOut);
+  return vtablogLog(pTab, VTABLOG_XCOLUMN, pOut);
 }
 
 /*
@@ -494,7 +573,7 @@ static int vtablogRowid(sqlite3_vtab_cursor *cur, sqlite_int64 *pRowid){
   sqlite3_str_appendf(pOut,"{cursor:%d, rowid:%lld}",
                       pCur->iCursor, pCur->iRowid);
   *pRowid = pCur->iRowid;
-  return vtablogLog(pTab, "xRowid", pOut);
+  return vtablogLog(pTab, VTABLOG_XROWID, pOut);
 }
 
 /*
@@ -508,7 +587,8 @@ static int vtablogEof(sqlite3_vtab_cursor *cur){
   sqlite3_str *pOut = sqlite3_str_new(db);
   int rc = pCur->iRowid >= pTab->nRow;
   sqlite3_str_appendf(pOut,"{cursor:%d, eof:%d}", pCur->iCursor, rc);
-  vtablogDoLog(db, pTab->zCommand, pTab->zName, "xEof", pOut, 0);
+  vtablogDoLog(db, vtablogCmd(pTab, VTABLOG_XEOF), pTab->zName, "xEof",
+               pOut, 0);
   return rc;
 }
 
@@ -584,7 +664,7 @@ static int vtablogFilter(
   }
   sqlite3_str_appendf(pOut,"]}");
   pCur->iRowid = 0;
-  return vtablogLog(pTab, "xFilter", pOut);
+  return vtablogLog(pTab, VTABLOG_XFILTER, pOut);
 }
 
 /*
@@ -670,7 +750,7 @@ static int vtablogBestIndex(
   sqlite3_str_appendf(pOut," orderByConsumed: %d,\n", p->orderByConsumed);
   sqlite3_str_appendf(pOut," estimatedCost:   %g,\n", p->estimatedCost);
   sqlite3_str_appendf(pOut," estimatedRows:   %lld\n}", p->estimatedRows);
-  return vtablogLog(pTab, "xBestIndex", pOut);
+  return vtablogLog(pTab, VTABLOG_XBESTINDEX, pOut);
 }
 
 /*
@@ -697,45 +777,45 @@ static int vtablogUpdate(
     sqlite3_str_appendf(pOut,",\n");
   }
   sqlite3_str_appendf(pOut,"]}");
-  return vtablogLog(pTab, "xUpdate", pOut);
+  return vtablogLog(pTab, VTABLOG_XUPDATE, pOut);
 }
 
 static int vtablogBegin(sqlite3_vtab *tab){
   vtablog_vtab *pTab = (vtablog_vtab*)tab;
-  return vtablogLog(pTab, "xBegin", 0);
+  return vtablogLog(pTab, VTABLOG_XBEGIN, 0);
 }
 static int vtablogSync(sqlite3_vtab *tab){
   vtablog_vtab *pTab = (vtablog_vtab*)tab;
-  return vtablogLog(pTab, "xSync", 0);
+  return vtablogLog(pTab, VTABLOG_XSYNC, 0);
 }
 static int vtablogCommit(sqlite3_vtab *tab){
   vtablog_vtab *pTab = (vtablog_vtab*)tab;
-  return vtablogLog(pTab, "xCommit", 0);
+  return vtablogLog(pTab, VTABLOG_XCOMMIT, 0);
 }
 static int vtablogRollback(sqlite3_vtab *tab){
   vtablog_vtab *pTab = (vtablog_vtab*)tab;
-  return vtablogLog(pTab, "xRollback", 0);
+  return vtablogLog(pTab, VTABLOG_XROLLBACK, 0);
 }
 static int vtablogSavepoint(sqlite3_vtab *tab, int N){
   vtablog_vtab *pTab = (vtablog_vtab*)tab;
   sqlite3 *db = pTab->db;
   sqlite3_str *pOut = sqlite3_str_new(db);
   sqlite3_str_appendf(pOut,"{N:%d}", N);
-  return vtablogLog(pTab, "xSavepoint", pOut);
+  return vtablogLog(pTab, VTABLOG_XSAVEPOINT, pOut);
 }
 static int vtablogRelease(sqlite3_vtab *tab, int N){
   vtablog_vtab *pTab = (vtablog_vtab*)tab;
   sqlite3 *db = pTab->db;
   sqlite3_str *pOut = sqlite3_str_new(db);
   sqlite3_str_appendf(pOut,"{N:%d}", N);
-  return vtablogLog(pTab, "xRelease", pOut);
+  return vtablogLog(pTab, VTABLOG_XRELEASE, pOut);
 }
 static int vtablogRollbackTo(sqlite3_vtab *tab, int N){
   vtablog_vtab *pTab = (vtablog_vtab*)tab;
   sqlite3 *db = pTab->db;
   sqlite3_str *pOut = sqlite3_str_new(db);
   sqlite3_str_appendf(pOut,"{N:%d}", N);
-  return vtablogLog(pTab, "xRollbackTo", pOut);
+  return vtablogLog(pTab, VTABLOG_XROLLBACKTO, pOut);
 }
 
 static int vtablogFindMethod(
@@ -749,7 +829,8 @@ static int vtablogFindMethod(
   sqlite3 *db = pTab->db;
   sqlite3_str *pOut = sqlite3_str_new(db);
   sqlite3_str_appendf(pOut,"{nArg:%d, zName:\"%s\"}", nArg, zName);
-  vtablogDoLog(db, pTab->zCommand, pTab->zName, "xFindMethod", pOut, 0);
+  vtablogDoLog(db, vtablogCmd(pTab, VTABLOG_XFINDFUNCTION), pTab->zName,
+               "xFindMethod", pOut, 0);
   return SQLITE_OK;
 }
 static int vtablogRename(sqlite3_vtab *tab, const char *zNew){
@@ -758,7 +839,7 @@ static int vtablogRename(sqlite3_vtab *tab, const char *zNew){
   sqlite3_str *pOut = sqlite3_str_new(db);
   int rc;
   sqlite3_str_appendf(pOut,"{zNew:\"%s\"}", zNew);
-  rc = vtablogLog(pTab, "xRename", pOut);
+  rc = vtablogLog(pTab, VTABLOG_XRENAME, pOut);
   if( rc!=SQLITE_OK ) return rc;
   sqlite3_free(pTab->zName);
   pTab->zName = sqlite3_mprintf("%s", zNew);
@@ -784,7 +865,7 @@ static int vtablogIntegrity(
   sqlite3_str *pOut = sqlite3_str_new(db);
   sqlite3_str_appendf(pOut,"{zSchema:%d, zTabName:\"%s\", mFlags=%d}",
                       zSchema, zTabName, mFlags);
-  return vtablogLog(pTab, "xIntegrity", pOut);
+  return vtablogLog(pTab, VTABLOG_XINTEGRITY, pOut);
 }
 
 /*

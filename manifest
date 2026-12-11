@@ -1,5 +1,5 @@
-C Include\stryeval()\sin\sfuzzcheck
-D 2026-12-11T19:34:59.391
+C Enhance\sthe\sext/misc/vtablog.c\sextension\s(used\sfor\stesting\sand\sdebugging\sonly)\nso\sthat\sseparate\scommands\scan\sbe\sspecified\sfor\seach\svirtual\stable\smethod.
+D 2026-12-11T20:28:15.658
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -424,7 +424,7 @@ F ext/misc/uuid.c 37297e61935c2d0c425b742100f904d02c866fdeabe0427fe59aed1543e7c0
 F ext/misc/vfslog.c ff30e90c76abe7ae2c6908e3b676abb4e48602288366f8f4321db03ee95b67aa
 F ext/misc/vfsstat.c 54ceaeaa5ebc3bdfbcebd0c72a85a4ba71c08ff32d952f932f91e08a49892355
 F ext/misc/vfstrace.c 0b6775d05f3e546b956a475d39c4e5fb58ad95d13cb354fe1a0ddc05d60a2047
-F ext/misc/vtablog.c 8084a80e198e7f1caeac7fde91f2cc850aecbc99949f13a306ba6cb5b864d5ae
+F ext/misc/vtablog.c 3d977144f538a6bda035d54911dd258acd11e3680d5ec53c7d681ea62e71fdfe
 F ext/misc/wholenumber.c e41953e078894e66a0ff05dd6c76a61f904828c9a4620c7255fac26754f30d3a
 F ext/misc/windirent.h 02211ce51f3034c675f2dbf4d228194d51b3ee05734678bad5106fff6292e60c
 F ext/misc/zipfile.c 7829a71132cb606389e68a88ac1423fd7d8529632463fd7798f328f6ccea4e19
@@ -1704,7 +1704,7 @@ F test/schema4.test 3b26c9fa916abb6dadf894137adcf41b7796f7b9
 F test/schema5.test 29699b4421f183c8f0e88bd28ce7d75d13ea653e
 F test/schema6.test e4bd1f23d368695eb9e7b51ef6e02ca0642ea2ab4a52579959826b5e7dce1f9b
 F test/schemafault.test 1936bceca55ac82c5efbcc9fc91a1933e45c8d1e1d106b9a7e56c972a5a2a51e
-F test/schemareset.test bf344522996cc6aa7332e13cafb206623cdd251dd0f7adbf229aa48d55c0c0e7
+F test/schemareset.test 9b6e16c7b0db0eec561a6cdb3e5b63b89b8d87c2d90c02a8fd63a99df466a3c4
 F test/securedel.test 2f70b2449186a1921bd01ec9da407fbfa98c3a7a5521854c300c194b2ff09384
 F test/securedel2.test 0c1ca19265448788bab8c1180f8a61e96d513ced292878df73b099140ad46776
 F test/seekscan1.test c03d81f495f24bbcbb4d087af09b5732ba5ce06b250ce8abfb703839f3e42bc2
@@ -2331,8 +2331,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P e6a7018e32f5e4e9d47e0e2fe20d1dae60d2bd57bb01cb19dab76e7dbec15cb3
-R 0156a15578013d8044b4f777eb14e8b1
+P efbe18476293910389b77465c0253d10e434e1ce481bb84a2929c1b3da7825d9
+R 7deb6a2e7a63ab38be5a36531e662738
 U drh
-Z 41233f19f9c5811dbe183af9fad35fcc
+Z 0a03feb4d5f85e606bf5d6fd86c7b29c
 # Remove this line to create a well-formed Fossil manifest.
