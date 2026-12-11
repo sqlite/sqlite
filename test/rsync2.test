@@ -58,12 +58,15 @@ proc dbdo {f sql} {
 # update meta.n to match, in one transaction.
 #
 proc add_row {f sz} {
-  dbdo $f {
+  sqlite3 dbx $f
+  dbx timeout 5000
+  dbx eval {
     BEGIN;
     INSERT INTO t(k,v) VALUES(-1, randomblob($sz));
     UPDATE meta SET n=(SELECT count(*) FROM t);
     COMMIT;
   }
+  dbx close
 }
 
 #-------------------------------------------------------------------------
@@ -638,6 +641,60 @@ if {$UNIX} {
   } {ok 1}
   forcedelete $SSH
 }
+
+#-------------------------------------------------------------------------
+# One large transaction makes the WAL bigger than --max-wal, and so does a
+# WAL left over from before --continuous started.  Neither may stop it.
+# Once the origin is quiet, --continuous checkpoints, and the next commit
+# starts the WAL again from the beginning.
+#
+# Return the number of frames in the WAL of database $f.
+#
+proc wal_frames {f} {
+  lindex [dbdo $f {PRAGMA wal_checkpoint}] 1
+}
+do_test 14.1 {
+  rsync_make_origin $ODB 200
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c --max-wal 1000000]
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 14.2 {
+  add_row $ODB 2000000
+  list [rsync_wait_same $ODB $RDB 30000] [rsync_running $chan]
+} {0 1}
+do_test 14.3 {
+  rsync_sleep 1500
+  add_row $ODB 500
+  list [rsync_wait_same $ODB $RDB] [rsync_running $chan] \
+       [expr {[wal_frames $ODB]<100}]
+} {0 1 1}
+do_test 14.4 {
+  set rc [rsync_stop $chan]
+  expr {$UNIX ? $rc : 0}
+} {0}
+do_test 14.5 {
+  rsync_make_origin $ODB 200
+  rsync_delete $RDB
+  sqlite3 dbh $ODB
+  dbh eval {PRAGMA wal_autocheckpoint=0}
+  dbh eval {INSERT INTO t(k,v) VALUES(-1, randomblob(2000000))}
+  set chan [rsync_start $ODB $RDB -c --max-wal 1000000]
+  set res [rsync_wait_same $ODB $RDB 30000]
+  rsync_sleep 2000
+  list $res [rsync_running $chan]
+} {0 1}
+do_test 14.6 {
+  dbh close
+  rsync_sleep 1500
+  add_row $ODB 500
+  list [rsync_wait_same $ODB $RDB] [rsync_running $chan] \
+       [expr {[wal_frames $ODB]<100}]
+} {0 1 1}
+do_test 14.7 {
+  set rc [rsync_stop $chan]
+  expr {$UNIX ? $rc : 0}
+} {0}
 
 rsync_delete $ODB $RDB
 rsync_finish_test

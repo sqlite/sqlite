@@ -1503,12 +1503,16 @@ static void closeDb(SQLiteRsync *p){
 # define WATCH_CKPT_FRAMES  1000
 #endif
 
-/* Stop --continuous if the WAL of the origin grows past this many bytes.
-** The WAL can only be reset while no reader is using it, and the origin
-** side always holds a read transaction.  It ends that transaction
-** whenever the origin is quiet, so this is reached only if writers never
-** pause.  Stopping lets the WAL be reset.  A single large transaction
-** can legitimately make the WAL bigger than 1 GiB, so the limit is high.
+/* Stop --continuous if the WAL of the origin is bigger than this many
+** bytes and keeps growing.  The WAL can only be reset while no reader is
+** using it, and the origin side always holds a read transaction.  It
+** ends that transaction whenever the origin is quiet, so the WAL keeps
+** growing only if writers never pause.  Stopping lets the WAL be reset.
+**
+** A single large transaction, such as a VACUUM, can make the WAL bigger
+** than this on its own, and so can a WAL left over from before
+** --continuous started.  Neither stops --continuous: it stops only once
+** the WAL has grown by another quarter of the limit without being reset.
 */
 #ifndef WATCH_MAX_WAL
 # define WATCH_MAX_WAL  ((sqlite3_int64)4*1024*1024*1024)
@@ -1875,7 +1879,8 @@ static void originWatch(SQLiteRsync *p){
   u8 aNew[8];                   /* WAL salt for the new snapshot */
   int fdNotify;                 /* Readable when the WAL file is written */
   int nQuick = 0;               /* Number of short waits remaining */
-  int bCkpt = 0;                /* True if a checkpoint might be useful */
+  int bCkpt = 1;                /* True if a checkpoint might be useful */
+  unsigned int nOver = 0;       /* nFrame when the WAL first passed mxWal */
   int bNoWait = 0;              /* True to skip the next wait */
   sqlite3_int64 mxWal = p->mxWal ? p->mxWal : WATCH_MAX_WAL;
   unsigned int nTimeout = watchTimeout(p);
@@ -1961,9 +1966,18 @@ static void originWatch(SQLiteRsync *p){
       bCkpt = 0;
       bNoWait = 1;
     }
-    if( 32 + (sqlite3_int64)nFrame*(p->szPage+24) > mxWal ){
-      reportError(p, "the WAL of the origin has grown past %lld bytes;"
-                     " stopping", mxWal);
+    /* Stop if the WAL is over the limit and has grown by more than a
+    ** quarter of the limit since it first went over. */
+    {
+      sqlite3_int64 szFrame = p->szPage + 24;
+      if( 32 + nFrame*szFrame <= mxWal ){
+        nOver = 0;
+      }else if( nOver==0 || nFrame<nOver ){
+        nOver = nFrame;
+      }else if( (nFrame-nOver)*szFrame > mxWal/4 ){
+        reportError(p, "the WAL of the origin has grown past %lld bytes;"
+                       " stopping", mxWal);
+      }
     }
 
     /* End the old read transaction, even if nothing has changed, so that
@@ -2923,8 +2937,8 @@ int main(int argc, char const * const *argv){
     }
     if( strcmp(z, "-max-wal")==0 ){
       /* TESTING OPTION:  --max-wal N
-      ** With --continuous, stop once the WAL of the origin has grown past
-      ** N bytes, instead of WATCH_MAX_WAL bytes.  Subject to change. */
+      ** With --continuous, use N bytes as the WAL limit in place of
+      ** WATCH_MAX_WAL.  Subject to change. */
       sqlite3_int64 n = strtoll(cli_opt_val, 0, 10);
       if( n<1 ){
         fprintf(stderr, "invalid argument to %s\n", argv[i-1]);
