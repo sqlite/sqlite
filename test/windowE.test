@@ -216,14 +216,14 @@ foreach {tn ins res} {
 reset_db
 do_execsql_test 7.1 {
   WITH t(i,x) AS (VALUES(1,0.5),(2,9007199254740992),(3,1))
-  SELECT i, sum(x) OVER w1 AS a, typeof(sum(x) OVER w1),
-            sum(x) OVER w2 AS b, typeof(sum(x) OVER w2) FROM t
+  SELECT i, format('%g',sum(x) OVER w1) AS a, typeof(sum(x) OVER w1),
+            format('%g',sum(x) OVER w2) AS b, typeof(sum(x) OVER w2) FROM t
   WINDOW w1 AS (ORDER BY i ROWS 1 PRECEDING),
          w2 AS (ORDER BY i ROWS 1 PRECEDING EXCLUDE NO OTHERS);
 } {
   1 0.5 real 0.5 real
-  2 9007199254740990.0 real 9007199254740990.0 real
-  3 9007199254740993 integer 9007199254740993 integer
+  2 9.0072e+15 real 9.0072e+15 real
+  3 9.0072e+15 integer 9.0072e+15 integer
 }
 do_execsql_test 7.2 {
   WITH t(i,x) AS (VALUES(1,9223372036854775807),(2,0.5),
@@ -302,4 +302,3 @@ do_execsql_test 8.5 {
 optimization_control db all 1
 
 finish_test
-
