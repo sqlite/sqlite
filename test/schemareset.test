@@ -318,4 +318,71 @@ do_execsql_test 5.2 {
   PRAGMA integrity_check;
 } {last-row ok}
 
+#-------------------------------------------------------------------------
+# While sqlite3_close() walks the schema to disconnect virtual tables,
+# an xDisconnect method runs SQL that changes the schema.  In 6.0 and
+# 6.1, another connection has changed the schema, so the SQL run by the
+# xDisconnect method of "v1" resets the schema.  In 6.2 and 6.3, the
+# xDisconnect methods drop tables.  Neither may free a part of the
+# schema that sqlite3_close() is still walking.  Without ASAN or
+# valgrind, the problem might not cause a visible failure.
+#
+proc disc {name} { lappend ::disc $name; return 1 }
+reset_db
+load_static_extension db vtablog
+db func disc disc
+do_execsql_test 6.0 {
+  CREATE TABLE log(x);
+  CREATE VIRTUAL TABLE v1 USING vtablog(
+    xDisconnect='SELECT disc($table) FROM (SELECT count(*) FROM log)'
+  );
+  CREATE VIRTUAL TABLE v2 USING vtablog(xDisconnect='SELECT disc($table)');
+  CREATE VIRTUAL TABLE v3 USING vtablog(xDisconnect='SELECT disc($table)');
+  CREATE VIRTUAL TABLE v4 USING vtablog(xDisconnect='SELECT disc($table)');
+  SELECT count(*) FROM v1;
+} {10}
+do_test 6.1 {
+  set ::disc {}
+  sqlite3 db2 test.db
+  db2 eval {CREATE TABLE t2(y)}
+  db2 close
+  db close
+  lsort $::disc
+} {v1 v2 v3 v4}
+
+sqlite3 db test.db
+load_static_extension db vtablog
+do_execsql_test 6.2 {
+  CREATE TABLE a(x);
+  CREATE TABLE b(x);
+  CREATE TABLE c(x);
+  CREATE VIRTUAL TABLE w1 USING vtablog(xDisconnect='DROP TABLE w1');
+  CREATE VIRTUAL TABLE w2 USING vtablog(xDisconnect='DROP TABLE c');
+  CREATE VIRTUAL TABLE w3 USING vtablog;
+  SELECT count(*) FROM w1, w2, w3;
+} {1000}
+do_test 6.3 {
+  db close
+  sqlite3 db test.db
+  db eval {SELECT name FROM sqlite_schema WHERE name GLOB '[abcw]*'}
+} {a b w2 w3}
+
+# The xDisconnect method of "e1" uses the eponymous virtual table
+# json_each.  That must not leak memory.
+#
+do_test 6.4 {
+  load_static_extension db vtablog
+  db eval {
+    CREATE VIRTUAL TABLE e1 USING vtablog(
+      xDisconnect='SELECT count(*) FROM json_each(''[1,2]'')'
+    );
+    SELECT count(*) FROM e1;
+  }
+} {10}
+do_test 6.5 {
+  db close
+  sqlite3 db test.db
+  db eval {SELECT name FROM sqlite_schema WHERE name GLOB 'e*'}
+} {e1}
+
 finish_test

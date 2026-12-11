@@ -1254,6 +1254,10 @@ static void disconnectAllVtab(sqlite3 *db){
       }
     }
   }
+  /* Call xDisconnect only now, after the walk, since it might change the
+  ** schema.  Do it before the eponymous tables are disconnected below,
+  ** since the xDisconnect SQL might use those tables. */
+  sqlite3VtabUnlockList(db);
   for(p=sqliteHashFirst(&db->aModule); p; p=sqliteHashNext(p)){
     Module *pMod = (Module *)sqliteHashData(p);
     if( pMod->pEpoTab ){
