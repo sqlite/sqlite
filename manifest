@@ -1,5 +1,5 @@
-C Version\s3.44.7.
-D 2026-11-13T00:14:37.386
+C Port\sin\sa\shardening\ssnippet\sfrom\s[1ec4c308c76c69fb]\swhich\sis\srelevant\sfor\sthis\sbranch.\sSuggested\sby\s[bugs:3dd081e2a0|not-bug\sreport\s2026-12-11T13:42:15Z].
+D 2026-12-11T14:19:15.248
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
 F LICENSE.md df5091916dbb40e6e9686186587125e1b2ff51f022cc334e886c19a0e9982724
@@ -688,7 +688,7 @@ F src/insert.c 7d318f638431af858b5ebd5d2c17d6dacd0adf114dbbfbe23f3033c3c043c7f0
 F src/json.c b2045aafc52f0475dc5d723d11cc0aaa9e1d233a28031b08c8174a3e407ed50c
 F src/legacy.c d7874bc885906868cd51e6c2156698f2754f02d9eee1bae2d687323c3ca8e5aa
 F src/loadext.c 7432c944ff197046d67a1207790a1b13eec4548c85a9457eb0896bb3641dfb36
-F src/main.c 6ab592fd16f0cb7cbd88acbd6dbe3b79fb1b313f48fb56ed9aa0d6c276721b4f
+F src/main.c 85053316ebe7d86af4711f85e27a3322a57477ff63aeffc6f434fbd624d719ea
 F src/malloc.c f016922435dc7d1f1f5083a03338a3e91f8c67ce2c5bdcfa4cdef62e612f5fcc
 F src/mem0.c 6a55ebe57c46ca1a7d98da93aaa07f99f1059645
 F src/mem1.c 3bb59158c38e05f6270e761a9f435bf19827a264c13d1631c58b84bdc96d73b2
@@ -2145,8 +2145,8 @@ F vsixtest/vsixtest.tcl 6a9a6ab600c25a91a7acc6293828957a386a8a93
 F vsixtest/vsixtest.vcxproj.data 2ed517e100c66dc455b492e1a33350c1b20fbcdc
 F vsixtest/vsixtest.vcxproj.filters 37e51ffedcdb064aad6ff33b6148725226cd608e
 F vsixtest/vsixtest_TemporaryKey.pfx e5b1b036facdb453873e7084e1cae9102ccc67a0
-P feca97beee7975fbd73b445b492ae4658db906894dee7ad511ac5656f35af0dc
-R 8e0a57d94a8d0825f8c1976232a44d44
-U drh
-Z 30d56e02185b112d82de04ee413ace77
+P 5443d8229bab860e85054a91b4f6af6f8600b3119038b01cb320716c17e712b5
+R 0bbb790897803ec67e74842bc182dec3
+U stephan
+Z 7fafe62e6fb6199d7bb6879a748c406e
 # Remove this line to create a well-formed Fossil manifest.
