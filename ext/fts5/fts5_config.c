@@ -704,6 +704,18 @@ int sqlite3Fts5ConfigParse(
     }
   }
 
+  /* A content_rowid=... option is only allowed for tables that do not
+  ** store their own content in the %_content table.  */
+  if( rc==SQLITE_OK && pRet->zContentRowid && (
+        pRet->eContent==FTS5_CONTENT_NORMAL
+     || pRet->eContent==FTS5_CONTENT_UNINDEXED
+  )){
+    *pzErr = sqlite3_mprintf(
+        "content_rowid=... requires an external content table"
+    );
+    rc = SQLITE_ERROR;
+  }
+
   if( rc==SQLITE_OK && pRet->zContentRowid==0 ){
     pRet->zContentRowid = sqlite3Fts5Strndup(&rc, "rowid", -1);
   }
