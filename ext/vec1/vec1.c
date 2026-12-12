@@ -9299,7 +9299,7 @@ static int vec1QueryToSql(Vec1Csr *pCsr){
         zDistance, iNextVar,
         pTab->zDb, pTab->zName, 
         zWhere ? " WHERE " : "", zWhere,
-        pQuery->K
+        (pQuery->bStreaming ? (i64)-1 : pQuery->K)
     );
   }
   if( rc==SQLITE_OK ){
