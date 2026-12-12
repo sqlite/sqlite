@@ -9196,6 +9196,13 @@ static int vec1SetupKANNQuery(
     }
   }
 
+  /* If the user has requested {K:0,streaming:1}, change K to 1. It makes
+  ** no difference to the user and eliminates a special case for the query
+  ** code.  */
+  if( rc==SQLITE_OK && p->bStreaming && p->K==0 ){
+    p->K = 1;
+  }
+
   /* If an error occurred, free any dynamic allocations and zero the output
   ** structure before returning. Otherwise, sort the aFilter[] array by
   ** iMeta value. */
@@ -11574,10 +11581,15 @@ static int vec1FilterMethod(
     }
 
     if( rc==SQLITE_OK ){
-      if( (pTab->mod.hdr.flags & VEC1_MODEL_INDEX)==0 || pTab->cfg.nElem==0 ){
+      if( (pTab->mod.hdr.flags & VEC1_MODEL_INDEX)==0 
+       || pTab->cfg.nElem==0 || pQuery->K==0
+      ){
         /* If there is no index in %_idx, or if the table does not yet have
         ** a vector size (and so must be completely empty), just do a regular
-        ** SQL scan of the %_base table. */
+        ** SQL scan of the %_base table. Do this for K=0 queries as well,
+        ** so that the ANN query code does not have to deal with the special
+        ** case.  */
+        assert( pQuery->K>0 || pQuery->bStreaming==0 );
         rc = vec1QueryToSql(pCsr);
         assert( pCsr->pQuery==0 );
         assert( pCsr->bSqlNNQuery );

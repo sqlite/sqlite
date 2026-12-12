@@ -400,5 +400,25 @@ do_execsql_test 8.1 {
   SELECT * FROM v0(vec1_from_json('[1,2,3,4]'), 5);
 } {}
 
-finish_test
+#-------------------------------------------------------------------------
+# A K=0 query on a table with a flat index should return no rows, as it
+# does with index:"none". At one point it failed with "out of memory",
+# as sqlite3_malloc64(0) returns NULL.
+#
+reset_db
+vec1_load db
+do_execsql_test 9.0 {
+  CREATE VIRTUAL TABLE vf USING vec1;
+  INSERT INTO vf(cmd, vector) VALUES('rebuild', '{index:"flat"}');
+  INSERT INTO vf(rowid, vector) VALUES
+    (1, vec1_from_json('[0,0]')), (2, vec1_from_json('[1,1]'));
+}
+do_execsql_test 9.1 {
+  SELECT rowid FROM vf(vec1_from_json('[0,0]'), '{K:0}');
+} {}
+do_execsql_test 9.2 {
+  INSERT INTO vf(cmd, vector) VALUES('rebuild', '{index:"none"}');
+  SELECT rowid FROM vf(vec1_from_json('[0,0]'), '{K:0}');
+} {}
 
+finish_test
