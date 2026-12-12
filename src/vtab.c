@@ -741,6 +741,11 @@ int sqlite3VtabCallConnect(Parse *pParse, Table *pTab){
 static int growVTrans(sqlite3 *db){
   const int ARRAY_INCR = 5;
 
+  if( sqlite3FaultSim(901) ){  /* Simulate an OOM */
+    sqlite3OomFault(db);
+    return SQLITE_NOMEM_BKPT;
+  }
+
   /* Grow the sqlite3.aVTrans array if required */
   if( (db->nVTrans%ARRAY_INCR)==0 ){
     VTable **aVTrans;
@@ -1087,17 +1092,22 @@ int sqlite3VtabBegin(sqlite3 *db, VTable *pVTab){
     }
 
     /* Invoke the xBegin method. If successful, add the vtab to the
-    ** sqlite3.aVTrans[] array. */
-    rc = growVTrans(db);
+    ** sqlite3.aVTrans[] array.  Grow that array only after xBegin
+    ** returns, since xBegin might run SQL that ends the transaction
+    ** and frees the array. */
+    rc = pModule->xBegin(pVTab->pVtab);
     if( rc==SQLITE_OK ){
-      rc = pModule->xBegin(pVTab->pVtab);
-      if( rc==SQLITE_OK ){
-        int iSvpt = db->nStatement + db->nSavepoint;
-        addToVTrans(db, pVTab);
-        if( iSvpt && pModule->xSavepoint ){
-          pVTab->iSavepoint = iSvpt;
-          rc = pModule->xSavepoint(pVTab->pVtab, iSvpt-1);
-        }
+      int iSvpt;
+      rc = growVTrans(db);
+      if( rc!=SQLITE_OK ){
+        if( pModule->xRollback ) pModule->xRollback(pVTab->pVtab);
+        return rc;
+      }
+      iSvpt = db->nStatement + db->nSavepoint;
+      addToVTrans(db, pVTab);
+      if( iSvpt && pModule->xSavepoint ){
+        pVTab->iSavepoint = iSvpt;
+        rc = pModule->xSavepoint(pVTab->pVtab, iSvpt-1);
       }
     }
   }

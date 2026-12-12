@@ -190,4 +190,30 @@ do_test vtab4-3.3 {
         xRollback  echo(sreal)                    \
 ]
 
+#-------------------------------------------------------------------------
+# The xBegin method of "v4" runs SQL that rolls back the transaction,
+# which frees the array of virtual tables in the transaction.  SQLite
+# must not then add "v4" to the freed array.
+#
+load_static_extension db vtablog
+do_execsql_test vtab4-4.0 {
+  CREATE TABLE t4(x UNIQUE);
+  INSERT INTO t4 VALUES(1);
+  CREATE VIRTUAL TABLE v4 USING vtablog(
+    xBegin='INSERT OR ROLLBACK INTO t4 VALUES(1)'
+  );
+}
+do_catchsql_test vtab4-4.1 {
+  INSERT INTO v4 VALUES(1, 2);
+} {0 {}}
+do_catchsql_test vtab4-4.2 {
+  BEGIN;
+  INSERT INTO t4 VALUES(2);
+  INSERT INTO v4 VALUES(1, 2);
+  COMMIT;
+} {1 {cannot commit - no transaction is active}}
+do_execsql_test vtab4-4.3 {
+  SELECT x FROM t4;
+} {1}
+
 finish_test
