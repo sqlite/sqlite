@@ -3539,7 +3539,10 @@ int sqlite3VdbeHalt(Vdbe *p){
     }else if( eStatementOp==0 ){
       if( p->rc==SQLITE_OK || p->errorAction==OE_Fail ){
         eStatementOp = SAVEPOINT_RELEASE;
-      }else if( p->errorAction==OE_Abort ){
+      }else if( p->errorAction==OE_Abort || sqlite3VtabInSync(db) ){
+        /* Roll back only this statement if this is OR ABORT, or if the
+        ** transaction is already ending inside a virtual table xSync,
+        ** xCommit, or xRollback method. */
         eStatementOp = SAVEPOINT_ROLLBACK;
       }else{
         sqlite3RollbackAll(db, SQLITE_ABORT_ROLLBACK);
@@ -5421,6 +5424,24 @@ void sqlite3ExpirePreparedStatements(sqlite3 *db, int iCode){
   Vdbe *p;
   for(p = db->pVdbe; p; p=p->pVNext){
     p->expired = iCode+1;
+  }
+}
+
+/*
+** Expire (urgently) every prepared statement that is currently running
+** inside sqlite3VdbeExec() and that might write.  This is called when
+** the transaction is rolled back by an SQL statement that is nested
+** inside another, for example one run by an SQL function or a virtual
+** table method.  The outer writers may not open new b-tree cursors after
+** that, since their write transaction is gone.  OP_OpenRead and
+** OP_OpenWrite check the expired flag and fail with SQLITE_ABORT_ROLLBACK.
+** Outer statements that only read are left alone, since the b-trees keep
+** a read transaction open for them.
+*/
+void sqlite3ExpireRunningStatements(sqlite3 *db){
+  Vdbe *p;
+  for(p = db->pVdbe; p; p=p->pVNext){
+    if( p->bInExec && p->readOnly==0 ) p->expired = 1;
   }
 }
 

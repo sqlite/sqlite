@@ -1095,7 +1095,9 @@ int sqlite3VtabBegin(sqlite3 *db, VTable *pVTab){
     ** sqlite3.aVTrans[] array.  Grow that array only after xBegin
     ** returns, since xBegin might run SQL that ends the transaction
     ** and frees the array. */
+    pVTab->pVtab->nRef++;  /* Do not let xBegin drop the table */
     rc = pModule->xBegin(pVTab->pVtab);
+    pVTab->pVtab->nRef--;
     if( rc==SQLITE_OK ){
       int iSvpt;
       rc = growVTrans(db);

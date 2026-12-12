@@ -1552,6 +1552,10 @@ void sqlite3RollbackAll(sqlite3 *db, int tripCode){
   if( schemaChange ){
     sqlite3ExpirePreparedStatements(db, 0);
     sqlite3ResetAllSchemasOfConnection(db);
+  }else if( db->nVdbeExec>1 ){
+    /* Outer statements that are still running must not continue to
+    ** write using the transaction that was just rolled back. */
+    sqlite3ExpireRunningStatements(db);
   }
   sqlite3BtreeLeaveAll(db);
 
