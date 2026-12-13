@@ -904,6 +904,18 @@ static int sqlite3LockAndPrepare(
     return SQLITE_MISUSE_BKPT;
   }
   sqlite3_mutex_enter(db->mutex);
+#if SQLITE_MAX_RECURSION>0
+  /* Refuse to prepare if doing so would exceed the recursion limit */
+  if( db->nVdbeExec+db->nPrepare>=db->aLimit[SQLITE_LIMIT_RECURSION] ){
+    sqlite3ErrorWithMsg(db, SQLITE_ERROR, "recursion limit exceeded");
+    sqlite3_mutex_leave(db->mutex);
+    return SQLITE_ERROR;
+  }
+  db->nPrepare++;
+  if( db->nVdbeExec+db->nPrepare>db->mxRecursion ){
+    db->mxRecursion = db->nVdbeExec+db->nPrepare;
+  }
+#endif
   sqlite3BtreeEnterAll(db);
   do{
     /* Make multiple attempts to compile the SQL, until it either succeeds
@@ -916,6 +928,9 @@ static int sqlite3LockAndPrepare(
   }while( (rc==SQLITE_ERROR_RETRY && ALWAYS(cnt<=SQLITE_MAX_PREPARE_RETRY))
        || (rc==SQLITE_SCHEMA && (sqlite3ResetOneSchema(db,-1,0), cnt)==1) );
   sqlite3BtreeLeaveAll(db);
+#if SQLITE_MAX_RECURSION>0
+  db->nPrepare--;
+#endif
   assert( rc!=SQLITE_ERROR_RETRY );
   rc = sqlite3ApiExit(db, rc);
   assert( (rc&db->errMask)==rc );

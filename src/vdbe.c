@@ -9429,6 +9429,20 @@ case OP_Init: {          /* jump0 */
   /* OP_Init is always instruction 0 */
   assert( pOp==p->aOp || pOp->opcode==OP_Trace );
 
+#if SQLITE_MAX_RECURSION>0
+  /* Refuse to start the statement if that would exceed the recursion
+  ** limit.  The check is here, rather than in sqlite3_step(), so that
+  ** it runs once per statement and not once per row. */
+  if( db->nVdbeExec+db->nPrepare>db->aLimit[SQLITE_LIMIT_RECURSION] ){
+    sqlite3VdbeError(p, "recursion limit exceeded");
+    rc = SQLITE_ERROR;
+    goto abort_due_to_error;
+  }
+  if( db->nVdbeExec+db->nPrepare>db->mxRecursion ){
+    db->mxRecursion = db->nVdbeExec+db->nPrepare;
+  }
+#endif
+
 #ifndef SQLITE_OMIT_TRACE
   if( (db->mTrace & (SQLITE_TRACE_STMT|SQLITE_TRACE_LEGACY))!=0
    && p->minWriteFileFormat!=254  /* tag-20220401a */

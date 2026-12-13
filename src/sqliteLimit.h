@@ -323,3 +323,20 @@
 #ifndef SQLITE_MAX_CTES
 # define SQLITE_MAX_CTES 50000
 #endif
+
+/*
+** Maximum recursion depth.  The recursion depth is the number of
+** nested calls to sqlite3_prepare() (in any of its variants) and to
+** sqlite3_step() that are active on a single database connection.
+** Recursion happens when an application-defined function, virtual
+** table method, or other callback runs SQL of its own.  Limiting the
+** recursion depth prevents stack overflow caused by hostile SQL that
+** invokes such callbacks recursively.
+**
+** A value of 0 for this compile-time option causes all recursion
+** depth limiting code to be omitted.  Otherwise, the value must be
+** at least 5.
+*/
+#ifndef SQLITE_MAX_RECURSION
+# define SQLITE_MAX_RECURSION 1000
+#endif

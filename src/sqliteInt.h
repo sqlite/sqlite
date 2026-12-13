@@ -1581,7 +1581,7 @@ struct Schema {
 ** The number of different kinds of things that can be limited
 ** using the sqlite3_limit() interface.
 */
-#define SQLITE_N_LIMIT (SQLITE_LIMIT_CTES+1)
+#define SQLITE_N_LIMIT (SQLITE_LIMIT_RECURSION+1)
 
 /*
 ** Lookaside malloc is a set of fixed-size buffers that can be used
@@ -1755,6 +1755,10 @@ struct sqlite3 {
   int nVdbeRead;                /* Number of active VDBEs that read or write */
   int nVdbeWrite;               /* Number of active VDBEs that read and write */
   int nVdbeExec;                /* Number of nested calls to VdbeExec() */
+#if SQLITE_MAX_RECURSION>0
+  int nPrepare;                 /* Number of nested calls to prepare() */
+  int mxRecursion;              /* Highwater mark for recursion depth */
+#endif
   int nVDestroy;                /* Number of active OP_VDestroy operations */
   int nExtension;               /* Number of loaded extensions */
   void **aExtension;            /* Array of shared library handles */

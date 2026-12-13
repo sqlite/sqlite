@@ -23,6 +23,7 @@ static const struct {
   { SQLITE_LIMIT_WORKER_THREADS,        "SQLITE_MAX_WORKER_THREADS"       },
   { SQLITE_LIMIT_PARSER_DEPTH,          "SQLITE_MAX_PARSER_DEPTH"         },
   { SQLITE_LIMIT_SCHEMA,                "SQLITE_MAX_SCHEMA"               },
+  { SQLITE_LIMIT_RECURSION,             "SQLITE_MAX_RECURSION"            },
 };
 
 static int maxLimit(sqlite3 *db, int eCode){
