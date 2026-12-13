@@ -905,14 +905,18 @@ static int sqlite3LockAndPrepare(
   }
   sqlite3_mutex_enter(db->mutex);
 #if SQLITE_MAX_RECURSION>0
-  /* Refuse to prepare if doing so would exceed the recursion limit */
-  if( db->nVdbeExec+db->nPrepare>=db->aLimit[SQLITE_LIMIT_RECURSION] ){
-    sqlite3ErrorWithMsg(db, SQLITE_ERROR, "recursion limit exceeded");
-    sqlite3_mutex_leave(db->mutex);
-    return SQLITE_ERROR;
-  }
+  /* Refuse to prepare if doing so would exceed the recursion limit.
+  ** The limit is never less than mxRecursion, so the limit only needs
+  ** to be checked when the highwater mark is about to increase. */
+  assert( db->mxRecursion<=db->aLimit[SQLITE_LIMIT_RECURSION] );
   db->nPrepare++;
   if( db->nVdbeExec+db->nPrepare>db->mxRecursion ){
+    if( db->nVdbeExec+db->nPrepare>db->aLimit[SQLITE_LIMIT_RECURSION] ){
+      db->nPrepare--;
+      sqlite3ErrorWithMsg(db, SQLITE_ERROR, "recursion limit exceeded");
+      sqlite3_mutex_leave(db->mutex);
+      return SQLITE_ERROR;
+    }
     db->mxRecursion = db->nVdbeExec+db->nPrepare;
   }
 #endif

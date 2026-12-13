@@ -410,6 +410,7 @@ int sqlite3_db_status64(
       *pCurrent = db->nVdbeExec + db->nPrepare;
       *pHighwtr = db->mxRecursion;
       if( resetFlag ) db->mxRecursion = db->nVdbeExec + db->nPrepare;
+      assert( db->mxRecursion<=db->aLimit[SQLITE_LIMIT_RECURSION] );
 #else
       *pCurrent = 0;
       *pHighwtr = 0;

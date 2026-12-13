@@ -3118,6 +3118,16 @@ int sqlite3_limit(sqlite3 *db, int limitId, int newLimit){
     }else if( newLimit<SQLITE_MIN_LENGTH && limitId==SQLITE_LIMIT_LENGTH ){
       newLimit = SQLITE_MIN_LENGTH;
     }
+#if SQLITE_MAX_RECURSION>0
+    if( limitId==SQLITE_LIMIT_RECURSION ){
+      /* Do not let the limit fall below the current recursion depth,
+      ** and keep the highwater mark no greater than the limit. */
+      if( newLimit<db->nVdbeExec+db->nPrepare ){
+        newLimit = db->nVdbeExec+db->nPrepare;
+      }
+      if( db->mxRecursion>newLimit ) db->mxRecursion = newLimit;
+    }
+#endif
     db->aLimit[limitId] = newLimit;
   }
   sqlite3_mutex_leave(db->mutex);

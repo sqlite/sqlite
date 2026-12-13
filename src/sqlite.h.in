@@ -4502,7 +4502,11 @@ int sqlite3_limit(sqlite3*, int id, int newVal);
 ** a statement that would exceed this limit fails with SQLITE_ERROR.
 ** Loading the database schema uses one level of recursion beneath the
 ** statement that caused the load, so a limit of 1 might cause
-** spurious errors.
+** spurious errors.  ^An attempt to set this limit below the current
+** recursion depth sets it to the current recursion depth instead.
+** ^Lowering this limit below the highwater mark reported by
+** [SQLITE_DBSTATUS_RECURSION] also lowers the highwater mark to
+** the new limit.
 ** The current and highwater recursion depths are available using
 ** [sqlite3_db_status()] with [SQLITE_DBSTATUS_RECURSION].</dd>
 ** </dl>
@@ -9378,7 +9382,8 @@ int sqlite3_db_status64(sqlite3*,int,sqlite3_int64*,sqlite3_int64*,int);
 ** <dd>This parameter returns the current recursion depth, as defined
 ** for [SQLITE_LIMIT_RECURSION], and the highwater mark of the
 ** recursion depth.)^  ^Resetting the highwater mark sets it to the
-** current recursion depth.  Use this parameter to see how close an
+** current recursion depth.  ^The highwater mark is never greater than
+** the current [SQLITE_LIMIT_RECURSION] setting.  Use this parameter to see how close an
 ** application comes to the [SQLITE_LIMIT_RECURSION] limit.
 ** ^If SQLite is compiled with SQLITE_MAX_RECURSION=0 then both the
 ** current value and the highwater mark are always 0.
