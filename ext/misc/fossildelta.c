@@ -591,7 +591,7 @@ static int delta_apply(
       case '@': {
         zDelta++; lenDelta--;
         ofst = deltaGetInt(&zDelta, &lenDelta);
-        if( lenDelta>0 && zDelta[0]!=',' ){
+        if( lenDelta<=0 || zDelta[0]!=',' ){
           /* ERROR: copy command not terminated by ',' */
           return -1;
         }
