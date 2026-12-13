@@ -1752,9 +1752,11 @@ static void sendNewPages(SQLiteRsync *p, unsigned int nPage){
   int rc;
 
   if( runSqlReturnUInt(p, &nNew, "SELECT count(*) FROM newPage") ) return;
+  /* CROSS JOIN keeps newPage as the outer loop.  Otherwise the planner
+  ** scans every page number of the database for each transaction. */
   pStmt = prepareStmt(p,
          "SELECT pgno, data"
-         "  FROM newPage JOIN sqlite_dbpage('main') USING(pgno)");
+         "  FROM newPage CROSS JOIN sqlite_dbpage('main') USING(pgno)");
   if( pStmt==0 ) return;
   /* One deadline for the whole transaction, so that a replica that
   ** reads only a trickle cannot keep the read transactions open */
@@ -1936,7 +1938,11 @@ static void originWatch(SQLiteRsync *p){
 #endif
 
   while( p->nErr==0 && p->nWrErr==0 && !watchStop ){
-    int w = watchWait(p, fdNotify, bNoWait ? 0 : (nQuick ? 10 : msWait));
+    int w;
+    /* Right after the WAL is written, the commit usually becomes visible
+    ** within a millisecond, so the first two quick checks are 1 ms apart */
+    int ms = nQuick>=4 ? 1 : nQuick ? 10 : msWait;
+    w = watchWait(p, fdNotify, bNoWait ? 0 : ms);
     bNoWait = 0;
     if( w & 0x01 ){
       /* Do not wait for ever on a replica that stops part way through
