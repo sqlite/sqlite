@@ -52,6 +52,26 @@ do_test 1.7 {
 } {1 {At least one of ORIGIN and REPLICA must be a local database
 You provided two remote databases.}}
 
+# --compress adds -C to the ssh command, for a remote origin or a remote
+# replica, and only when it is given.
+do_test 1.8 {
+  string match {*--compress*} [lindex [rsync_run --help] 1]
+} {1}
+do_test 1.9 {
+  set res [rsync_run --dry-run --compress -p 2222 host:$ODB $RDB]
+  list [lindex $res 0] \
+       [string match {ssh -p 2222 -C -e none -- *} [lindex $res 1]]
+} {0 1}
+do_test 1.10 {
+  set res [rsync_run --dry-run --compress $ODB host:$RDB]
+  list [lindex $res 0] \
+       [string match {ssh -C -e none -- *--replica*} [lindex $res 1]]
+} {0 1}
+do_test 1.11 {
+  set res [rsync_run --dry-run $ODB host:$RDB]
+  list [lindex $res 0] [string match {* -C *} $res]
+} {0 0}
+
 #-------------------------------------------------------------------------
 # A new replica, and then updates to it.
 #
@@ -255,6 +275,17 @@ do_test 7.4 {
   lappend res [rsync_finish $chan] $rsync_lastout
 } {1 0 {}}
 do_test 7.5 { rsync_differ $ODB $RDB } {0}
+
+#-------------------------------------------------------------------------
+# With two local databases no ssh is used, and --compress does nothing.
+#
+do_test 8.1 {
+  sqlite3 db $ODB
+  db eval {UPDATE meta SET ts=3}
+  db close
+  rsync_run --compress $ODB $RDB
+} {0 {}}
+do_test 8.2 { rsync_differ $ODB $RDB } {0}
 
 rsync_delete $ODB $RDB
 rsync_finish_test

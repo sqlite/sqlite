@@ -32,6 +32,7 @@ static const char zUsage[] =
   "OPTIONS:\n"
   "\n"
   "   -c|--continuous Keep running.  Send changes to REPLICA as they occur\n"
+  "   --compress      Ask SSH to compress the connection (passes -C to it)\n"
   "   --exe PATH      Name of the sqlite3_rsync program on the remote side\n"
   "   --help          Show this help screen\n"
   "   -p|--port PORT  Run SSH over TCP port PORT instead of the default 22\n"
@@ -2889,6 +2890,7 @@ int main(int argc, char const * const *argv){
   int childPid = 0;
   const char *zSsh = "ssh";
   int iPort = 0;
+  int bCompress = 0;
   const char *zExe = "sqlite3_rsync";
   char *zCmd = 0;
   sqlite3_int64 tmStart;
@@ -2951,6 +2953,11 @@ int main(int argc, char const * const *argv){
     }
     if( strcmp(z, "-wal-only")==0 ){
       ctx.bWalOnly = 1;
+      continue;
+    }
+    if( strcmp(z, "-compress")==0 ){
+      /* No short form: -C is too easily mistaken for -c */
+      bCompress = 1;
       continue;
     }
     if( strcmp(z, "-continuous")==0 || strcmp(z, "-c")==0 ){
@@ -3189,6 +3196,7 @@ int main(int argc, char const * const *argv){
       sqlite3_str *pStr = sqlite3_str_new(0);
       append_escaped_arg(pStr, zSsh, 1);
       if( iPort>0 ) sqlite3_str_appendf(pStr, " -p %d", iPort);
+      if( bCompress ) sqlite3_str_appendf(pStr, " -C");
       sqlite3_str_appendf(pStr, " -e none --");
       append_escaped_arg(pStr, ctx.zOrigin, 1);
       if( iRetry ) add_path_argument(pStr);
@@ -3268,6 +3276,7 @@ int main(int argc, char const * const *argv){
       sqlite3_str *pStr = sqlite3_str_new(0);
       append_escaped_arg(pStr, zSsh, 1);
       if( iPort>0 ) sqlite3_str_appendf(pStr, " -p %d", iPort);
+      if( bCompress ) sqlite3_str_appendf(pStr, " -C");
       sqlite3_str_appendf(pStr, " -e none --");
       append_escaped_arg(pStr, ctx.zReplica, 1);
       if( iRetry==1 ) add_path_argument(pStr);
