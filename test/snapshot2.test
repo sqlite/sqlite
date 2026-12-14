@@ -244,6 +244,7 @@ do_test 5.4 {
 # Since the initial salt is random, 300 restarts are guaranteed to
 # include at least one such carry.
 #
+db2 close
 reset_db
 do_execsql_test 6.0 {
   PRAGMA journal_mode = wal;

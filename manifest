@@ -1,5 +1,5 @@
-C Ensure\sthat\sa\swindow\sdefinition\swith\san\sunknown\sbase\swindow\sis\san\serror,\seven\sif\sit\sis\sthe\sfirst\sin\sa\slist\sof\swindow\sdefinitions.\sReport\s[bugs:/info/2026-12-14T05:46:21Z\s|\s2026-12-14T05:46:21Z].
-D 2026-12-14T11:14:26.251
+C Add\sa\smissing\sdb\sclose\sto\ssnapshot2.test.\sReported\sin\s[forum:99dfa43dcf|forum\spost\s2026-12-14T11:45:51Z].
+D 2026-12-14T11:55:55.932
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1766,7 +1766,7 @@ F test/skipscan3.test ec5bab3f81c7038b43450e7b3062e04a198bdbb5
 F test/skipscan5.test 0672103fd2c8f96bd114133f356192b35ece45c794fe3677e1d9e5e3104a608e
 F test/skipscan6.test e2b256cf5d538a605beb97dc97ca5e2836dfc24c5e1d9b7a09e13c069a3b8b49
 F test/snapshot.test a504f2e7009f512ef66c719f0ea1c55a556bdaf1e1312c80a04d46fc1a3e9632
-F test/snapshot2.test 32970674824a52480f932358d5c8759c0ec297be288f8e5ce9aa13dbf0fdc0f6
+F test/snapshot2.test 353892faa4894e439f34a15f50e213d1a15ac0f1f02585399117493887a30126
 F test/snapshot3.test 2e0328ba019aa981848e10aded4d7dcd6094ec1f9c6290a34ab18415be0c44eb
 F test/snapshot4.test d4e9347ef2fcabc491fc893506c7bbaf334da3be111d6eb4f3a97cc623b78322
 F test/snapshot_fault.test 129234ceb9b26a0e1000e8563a16e790f5c1412354e70749cbd78c3d5d07d60a
@@ -2332,8 +2332,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 8b89c6bb096739963f49d7d21480604c2fe16ff5d7dd936bb052e3cebf605b00
-R ee0ad8d00a724564d528d4d959b81c05
-U dan
-Z 6b5986c41707f76fcd7ccccb757f2619
+P f36860dd945b349b55ee7f57b59df8078b2ab2c21baa7ef0bb6f0af42922b462
+R 80db764570e43409dafcf755b362dff7
+U stephan
+Z be7d892ec287a268ac4e178f18441a29
 # Remove this line to create a well-formed Fossil manifest.
