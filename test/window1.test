@@ -2516,5 +2516,123 @@ do_execsql_test 82.7 {
     WINDOW w1 AS (ORDER BY a), w2 AS (w1);
 } {1 1 2 2}
 
+#-------------------------------------------------------------------------
+# Bug sqlite.org/bugs/forumpost/afc4ab67b1: when a query uses window
+# functions, aggregate (and other) results are buffered through a
+# sub-select and an ephemeral table, which do not preserve subtypes.
+# A JSON value passed to a JSON function such as json_object() must
+# still be treated as JSON, not as a string.
+#
+reset_db
+do_execsql_test 83.0 {
+  CREATE TABLE t1(a, b);
+  INSERT INTO t1 VALUES(1, 'x'), (1, 'y'), (2, 'z');
+}
+
+# The case from the bug report.
+do_execsql_test 83.1 {
+  SELECT json_object('k', json_group_array(1)), count(*) OVER ();
+} {{{"k":[1]}} 1}
+
+# GROUP BY queries with various window definitions.
+do_execsql_test 83.2 {
+  SELECT a, json_object('k', json_group_array(b)), count(*) OVER ()
+  FROM t1 GROUP BY a ORDER BY a;
+} {1 {{"k":["x","y"]}} 2 2 {{"k":["z"]}} 2}
+
+do_execsql_test 83.3 {
+  SELECT a, json_array(json_group_array(b), sum(a)),
+         row_number() OVER (ORDER BY a DESC)
+  FROM t1 GROUP BY a ORDER BY a;
+} {1 {[["x","y"],2]} 2 2 {[["z"],2]} 1}
+
+do_execsql_test 83.4 {
+  SELECT a, json_object('k', json_group_object(b, a)),
+         rank() OVER (PARTITION BY a % 2 ORDER BY a)
+  FROM t1 GROUP BY a ORDER BY a;
+} {1 {{"k":{"x":1,"y":1}}} 1 2 {{"k":{"z":2}}} 1}
+
+# A JSON window function belonging to a different window, and to the
+# same window. These worked before the fix.
+do_execsql_test 83.5 {
+  SELECT json_object('k', json_group_array(b) OVER (ORDER BY b)),
+         count(*) OVER ()
+  FROM t1;
+} {
+  {{"k":["x"]}} 3 {{"k":["x","y"]}} 3 {{"k":["x","y","z"]}} 3
+}
+do_execsql_test 83.6 {
+  SELECT json_object('k', json_group_array(b) OVER ()),
+         count(*) OVER (ORDER BY b)
+  FROM t1;
+} {
+  {{"k":["x","y","z"]}} 1 {{"k":["x","y","z"]}} 2 {{"k":["x","y","z"]}} 3
+}
+
+# The aggregate is an operand of a CASE expression.
+do_execsql_test 83.7 {
+  SELECT json_object('k', CASE WHEN count(*)>0 THEN json_group_array(b) END),
+         count(*) OVER ()
+  FROM t1;
+} {{{"k":["x","y","z"]}} 1}
+
+# Some rows return a value with a subtype and some without.
+do_execsql_test 83.8 {
+  SELECT a,
+     json_object('k', CASE WHEN a=1 THEN json_group_array(b) ELSE '[9]' END),
+     count(*) OVER ()
+  FROM t1 GROUP BY a ORDER BY a;
+} {1 {{"k":["x","y"]}} 2 2 {{"k":"[9]"}} 2}
+
+# The same aggregate used both as an argument to a JSON function and
+# directly.
+do_execsql_test 83.9 {
+  SELECT json_object('k', json_group_array(b)), json_group_array(b),
+         count(*) OVER ()
+  FROM t1;
+} {{{"k":["x","y","z"]}} {["x","y","z"]} 1}
+
+# The aggregate in the ORDER BY clause.
+do_execsql_test 83.10 {
+  SELECT json_object('k', json_group_array(b)), count(*) OVER ()
+  FROM t1 GROUP BY a ORDER BY json_object('k', json_group_array(b)) DESC;
+} {{{"k":["z"]}} 2 {{"k":["x","y"]}} 2}
+
+# The aggregate in the HAVING clause.
+do_execsql_test 83.11 {
+  SELECT json_object('k', json_group_array(b)), sum(count(*)) OVER ()
+  FROM t1 GROUP BY a
+  HAVING json_object('k', json_group_array(b)) LIKE '%x%';
+} {{{"k":["x","y"]}} 2}
+
+# An aggregate of the outer query within a scalar sub-query.
+do_execsql_test 83.12 {
+  SELECT (SELECT json_object('k', json_group_array(t1.b))), count(*) OVER ()
+  FROM t1;
+} {{{"k":["x","y","z"]}} 1}
+
+# An aggregate that returns no rows' worth of values.
+do_execsql_test 83.13 {
+  SELECT json_object('k', json_group_array(b) FILTER (WHERE a>5)),
+         count(*) OVER ()
+  FROM t1;
+} {{{"k":[]}} 1}
+
+# Values without a subtype must not acquire one. And JSON functions
+# evaluated by the outer query on buffered values work as before.
+do_execsql_test 83.14 {
+  SELECT json_object('k', max('[1]')), count(*) OVER () FROM t1;
+} {{{"k":"[1]"}} 1}
+do_execsql_test 83.15 {
+  SELECT json_object('k', json_extract('[' || a || ']', '$')),
+         count(*) OVER ()
+  FROM t1;
+} {{{"k":[1]}} 3 {{"k":[1]}} 3 {{"k":[2]}} 3}
+do_execsql_test 83.16 {
+  SELECT json_object('k', json('[' || group_concat(a) || ']')),
+         count(*) OVER ()
+  FROM t1;
+} {{{"k":[1,1,2]}} 1}
+
 
 finish_test

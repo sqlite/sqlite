@@ -1433,3 +1433,19 @@ SELECT a, count(*) OVER w FROM (SELECT 1 AS a UNION ALL SELECT 2)
 SELECT a, count(*) OVER w FROM (SELECT 1 AS a UNION ALL SELECT 2)
   WINDOW w AS (w9 ORDER BY a);
 .check -glob "*rror near line *: no such window: w9*"
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-14 sqlite.org/bugs/forumpost/afc4ab67b1
+#
+# Adding a window function to the result set causes the value returned
+# by json_group_array() to lose its JSON subtype, so that json_object()
+# embeds it as a quoted string instead of a nested array.
+#
+.open :memory:
+.mode list
+.testcase 3800
+SELECT json_object('items', json_group_array(1));
+.check '{"items":[1]}'
+.testcase 3810
+SELECT json_object('items', json_group_array(1)), count(*) OVER ();
+.check '{"items":[1]}|1'

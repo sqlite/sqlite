@@ -5131,6 +5131,14 @@ static int exprNodeCanReturnSubtype(Walker *pWalker, Expr *pExpr){
   ){
     return WRC_Continue;
   }
+  if( pExpr->op==TK_SUBTYPE ){
+    /* A TK_SUBTYPE with a non-NULL pRight may return a subtype. */
+    if( pExpr->pRight ){
+      pWalker->eCode = 1;
+      return WRC_Abort;
+    }
+    return WRC_Prune;
+  }
   if( pExpr->op!=TK_FUNCTION && pExpr->op!=TK_AGG_FUNCTION ){
     return WRC_Prune;
   }
@@ -6063,6 +6071,23 @@ expr_code_doover:
 
     case TK_VECTOR: {
       sqlite3ErrorMsg(pParse, "row value misused");
+      break;
+    }
+
+    /* TK_SUBTYPE nodes are generated only by the window-function rewrite
+    ** in window.c. If pRight is NULL, return the subtype of pLeft as an 
+    ** integer (NULL for no subtype). Otherwise, return the value of pLeft 
+    ** with its subtype set to the integer (or NULL) value of pRight. */
+    case TK_SUBTYPE: {
+      if( pExpr->pRight==0 ){
+        r1 = sqlite3ExprCodeTemp(pParse, pExpr->pLeft, &regFree1);
+        sqlite3VdbeAddOp2(v, OP_GetSubtype, r1, target);
+      }else{
+        sqlite3ExprCode(pParse, pExpr->pLeft, target);
+        r2 = sqlite3ExprCodeTemp(pParse, pExpr->pRight, &regFree2);
+        sqlite3VdbeAddOp2(v, OP_SetSubtype, r2, target);
+      }
+      inReg = target;
       break;
     }
 

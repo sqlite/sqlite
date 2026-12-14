@@ -744,6 +744,37 @@ struct WindowRewrite {
 };
 
 /*
+** Return the index of the column of the sub-select expression list
+** p->pSub that holds the value of expression pExpr, appending a new
+** column if required. Or, if bSubtype is true, of the column that holds 
+** the subtype of pExpr. Return -1 if an OOM occurs.
+*/
+static int windowSubColumn(
+  Parse *pParse,
+  struct WindowRewrite *p,
+  Expr *pExpr,
+  int bSubtype
+){
+  Expr *pDup;
+  if( p->pSub ){
+    int i;
+    for(i=0; i<p->pSub->nExpr; i++){
+      Expr *pE = p->pSub->a[i].pExpr;
+      if( bSubtype ){
+        if( pE->op!=TK_SUBTYPE ) continue;
+        pE = pE->pLeft;
+      }
+      if( 0==sqlite3ExprCompare(0, pE, pExpr, -1) ) return i;
+    }
+  }
+  pDup = sqlite3ExprDup(pParse->db, pExpr, 0);
+  if( pDup && pDup->op==TK_AGG_FUNCTION ) pDup->op = TK_FUNCTION;
+  if( bSubtype ) pDup = sqlite3PExpr(pParse, TK_SUBTYPE, pDup, 0);
+  p->pSub = sqlite3ExprListAppend(pParse, p->pSub, pDup);
+  return p->pSub ? p->pSub->nExpr-1 : -1;
+}
+
+/*
 ** Callback function used by selectWindowRewriteEList(). If necessary,
 ** this function appends to the output expression-list and updates
 ** expression (*ppExpr) in place.
@@ -796,38 +827,57 @@ static int selectWindowRewriteExprCb(Walker *pWalker, Expr *pExpr){
     case TK_IF_NULL_ROW:
     case TK_AGG_FUNCTION:
     case TK_COLUMN: {
-      int iCol = -1;
-      if( pParse->db->mallocFailed ) return WRC_Abort;
-      if( p->pSub ){
-        int i;
-        for(i=0; i<p->pSub->nExpr; i++){
-          if( 0==sqlite3ExprCompare(0, p->pSub->a[i].pExpr, pExpr, -1) ){
-            iCol = i;
-            break;
-          }
-        }
-      }
-      if( iCol<0 ){
-        Expr *pDup = sqlite3ExprDup(pParse->db, pExpr, 0);
-        if( pDup && pDup->op==TK_AGG_FUNCTION ) pDup->op = TK_FUNCTION;
-        p->pSub = sqlite3ExprListAppend(pParse, p->pSub, pDup);
-      }
+      sqlite3 *db = pParse->db;
+      int iCol;
+      int iSubCol = -1;
+      int bSubtype;
+      if( db->mallocFailed ) return WRC_Abort;
+
+      /* If pExpr is an argument to a function that uses subtypes, and
+      ** pExpr may itself return a value with a subtype, then the subtype
+      ** must be carried through the sub-select and the ephemeral table
+      ** used to buffer its rows, as records do not store subtypes.
+      ** Do this by adding a second column to the sub-select that
+      ** returns the subtype of pExpr as an integer, and having the outer
+      ** query restore it using a TK_SUBTYPE node.
+      ** Bug sqlite.org/bugs/forumpost/afc4ab67b1. */
+      bSubtype = ExprHasProperty(pExpr, EP_SubtArg)
+              && sqlite3ExprCanReturnSubtype(pParse, pExpr);
+
+      iCol = windowSubColumn(pParse, p, pExpr, 0);
+      if( bSubtype ) iSubCol = windowSubColumn(pParse, p, pExpr, 1);
+      if( db->mallocFailed ) return WRC_Abort;
       if( p->pSub ){
         int f = pExpr->flags & (EP_Collate|EP_OuterON|EP_InnerON);
         int iJoin = pExpr->w.iJoin;
 
         assert( ExprHasProperty(pExpr, EP_Static)==0 );
         ExprSetProperty(pExpr, EP_Static);
-        sqlite3ExprDelete(pParse->db, pExpr);
+        sqlite3ExprDelete(db, pExpr);
         ExprClearProperty(pExpr, EP_Static);
         memset(pExpr, 0, sizeof(Expr));
 
         pExpr->op = TK_COLUMN;
-        pExpr->iColumn = (iCol<0 ? p->pSub->nExpr-1: iCol);
+        pExpr->iColumn = iCol;
         pExpr->iTable = p->pWin->iEphCsr;
         pExpr->y.pTab = p->pTab;
         pExpr->flags = f;
         if( (f & (EP_OuterON|EP_InnerON)) ) pExpr->w.iJoin = iJoin;
+
+        if( bSubtype ){
+          /* Transform pExpr to TK_SUBTYPE(<value>, <subtype>) */
+          Expr *pVal = sqlite3ExprDup(db, pExpr, 0);
+          Expr *pSubtype = sqlite3ExprDup(db, pExpr, 0);
+          Expr *pNew;
+          if( pSubtype ) pSubtype->iColumn = iSubCol;
+          pNew = sqlite3PExpr(pParse, TK_SUBTYPE, pVal, pSubtype);
+          if( pNew==0 ) return WRC_Abort;
+          memcpy(pExpr, pNew, sizeof(Expr));
+          sqlite3DbFree(db, pNew);
+          pExpr->flags |= f;
+          if( (f & (EP_OuterON|EP_InnerON)) ) pExpr->w.iJoin = iJoin;
+          return WRC_Prune;
+        }
       }
       if( pParse->db->mallocFailed ) return WRC_Abort;
       break;
