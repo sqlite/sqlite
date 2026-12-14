@@ -1450,15 +1450,26 @@ const sqlite3ApiBootstrap = async function sqlite3ApiBootstrap(
   };
 
   /**
-     If the current environment supports the POSIX file APIs, this routine
-     creates (or overwrites) the given file using those APIs. This is
-     primarily intended for use in Emscripten-based builds where the POSIX
-     APIs are transparently proxied by an in-memory virtual filesystem.
-     It may behave differently in other environments.
+     Creates (or overwrites) the given file in the default in-memory
+     storage of this build, making it available to the "unix" VFS
+     family, e.g. for opening via `new sqlite3.oo1.DB(filename)`. This
+     is primarily intended for importing database files, e.g. from a
+     file upload or a fetch() result.
+
+     As of version 3.TBD.0, the canonical builds store such files in
+     the "memfs" VFS, which is also registered under the names
+     "unix", "unix-none", "unix-dotfile", and "unix-excl". memfs has
+     a flat namespace: a name with a directory part, e.g. "/a/b.db",
+     is simply a file with that name, and names which do not start
+     with "/" get one prepended, so "b.db" and "/b.db" are the same
+     file. Prior versions used Emscripten's POSIX I/O APIs and its
+     in-memory virtual filesystem, in which this routine does _not_
+     create intermediary directories if the filename has a directory
+     part. Custom builds which use os_unix.c (wasm.os-unix=1) still
+     behave that way.
 
      The first argument must be either a JS string or WASM C-string
-     holding the filename. This routine does _not_ create intermediary
-     directories if the filename has a directory part.
+     holding the filename.
 
      The 2nd argument may either a valid WASM memory pointer, an
      ArrayBuffer, or a Uint8Array. The 3rd must be the length, in
@@ -1475,9 +1486,10 @@ const sqlite3ApiBootstrap = async function sqlite3ApiBootstrap(
      Added in 3.43 as an alternative for the deprecated
      sqlite3_js_vfs_create_file().
 
-     Behavior change: as of version 3.TBD.0 this function returns
-     SQLITE_BUSY if the file is opened. Prior to that it inherited
-     Emscripten's behavior of silently overwriting the in-use file.
+     Behavior change: as of version 3.TBD.0 this function fails
+     with SQLITE_BUSY if the file is opened. Prior to that it
+     inherited Emscripten's behavior of silently overwriting the
+     in-use file.
   */
   capi.sqlite3_js_posix_create_file = function(filename, data, dataLen){
     let pData;
@@ -1565,8 +1577,10 @@ const sqlite3ApiBootstrap = async function sqlite3ApiBootstrap(
      - "kvvfs": will fail with an I/O error due to strict internal
        requirements of that VFS's xTruncate().
 
-     - "unix" and related: will use the WASM build's equivalent of the
-       POSIX I/O APIs. This will work so long as neither a specific
+     - "memfs", "unix" and related: will use the VFS's own I/O
+       methods (in builds which use os_unix.c, the WASM build's
+       equivalent of the POSIX I/O APIs). This will work so long as
+       neither a specific
        VFS nor the WASM environment imposes requirements which break
        it.  (Much later: it turns out that debug builds of the library
        impose such requirements, in that they assert() that dataLen is

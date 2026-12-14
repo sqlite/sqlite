@@ -1,5 +1,5 @@
-C Part\s2:\sreplace\sJS's\suse\sof\sthe\s"unix*"\sfamily\sof\sVFSes\swith\sa\sbespoke\sC-side\sVFS\swhich\sprovides\sthe\sfunctionality\swhich\sEmscripten's\sproxies\sused\sto:\san\sin-memory\svirtual\sfilesystem.\sCuts\sthe\snumber\sof\sJS-to-WASM\simports\sfrom\s38\sto\s10\sand\scuts\s20kb\sfrom\sthe\sdist-mode\ssqlite3.wasm.\sspeedtest1\sbenchmarks\sare\sslightly\simproved\sby\sthis.
-D 2026-12-14T20:51:19.228
+C Document\sthe\sexpected\ssqlite3_js_posix_create_file()\sdifferences\sfrom\sthe\sEmscripten\simpl.
+D 2026-12-14T21:47:13.616
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -673,7 +673,7 @@ F ext/wasm/api/post-js-header.js b6bc2e199abe8f8e740f362e9c0902549159846b86d8ed1
 F ext/wasm/api/pre-js.c-pp.js 10029d9f9ae3141a4f2193937bc0f7d4cec41ea1b2e7310380e8ca76fb61b01f
 F ext/wasm/api/sqlite3-api-glue.c-pp.js 7f5ec15e4970a11b9919e86d3a234b0a601ab025b71cda15df47d3dc87033655
 F ext/wasm/api/sqlite3-api-oo1.c-pp.js 701ed5d303cd2525b3f5ceef8029c5a4a7d01d2f3989e81375406a0b59ef7564
-F ext/wasm/api/sqlite3-api-prologue.c-pp.js e00ebe8ddcff42d93ce9fb87a6b639dd12a5576fad3a6c011b4ace2c156561d0
+F ext/wasm/api/sqlite3-api-prologue.c-pp.js c524be854b741d3c293d9d875c66a17d435707a78643e46e99be59eb8a99521b
 F ext/wasm/api/sqlite3-api-worker1.c-pp.js f3e97f66b138331c1122bebba2102194453fc04dcafe113aac12edc1aa43edd6
 F ext/wasm/api/sqlite3-license-version-header.js 98d90255a12d02214db634e041c8e7f2f133d9361a8ebf000ba9c9af4c6761cc
 F ext/wasm/api/sqlite3-opfs-async-proxy.c-pp.js cfe3f9ccc30d7dae637a364a0605923148026613974e0e30d779964adee2c5a8
@@ -2334,8 +2334,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 34be3882ec382d3eea46763438579da561f04e4e418202dc70dbd57db1bc5562
-R bec18da9735d5ebb90eaca3ad0510337
+P 17ef77a7ff8a6f31aac6b12db75c2bfc36272de0601a09d68a38224dab936bad
+R 5b6701373795f098affb42a1babb5c6f
 U stephan
-Z 8f8110fe94cf18f0e22ce19789bb1732
+Z 3dfeabce04f63972fe25816fbfdc3537
 # Remove this line to create a well-formed Fossil manifest.
