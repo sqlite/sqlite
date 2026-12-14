@@ -956,8 +956,8 @@ int sqlite3VtabCallDestroy(sqlite3 *db, int iDb, const char *zTab){
   ** method dropped it while this DROP TABLE was running. */
   pTab = sqlite3FindTable(db, zTab, db->aDb[iDb].zDbSName);
   if( pTab!=0
-   && IsVirtual(pTab)
-   && pTab->u.vtab.p!=0
+   && ALWAYS(IsVirtual(pTab))
+   && ALWAYS(pTab->u.vtab.p!=0)
   ){
     VTable *p;
     int (*xDestroy)(sqlite3_vtab *);

@@ -1416,3 +1416,20 @@ SELECT x FROM last;
 PRAGMA integrity_check;
 .check "last-row\nok"
 .endif /* capable('unsafe-testing') */
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-14 sqlite.org/bugs/forumpost/0fc476ef81
+#
+# A named window that inherits from an undefined base window
+# ("WINDOW w AS (w9)") is accepted instead of raising "no such window".
+#
+.open :memory:
+.mode list
+.testcase 3700
+SELECT a, count(*) OVER w FROM (SELECT 1 AS a UNION ALL SELECT 2)
+  WINDOW w AS (w9);
+.check -glob "*rror near line *: no such window: w9*"
+.testcase 3710
+SELECT a, count(*) OVER w FROM (SELECT 1 AS a UNION ALL SELECT 2)
+  WINDOW w AS (w9 ORDER BY a);
+.check -glob "*rror near line *: no such window: w9*"

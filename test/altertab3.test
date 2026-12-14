@@ -284,7 +284,7 @@ SELECT b () OVER , dense_rank() OVER d, d () OVER w1
 FROM t1
 WINDOW
 w1 AS
-( w1 ORDER BY d
+( ORDER BY d
 ROWS BETWEEN 2 NOT IN(SELECT a, sum(d) w2,max(d)OVER FROM t1
 WINDOW
 w1 AS

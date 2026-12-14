@@ -2472,5 +2472,49 @@ do_execsql_test 81.1 {
   FROM t1 NATURAL FULL JOIN t1 a;
 } {"{}"}
 
+#-------------------------------------------------------------------------
+# Bug sqlite.org/bugs/forumpost/0fc476ef81: a named window that inherits
+# from an undefined base window must raise "no such window", whether it
+# is the first or a later definition in the WINDOW clause.
+#
+reset_db
+do_execsql_test 82.0 {
+  CREATE TABLE t1(a, b);
+  INSERT INTO t1 VALUES(1, 'x'), (2, 'y');
+}
+
+do_catchsql_test 82.1 {
+  SELECT a, count(*) OVER w FROM t1 WINDOW w AS (w9);
+} {1 {no such window: w9}}
+
+do_catchsql_test 82.2 {
+  SELECT a, count(*) OVER w FROM t1 WINDOW w AS (w9 ORDER BY a);
+} {1 {no such window: w9}}
+
+do_catchsql_test 82.3 {
+  SELECT a, count(*) OVER w2 FROM t1
+    WINDOW w1 AS (ORDER BY a), w2 AS (w9);
+} {1 {no such window: w9}}
+
+do_catchsql_test 82.4 {
+  SELECT a, count(*) OVER w1 FROM t1
+    WINDOW w1 AS (ORDER BY a), w2 AS (w9);
+} {1 {no such window: w9}}
+
+do_catchsql_test 82.5 {
+  SELECT a, count(*) OVER w3 FROM t1
+    WINDOW w1 AS (ORDER BY a), w2 AS (w1), w3 AS (w9 PARTITION BY b);
+} {1 {no such window: w9}}
+
+do_catchsql_test 82.6 {
+  SELECT a, count(*) OVER w1 FROM t1
+    WINDOW w1 AS (ORDER BY a), w2 AS (w3), w3 AS (w1);
+} {1 {no such window: w3}}
+
+do_execsql_test 82.7 {
+  SELECT a, count(*) OVER w2 FROM t1
+    WINDOW w1 AS (ORDER BY a), w2 AS (w1);
+} {1 1 2 2}
+
 
 finish_test

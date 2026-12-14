@@ -109,4 +109,13 @@ if {[file readable /proc/self/status]} {
   } {1}
 }
 
+# A writefile() whose data cannot be flushed when the file is closed
+# must report failure.  On Linux, writes to /dev/full fail with ENOSPC.
+#
+if {[file writable /dev/full]} {
+  do_execsql_test 3.0 {
+    SELECT quote(writefile('/dev/full', 'abc'));
+  } {NULL}
+}
+
 finish_test
