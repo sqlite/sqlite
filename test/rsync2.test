@@ -762,5 +762,79 @@ if {$UNIX} {
   } {ok 0}
 }
 
+#-------------------------------------------------------------------------
+# The replica side sends messages without pause (here --flood-replica
+# makes it send empty ones whenever nothing arrives from the origin).
+# The origin side must still send new commits, and still stop when asked.
+# --flood-replica uses poll(), so this is Unix only.
+#
+if {$UNIX} {
+  do_test 17.1 {
+    rsync_make_origin $ODB 200
+    rsync_delete $RDB
+    set chan [rsync_start $ODB $RDB -c --flood-replica]
+    rsync_wait_same $ODB $RDB
+  } {0}
+  do_test 17.2 {
+    rsync_sleep 500
+    add_row $ODB 500
+    set res [rsync_wait_same $ODB $RDB]
+    add_row $ODB 500
+    list $res [rsync_wait_same $ODB $RDB] [rsync_running $chan]
+  } {0 0 1}
+  do_test 17.3 {
+    list [rsync_stop $chan] [check_replica $RDB]
+  } {0 ok}
+}
+
+#-------------------------------------------------------------------------
+# The replica side hangs while the origin is idle, with the connection
+# still open (here it is stopped with SIGSTOP).  Nothing that the origin
+# side writes blocks, as keep-alives fit in the pipe, so only the missing
+# answers to them show that the replica has gone.  With --write-timeout 3,
+# the origin side must give up within a few seconds.  This uses SIGSTOP,
+# so it is Unix only.
+#
+if {$UNIX} {
+  do_test 18.1 {
+    rsync_make_origin $ODB 200
+    rsync_delete $RDB
+    set chan [rsync_start $ODB $RDB -c --write-timeout 3]
+    rsync_wait_same $ODB $RDB
+  } {0}
+  do_test 18.2 {
+    # Keep-alives are answered, so an idle -c keeps running
+    rsync_sleep 5000
+    add_row $ODB 500
+    list [rsync_wait_same $ODB $RDB] [rsync_running $chan]
+  } {0 1}
+  do_test 18.3 {
+    set before [dbdo $RDB {SELECT n FROM meta}]
+    set pids [exec pgrep -f "sqlite3_rsync --replica .*$RDB"]
+    foreach p $pids { exec kill -STOP $p }
+    # Wait for the origin side to exit by its process id, as in 10.2.  It
+    # must exit while the replica side is still stopped.
+    set gone 0
+    set end [expr {[rsync_ms]+20000}]
+    while {[rsync_ms]<$end} {
+      if {[catch {exec ps -o stat= -p [pid $chan]} st]
+       || [string match Z* [string trim $st]]} {
+        set gone 1
+        break
+      }
+      rsync_sleep 100
+    }
+    foreach p $pids { exec kill -CONT $p }
+    set rc [rsync_finish $chan 5000]
+    list $gone [expr {$rc!=0 && $rc!="killed"}]
+  } {1 1}
+  do_test 18.4 {
+    string match "*replica stopped answering*" $::rsync_lastout
+  } {1}
+  do_test 18.5 {
+    list [check_replica $RDB] [expr {[dbdo $RDB {SELECT n FROM meta}]==$before}]
+  } {ok 1}
+}
+
 rsync_delete $ODB $RDB
 rsync_finish_test

@@ -81,6 +81,7 @@ struct SQLiteRsync {
   sqlite3_int64 mxWal;     /* Testing: override WATCH_MAX_WAL */
   unsigned int msDelay;    /* Testing: replica waits this long for each page */
   u8 bStall;               /* Testing: replica stops part way into a message */
+  u8 bFlood;               /* Testing: replica sends messages without pause */
 };
 
 /* The version number of the protocol.  Sent in the *_BEGIN message
@@ -1199,8 +1200,9 @@ static void discardBytes(SQLiteRsync *p, unsigned int nByte){
 #define MX_MSG_TEXT 65536
 
 /* Receive and report an error message coming from the other side.
+** Return the length of the message text.
 */
-static void readAndDisplayMessage(SQLiteRsync *p, int c){
+static unsigned int readAndDisplayMessage(SQLiteRsync *p, int c){
   unsigned int n = 0;
   unsigned int nKeep, nGot, i;
   char *zMsg;
@@ -1222,7 +1224,7 @@ static void readAndDisplayMessage(SQLiteRsync *p, int c){
     if( zMsg==0 ){
       fprintf(stderr, "ERROR: out-of-memory\n");
       discardBytes(p, n);
-      return;
+      return n;
     }
     memset(zMsg, 0, nKeep+1);
     nGot = (unsigned int)fread(zMsg, 1, nKeep, p->pIn);
@@ -1242,6 +1244,7 @@ static void readAndDisplayMessage(SQLiteRsync *p, int c){
     if( zPrefix[0] ) logError(p, "%s%s\n", zPrefix, zMsg);
     sqlite3_free(zMsg);
   }
+  return n;
 }
 
 /* Construct a new prepared statement.  Report an error and return NULL
@@ -1548,15 +1551,18 @@ static void watchSignal(int sig){
 ** The origin side also gives up if the replica takes this long to send
 ** the rest of a message that it has started.
 **
-** Once the replica holds a complete copy, the replica side exits if
-** nothing at all arrives from the origin for this long.  An idle origin
-** sends an empty ORIGIN_MSG every tenth of this time, so that silence
-** means that the origin or the connection has gone, and the replica
-** does not wait for ever on a connection that was lost without being
-** closed.
+** Once the replica holds a complete copy, the origin sends an empty
+** ORIGIN_MSG every tenth of this time, and the replica answers each one
+** with an empty REPLICA_MSG.  The replica side exits if nothing at all
+** arrives from the origin for this long.  The origin side stops if no
+** answer arrives for this long, plus the time allowed for the last
+** transaction sent, which the replica may still be committing.  So
+** neither side waits for ever on a connection that was lost without
+** being closed, or on the other side if it hangs.
 **
-** The deadlines are only enforced on Unix, where a blocked read or write
-** can be ended by SIGALRM.
+** The deadlines that use SIGALRM are only enforced on Unix, where a
+** blocked read or write can be ended that way.  The origin side checks
+** for answers on every system.
 */
 #ifndef WATCH_WRITE_TIMEOUT
 # define WATCH_WRITE_TIMEOUT 300
@@ -1907,14 +1913,16 @@ static void originWatch(SQLiteRsync *p){
   sqlite3_int64 mxWal = p->mxWal ? p->mxWal : WATCH_MAX_WAL;
   unsigned int nTimeout = watchTimeout(p);
   sqlite3_int64 msBeat;         /* Milliseconds between keep-alives */
-  sqlite3_int64 tmSent;         /* When data was last sent to the replica */
+  sqlite3_int64 tmBeat;         /* When the last keep-alive was sent */
+  sqlite3_int64 tmAsked = 0;    /* Oldest unanswered keep-alive, or 0 */
+  sqlite3_int64 tmDue = 0;      /* The answer is late after this time */
+  unsigned int nLast = 0;       /* Pages sent since the last answer */
   int rc;
 
   int msWait;                   /* Longest wait between checks */
-  (void)nTimeout;
   msBeat = (nTimeout>=10 ? 100 : 250)*(sqlite3_int64)nTimeout;
   msWait = msBeat>=2000 ? 1000 : (int)(msBeat/2);
-  tmSent = currentTime();
+  tmBeat = currentTime();
   if( p->nErr || p->nWrErr ) return;
   if( walPosition(p, &nFrame, aSalt) ) return;
   runSql(p, "CREATE TEMP TABLE newPage(pgno INTEGER PRIMARY KEY)");
@@ -1946,8 +1954,10 @@ static void originWatch(SQLiteRsync *p){
     w = watchWait(p, fdNotify, bNoWait ? 0 : ms);
     bNoWait = 0;
     if( w & 0x01 ){
-      /* Do not wait for ever on a replica that stops part way through
-      ** a message, as the read transaction prevents a WAL reset */
+      /* Read one message and then carry on, so that a replica that
+      ** sends without pause cannot keep the origin from its other work.
+      ** Do not wait for ever on a replica that stops part way through
+      ** a message, as the read transaction prevents a WAL reset. */
       int c;
       watchAlarmText("the replica took too long to send a message;"
                      " stopping\n");
@@ -1955,8 +1965,10 @@ static void originWatch(SQLiteRsync *p){
       c = readByte(p);
       if( c==REPLICA_MSG || c==REPLICA_ERROR ) readAndDisplayMessage(p, c);
       watchDeadline(0);
-      if( c==REPLICA_MSG || c==REPLICA_ERROR ) continue;
-      break;
+      if( c!=REPLICA_MSG ) break;
+      /* Any message from the replica shows that it is still there */
+      tmAsked = 0;
+      nLast = 0;
     }
     watchAlarmText("the replica took too long to accept data; stopping\n");
     if( w & 0x02 ){
@@ -1987,7 +1999,14 @@ static void originWatch(SQLiteRsync *p){
       }
       recordWalPages(p, nFrame+1, nNew, aNew);
       sendNewPages(p, nPage);
-      if( p->nPageSent!=nBefore ) tmSent = currentTime();
+      if( p->nPageSent!=nBefore ){
+        /* The replica may commit this before it reads a keep-alive, so
+        ** allow as long for the answer as for sending the transaction */
+        sqlite3_int64 tmEnd;
+        nLast += p->nPageSent - nBefore;
+        tmEnd = currentTime() + 1000*(sqlite3_int64)watchSendTimeout(p,nLast);
+        if( tmAsked && tmEnd>tmDue ) tmDue = tmEnd;
+      }
       nFrame = nNew;
       memcpy(aSalt, aNew, 8);
       bCkpt = 1;
@@ -2020,18 +2039,28 @@ static void originWatch(SQLiteRsync *p){
                                 0, 0);
     }
 
-    /* If nothing has been sent for a while, send an empty ORIGIN_MSG so
-    ** that the replica knows that the origin is still there.  A clock
-    ** that has gone backwards also sends one. */
+    /* Send an empty ORIGIN_MSG now and then, so that the replica knows
+    ** that the origin is still there.  The replica answers each one, and
+    ** the origin stops if the answer is late, as the replica or the
+    ** connection may be gone.  A clock that has gone backwards also sends
+    ** one, and restarts the wait for an answer. */
     {
       sqlite3_int64 tmNow = currentTime();
-      if( p->nErr==0 && (tmNow-tmSent>=msBeat || tmNow<tmSent) ){
+      if( tmAsked && tmNow<tmAsked ) tmAsked = 0;
+      if( p->nErr==0 && tmAsked && tmNow>tmDue ){
+        reportError(p, "the replica stopped answering; stopping");
+      }
+      if( p->nErr==0 && (tmNow-tmBeat>=msBeat || tmNow<tmBeat) ){
         watchDeadline(nTimeout);
         writeByte(p, ORIGIN_MSG);
         writeUint32(p, 0);
         fflush(p->pOut);
         watchDeadline(0);
-        tmSent = tmNow;
+        tmBeat = tmNow;
+        if( tmAsked==0 ){
+          tmAsked = tmNow;
+          tmDue = tmNow + 1000*(sqlite3_int64)watchSendTimeout(p, nLast);
+        }
       }
     }
   }
@@ -2340,6 +2369,14 @@ static void originSide(SQLiteRsync *p){
               p->bSynced = 1;
               fflush(p->pOut);
               originWatch(p);
+              /* Wait no longer than the timeout for the replica side to
+              ** finish, and let a second Ctrl-C or SIGTERM end it at once.
+              ** The deadline is cancelled once the replica side has
+              ** exited. */
+              signal(SIGINT, SIG_DFL);
+              signal(SIGTERM, SIG_DFL);
+              watchAlarmText("the replica side did not finish; stopping\n");
+              watchDeadline(watchTimeout(p));
             }
           }
           writeByte(p, ORIGIN_END);
@@ -2471,6 +2508,32 @@ static void replicaStall(SQLiteRsync *p){
   while( readByte(p)!=EOF ){}
 }
 
+#ifndef _WIN32
+/*
+** For testing only (--flood-replica): send empty REPLICA_MSG messages
+** for as long as nothing arrives from the origin.  The input is
+** unbuffered with this option, so that poll() sees all of it.
+*/
+static void replicaFlood(SQLiteRsync *p){
+  struct pollfd a[2];
+  a[0].fd = fileno(p->pIn);
+  a[0].events = POLLIN;
+  a[1].fd = fileno(p->pOut);
+  a[1].events = POLLOUT;
+  while( p->nErr==0 && p->nWrErr==0 ){
+    a[0].revents = a[1].revents = 0;
+    if( poll(a, 2, -1)<0 ){
+      if( errno==EINTR ) continue;
+      return;
+    }
+    if( a[0].revents || (a[1].revents & ~POLLOUT)!=0 ) return;
+    writeByte(p, REPLICA_MSG);
+    writeUint32(p, 0);
+    fflush(p->pOut);
+  }
+}
+#endif
+
 /*
 ** Run the replica-side protocol.  The protocol is passive in the sense
 ** that it only response to message from the origin side.
@@ -2528,6 +2591,7 @@ static void replicaSide(SQLiteRsync *p){
   char buf[65536];
 
   p->isReplica = 1;
+  if( p->bFlood ) setvbuf(p->pIn, 0, _IONBF, 0);
   if( p->bCommCheck ){
     infoMsg(p, "replica zOrigin=%Q zReplica=%Q isRemote=%d protocol=%d",
                p->zOrigin, p->zReplica, p->isRemote, p->iProtocol);
@@ -2540,13 +2604,24 @@ static void replicaSide(SQLiteRsync *p){
   ** the conversation with an ORIGIN_BEGIN message.
   */
   while( p->nErr<=p->nWrErr ){
+#ifndef _WIN32
+    if( p->bFlood && p->bSynced ) replicaFlood(p);
+#endif
     replicaDeadline(p, 1);
     c = readByte(p);
     if( c==EOF || c==ORIGIN_END ) break;
     switch( c ){
       case ORIGIN_MSG:
       case ORIGIN_ERROR: {
-        readAndDisplayMessage(p, c);
+        if( readAndDisplayMessage(p, c)==0 && c==ORIGIN_MSG
+         && p->bSynced && p->nErr==0
+        ){
+          /* Answer a keep-alive, so that the origin knows that the
+          ** replica is still there */
+          writeByte(p, REPLICA_MSG);
+          writeUint32(p, 0);
+          fflush(p->pOut);
+        }
         break;
       }
       case ORIGIN_BEGIN: {
@@ -3020,6 +3095,14 @@ int main(int argc, char const * const *argv){
       ctx.bStall = 1;
       continue;
     }
+    if( strcmp(z, "-flood-replica")==0 ){
+      /* TESTING OPTION:  --flood-replica
+      ** On Unix, once the replica holds a complete copy, the replica side
+      ** sends empty messages whenever nothing arrives from the origin.
+      ** Subject to change. */
+      ctx.bFlood = 1;
+      continue;
+    }
     if( strcmp(z, "-encoded-filenames")==0 ){
       /* Internal use only */
       nEncoded = atoi(cli_opt_val);
@@ -3306,6 +3389,9 @@ int main(int argc, char const * const *argv){
       if( ctx.bStall ){
         append_escaped_arg(pStr, "--stall-replica", 0);
       }
+      if( ctx.bFlood ){
+        append_escaped_arg(pStr, "--flood-replica", 0);
+      }
       append_escaped_arg(pStr, file_tail(ctx.zOrigin), 2);
       append_escaped_arg(pStr, zDiv, 2);
       if( nHexEncode>0 ){
@@ -3365,6 +3451,9 @@ int main(int argc, char const * const *argv){
     if( ctx.bStall ){
       append_escaped_arg(pStr, "--stall-replica", 0);
     }
+    if( ctx.bFlood ){
+      append_escaped_arg(pStr, "--flood-replica", 0);
+    }
     append_escaped_arg(pStr, ctx.zOrigin, 2);
     append_escaped_arg(pStr, ctx.zReplica, 2);
     if( nHexEncode>0 ){
@@ -3382,6 +3471,7 @@ int main(int argc, char const * const *argv){
     originSide(&ctx);
   }
   ctx.nErr += !!pclose2(ctx.pIn, ctx.pOut, childPid);
+  watchDeadline(0);
   if( ctx.pLog ) fclose(ctx.pLog);
   tmEnd = currentTime();
   tmElapse = tmEnd - tmStart;  /* Elapse time in milliseconds */
