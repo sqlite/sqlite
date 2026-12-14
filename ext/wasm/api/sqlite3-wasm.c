@@ -213,27 +213,27 @@
 #include <assert.h>
 
 /*
-** SQLITE_WASM_EXPORT is functionally identical to EMSCRIPTEN_KEEPALIVE
-** but is not Emscripten-specific. It explicitly marks functions for
-** export into the target wasm file without requiring explicit listing
-** of those functions in Emscripten's -sEXPORTED_FUNCTIONS=... list
-** (or equivalent in other build platforms). Any function with neither
-** this attribute nor which is listed as an explicit export will not
-** be exported from the wasm file (but may still be used internally
-** within the wasm file).
+** SQLITE_WASM_EXPORT2(RETTYPE,NAME,SIG) declares function NAME and
+** marks it for export from the wasm file under that same name,
+** without requiring explicit listing of the function in Emscripten's
+** -sEXPORTED_FUNCTIONS=... list (or equivalent in other build
+** platforms). Any function with neither this attribute nor which is
+** listed as an explicit export will not be exported from the wasm file
+** (but may still be used internally within the wasm file).
 **
 ** The functions in this file (sqlite3-wasm.c) which require exporting
-** are marked with this flag. They may also be added to any explicit
+** are declared with this macro. They may also be added to any explicit
 ** build-time export list but need not be. All of these APIs are
 ** intended for use only within the project's own JS/WASM code, and
 ** not by client code, so an argument can be made for reducing their
 ** visibility by not including them in any build-time export lists.
 **
-** 2025-12-01: for use in non-Emscripten builds, we need a more
-** invasive macro which explicitly names the export:
-** SQLITE_WASM_EXPORT2.
+** The export_name attribute is what makes this work with both
+** Emscripten and a plain clang/wasm-ld build. A function marked only
+** with visibility("default") (Emscripten's EMSCRIPTEN_KEEPALIVE) is
+** exported by Emscripten but not by wasm-ld, absent wasm-ld's
+** --export-dynamic flag.
 */
-#define SQLITE_WASM_EXPORT __attribute__((used,visibility("default")))
 #define SQLITE_WASM_EXPORT_NAMED(X) __attribute__((export_name(#X),used,visibility("default")))
 #define SQLITE_WASM_EXPORT2(RETTYPE,NAME,SIG) SQLITE_WASM_EXPORT_NAMED(NAME) RETTYPE NAME SIG
 
@@ -302,7 +302,7 @@ SQLITE_WASM_EXPORT2(sqlite3__wasm_disposal_notifier_f *,
 **
 ** The caveat here is that custom variants need to account for
 ** exporting any necessary symbols (e.g. sqlite3_activate_see()).  We
-** cannot export them from here using SQLITE_WASM_EXPORT because that
+** cannot export them from here using SQLITE_WASM_EXPORT2 because that
 ** attribute (apparently) has to be part of the function definition.
 ** The canonical build process specifically supports SEE, exporting
 ** its additional functions when building against an SEE copy of
@@ -361,14 +361,14 @@ static struct {
 /*
 ** Returns the current pstack position.
 */
-SQLITE_WASM_EXPORT void * sqlite3__wasm_pstack_ptr(void){
+SQLITE_WASM_EXPORT2(void *,sqlite3__wasm_pstack_ptr,(void)){
   return PStack.pPos;
 }
 /*
 ** Sets the pstack position pointer to p. Results are undefined if the
 ** given value did not come from sqlite3__wasm_pstack_ptr().
 */
-SQLITE_WASM_EXPORT void sqlite3__wasm_pstack_restore(unsigned char * p){
+SQLITE_WASM_EXPORT2(void,sqlite3__wasm_pstack_restore,(unsigned char * p)){
   assert(p>=PStack.pBegin && p<=PStack.pEnd && p>=PStack.pPos);
   assert(0==((unsigned long long)p & 0x7) /* 8-byte aligned */);
   if(p>=PStack.pBegin && p<=PStack.pEnd){
@@ -1392,9 +1392,9 @@ SQLITE_WASM_EXPORT2(int,sqlite3__wasm_db_reset,(sqlite3 *pDb)){
 ** sqlite3__wasm_db_serialize() is arguably the better way to achieve
 ** this.
 */
-SQLITE_WASM_EXPORT
-int sqlite3__wasm_db_export_chunked( sqlite3* pDb,
-                                    int (*xCallback)(unsigned const char *zOut, int n) ){
+SQLITE_WASM_EXPORT2(int,sqlite3__wasm_db_export_chunked,(
+  sqlite3* pDb, int (*xCallback)(unsigned const char *zOut, int n)
+)){
   sqlite3_int64 nSize = 0;
   sqlite3_int64 nPos = 0;
   sqlite3_file * pFile = 0;
@@ -2035,7 +2035,8 @@ SQLITE_WASM_EXPORT2(int,sqlite3__wasm_SQLTester_strglob,
 
 #endif /* SQLITE_WASM_ENABLE_C_TESTS */
 
-#undef SQLITE_WASM_EXPORT
+#undef SQLITE_WASM_EXPORT2
+#undef SQLITE_WASM_EXPORT_NAMED
 #undef SQLITE_WASM_HAS_VTAB
 #undef SQLITE_WASM_BARE_BONES
 #undef SQLITE_WASM_ENABLE_C_TESTS
