@@ -1501,9 +1501,9 @@ static void closeDb(SQLiteRsync *p){
 # define WATCH_KQUEUE 1
 #endif
 
-/* Run a checkpoint when the origin goes quiet if the WAL holds at least
-** this many frames.  This is the same as the default threshold for
-** automatic checkpoints in SQLite.
+/* Run a checkpoint after each transaction sent, and when the origin goes
+** quiet, if the WAL holds at least this many frames.  This is the same as
+** the default threshold for automatic checkpoints in SQLite.
 */
 #ifndef WATCH_CKPT_FRAMES
 # define WATCH_CKPT_FRAMES  1000
@@ -2030,6 +2030,16 @@ static void originWatch(SQLiteRsync *p){
         }
         nFrame = nNew;
         memcpy(aSalt, aNew, 8);
+        if( nFrame>=WATCH_CKPT_FRAMES ){
+          /* A writer that commits faster than this loop notices it never
+          ** leaves a quiet moment, and its own checkpoints cannot pass
+          ** the older read transaction.  So checkpoint now, after every
+          ** transaction, as a writer would, and start a new read
+          ** transaction without waiting, so that a later commit can
+          ** reset the WAL.  This checkpoint may be cut short by the
+          ** writer's own, so keep the one for a quiet moment too. */
+          bNoWait = 1;
+        }
         bCkpt = 1;
         nQuick = 5;
       }else if( bCkpt && nQuick==0 && nFrame>=WATCH_CKPT_FRAMES ){

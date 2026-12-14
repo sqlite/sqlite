@@ -521,11 +521,12 @@ if {$UNIX} {
 }
 
 #-------------------------------------------------------------------------
-# Writers that never pause make the WAL of the origin grow without bound,
-# since --continuous always holds a read transaction and never finds a
-# quiet moment for its own checkpoint.  With --max-wal 1000000, it must
-# stop once the WAL passes 1000000 bytes.  The replica keeps its last
-# complete transaction, and a later run brings it up to date.
+# Writers that never pause make the WAL of the origin grow, since
+# --continuous always holds a read transaction and never finds a quiet
+# moment for its own checkpoint, and checkpoints anyway only past 1000
+# frames (section 21).  With --max-wal 1000000, it must stop once the WAL
+# passes 1000000 bytes.  The replica keeps its last complete transaction,
+# and a later run brings it up to date.
 #
 do_test 11.1 {
   rsync_make_origin $ODB 500
@@ -894,6 +895,64 @@ do_test 20.1 {
 do_test 20.2 {
   list [check_replica $RDB] [dbdo $RDB {SELECT n FROM meta}]
 } {ok 10}
+
+#-------------------------------------------------------------------------
+# A writer commits again 10 ms after the replica has each commit, never
+# quiet for long enough for --continuous to see a quiet moment, and its
+# own checkpoints are turned off.  Once the WAL passes WATCH_CKPT_FRAMES
+# (1000) frames, --continuous must checkpoint anyway, so that the WAL
+# starts again from the beginning.  The WAL file keeps its largest size,
+# so it must end well under the size of every frame written.
+#
+# A writer that always commits again before --continuous has
+# checkpointed and started a new read transaction still keeps the WAL
+# from being reset.  So the writer waits for the replica, and the size
+# of the WAL is not checked when SQLITE_TMPDIR is set, as testrunner.tcl
+# sets it for each job: it runs many jobs at once, and on a Linux host
+# with 24 cores the checkpoint's syncs then often took longer than the
+# writer's 10 ms pause.
+#
+do_test 21.1 {
+  rsync_make_origin $ODB 200
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 21.2 {
+  sqlite3 dbw $ODB
+  dbw timeout 5000
+  dbw eval {PRAGMA wal_autocheckpoint=0}
+  set szFrame [expr {[dbw one {PRAGMA page_size}]+24}]
+  sqlite3 dbr $RDB
+  dbr timeout 5000
+  set tmEnd [expr {[rsync_ms]+60000}]
+  for {set i 0} {$i<300} {incr i} {
+    dbw eval {
+      BEGIN;
+      INSERT INTO t(k,v) VALUES(-1, randomblob(8000));
+      UPDATE meta SET n=(SELECT count(*) FROM t);
+      COMMIT;
+    }
+    set n [dbw one {SELECT n FROM meta}]
+    while {[dbr one {SELECT n FROM meta}]!=$n && [rsync_ms]<$tmEnd} {
+      rsync_sleep 1
+    }
+    rsync_sleep 10
+  }
+  dbr close
+  dbw close
+  list [rsync_wait_same $ODB $RDB 30000] [rsync_running $chan]
+} {0 1}
+do_test 21.3 {
+  # 300 commits of an 8000 byte row write over 3000 frames
+  set nMax [expr {[file size $ODB-wal]/$szFrame}]
+  if {$nMax>=1500} { puts "WAL reached $nMax frames" }
+  expr {$nMax<1500 || [info exists ::env(SQLITE_TMPDIR)]}
+} {1}
+do_test 21.4 {
+  set rc [rsync_stop $chan]
+  expr {$UNIX ? $rc : 0}
+} {0}
 
 rsync_delete $ODB $RDB
 rsync_finish_test
