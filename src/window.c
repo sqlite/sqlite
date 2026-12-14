@@ -847,7 +847,8 @@ static int selectWindowRewriteExprCb(Walker *pWalker, Expr *pExpr){
       iCol = windowSubColumn(pParse, p, pExpr, 0);
       if( bSubtype ) iSubCol = windowSubColumn(pParse, p, pExpr, 1);
       if( db->mallocFailed ) return WRC_Abort;
-      if( p->pSub ){
+      /*     v----- ALWAYS() due to the mallocFailed check on previous line */
+      if( ALWAYS(p->pSub) ){
         int f = pExpr->flags & (EP_Collate|EP_OuterON|EP_InnerON);
         int iJoin = pExpr->w.iJoin;
 
@@ -875,11 +876,11 @@ static int selectWindowRewriteExprCb(Walker *pWalker, Expr *pExpr){
           memcpy(pExpr, pNew, sizeof(Expr));
           sqlite3DbFree(db, pNew);
           pExpr->flags |= f;
-          if( (f & (EP_OuterON|EP_InnerON)) ) pExpr->w.iJoin = iJoin;
+          assert( (f & (EP_OuterON|EP_InnerON))==0 );
           return WRC_Prune;
         }
       }
-      if( pParse->db->mallocFailed ) return WRC_Abort;
+      assert( db->mallocFailed==0 ); /* Due to prior mallocFailed check above */
       break;
     }
 

@@ -5133,11 +5133,12 @@ static int exprNodeCanReturnSubtype(Walker *pWalker, Expr *pExpr){
   }
   if( pExpr->op==TK_SUBTYPE ){
     /* A TK_SUBTYPE with a non-NULL pRight may return a subtype. */
-    if( pExpr->pRight ){
+    if( ALWAYS(pExpr->pRight) ){
       pWalker->eCode = 1;
       return WRC_Abort;
+    }else{
+      return WRC_Prune;
     }
-    return WRC_Prune;
   }
   if( pExpr->op!=TK_FUNCTION && pExpr->op!=TK_AGG_FUNCTION ){
     return WRC_Prune;
