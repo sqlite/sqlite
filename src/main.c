@@ -3010,6 +3010,7 @@ static const int aHardLimit[] = {
   SQLITE_MAX_SCHEMA,
   SQLITE_MAX_TRIGGER_STEPS,
   SQLITE_MAX_CTES,
+  SQLITE_MAX_RECURSION,
 };
 
 /*
@@ -3053,6 +3054,10 @@ static const int aHardLimit[] = {
 #endif
 #if SQLITE_MAX_TRIGGER_STEPS<0 || SQLITE_MAX_TRIGGER_STEPS>65535
 # error SQLITE_MAX_TRIGGER_STEPS must be between 0 and 65535
+#endif
+#if SQLITE_MAX_RECURSION<0 \
+ || (SQLITE_MAX_RECURSION>0 && SQLITE_MAX_RECURSION<5)
+# error SQLITE_MAX_RECURSION must be either 0 or at least 5
 #endif
 
 
@@ -3098,7 +3103,8 @@ int sqlite3_limit(sqlite3 *db, int limitId, int newLimit){
   assert( aHardLimit[SQLITE_LIMIT_SCHEMA]==SQLITE_MAX_SCHEMA );
   assert( aHardLimit[SQLITE_LIMIT_TRIGGER_STEPS]==SQLITE_MAX_TRIGGER_STEPS );
   assert( aHardLimit[SQLITE_LIMIT_CTES]==SQLITE_MAX_CTES );
-  assert( SQLITE_LIMIT_CTES==(SQLITE_N_LIMIT-1) );
+  assert( aHardLimit[SQLITE_LIMIT_RECURSION]==SQLITE_MAX_RECURSION );
+  assert( SQLITE_LIMIT_RECURSION==(SQLITE_N_LIMIT-1) );
 
 
   if( limitId<0 || limitId>=SQLITE_N_LIMIT ){
@@ -3112,6 +3118,16 @@ int sqlite3_limit(sqlite3 *db, int limitId, int newLimit){
     }else if( newLimit<SQLITE_MIN_LENGTH && limitId==SQLITE_LIMIT_LENGTH ){
       newLimit = SQLITE_MIN_LENGTH;
     }
+#if SQLITE_MAX_RECURSION>0
+    if( limitId==SQLITE_LIMIT_RECURSION ){
+      /* Do not let the limit fall below the current recursion depth,
+      ** and keep the highwater mark no greater than the limit. */
+      if( newLimit<db->nVdbeExec+db->nPrepare ){
+        newLimit = db->nVdbeExec+db->nPrepare;
+      }
+      if( db->mxRecursion>newLimit ) db->mxRecursion = newLimit;
+    }
+#endif
     db->aLimit[limitId] = newLimit;
   }
   sqlite3_mutex_leave(db->mutex);

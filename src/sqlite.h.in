@@ -4490,6 +4490,25 @@ int sqlite3_limit(sqlite3*, int id, int newVal);
 ** SQLite may refuse to compile a statement if the number of CTEs simply
 ** approaches this limit.  Set this limit to 0 to disable the restriction.
 ** </dd>)^
+**
+** [[SQLITE_LIMIT_RECURSION]] ^(<dt>SQLITE_LIMIT_RECURSION</dt>
+** <dd>The maximum recursion depth.  The recursion depth is the number
+** of nested calls to [sqlite3_prepare()] (in any of its variants) and
+** to [sqlite3_step()] that are active at the same time on a single
+** database connection.  Recursion happens when an
+** [application-defined SQL function], [virtual table] method, or other
+** callback runs SQL of its own.)^  ^The check is made when an SQL
+** statement is prepared and when it starts running, so a prepare or
+** a statement that would exceed this limit fails with SQLITE_ERROR.
+** Loading the database schema uses one level of recursion beneath the
+** statement that caused the load, so a limit of 1 might cause
+** spurious errors.  ^An attempt to set this limit below the current
+** recursion depth sets it to the current recursion depth instead.
+** ^Lowering this limit below the highwater mark reported by
+** [SQLITE_DBSTATUS_RECURSION] also lowers the highwater mark to
+** the new limit.
+** The current and highwater recursion depths are available using
+** [sqlite3_db_status()] with [SQLITE_DBSTATUS_RECURSION].</dd>
 ** </dl>
 */
 #define SQLITE_LIMIT_LENGTH                    0
@@ -4508,6 +4527,7 @@ int sqlite3_limit(sqlite3*, int id, int newVal);
 #define SQLITE_LIMIT_SCHEMA                   13
 #define SQLITE_LIMIT_TRIGGER_STEPS            14
 #define SQLITE_LIMIT_CTES                     15
+#define SQLITE_LIMIT_RECURSION                16
 
 /*
 ** CAPI3REF: Prepare Flags
@@ -9357,6 +9377,17 @@ int sqlite3_db_status64(sqlite3*,int,sqlite3_int64*,sqlite3_int64*,int);
 ** (SQLITE_DBSTATUS_TEMPBUF_SPILL) and SQLITE_DBSTATUS_CACHE_WRITE.
 ** Resetting one will reduce the other.)^
 ** </dd>
+**
+** [[SQLITE_DBSTATUS_RECURSION]] ^(<dt>SQLITE_DBSTATUS_RECURSION</dt>
+** <dd>This parameter returns the current recursion depth, as defined
+** for [SQLITE_LIMIT_RECURSION], and the highwater mark of the
+** recursion depth.)^  ^Resetting the highwater mark sets it to the
+** current recursion depth.  ^The highwater mark is never greater than
+** the current [SQLITE_LIMIT_RECURSION] setting.  Use this parameter to see how close an
+** application comes to the [SQLITE_LIMIT_RECURSION] limit.
+** ^If SQLite is compiled with SQLITE_MAX_RECURSION=0 then both the
+** current value and the highwater mark are always 0.
+** </dd>
 ** </dl>
 */
 #define SQLITE_DBSTATUS_LOOKASIDE_USED       0
@@ -9373,7 +9404,8 @@ int sqlite3_db_status64(sqlite3*,int,sqlite3_int64*,sqlite3_int64*,int);
 #define SQLITE_DBSTATUS_CACHE_USED_SHARED   11
 #define SQLITE_DBSTATUS_CACHE_SPILL         12
 #define SQLITE_DBSTATUS_TEMPBUF_SPILL       13
-#define SQLITE_DBSTATUS_MAX                 13   /* Largest defined DBSTATUS */
+#define SQLITE_DBSTATUS_RECURSION           14
+#define SQLITE_DBSTATUS_MAX                 14   /* Largest defined DBSTATUS */
 
 
 /*

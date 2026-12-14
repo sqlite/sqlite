@@ -7462,8 +7462,12 @@ case OP_ParseSchema: {
 
   iDb = pOp->p1;
   assert( iDb>=0 && iDb<db->nDb );
+  /* The schema might have been reset by SQL that a virtual table method
+  ** ran while this statement was running.  That is harmless when the
+  ** whole schema is about to be reloaded (P4 is NULL). */
   assert( DbHasProperty(db, iDb, DB_SchemaLoaded)
            || db->mallocFailed
+           || pOp->p4.z==0
            || (CORRUPT_DB && (db->flags & SQLITE_NoSchemaError)!=0) );
 
   /* ParseSchema is never invoked on a read-only database */
@@ -9428,6 +9432,23 @@ case OP_Init: {          /* jump0 */
 
   /* OP_Init is always instruction 0 */
   assert( pOp==p->aOp || pOp->opcode==OP_Trace );
+
+#if SQLITE_MAX_RECURSION>0
+  /* Refuse to start the statement if that would exceed the recursion
+  ** limit.  The check is here, rather than in sqlite3_step(), so that
+  ** it runs once per statement and not once per row.  The limit is
+  ** never less than mxRecursion, so the limit only needs to be checked
+  ** when the highwater mark is about to increase. */
+  assert( db->mxRecursion<=db->aLimit[SQLITE_LIMIT_RECURSION] );
+  if( db->nVdbeExec+db->nPrepare>db->mxRecursion ){
+    if( db->nVdbeExec+db->nPrepare>db->aLimit[SQLITE_LIMIT_RECURSION] ){
+      sqlite3VdbeError(p, "recursion limit exceeded");
+      rc = SQLITE_ERROR;
+      goto abort_due_to_error;
+    }
+    db->mxRecursion = db->nVdbeExec+db->nPrepare;
+  }
+#endif
 
 #ifndef SQLITE_OMIT_TRACE
   if( (db->mTrace & (SQLITE_TRACE_STMT|SQLITE_TRACE_LEGACY))!=0

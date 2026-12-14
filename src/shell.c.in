@@ -3720,7 +3720,7 @@ static int display_stats(
   sqlite3 *db,                /* Database to query */
   ShellState *pArg            /* Pointer to ShellState */
 ){
-  int iCur, iHiwtr;
+  int iCur, iHiwtr, iLimit;
   sqlite3_int64 iCur64, iHiwtr64;
   FILE *out;
   int bReset;
@@ -3836,6 +3836,17 @@ static int display_stats(
       sqlite3_db_status(db, SQLITE_DBSTATUS_STMT_USED, &iCur, &iHiwtr, bReset);
       cli_printf(out,
              "Statement Heap/Lookaside Usage:      %d bytes\n", iCur);
+      /* Show the recursion highwater mark, unless recursion depth
+      ** checking was omitted at compile-time. */
+      iLimit = sqlite3_limit(db, SQLITE_LIMIT_RECURSION, -1);
+      if( iLimit>0 ){
+        iHiwtr = iCur = -1;
+        sqlite3_db_status(db, SQLITE_DBSTATUS_RECURSION,
+                          &iCur, &iHiwtr, bReset);
+        cli_printf(out,
+             "Maximum Recursion Depth:             %d (limit %d)\n",
+             iHiwtr, iLimit);
+      }
     }
   }
   
@@ -11875,6 +11886,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
       { "schema",                SQLITE_LIMIT_SCHEMA                    },
       { "trigger_steps",         SQLITE_LIMIT_TRIGGER_STEPS             },
       { "ctes",                  SQLITE_LIMIT_CTES                      },
+      { "recursion",             SQLITE_LIMIT_RECURSION                 },
     };
     int i, n2;
     open_db(p, 0);
