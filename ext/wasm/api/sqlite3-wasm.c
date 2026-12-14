@@ -340,19 +340,23 @@ SQLITE_WASM_EXPORT2(sqlite3__wasm_disposal_notifier_f *,
 ** storage for output pointers. We cannot reasonably size it large
 ** enough for general-purpose string conversions because some of our
 ** tests use input files (strings) of 16MB+.
+**
+** PStack_mem is declared as an array of 64-bit integers, rather than
+** bytes, so that the JS API can rely on the pstack being 8-byte
+** aligned.
 */
-static unsigned char PStack_mem[
-  1024 * 4 /* API docs guaranty at least 2kb and it's been set at 4kb
-              since it was introduced. */
+static sqlite3_uint64 PStack_mem[
+  1024 * 4 / 8 /* API docs guaranty at least 2kb and it's been set at 4kb
+                  since it was introduced. */
 ] = {0};
 static struct {
   unsigned const char * const pBegin;/* Start (inclusive) of memory */
   unsigned const char * const pEnd;  /* One-after-the-end of memory */
   unsigned char * pPos;              /* Current stack pointer */
 } PStack = {
-  &PStack_mem[0],
-  &PStack_mem[0] + sizeof(PStack_mem),
-  &PStack_mem[0] + sizeof(PStack_mem)
+  (unsigned char*)&PStack_mem[0],
+  (unsigned char*)&PStack_mem[0] + sizeof(PStack_mem),
+  (unsigned char*)&PStack_mem[0] + sizeof(PStack_mem)
 };
 /*
 ** Returns the current pstack position.
