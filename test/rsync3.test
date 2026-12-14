@@ -198,11 +198,12 @@ do_test 4.8 {
 # 4294967295 pages, then one REPLICA_HASH.  It must not count through
 # all those pages: it is expected to finish within 10 seconds.
 #
-# Run "sqlite3_rsync --origin" with bytes $data as its input, and return
-# "done", or "timeout" if it had to be killed after $ms milliseconds.
+# Run "sqlite3_rsync $side" ($side is --origin or --replica) with bytes
+# $data as its input.  Return a list: "done", or "timeout" if it had to be
+# killed after $ms milliseconds, and everything that it wrote.
 #
-proc origin_given {data ms} {
-  set chan [open [list | $::RSYNC --origin $::ODB $::RDB 2>@1] r+]
+proc side_given {side data ms} {
+  set chan [open [list | $::RSYNC $side $::ODB $::RDB 2>@1] r+]
   fconfigure $chan -translation binary -buffering none
   # The other side may exit before it has read all of $data
   catch {puts -nonewline $chan $data}
@@ -210,15 +211,19 @@ proc origin_given {data ms} {
   fconfigure $chan -blocking 0
   set end [expr {[rsync_ms]+$ms}]
   set res timeout
+  set out ""
   while {[rsync_ms]<$end} {
-    read $chan
+    append out [read $chan]
     if {[eof $chan]} { set res done; break }
     rsync_sleep 20
   }
   if {$res=="timeout"} { rsync_signal [pid $chan] KILL }
   fconfigure $chan -blocking 1
   catch {close $chan}
-  return $res
+  return [list $res $out]
+}
+proc origin_given {data ms} {
+  lindex [side_given --origin $data $ms] 0
 }
 do_test 5.1 {
   rsync_make_origin $ODB 100 400
@@ -227,6 +232,77 @@ do_test 5.1 {
   append data [string repeat \0 20] [binary format c 0x63]
   origin_given $data 10000
 } {done}
+
+#-------------------------------------------------------------------------
+# The replica side is given an ORIGIN_DETAIL for no pages, or for pages
+# that the replica does not have.  It must refuse it, rather than build
+# an endless list of hashes to send.  It is expected to finish within 10
+# seconds.
+#
+# Return ORIGIN_BEGIN (0x41) for protocol 3 and the page size of database
+# $f, followed by $more.
+#
+proc origin_begin {f more} {
+  sqlite3 dbx $f
+  set sz [dbx one {PRAGMA page_size}]
+  set n [dbx one {PRAGMA page_count}]
+  dbx close
+  set pow2 0
+  while {(1<<$pow2)<$sz} { incr pow2 }
+  return [binary format cccI 0x41 3 $pow2 $n]$more
+}
+do_test 6.1 {
+  rsync_make_origin $ODB 200 400 0
+  rsync_make_origin $RDB 200 400 0
+  # ORIGIN_DETAIL (0x47) for 0 pages starting at page 0
+  set res [side_given --replica \
+              [origin_begin $ODB [binary format cII 0x47 0 0]] 10000]
+  list [lindex $res 0] [string match \
+       {*invalid ORIGIN_DETAIL 0 0 for a replica of*} [lindex $res 1]]
+} {done 1}
+do_test 6.2 {
+  # ORIGIN_DETAIL for pages past the end of the replica
+  set res [side_given --replica \
+              [origin_begin $ODB [binary format cII 0x47 0x7fffffff 5]] 10000]
+  list [lindex $res 0] \
+       [string match {*invalid ORIGIN_DETAIL*} [lindex $res 1]]
+} {done 1}
+do_test 6.3 { rsync_check $RDB } {ok}
+
+#-------------------------------------------------------------------------
+# The replica side is given a whole copy of the origin and its ORIGIN_TXN,
+# then a second ORIGIN_TXN with no pages before it.  The second one must
+# be refused before it reaches the replica, which keeps the copy.
+#
+do_test 7.1 {
+  rsync_make_origin $ODB 50 400 0
+  rsync_delete $RDB
+  sqlite3 dbx $ODB
+  set msg ""
+  set n 0
+  dbx eval {SELECT pgno, data FROM sqlite_dbpage ORDER BY pgno} {
+    # ORIGIN_PAGE (0x44)
+    append msg [binary format cI 0x44 $pgno] $data
+    incr n
+  }
+  dbx close
+  # ORIGIN_TXN (0x45) twice, then ORIGIN_END (0x42)
+  append msg [binary format cIcIc 0x45 $n 0x45 0 0x42]
+  set res [side_given --replica [origin_begin $ODB $msg] 10000]
+  list [lindex $res 0] [string match \
+       {*ORIGIN_TXN received outside a transaction*} [lindex $res 1]]
+} {done 1}
+do_test 7.2 {
+  list [rsync_check $RDB] [meta_n $RDB] [rsync_differ $ODB $RDB]
+} {ok 50 0}
+do_test 7.3 {
+  # Likewise for an ORIGIN_TXN before any ORIGIN_BEGIN
+  rsync_delete $RDB
+  set res [side_given --replica [binary format cI 0x45 0] 10000]
+  list [lindex $res 0] [string match \
+       {*ORIGIN_TXN received outside a transaction*} [lindex $res 1]] \
+       [file exists $RDB]
+} {done 1 0}
 
 rsync_delete $ODB $RDB
 rsync_finish_test

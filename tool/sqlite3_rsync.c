@@ -1909,7 +1909,7 @@ static void originWatch(SQLiteRsync *p){
   int nQuick = 0;               /* Number of short waits remaining */
   int bCkpt = 1;                /* True if a checkpoint might be useful */
   unsigned int nOver = 0;       /* nFrame when the WAL first passed mxWal */
-  int bNoWait = 0;              /* True to skip the next wait */
+  int bNoWait = 1;              /* True to skip the next wait */
   sqlite3_int64 mxWal = p->mxWal ? p->mxWal : WATCH_MAX_WAL;
   unsigned int nTimeout = watchTimeout(p);
   sqlite3_int64 msBeat;         /* Milliseconds between keep-alives */
@@ -1922,7 +1922,11 @@ static void originWatch(SQLiteRsync *p){
   int msWait;                   /* Longest wait between checks */
   msBeat = (nTimeout>=10 ? 100 : 250)*(sqlite3_int64)nTimeout;
   msWait = msBeat>=2000 ? 1000 : (int)(msBeat/2);
-  tmBeat = currentTime();
+  /* Send the first keep-alive at once, without waiting (bNoWait).  Its
+  ** answer shows that the replica has committed the first copy, which may
+  ** take a while. */
+  tmBeat = currentTime() - msBeat;
+  nLast = p->nPageSent;
   if( p->nErr || p->nWrErr ) return;
   if( walPosition(p, &nFrame, aSalt) ) return;
   runSql(p, "CREATE TEMP TABLE newPage(pgno INTEGER PRIMARY KEY)");
@@ -1959,16 +1963,25 @@ static void originWatch(SQLiteRsync *p){
       ** Do not wait for ever on a replica that stops part way through
       ** a message, as the read transaction prevents a WAL reset. */
       int c;
+      unsigned int n = 1;
       watchAlarmText("the replica took too long to send a message;"
                      " stopping\n");
       watchDeadline(nTimeout);
       c = readByte(p);
-      if( c==REPLICA_MSG || c==REPLICA_ERROR ) readAndDisplayMessage(p, c);
+      if( c==REPLICA_MSG || c==REPLICA_ERROR ) n = readAndDisplayMessage(p,c);
       watchDeadline(0);
+      if( c==EOF ){
+        /* A remote replica side's own messages go to /dev/null, so say
+        ** at least that the connection has gone */
+        reportError(p, "the connection to the replica closed unexpectedly");
+      }
       if( c!=REPLICA_MSG ) break;
-      /* Any message from the replica shows that it is still there */
+      /* Any message from the replica shows that it is still there.  An
+      ** empty one answers a keep-alive, which the replica does only once
+      ** it has committed the first copy. */
       tmAsked = 0;
       nLast = 0;
+      if( n==0 ) p->bSynced = 1;
     }
     watchAlarmText("the replica took too long to accept data; stopping\n");
     if( w & 0x02 ){
@@ -1979,78 +1992,86 @@ static void originWatch(SQLiteRsync *p){
       nQuick--;
     }
 
-    /* Start a new read transaction on the idle connection */
-    dbOld = p->db;
-    p->db = dbAlt;
-    dbAlt = dbOld;
-    runSql(p, "BEGIN");
+    /* Until the replica answers the first keep-alive, which shows that it
+    ** has committed the first copy, hold the read transaction of that
+    ** copy and send nothing more.  Otherwise an error in a later
+    ** transaction could stop -c before it is known whether the replica
+    ** holds the first copy. */
+    if( p->bSynced ){
+      /* Start a new read transaction on the idle connection */
+      dbOld = p->db;
+      p->db = dbAlt;
+      dbAlt = dbOld;
+      runSql(p, "BEGIN");
 
-    /* Read something before calling sqlite3_snapshot_get().  A transaction
-    ** started by sqlite3_snapshot_get() always prevents a WAL reset. */
-    if( runSqlReturnUInt(p, &nPage, "PRAGMA page_count") ) break;
-    if( walPosition(p, &nNew, aNew) ) break;
+      /* Read something before calling sqlite3_snapshot_get().  A
+      ** transaction started by sqlite3_snapshot_get() always prevents a
+      ** WAL reset. */
+      if( runSqlReturnUInt(p, &nPage, "PRAGMA page_count") ) break;
+      if( walPosition(p, &nNew, aNew) ) break;
 
-    if( nNew!=nFrame || memcmp(aNew, aSalt, 8)!=0 ){
-      /* Send whatever has changed since the old transaction */
-      unsigned int nBefore = p->nPageSent;
-      if( memcmp(aNew, aSalt, 8)!=0 ){
-        /* The WAL has been reset.  Every frame is new. */
-        nFrame = 0;
+      if( nNew!=nFrame || memcmp(aNew, aSalt, 8)!=0 ){
+        /* Send whatever has changed since the old transaction */
+        unsigned int nBefore = p->nPageSent;
+        if( memcmp(aNew, aSalt, 8)!=0 ){
+          /* The WAL has been reset.  Every frame is new. */
+          nFrame = 0;
+        }
+        recordWalPages(p, nFrame+1, nNew, aNew);
+        sendNewPages(p, nPage);
+        if( p->nPageSent!=nBefore ){
+          /* The replica may commit this before it reads a keep-alive, so
+          ** allow as long for the answer as for sending the transaction */
+          sqlite3_int64 tmEnd;
+          nLast += p->nPageSent - nBefore;
+          tmEnd = currentTime()
+                + 1000*(sqlite3_int64)watchSendTimeout(p, nLast);
+          if( tmAsked && tmEnd>tmDue ) tmDue = tmEnd;
+        }
+        nFrame = nNew;
+        memcpy(aSalt, aNew, 8);
+        bCkpt = 1;
+        nQuick = 5;
+      }else if( bCkpt && nQuick==0 && nFrame>=WATCH_CKPT_FRAMES ){
+        /* The origin has gone quiet.  Run a checkpoint below, then start
+        ** a new read transaction without waiting. */
+        bCkpt = 0;
+        bNoWait = 1;
       }
-      recordWalPages(p, nFrame+1, nNew, aNew);
-      sendNewPages(p, nPage);
-      if( p->nPageSent!=nBefore ){
-        /* The replica may commit this before it reads a keep-alive, so
-        ** allow as long for the answer as for sending the transaction */
-        sqlite3_int64 tmEnd;
-        nLast += p->nPageSent - nBefore;
-        tmEnd = currentTime() + 1000*(sqlite3_int64)watchSendTimeout(p,nLast);
-        if( tmAsked && tmEnd>tmDue ) tmDue = tmEnd;
+      /* Stop if the WAL is over the limit and has grown by more than a
+      ** quarter of the limit since it first went over. */
+      {
+        sqlite3_int64 szFrame = p->szPage + 24;
+        if( 32 + nFrame*szFrame <= mxWal ){
+          nOver = 0;
+        }else if( nOver==0 || nFrame<nOver ){
+          nOver = nFrame;
+        }else if( (nFrame-nOver)*szFrame > mxWal/4 ){
+          reportError(p, "the WAL of the origin has grown past %lld bytes;"
+                         " stopping", mxWal);
+        }
       }
-      nFrame = nNew;
-      memcpy(aSalt, aNew, 8);
-      bCkpt = 1;
-      nQuick = 5;
-    }else if( bCkpt && nQuick==0 && nFrame>=WATCH_CKPT_FRAMES ){
-      /* The origin has gone quiet.  Run a checkpoint below, then start a
-      ** new read transaction without waiting. */
-      bCkpt = 0;
-      bNoWait = 1;
-    }
-    /* Stop if the WAL is over the limit and has grown by more than a
-    ** quarter of the limit since it first went over. */
-    {
-      sqlite3_int64 szFrame = p->szPage + 24;
-      if( 32 + nFrame*szFrame <= mxWal ){
-        nOver = 0;
-      }else if( nOver==0 || nFrame<nOver ){
-        nOver = nFrame;
-      }else if( (nFrame-nOver)*szFrame > mxWal/4 ){
-        reportError(p, "the WAL of the origin has grown past %lld bytes;"
-                       " stopping", mxWal);
-      }
-    }
 
-    /* End the old read transaction, even if nothing has changed, so that
-    ** it does not prevent a WAL reset. */
-    sqlite3_exec(dbOld, "COMMIT", 0, 0, 0);
-    if( bNoWait ){
-      sqlite3_wal_checkpoint_v2(dbOld, "main", SQLITE_CHECKPOINT_PASSIVE,
-                                0, 0);
+      /* End the old read transaction, even if nothing has changed, so
+      ** that it does not prevent a WAL reset. */
+      sqlite3_exec(dbOld, "COMMIT", 0, 0, 0);
     }
 
     /* Send an empty ORIGIN_MSG now and then, so that the replica knows
     ** that the origin is still there.  The replica answers each one, and
     ** the origin stops if the answer is late, as the replica or the
     ** connection may be gone.  A clock that has gone backwards also sends
-    ** one, and restarts the wait for an answer. */
+    ** one, and restarts the wait for an answer.  So does a checkpoint,
+    ** which may take a while. */
     {
       sqlite3_int64 tmNow = currentTime();
       if( tmAsked && tmNow<tmAsked ) tmAsked = 0;
       if( p->nErr==0 && tmAsked && tmNow>tmDue ){
         reportError(p, "the replica stopped answering; stopping");
       }
-      if( p->nErr==0 && (tmNow-tmBeat>=msBeat || tmNow<tmBeat) ){
+      if( p->nErr==0
+       && (tmNow-tmBeat>=msBeat || tmNow<tmBeat || bNoWait)
+      ){
         watchDeadline(nTimeout);
         writeByte(p, ORIGIN_MSG);
         writeUint32(p, 0);
@@ -2061,6 +2082,15 @@ static void originWatch(SQLiteRsync *p){
           tmAsked = tmNow;
           tmDue = tmNow + 1000*(sqlite3_int64)watchSendTimeout(p, nLast);
         }
+      }
+      if( bNoWait && p->nErr==0 ){
+        /* Any answer waits unread during the checkpoint, so allow that
+        ** much longer for it */
+        sqlite3_int64 tmEnd;
+        sqlite3_wal_checkpoint_v2(dbOld, "main", SQLITE_CHECKPOINT_PASSIVE,
+                                  0, 0);
+        tmEnd = currentTime();
+        if( tmAsked && tmEnd>tmNow ) tmDue += tmEnd - tmNow;
       }
     }
   }
@@ -2365,8 +2395,8 @@ static void originSide(SQLiteRsync *p){
               debugMessage(p, "-> ORIGIN_TXN %u\n", nPage);
             }
             if( p->bWatch ){
-              /* The replica is now a copy of the origin.  Keep it that way. */
-              p->bSynced = 1;
+              /* The replica is now a copy of the origin.  Keep it that way.
+              ** originWatch() sets bSynced once the replica has committed. */
               fflush(p->pOut);
               originWatch(p);
               /* Wait no longer than the timeout for the replica side to
@@ -2588,6 +2618,7 @@ static void replicaSide(SQLiteRsync *p){
   sqlite3_stmt *pIns = 0;
   char eJMode = 0;               /* Journal mode prior to sync */
   unsigned int iDataVersion = 0; /* replica.data_version after last COMMIT */
+  unsigned int nReplicaPage = 0; /* Pages in the replica before the sync */
   char buf[65536];
 
   p->isReplica = 1;
@@ -2609,6 +2640,11 @@ static void replicaSide(SQLiteRsync *p){
 #endif
     replicaDeadline(p, 1);
     c = readByte(p);
+    if( c==EOF && p->bWatch && p->bSynced && p->nErr==0 ){
+      /* A remote origin side's own messages go to /dev/null, so say at
+      ** least that the connection has gone */
+      reportError(p, "the connection to the origin closed unexpectedly");
+    }
     if( c==EOF || c==ORIGIN_END ) break;
     switch( c ){
       case ORIGIN_MSG:
@@ -2711,6 +2747,7 @@ static void replicaSide(SQLiteRsync *p){
         }
         runSqlReturnUInt(p, &nRPage, "PRAGMA replica.page_count");
         runSqlReturnUInt(p, &szRPage, "PRAGMA replica.page_size");
+        nReplicaPage = nRPage;
         if( szRPage!=szOPage ){
           reportError(p, "page size mismatch; origin is %d bytes and "
                          "replica is %d bytes", szOPage, szRPage);
@@ -2737,6 +2774,15 @@ static void replicaSide(SQLiteRsync *p){
         if( p->zDebugFile ){
           debugMessage(p, "<- ORIGIN_DETAIL %u %u\n", fpg, npg);
         }
+        if( p->nErr ) break;
+        /* The origin only asks about pages that the replica sent hashes
+        ** for.  An empty range would never end in subdivideHashRange(). */
+        if( npg==0 || fpg==0 || fpg>nReplicaPage ){
+          reportError(p, "invalid ORIGIN_DETAIL %u %u for a replica of"
+                         " %u pages", fpg, npg, nReplicaPage);
+          break;
+        }
+        if( npg>nReplicaPage-fpg+1 ) npg = nReplicaPage-fpg+1;
         subdivideHashRange(p, fpg, npg);
         break;
       }
@@ -2753,6 +2799,10 @@ static void replicaSide(SQLiteRsync *p){
         replicaDeadline(p, 0);
         if( p->zDebugFile ){
           debugMessage(p, "<- ORIGIN_TXN %u\n", nOPage);
+        }
+        if( p->db==0 || sqlite3_get_autocommit(p->db) ){
+          reportError(p, "ORIGIN_TXN received outside a transaction");
+          break;
         }
         if( pIns==0 ){
           /* Nothing has changed */
@@ -2775,7 +2825,7 @@ static void replicaSide(SQLiteRsync *p){
           p->nPage = nOPage;
           runSql(p, "COMMIT");
         }
-        if( p->nErr==0 && p->db ){
+        if( p->nErr==0 ){
           runSqlReturnUInt(p, &iDataVersion, "PRAGMA replica.data_version");
 #ifndef _WIN32
           if( !p->bSynced ){

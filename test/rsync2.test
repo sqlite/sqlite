@@ -836,5 +836,64 @@ if {$UNIX} {
   } {ok 1}
 }
 
+#-------------------------------------------------------------------------
+# The side on the other machine goes away (here it is killed).  Its own
+# messages go to /dev/null, so the local side must at least say that the
+# connection closed.  The stand-in for ssh is a Tcl script, so this is
+# Unix only.
+#
+if {$UNIX} {
+  set SSH [rsync_path rsync2-ssh]
+  make_ssh $SSH {}
+  foreach {tn src dst side f} [list 1 $ODB host:$RDB replica $RDB \
+                                    2 host:$ODB $RDB origin $ODB] {
+    do_test 19.$tn.1 {
+      rsync_make_origin $ODB 200
+      rsync_delete $RDB
+      set chan [rsync_start $src $dst -c --ssh $SSH --exe $RSYNC]
+      rsync_wait_same $ODB $RDB
+    } {0}
+    do_test 19.$tn.2 {
+      rsync_sleep 500
+      foreach p [exec pgrep -f "sqlite3_rsync --$side .*$f"] {
+        rsync_signal $p KILL
+      }
+      set rc [rsync_finish $chan 10000]
+      list [expr {$rc!=0 && $rc!="killed"}] \
+           [string match "*connection to the $side closed unexpectedly*" \
+                $::rsync_lastout] \
+           [string match "*Replication stopped due to errors; the replica*" \
+                $::rsync_lastout]
+    } {1 1 1}
+    do_test 19.$tn.3 { check_replica $RDB } {ok}
+  }
+  forcedelete $SSH
+}
+
+#-------------------------------------------------------------------------
+# The first copy cannot be committed, as a reader of a rollback-journal
+# replica holds it locked for longer than the replica side's busy
+# timeout.  The replica never held a copy, so -c must not say that it
+# holds the last complete transaction.
+#
+do_test 20.1 {
+  rsync_make_origin $ODB 200
+  rsync_make_origin $RDB 10 400 0
+  sqlite3 dbr $RDB
+  dbr eval {BEGIN; SELECT count(*) FROM t}
+  set chan [rsync_start $ODB $RDB -c]
+  set rc [rsync_finish $chan 20000]
+  dbr eval COMMIT
+  dbr close
+  list [expr {$rc!=0 && $rc!="killed"}] \
+       [string match "*locked*" $::rsync_lastout] \
+       [string match "*the replica holds*" $::rsync_lastout] \
+       [string match "*Databases were not synced due to errors*" \
+            $::rsync_lastout]
+} {1 1 0 1}
+do_test 20.2 {
+  list [check_replica $RDB] [dbdo $RDB {SELECT n FROM meta}]
+} {ok 10}
+
 rsync_delete $ODB $RDB
 rsync_finish_test
