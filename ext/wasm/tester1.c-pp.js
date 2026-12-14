@@ -1392,6 +1392,28 @@ T.g('sqlite3_randomness()')
     T.assert(t0 === capi.sqlite3_randomness(t0),
              "0-length array is a special case");
   })
+  .t("Default VFS's xRandomness()", function(sqlite3){
+    /* SQLite seeds its PRNG from the default VFS's xRandomness().  If
+       that emits only zeroes, sqlite3_randomness() still returns
+       non-zero bytes but they are the same on every page load. */
+    const vfs = new capi.sqlite3_vfs(capi.sqlite3_vfs_find(0));
+    const stack = wasm.pstack.pointer;
+    try{
+      const n = 64;
+      const p = wasm.pstack.alloc(n);
+      const xRandomness = wasm.functionEntry(vfs.$xRandomness);
+      let heap = wasm.heap8u(), j, check = 0;
+      T.assert(xRandomness instanceof Function);
+      for(j = 0; j < n; ++j) heap[wasm.ptr.add(p, j)] = 0;
+      xRandomness(vfs.pointer, n, p);
+      heap = wasm.heap8u();
+      for(j = 0; j < n; ++j) check += heap[wasm.ptr.add(p, j)];
+      T.assert(check > 0, "Default VFS's xRandomness() emits only zeroes");
+    }finally{
+      wasm.pstack.restore(stack);
+      vfs.dispose();
+    }
+  })
 ;/*end sqlite3_randomness() checks*/
 
 ////////////////////////////////////////////////////////////////////////
@@ -1403,6 +1425,14 @@ T.g('sqlite3.oo1')
       const dbFile = '/tester1.db';
       sqlite3.util.sqlite3__wasm_vfs_unlink(0, dbFile);
       const db = this.db = new sqlite3.oo1.DB(dbFile, 0 ? 'ct' : 'c');
+      /* Report which VFS the default-VFS tests actually exercise. */
+      const pVfsDflt = capi.sqlite3_vfs_find(0);
+      T.assert(wasm.isPtr(pVfsDflt))
+        .assert(pVfsDflt === capi.sqlite3_js_db_vfs(db.pointer),
+                "Expecting db to use the default VFS");
+      /* Log to the console as well so that headless runs show it. */
+      console.log("Default VFS:", db.dbVfsName());
+      log("Default VFS:", db.dbVfsName());
       db.onclose = {
         disposeAfter: [],
         disposeBefore: [

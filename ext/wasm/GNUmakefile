@@ -353,6 +353,39 @@ $(bin.stripccomments): $(bin.stripccomments).c $(MAKEFILE)
 t-stripccomments: $(bin.stripccomments)
 DISTCLEAN_FILES += $(bin.stripccomments)
 
+#
+# bin.wasm-imports lists the imports of WASM files, independently of
+# the toolchain which built them. The check-imports target uses it to
+# show what the host must provide for each already-built
+# $(dir.dout)/sqlite3*.wasm. If imports.forbid is set to an extended
+# regex, check-imports fails if any import line matches it, e.g.:
+#
+#   make check-imports imports.forbid='__syscall_|fd_(read|seek)'
+#
+bin.wasm-imports = ./wasm-imports
+$(bin.wasm-imports): wasm-imports.c $(MAKEFILE)
+	$(CC) -O0 -std=c99 -o $@ wasm-imports.c
+DISTCLEAN_FILES += $(bin.wasm-imports)
+imports.forbid ?=
+check-imports: $(bin.wasm-imports)
+	@wasms='$(wildcard $(dir.dout)/sqlite3*.wasm)'; \
+	if [ x = "x$$wasms" ]; then \
+	  echo "No $(dir.dout)/sqlite3*.wasm found. Build them first." 1>&2; \
+	  exit 1; \
+	fi; \
+	rc=0; \
+	for w in $$wasms; do \
+	  echo "$$w:"; \
+	  $(bin.wasm-imports) $$w | sed 's/^/  /' || exit; \
+	  if [ x != 'x$(imports.forbid)' ] \
+	     && $(bin.wasm-imports) $$w | grep -E '$(imports.forbid)' 1>&2; then \
+	    echo "$$w: imports match imports.forbid='$(imports.forbid)'" 1>&2; \
+	    rc=1; \
+	  fi; \
+	done; \
+	exit $$rc
+.PHONY: check-imports
+
 ifeq (1,$(MAKING_CLEAN))
   SQLITE_C_IS_SEE = 0
 else
