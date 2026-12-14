@@ -1466,7 +1466,7 @@ const sqlite3ApiBootstrap = async function sqlite3ApiBootstrap(
      ArrayBuffer or Uint8Array and the 3rd is not a positive integer
      then the 3rd defaults to the array's byteLength value.
 
-     Results are undefined if data is a WASM pointer and dataLen is
+     Results are undefined if data is a WASM pointer and dataLen
      exceeds data's bounds.
 
      Throws if any arguments are invalid or if creating or writing to
@@ -1474,6 +1474,10 @@ const sqlite3ApiBootstrap = async function sqlite3ApiBootstrap(
 
      Added in 3.43 as an alternative for the deprecated
      sqlite3_js_vfs_create_file().
+
+     Behavior change: as of version 3.TBD.0 this function returns
+     SQLITE_BUSY if the file is opened. Prior to that it inherited
+     Emscripten's behavior of silently overwriting the in-use file.
   */
   capi.sqlite3_js_posix_create_file = function(filename, data, dataLen){
     let pData;

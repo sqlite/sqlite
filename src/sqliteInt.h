@@ -6103,7 +6103,7 @@ void sqlite3VectorErrorMsg(Parse*, Expr*);
 const char **sqlite3CompileOptions(int *pnOpt);
 #endif
 
-#if SQLITE_OS_UNIX && defined(SQLITE_OS_KV_OPTIONAL)
+#if (SQLITE_OS_UNIX || SQLITE_OS_OTHER) && defined(SQLITE_OS_KV_OPTIONAL)
 int sqlite3KvvfsInit(void);
 #endif
 

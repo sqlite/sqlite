@@ -3248,6 +3248,70 @@ T.g('sqlite3.oo1')
 ;/* end of oo1 checks */
 
 ////////////////////////////////////////////////////////////////////////
+T.g('"memfs" VFS',
+    ()=>!!capi.sqlite3_vfs_find('memfs')
+    || "requires a build without os_unix.c")
+  .t('Is the default and has aliases', function(sqlite3){
+    const pT = capi.sqlite3_vfs_find('memfs');
+    T.assert(pT === capi.sqlite3_vfs_find(0));
+    for(const n of ['unix', 'unix-none', 'unix-dotfile', 'unix-excl']){
+      const p = capi.sqlite3_vfs_find(n);
+      T.assert(wasm.isPtr(p) && p !== pT, "Missing alias "+n);
+    }
+  })
+  .t('Files persist until deleted', function(sqlite3){
+    const fn = '/memfs-1.db';
+    const unlink = (f)=>sqlite3.util.sqlite3__wasm_vfs_unlink(0, f);
+    unlink(fn);
+    let db = new sqlite3.oo1.DB(fn, 'c');
+    try{
+      db.exec("create table t(a); insert into t values(1),(2),(3)");
+      /* The journal must be gone after the implicit commit. */
+      T.assert(0 !== unlink(fn+'-journal'));
+      db.close();
+      /* Reopen it without 'c', via an alias and a relative name. */
+      db = new sqlite3.oo1.DB('memfs-1.db', 'r', 'unix-none');
+      T.assert(3 === db.selectValue("select count(*) from t"));
+      db.close();
+      db = null;
+      T.assert(0 === unlink(fn))
+        .assert(0 !== unlink(fn), "Expecting SQLITE_IOERR_DELETE_NOENT")
+        .mustThrowMatching(()=>new sqlite3.oo1.DB(fn, 'r'),
+                           /SQLITE_CANTOPEN/);
+    }finally{
+      if( db ) db.close();
+      unlink(fn);
+    }
+  })
+  .t('Locking and rollback', function(sqlite3){
+    const fn = '/memfs-2.db';
+    const unlink = (f)=>sqlite3.util.sqlite3__wasm_vfs_unlink(0, f);
+    unlink(fn);
+    const db1 = new sqlite3.oo1.DB(fn, 'c');
+    const db2 = new sqlite3.oo1.DB(fn, 'w');
+    try{
+      db1.exec("create table t(a); insert into t values(1)");
+      db1.exec("begin; insert into t values(2)");
+      T.mustThrowMatching(()=>db2.exec("insert into t values(3)"),
+                          /SQLITE_BUSY/);
+      db1.exec("rollback");
+      T.assert(1 === db2.selectValue("select count(*) from t"));
+      db2.exec("insert into t values(3)");
+      T.assert(2 === db1.selectValue("select count(*) from t"));
+      /* A file cannot be replaced while it is open. */
+      T.mustThrowMatching(
+        ()=>capi.sqlite3_js_posix_create_file(fn, new Uint8Array(512)),
+        /SQLITE_BUSY/
+      );
+    }finally{
+      db2.close();
+      db1.close();
+      unlink(fn);
+    }
+  })
+;/* end of memfs VFS checks */
+
+////////////////////////////////////////////////////////////////////////
 T.g('kvvfs')
 //#if omit-kvvfs
   .t({

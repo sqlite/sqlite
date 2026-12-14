@@ -298,7 +298,7 @@ const BuildDefs oBuildDefs = {
     .zEmccExtra  = 0,
     .zEnv        = 0,
     .zDeps       =
-    "$(speedtest1.c.in)"
+    "$(speedtest1.c.in) $(sqlite3-wasm.c.deps)"
     " $(EXPORTED_FUNCTIONS.speedtest1)",
     .zIfCond     = 0,
     .flags       = CP_ALL
@@ -327,7 +327,7 @@ const BuildDefs oBuildDefs = {
     .zEmccExtra  = 0,
     .zEnv        = 0,
     .zDeps       =
-    "$(speedtest1.c.in)"
+    "$(speedtest1.c.in) $(sqlite3-wasm.c.deps)"
     " $(EXPORTED_FUNCTIONS.speedtest1)",
     .zIfCond     = 0,
     .flags       = CP_ALL | F_NOT_IN_ALL
@@ -827,6 +827,7 @@ static void mk_lib_mode(const char *zBuildName, const BuildDef * pB){
   { /* build it... */
     pf(zBanner
        "$(out.%s.js): $(MAKEFILE_LIST) $(sqlite3-wasm.c.in)"
+       " $(sqlite3-wasm.c.deps)"
        " $(EXPORTED_FUNCTIONS.api) $(deps.%s)"
        " $(bin.mkwb) $(pre-post.%s.deps)"
        "\n",

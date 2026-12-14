@@ -323,6 +323,12 @@ SQLITE_WASM_EXPORT2(sqlite3__wasm_disposal_notifier_f *,
 #endif
 
 /*
+** In builds without os_unix.c, the "memfs" VFS is the default VFS
+** and provides sqlite3_os_init().
+*/
+#include "sqlite3-vfs-memfs.c"
+
+/*
 ** State for the "pseudo-stack" allocator implemented in
 ** sqlite3__wasm_pstack_xyz(). In order to avoid colliding with
 ** Emscripten-controlled stack space, it carves out a bit of stack
@@ -1583,10 +1589,18 @@ SQLITE_WASM_EXPORT2(int,sqlite3__wasm_vfs_create_file,
 ** i.e. Emscripten's virtual filesystem. Creates or truncates
 ** zFilename, appends pData bytes to it, and returns 0 on success or
 ** SQLITE_IOERR on error.
+**
+** In builds without os_unix.c, the file is instead created in the
+** "memfs" VFS, which stands in for the "unix" VFS family. That
+** variant returns SQLITE_BUSY if the file is open.
 */
 SQLITE_WASM_EXPORT2(int,sqlite3__wasm_posix_create_file,
                    (const char *zFilename, const unsigned char * pData,
                     int nData)){
+#if SQLITE_OS_OTHER
+  if( !zFilename || nData<0 || (pData==0 && nData>0) ) return SQLITE_MISUSE;
+  return memfsCreateFile(zFilename, pData, nData);
+#else
   int rc;
   FILE * pFile = 0;
   int fileExisted = 0;
@@ -1600,6 +1614,7 @@ SQLITE_WASM_EXPORT2(int,sqlite3__wasm_posix_create_file,
   }
   fclose(pFile);
   return 1==nWrote ? 0 : SQLITE_IOERR;
+#endif /* SQLITE_OS_OTHER */
 }
 
 /*

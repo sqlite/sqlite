@@ -517,6 +517,18 @@ else
 endif
 
 #
+# wasm.os-unix=1 builds the library with os_unix.c, backed by
+# Emscripten's in-memory filesystem, as was previously done. By
+# default it is built with SQLITE_OS_OTHER instead, and the "memfs"
+# VFS from api/sqlite3-vfs-memfs.c replaces the "unix" VFS family.
+# This does not affect fiddle, which needs the filesystem.
+#
+wasm.os-unix ?= 0
+ifeq (0,$(wasm.os-unix))
+  SQLITE_OPT += -DSQLITE_OS_OTHER=1
+endif
+
+#
 #SQLITE_OPT += -DSQLITE_DEBUG
 # Enabling SQLITE_DEBUG will break sqlite3_wasm_vfs_create_file()
 # (and thus sqlite3_js_vfs_create_file()). Those functions are
@@ -1184,6 +1196,8 @@ sqlite3-wasm.c = $(dir.api)/sqlite3-wasm.c
 # List of input files for compiling $(sqlite3-wasm.c). That file
 # #include's sqlite3.c directly, so it's implicitly includes here.
 sqlite3-wasm.c.in = $(sqlite3-wasm.c) $(sqlite3_wasm_extra_init.c)
+# Files which $(sqlite3-wasm.c) #include's, other than sqlite3.c.
+sqlite3-wasm.c.deps = $(dir.api)/sqlite3-vfs-memfs.c
 
 #
 # $(bin.mkwb) is used for generating much of the makefile code for the

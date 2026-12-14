@@ -1,5 +1,5 @@
-C Step\s1\sin\sa\srework\sof\sthe\sJS/WASM\sbuild\sprocess,\sthe\sgoal\sof\swhich\sis\sto\sbe\sable\sto\sbuild\ssqlite3.wasm\s(though\smaybe\snot\sFiddle)\swith\svanilla\sclang\sinstead\sof\sEmscripten.\sThis\sstep\sadds\sa\ssmall\sC\stool\sto\sextract\sthe\slist\sof\simports\sfrom\sa\sWASM\sfile.
-D 2026-12-14T19:43:01.138
+C Part\s2:\sreplace\sJS's\suse\sof\sthe\s"unix*"\sfamily\sof\sVFSes\swith\sa\sbespoke\sC-side\sVFS\swhich\sprovides\sthe\sfunctionality\swhich\sEmscripten's\sproxies\sused\sto:\san\sin-memory\svirtual\sfilesystem.\sCuts\sthe\snumber\sof\sJS-to-WASM\simports\sfrom\s38\sto\s10\sand\scuts\s20kb\sfrom\sthe\sdist-mode\ssqlite3.wasm.\sspeedtest1\sbenchmarks\sare\sslightly\simproved\sby\sthis.
+D 2026-12-14T20:51:19.228
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -654,7 +654,7 @@ F ext/vec1/tool/vec1bench.tcl a117caee3cb99712f0477fe2fa85c94c260866951d3a9d667b
 F ext/vec1/tool/vec1bench_addcols.tcl 8c509253d07b179928f2ee32e3591a2c70d13c914217e1328c01afa148717051
 F ext/vec1/tool/vec1bench_vibe2db.py 84ddb0236bc3d02a0393abce41986a1b7dad7f0d83884576f8318c2883e3aed3
 F ext/vec1/vec1.c d1e7b960d9d7754bb301ead08faeb83c82865a7921a0ebb95c6d4dc90a9cfbff
-F ext/wasm/GNUmakefile cdef036337216633d60b88b2c86a401616d9c43b80bdb78ae6687f6a40d4f170
+F ext/wasm/GNUmakefile df1e8f40c4aff66586c65a1dccfb5be9f0d80f8809a08f2bf3ba4074a4c64d62
 F ext/wasm/README-dist.txt f01081a850ce38a56706af6b481e3a7878e24e42b314cfcd4b129f0f8427066a
 F ext/wasm/README.md a84fffbb50568f135ac19f121978b80473068ceee7075501ce2e64a62bb64df0
 F ext/wasm/SQLTester/GNUmakefile e0794f676d55819951bbfae45cc5e8d7818dc460492dc317ce7f0d2eca15caff
@@ -673,17 +673,18 @@ F ext/wasm/api/post-js-header.js b6bc2e199abe8f8e740f362e9c0902549159846b86d8ed1
 F ext/wasm/api/pre-js.c-pp.js 10029d9f9ae3141a4f2193937bc0f7d4cec41ea1b2e7310380e8ca76fb61b01f
 F ext/wasm/api/sqlite3-api-glue.c-pp.js 7f5ec15e4970a11b9919e86d3a234b0a601ab025b71cda15df47d3dc87033655
 F ext/wasm/api/sqlite3-api-oo1.c-pp.js 701ed5d303cd2525b3f5ceef8029c5a4a7d01d2f3989e81375406a0b59ef7564
-F ext/wasm/api/sqlite3-api-prologue.c-pp.js bbdf93805a34e78e23a4a3c192858f496e3baf19eef74e160970a3aedfc2c564
+F ext/wasm/api/sqlite3-api-prologue.c-pp.js e00ebe8ddcff42d93ce9fb87a6b639dd12a5576fad3a6c011b4ace2c156561d0
 F ext/wasm/api/sqlite3-api-worker1.c-pp.js f3e97f66b138331c1122bebba2102194453fc04dcafe113aac12edc1aa43edd6
 F ext/wasm/api/sqlite3-license-version-header.js 98d90255a12d02214db634e041c8e7f2f133d9361a8ebf000ba9c9af4c6761cc
 F ext/wasm/api/sqlite3-opfs-async-proxy.c-pp.js cfe3f9ccc30d7dae637a364a0605923148026613974e0e30d779964adee2c5a8
 F ext/wasm/api/sqlite3-vfs-helper.c-pp.js 22489508b37e809b9d08fb24fd0f232f93817c0ab23c5157dd104b01e40535aa
 F ext/wasm/api/sqlite3-vfs-kvvfs.c-pp.js 225ab10929d9b9c3b0a0d121229443cce6dc15637edfc9c48b46c8c3b34fa902
+F ext/wasm/api/sqlite3-vfs-memfs.c 6632669ff1c7500e96babede10845f16afc25a8c7856e9f49977dca521c90d2f
 F ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js 6653f3d73f6bf5cc3564d0b28f5b2c3a7326055ef14e186bd09044b478e9d50b
 F ext/wasm/api/sqlite3-vfs-opfs-wl.c-pp.js e423549c0e0d3c1f4527487809cab2bc7a3c95ff9f42cb0e544e5744d582ead3
 F ext/wasm/api/sqlite3-vfs-opfs.c-pp.js c554f6ce5f79a362d4ea31ced5983f4f044141e8d4c64c55a17452c4a3d33379
 F ext/wasm/api/sqlite3-vtab-helper.c-pp.js 094a01171d1ddea9d408fc49aedbe6b42654536ff1cb7c2af856f4b364c00452
-F ext/wasm/api/sqlite3-wasm.c 66b04a455d0257c5797363bf212dcd09d8cb7533864f475f8f73b9f3a6478b8a
+F ext/wasm/api/sqlite3-wasm.c 26a1ad15aa4e9939d94a42964a66fc8961b6682ffe679ac4f905b55400e769e8
 F ext/wasm/api/sqlite3-worker1-promiser.c-pp.js a80d7a3b6d9cc27449b69c1534c231e6612e27658c80684b4fbf9797ac096fc0
 F ext/wasm/api/sqlite3-worker1.c-pp.js 462c237605f8ea1c1dc56c5169b96f98ceb756164dbf437a4dcfbe08439f1f3f
 F ext/wasm/common/SqliteTestUtil.js dae753b95e72248c4395d8de8359e0d055cd9928488e8dd84aef89e46d23b32e
@@ -710,7 +711,7 @@ F ext/wasm/jaccwabyt/jaccwabyt.c-pp.js d426f0332a0e1fdc71fef3d32add2d80f9d51deae
 F ext/wasm/jaccwabyt/jaccwabyt.md 4140e42e52b2108fb5b5e6e05f05d4609d42771943f86cd95969cf16457637de
 F ext/wasm/libcmpp.c 6d6aa8ad0fea4a7e75d538f69c77ff491857f09f1801b5d0fe0d9c44a6e0bdac
 F ext/wasm/mkdist.sh f8883b077a2ca47cf92e6f0ce305fbf72ca648c3501810125056c4b09c2d5554 x
-F ext/wasm/mkwasmbuilds.c a012ba85adc4dea9cc6a6ed6ffb1d127ceda6bcc8e18cd0a118bf4d6e9049caa
+F ext/wasm/mkwasmbuilds.c bddf44611c094ff9c57f5666db769ccf39411a2570cdf84e0afb1c92d2fbc0d4
 F ext/wasm/module-symbols.html 482af6937959c7099594a5b4e1e9aa8e807cdf7f67fa9a1ac41d6744b3342513
 F ext/wasm/scratchpad-wasmfs.html a3d7388f3c4b263676b58b526846e9d02dfcb4014ff29d3a5040935286af5b96
 F ext/wasm/scratchpad-wasmfs.mjs 66034b9256b218de59248aad796760a1584c1dd842231505895eff00dbd57c63
@@ -726,7 +727,7 @@ F ext/wasm/test-opfs-vfs.html 1f2d672f3f3fce810dfd48a8d56914aba22e45c6834e262555
 F ext/wasm/tester1-headless.sh a3d6400ea8281f1ce97fe8ddf6bca84de457c40ca869d6330f69f2ef8636b5f1 x
 F ext/wasm/tester1-worker.c-pp.html c95f3b37c5baa6e7ca1c9c622a081b02dae1acb011e7dc3c99c488456be2864b
 F ext/wasm/tester1.c-pp.html ef13dd266d4aa7dae0f27f4448978e571bddb0c7e058d108328438feef226ae9
-F ext/wasm/tester1.c-pp.js 656a14d93f5196dc70d478f4b9f1f6ba139b951212531dc1cca9a6c5a7b0923c
+F ext/wasm/tester1.c-pp.js 3148833a7bdcf0243f5ac7471604c6ed5479662bde66ffbb9158466ede676141
 F ext/wasm/tests/opfs/concurrency/index.html 706eab6308343c04ac2360aba6001af4ffaf46d8f33a0ccd02c64d93e3216a43
 F ext/wasm/tests/opfs/concurrency/test.js 6919778fceaac1b7cc78caf41d796f545d2c4433b31188aa9689f05b5ad28828
 F ext/wasm/tests/opfs/concurrency/worker.js 704d82c5e287e47f612349e027765943a58ad967dcf178fb5a1c3a8eaafb09af
@@ -798,7 +799,7 @@ F src/notify.c 57c2d1a2805d6dee32acd5d250d928ab94e02d76369ae057dee7d445fd64e878
 F src/os.c 52f08b9a4e6eb6b12a38a1b259d6d59b47d7c0c700942d6132ec6f3733ab566a
 F src/os.h 1ff5ae51d339d0e30d8a9d814f4b8f8e448169304d83a7ed9db66a65732f3e63
 F src/os_common.h 6c0eb8dd40ef3e12fe585a13e709710267a258e2c8dd1c40b1948a1d14582e06
-F src/os_kv.c f71e1d2a356a82a9408d6940d599bbcd4290cd1fb582d37552c01b070ee91dab
+F src/os_kv.c 231a59126d05a94ebb95ad2650558828245325eef99c6462438a1f9d601d6217
 F src/os_setup.h 8efc64eda6a6c2f221387eefc2e7e45fd5a3d5c8337a7a83519ba4fbd2957ae2
 F src/os_unix.c 086a30642d3c83790e1d8462b9831ffed7140c50a11e76b75606e5031347f44c
 F src/os_win.c fed2d8891c559feb141d39d3bcdd2dfffbf899b3f9ac1ef284edf64b0954a990
@@ -820,7 +821,7 @@ F src/shell.c.in 320c3732c16fd37c4301200c9fc14c960d7c2dd6357f39204aaefd16eb81a4b
 F src/sqlite.h.in d44acd6b0f6d3e7a2f32eaf6b467808e832038a8485606422aef4872ab4a02cb
 F src/sqlite3.rc 015537e6ac1eec6c7050e17b616c2ffe6f70fca241835a84a4f0d5937383c479
 F src/sqlite3ext.h 5e113c4c0442f2f1b3345d44cbe4b82fad45f2fc0c35f0ed4eef27fb8f1cb394
-F src/sqliteInt.h 86e06cea3bbd837548ce4c694ba71ceebaefd9c2a14c07a5fa679287456c3864
+F src/sqliteInt.h 7e5bfb5e83b950fe3f35c06a50fa8922a65df2231fe487784650e680f1571261
 F src/sqliteLimit.h 5ede216957155d2b6cdeec7f6b83e797b8e39fe0ae4c9bbfb965c8e7cf27ccb9
 F src/status.c 0b1de6b7bd3a1804a24fec96242d20a22aa14632f0440dd6bfdc605601b7f6c5
 F src/table.c 0f141b58a16de7e2fbe81c308379e7279f4c6b50eb08efeec5892794a0ba30d1
@@ -2333,11 +2334,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 3b6980428f1cd7469bce9950899b35c5367496c4dd857cbac384aed7b5512d9a
-R d768f7860b8d365deaae55668a40e41b
-T *branch * wasm-rework-2026
-T *sym-wasm-rework-2026 *
-T -sym-trunk * Cancelled\sby\sbranch.
+P 34be3882ec382d3eea46763438579da561f04e4e418202dc70dbd57db1bc5562
+R bec18da9735d5ebb90eaca3ad0510337
 U stephan
-Z 94e9838466f7bcd62f28b67dd4bbbbc5
+Z 8f8110fe94cf18f0e22ce19789bb1732
 # Remove this line to create a well-formed Fossil manifest.
