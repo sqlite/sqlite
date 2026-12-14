@@ -77,6 +77,9 @@
 **
 ** Add -DVTABLOG_MAX_ROWS=N to change the maximum number of rows.
 */
+/* Requires virtual table support */
+#ifndef SQLITE_OMIT_VIRTUALTABLE
+
 #ifndef TH3_VERSION
   /* These bits for separate compilation as a loadable extension, only */
   #include "sqlite3ext.h"
@@ -91,6 +94,7 @@
   #define ISSPACE(X) th3isspace((unsigned char)(X))
   #define ATOI(X)    (int)th3atoi64(X)
 #endif
+
 
 /* The maximum number of rows in a vtablog table */
 #ifndef VTABLOG_MAX_ROWS
@@ -933,3 +937,4 @@ int sqlite3_vtablog_init(
   return rc;
 }
 #endif /* TH3_VERSION */
+#endif /* !defined(SQLITE_OMIT_VIRTUAL_TABLE */
