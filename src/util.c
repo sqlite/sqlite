@@ -935,7 +935,7 @@ int sqlite3AtoF(const char *zIn, double *pResult){
     mState |= 2;
   }else if( mState==0 ){
     if( sqlite3StrICmp((const char*)z,"Inf")==0 ){
-      *pResult = neg ? -INFINITY : INFINITY;
+      *pResult = neg ? -(double)INFINITY : (double)INFINITY;
       return 0x13;
     }else{
       *pResult = 0.0;
