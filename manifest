@@ -1,5 +1,5 @@
-C Document\sthe\sexpected\ssqlite3_js_posix_create_file()\sdifferences\sfrom\sthe\sEmscripten\simpl.
-D 2026-12-14T21:47:13.616
+C Remove\sC-side\sassertions\sfrom\sthe\sWASM\sbuild\s(they're\sa\ssource\sof\sPOSIX-layer\soutput)\sand\sreplace\sa\sC-side\sstrlen()\swith\ssqlite3_strlen()\sto\savoid\sanother\sWASM\simport.
+D 2026-12-14T22:14:30.796
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -654,7 +654,7 @@ F ext/vec1/tool/vec1bench.tcl a117caee3cb99712f0477fe2fa85c94c260866951d3a9d667b
 F ext/vec1/tool/vec1bench_addcols.tcl 8c509253d07b179928f2ee32e3591a2c70d13c914217e1328c01afa148717051
 F ext/vec1/tool/vec1bench_vibe2db.py 84ddb0236bc3d02a0393abce41986a1b7dad7f0d83884576f8318c2883e3aed3
 F ext/vec1/vec1.c d1e7b960d9d7754bb301ead08faeb83c82865a7921a0ebb95c6d4dc90a9cfbff
-F ext/wasm/GNUmakefile df1e8f40c4aff66586c65a1dccfb5be9f0d80f8809a08f2bf3ba4074a4c64d62
+F ext/wasm/GNUmakefile 010fb3a93cf6a0f6ed2c73dd2282fa7c673f6f7cc9104c7abf3820fe30613cb6
 F ext/wasm/README-dist.txt f01081a850ce38a56706af6b481e3a7878e24e42b314cfcd4b129f0f8427066a
 F ext/wasm/README.md a84fffbb50568f135ac19f121978b80473068ceee7075501ce2e64a62bb64df0
 F ext/wasm/SQLTester/GNUmakefile e0794f676d55819951bbfae45cc5e8d7818dc460492dc317ce7f0d2eca15caff
@@ -684,7 +684,7 @@ F ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js 6653f3d73f6bf5cc3564d0b28f5b2c3a
 F ext/wasm/api/sqlite3-vfs-opfs-wl.c-pp.js e423549c0e0d3c1f4527487809cab2bc7a3c95ff9f42cb0e544e5744d582ead3
 F ext/wasm/api/sqlite3-vfs-opfs.c-pp.js c554f6ce5f79a362d4ea31ced5983f4f044141e8d4c64c55a17452c4a3d33379
 F ext/wasm/api/sqlite3-vtab-helper.c-pp.js 094a01171d1ddea9d408fc49aedbe6b42654536ff1cb7c2af856f4b364c00452
-F ext/wasm/api/sqlite3-wasm.c 26a1ad15aa4e9939d94a42964a66fc8961b6682ffe679ac4f905b55400e769e8
+F ext/wasm/api/sqlite3-wasm.c 5f0ca72fb08c029f65f9394731374037fcf1f6d73bb88d67b3b18a491cc79051
 F ext/wasm/api/sqlite3-worker1-promiser.c-pp.js a80d7a3b6d9cc27449b69c1534c231e6612e27658c80684b4fbf9797ac096fc0
 F ext/wasm/api/sqlite3-worker1.c-pp.js 462c237605f8ea1c1dc56c5169b96f98ceb756164dbf437a4dcfbe08439f1f3f
 F ext/wasm/common/SqliteTestUtil.js dae753b95e72248c4395d8de8359e0d055cd9928488e8dd84aef89e46d23b32e
@@ -2334,8 +2334,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 17ef77a7ff8a6f31aac6b12db75c2bfc36272de0601a09d68a38224dab936bad
-R 5b6701373795f098affb42a1babb5c6f
+P 6dca20c3ad392eaf870767c916b97b95ee9f1c4ccab686d2573ab9a62246db31
+R 5c1605f993a3dff361a789221cf5f861
 U stephan
-Z 3dfeabce04f63972fe25816fbfdc3537
+Z 3b3c9e766ee6469d4eee4147fb65bc9d
 # Remove this line to create a well-formed Fossil manifest.

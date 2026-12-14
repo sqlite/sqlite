@@ -440,8 +440,8 @@ SQLITE_WASM_EXPORT2(void,sqlite3__wasm_test_struct,(WasmTestStruct * s)){
 /*
 ** This function is NOT part of the sqlite3 public API. It is strictly
 ** for use by the sqlite project's own JS/WASM bindings. Unlike the
-** rest of the sqlite3 API, this part requires C99 for snprintf() and
-** variadic macros.
+** rest of the sqlite3 API, this part requires C99 for variadic
+** macros.
 **
 ** Returns a string containing a JSON-format "enum" of C-level
 ** constants and struct-related metadata intended to be imported into
@@ -475,7 +475,8 @@ SQLITE_WASM_EXPORT2(const char *,sqlite3__wasm_enum_json,(void)){
   && "sqlite3__wasm_enum_json() buffer is too small."); \
   if( zPos >= zEnd - 128 ) return 0
 #define outf(format,...) \
-  zPos += snprintf(zPos, ((size_t)(zEnd - zPos)), format, __VA_ARGS__); \
+  sqlite3_snprintf((int)(zEnd - zPos), zPos, format, __VA_ARGS__); \
+  zPos += strlen(zPos); \
   lenCheck
 #define out(TXT) outf("%s",TXT)
 #define CloseBrace(LEVEL) \

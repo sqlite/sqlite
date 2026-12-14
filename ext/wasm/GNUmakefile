@@ -816,11 +816,13 @@ emcc.exportedRuntimeMethods = \
 emcc.jsflags += $(emcc.exportedRuntimeMethods)
 emcc.jsflags += -sUSE_CLOSURE_COMPILER=0
 emcc.jsflags += -sIMPORTED_MEMORY
-ifeq (,$(filter -O0,$(emcc_opt)))
+#
+# Emscripten's ASSERTIONS were helpful early in this project's
+# development but now only add runtime checks and, for -O0 builds,
+# the fflush() export and the stdio imports it pulls in. Use
+# emcc.assert=1 or 2 to enable them for debugging.
+#
 emcc.assert ?= 0
-else
-emcc.assert ?= 2
-endif
 emcc.jsflags += -sASSERTIONS=$(emcc.assert)
 emcc.jsflags += -sSTRICT_JS=0
 # STRICT_JS disabled due to:
@@ -1132,7 +1134,7 @@ emcc.flags.fiddle = \
   --minify 0 \
   -sALLOW_TABLE_GROWTH \
   -sALLOW_MEMORY_GROWTH \
-  -sASSERTIONS \
+  -sASSERTIONS=$(emcc.assert) \
   -sINITIAL_MEMORY=$(emcc.INITIAL_MEMORY.8) \
   -sABORTING_MALLOC \
   -sSTRICT_JS=0 \
