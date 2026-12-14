@@ -250,4 +250,87 @@ do_test 6.12 {
   sqlite3_get_autocommit db
 } {1}
 
+#-------------------------------------------------------------------------
+# Virtual table methods that recursively run DDL on the same object as
+# the statement that invoked them.  The recursion limit ends the
+# recursion, and each level then unwinds through code that must cope
+# with an object that a deeper level already changed or dropped.
+#
+if {$SQLITE_MAX_RECURSION>0} {
+  # xDestroy runs DROP TABLE on its own table.
+  reset_db
+  load_static_extension db vtablog
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 5
+  do_execsql_test 7.1 {
+    CREATE VIRTUAL TABLE v1 USING vtablog(xDestroy='DROP TABLE v1');
+    DROP TABLE v1;
+    SELECT name FROM sqlite_schema;
+  } {}
+
+  # xRename runs ALTER TABLE RENAME on its own table.
+  reset_db
+  load_static_extension db vtablog
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 5
+  do_execsql_test 7.2 {
+    CREATE VIRTUAL TABLE v1 USING vtablog(
+      xRename='ALTER TABLE v1 RENAME TO v1r'
+    );
+    ALTER TABLE v1 RENAME TO v1r;
+    SELECT name FROM sqlite_schema;
+    PRAGMA integrity_check;
+  } {v1r ok}
+
+  # xSavepoint runs DROP TABLE on its own table.
+  reset_db
+  load_static_extension db vtablog
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 5
+  do_execsql_test 7.3 {
+    CREATE TABLE t1(x);
+    CREATE VIRTUAL TABLE v1 USING vtablog(xSavepoint='DROP TABLE v1');
+    BEGIN;
+    INSERT INTO v1 VALUES(1,2);
+    SAVEPOINT s1;
+    INSERT INTO v1 VALUES(3,4);
+    ROLLBACK TO s1;
+    RELEASE s1;
+    COMMIT;
+    SELECT name FROM sqlite_schema;
+  } {t1 v1}
+
+  # xSavepoint runs DROP TABLE on an ordinary table that has a trigger.
+  reset_db
+  load_static_extension db vtablog
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 5
+  do_execsql_test 7.4 {
+    CREATE TABLE t1(x INTEGER PRIMARY KEY, y);
+    INSERT INTO t1 VALUES(1,'one'),(2,'two');
+    CREATE TRIGGER tr1 AFTER INSERT ON t1 BEGIN SELECT 1; END;
+    CREATE VIRTUAL TABLE v1 USING vtablog(xSavepoint='DROP TABLE t1');
+    BEGIN;
+    INSERT INTO v1 VALUES(1,2);
+    SAVEPOINT s1;
+    INSERT INTO v1 VALUES(3,4);
+    ROLLBACK TO s1;
+    RELEASE s1;
+    COMMIT;
+    SELECT name FROM sqlite_schema;
+    PRAGMA integrity_check;
+  } {t1 tr1 v1 ok}
+
+  # xSavepoint of one virtual table drops a different virtual table
+  # while a DROP TABLE of that other table is running.
+  reset_db
+  load_static_extension db vtablog
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 5
+  do_execsql_test 7.5 {
+    CREATE VIRTUAL TABLE v1 USING vtablog;
+    CREATE VIRTUAL TABLE v2 USING vtablog(xSavepoint='DROP TABLE v1');
+    BEGIN;
+    INSERT INTO v2 VALUES(1,2);
+    DROP TABLE v1;
+    COMMIT;
+    SELECT name FROM sqlite_schema;
+  } {v2}
+}
+
 finish_test

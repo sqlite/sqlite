@@ -952,10 +952,12 @@ int sqlite3VtabCallDestroy(sqlite3 *db, int iDb, const char *zTab){
   int rc = SQLITE_OK;
   Table *pTab;
 
+  /* The table might already be gone if SQL run by a virtual table
+  ** method dropped it while this DROP TABLE was running. */
   pTab = sqlite3FindTable(db, zTab, db->aDb[iDb].zDbSName);
-  if( ALWAYS(pTab!=0)
-   && ALWAYS(IsVirtual(pTab))
-   && ALWAYS(pTab->u.vtab.p!=0)
+  if( pTab!=0
+   && IsVirtual(pTab)
+   && pTab->u.vtab.p!=0
   ){
     VTable *p;
     int (*xDestroy)(sqlite3_vtab *);
@@ -970,7 +972,13 @@ int sqlite3VtabCallDestroy(sqlite3 *db, int iDb, const char *zTab){
     if( xDestroy==0 ) xDestroy = p->pMod->pModule->xDisconnect;
     assert( xDestroy!=0 );
     pTab->nTabRef++;
+    /* Hold a reference so that a recursive DROP TABLE of the same table
+    ** from within xDestroy fails with SQLITE_LOCKED.  On success, the
+    ** xDestroy method frees the sqlite3_vtab, so the reference is only
+    ** released if xDestroy fails. */
+    p->pVtab->nRef++;
     rc = xDestroy(p->pVtab);
+    if( rc!=SQLITE_OK ) p->pVtab->nRef--;
     /* Remove the sqlite3_vtab* from the aVTrans[] array, if applicable */
     if( rc==SQLITE_OK ){
       assert( pTab->u.vtab.p==p && p->pNext==0 );
@@ -1109,7 +1117,9 @@ int sqlite3VtabBegin(sqlite3 *db, VTable *pVTab){
       addToVTrans(db, pVTab);
       if( iSvpt && pModule->xSavepoint ){
         pVTab->iSavepoint = iSvpt;
+        pVTab->pVtab->nRef++;  /* Do not let xSavepoint drop the table */
         rc = pModule->xSavepoint(pVTab->pVtab, iSvpt-1);
+        pVTab->pVtab->nRef--;
       }
     }
   }
@@ -1159,7 +1169,9 @@ int sqlite3VtabSavepoint(sqlite3 *db, int op, int iSavepoint){
         if( xMethod && pVTab->iSavepoint>iSavepoint ){
           u64 savedFlags = (db->flags & SQLITE_Defensive);
           db->flags &= ~(u64)SQLITE_Defensive;
+          pVTab->pVtab->nRef++;  /* Do not let xMethod drop the table */
           rc = xMethod(pVTab->pVtab, iSavepoint);
+          pVTab->pVtab->nRef--;
           db->flags |= savedFlags;
         }
         sqlite3VtabUnlock(pVTab);

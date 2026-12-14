@@ -7462,8 +7462,12 @@ case OP_ParseSchema: {
 
   iDb = pOp->p1;
   assert( iDb>=0 && iDb<db->nDb );
+  /* The schema might have been reset by SQL that a virtual table method
+  ** ran while this statement was running.  That is harmless when the
+  ** whole schema is about to be reloaded (P4 is NULL). */
   assert( DbHasProperty(db, iDb, DB_SchemaLoaded)
            || db->mallocFailed
+           || pOp->p4.z==0
            || (CORRUPT_DB && (db->flags & SQLITE_NoSchemaError)!=0) );
 
   /* ParseSchema is never invoked on a read-only database */
