@@ -1,5 +1,5 @@
-C Fix\ssome\sproblems\swith\sdefenses\sagainst\srecursively\sdefined\sfts5\sexternal\scontent\stables.\sReport\s[bugs:/info/2026-12-15T01:46:16Z\s|\s2026-12-15T01:46:16Z].
-D 2026-12-15T17:20:57.911
+C Further\stest\scases\sfor\s[6f87b0d27714797f],\sfor\scoverage
+D 2026-12-15T17:56:54.941
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1543,7 +1543,7 @@ F test/misc001.sql 44c7b7e3ac77e3803647d7dc11bcf7caf119109aa6488b706b1dc307b859e
 F test/misc002.sql 7dc674b8792e89b5346e00624949a3ccd68fbbc6329aee08458608e5915caed2
 F test/misc003.sql 9b5e2d019e6c56607fd25a98ea1d36c6d57b2d23ad2c4d3e72772586ce2f2344
 F test/misc004.sql ea791283ec3aea6c9cfa6842d97170080a1bcd567f758484e9bf82a2458a9f83
-F test/misc005.sql e94542e0ac423371920e8b2d04e20510609655c1eab16dd9cc5a20303dd556b1
+F test/misc005.sql 477c30c90e812a829564801ee52d6cc5f037e78cee50ddfa6a0317c12cc285d3
 F test/misc1.test e3e36262aff1bd9b8b9bf1eeb3af04adb3fc1e23f0a92dbff708bba9e939ace1
 F test/misc2.test a1a3573cc02662becd967766021d6f16c54684d56df5f227481c7ef0d9df0bd0
 F test/misc3.test 252118219f59672835c93da66679500f251e474f43e6aaecdc59a0794bb9c65b
@@ -2332,8 +2332,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P f58d913f3db421f89662aece894839ffc6781d8d557fc04850346aa033367a9f
-R afdd1af10f93a22678864c91e663530e
-U dan
-Z 70b3b991ed96b89f7f617328f1551088
+P a2c7ca1c72efae50c7898f05ea8dfbaf5edf4b61166e389e771455c75f5afb13
+R abe3b3c59e05f18569c15a9ea725fe42
+U drh
+Z 739cdf100d928b3ea971d8f5bec37da7
 # Remove this line to create a well-formed Fossil manifest.

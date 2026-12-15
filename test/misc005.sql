@@ -1525,3 +1525,26 @@ SELECT sub.c, count(*)
  GROUP BY sub.c
 HAVING sub.c='1';
 .check 1|2
+
+#-----------------------------------------------------------------------------
+# Window definitions that refer to each other in a cycle are an error.
+# 2026-12-15
+#
+.open :memory:
+.testcase 4100
+CREATE TEMP TABLE t1(a);
+INSERT INTO t1 VALUES(1),(2);
+.check
+.testcase 4101
+SELECT sum(a) OVER w1 FROM t1 WINDOW w1 AS (w2), w2 AS (w1);
+.check -glob "*rror near line *: recursive window chain*"
+.testcase 4110
+SELECT sum(a) OVER w1 FROM t1 WINDOW w1 AS (w1);
+.check -glob "*rror near line *: recursive window chain*"
+.testcase 4120
+SELECT sum(a) OVER (w1 ORDER BY a) FROM t1
+WINDOW w0 AS (), w1 AS (w2), w2 AS (w3), w3 AS (w1);
+.check -glob "*rror near line *: recursive window chain*"
+.testcase 4130
+SELECT sum(a) OVER w1 FROM t1 WINDOW w1 AS (w2), w2 AS (w3), w3 AS ();
+.check 3 3
