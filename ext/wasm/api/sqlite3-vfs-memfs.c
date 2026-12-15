@@ -35,8 +35,11 @@
 **   - There are no shared-memory methods, so WAL mode requires
 **     "PRAGMA locking_mode=EXCLUSIVE".
 **
-**   - xFullPathname() only prepends a "/" to names which do not start
-**     with one.  It does not resolve "." or ".." components.
+**   - There are no directories.  Names are made absolute and
+**     normalized, as Emscripten's filesystem did: "a.db", "/a.db",
+**     "./a.db" and "/x/../a.db" all name the same file.  Beyond that,
+**     a name is simply a string, so "/x/a.db" can be created without
+**     first creating "/x".
 **
 **   - xSleep() does not sleep.
 */
@@ -175,13 +178,49 @@ static int memfsReserve(MemfsFile *p, sqlite3_int64 n){
 }
 
 /*
-** Write the full pathname of zName into zOut, which is nOut bytes in
-** size.  Return SQLITE_OK or SQLITE_CANTOPEN if zOut is too small.
+** The longest name xFullPathname() produces.  SQLite appends suffixes
+** such as "-journal" to such names before passing them to xOpen(), so
+** buffers for normalizing names get MEMFS_MXSUFFIX more bytes.
+*/
+#define MEMFS_MXPATHNAME 512
+#define MEMFS_MXSUFFIX   64
+
+/*
+** Write the normalized form of zName into zOut, which is nOut bytes
+** in size.  The normalized form starts with "/", has no empty, "."
+** or ".." components, and has no trailing "/".  A ".." at the top
+** level is dropped.  Return SQLITE_OK, or SQLITE_CANTOPEN if zOut is
+** too small.
+**
+** zOut never needs more than strlen(zName)+2 bytes.  While it is
+** being built, each component in zOut is followed by a "/".
 */
 static int memfsPathname(const char *zName, int nOut, char *zOut){
-  const char *zPrefix = '/'==zName[0] ? "" : "/";
+  int i = 0;
+  int j = 0;
   if( (sqlite3_int64)strlen(zName) + 2 > nOut ) return SQLITE_CANTOPEN;
-  sqlite3_snprintf(nOut, zOut, "%s%s", zPrefix, zName);
+  zOut[j++] = '/';
+  while( zName[i] ){
+    int n;
+    while( zName[i]=='/' ) i++;
+    for(n=0; zName[i+n] && zName[i+n]!='/'; n++){}
+    if( n==1 && zName[i]=='.' ){
+      /* Drop "." components. */
+    }else if( n==2 && zName[i]=='.' && zName[i+1]=='.' ){
+      /* Drop the previous component, if there is one. */
+      if( j>1 ){
+        j--;
+        while( zOut[j-1]!='/' ) j--;
+      }
+    }else if( n>0 ){
+      memcpy(&zOut[j], &zName[i], n);
+      j += n;
+      zOut[j++] = '/';
+    }
+    i += n;
+  }
+  if( j>1 ) j--;
+  zOut[j] = 0;
   return SQLITE_OK;
 }
 
@@ -388,8 +427,16 @@ static int memfsOpen(
   MemfsHandle *pH = (MemfsHandle*)pFile;
   MemfsFile *p = 0;
   int rc = SQLITE_OK;
+  char zFull[MEMFS_MXPATHNAME+MEMFS_MXSUFFIX];
   (void)pVfs;
   memset(pH, 0, sizeof(*pH));
+  if( zName ){
+    /* SQLite passes normalized names but some helpers in
+    ** sqlite3-wasm.c call this directly. */
+    rc = memfsPathname(zName, sizeof(zFull), zFull);
+    if( rc ) return rc;
+    zName = zFull;
+  }
   memfsEnter();
   if( zName ){
     p = memfsFind(zName);
@@ -422,10 +469,15 @@ static int memfsOpen(
 static int memfsDelete(sqlite3_vfs *pVfs, const char *zName, int syncDir){
   MemfsFile *p;
   int rc = SQLITE_OK;
+  char zFull[MEMFS_MXPATHNAME+MEMFS_MXSUFFIX];
   (void)pVfs;
   (void)syncDir;
+  /* A name too long to normalize cannot name an existing file. */
+  if( memfsPathname(zName, sizeof(zFull), zFull) ){
+    return SQLITE_IOERR_DELETE_NOENT;
+  }
   memfsEnter();
-  p = memfsFind(zName);
+  p = memfsFind(zFull);
   if( p ){
     memfsUnlink(p);
   }else{
@@ -446,9 +498,14 @@ static int memfsAccess(
   int *pResOut
 ){
   MemfsFile *p;
+  char zFull[MEMFS_MXPATHNAME+MEMFS_MXSUFFIX];
   (void)pVfs;
+  if( memfsPathname(zName, sizeof(zFull), zFull) ){
+    *pResOut = 0;
+    return SQLITE_OK;
+  }
   memfsEnter();
-  p = memfsFind(zName);
+  p = memfsFind(zFull);
   if( flags==SQLITE_ACCESS_EXISTS ){
     *pResOut = p && p->sz>0;
   }else{
@@ -517,7 +574,7 @@ static sqlite3_vfs aMemfsVfs[] = {
 #define MEMFS_VFS(NAME) {                                     \
     2,                             /* iVersion */             \
     sizeof(MemfsHandle),           /* szOsFile */             \
-    512,                           /* mxPathname */           \
+    MEMFS_MXPATHNAME,              /* mxPathname */           \
     0,                             /* pNext */                \
     NAME,                          /* zName */                \
     0,                             /* pAppData */             \
@@ -552,7 +609,7 @@ static int memfsCreateFile(
   const unsigned char *pData,
   int nData
 ){
-  char zFull[512];
+  char zFull[MEMFS_MXPATHNAME+MEMFS_MXSUFFIX];
   MemfsFile *p;
   int rc;
   if( !zName || nData<0 ) return SQLITE_MISUSE;

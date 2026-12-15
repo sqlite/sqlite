@@ -998,6 +998,8 @@ proc sqlite-handle-tempstore {} {
 #
 # - EMCC_WRAPPER = "" or top-srcdir/tool/emcc.sh
 # - BIN_WASM_OPT = "" or path to wasm-opt
+# - BIN_WASM_CLANG = "" or path to the SDK's clang, which ext/wasm
+#   uses to build without Emscripten
 # - BIN_WASM_STRIP = "" or path to wasm-strip
 #
 # Noting that:
@@ -1016,6 +1018,7 @@ proc sqlite-handle-emsdk {} {
   define EMCC_WRAPPER ""
   define BIN_WASM_STRIP ""
   define BIN_WASM_OPT ""
+  define BIN_WASM_CLANG ""
   set srcdir $::autosetup(srcdir)
   if {$srcdir ne $::autosetup(builddir)} {
     # The EMSDK pieces require writing to the original source tree
@@ -1039,6 +1042,11 @@ proc sqlite-handle-emsdk {} {
     } else {
       # Maybe there's a copy in the path?
       proj-bin-define wasm-opt BIN_WASM_OPT
+    }
+    if {[file-isexec $emsdkHome/upstream/bin/clang]} {
+      # Only the SDK's clang is known to have the WASM target and
+      # wasm-ld alongside it.
+      define BIN_WASM_CLANG $emsdkHome/upstream/bin/clang
     }
     proj-dot-ins-append $emccSh.in $emccSh {
       catch {exec chmod u+x $dotInsOut}

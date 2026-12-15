@@ -1459,14 +1459,14 @@ const sqlite3ApiBootstrap = async function sqlite3ApiBootstrap(
      As of version 3.TBD.0, the canonical builds store such files in
      the "memfs" VFS, which is also registered under the names
      "unix", "unix-none", "unix-dotfile", and "unix-excl". memfs has
-     a flat namespace: a name with a directory part, e.g. "/a/b.db",
-     is simply a file with that name, and names which do not start
-     with "/" get one prepended, so "b.db" and "/b.db" are the same
-     file. Prior versions used Emscripten's POSIX I/O APIs and its
-     in-memory virtual filesystem, in which this routine does _not_
-     create intermediary directories if the filename has a directory
-     part. Custom builds which use os_unix.c (wasm.os-unix=1) still
-     behave that way.
+     no directories: a name with a directory part, e.g. "/a/b.db",
+     is simply a file with that name. Names are made absolute and
+     normalized, so "b.db", "/b.db", "./b.db", and "/a/../b.db" all
+     name the same file. Prior versions used Emscripten's POSIX I/O
+     APIs and its in-memory virtual filesystem, in which this routine
+     does _not_ create intermediary directories if the filename has a
+     directory part, and fails if they do not exist. Custom builds
+     which use os_unix.c (wasm.os-unix=1) still behave that way.
 
      The first argument must be either a JS string or WASM C-string
      holding the filename.

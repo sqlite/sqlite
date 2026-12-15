@@ -2,6 +2,7 @@
 **
 ** LICENSE for the sqlite3 WebAssembly/JavaScript APIs.
 **
+//#if emscripten
 ** This bundle (typically released as sqlite3.js or sqlite3.mjs)
 ** is an amalgamation of JavaScript source code from two projects:
 **
@@ -14,6 +15,12 @@
 ** 2) https://sqlite.org: all code and documentation labeled as being
 **    from this source are released under the same terms as the sqlite3
 **    C library:
+//#else
+** This bundle (typically released as sqlite3.js or sqlite3.mjs) and
+** its accompanying WebAssembly file are from https://sqlite.org.  All
+** code and documentation in them are released under the same terms
+** as the sqlite3 C library:
+//#/if
 **
 ** 2022-10-16
 **

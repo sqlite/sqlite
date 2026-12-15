@@ -27,6 +27,9 @@
 # Required tools beyond those needed for the canonical builds:
 #
 # - Emscripten SDK: https://emscripten.org/docs/getting_started/downloads.html
+#   By default the library is built with the SDK's clang and wasm-ld,
+#   without Emscripten itself. Pass toolchain=emcc to build it with
+#   Emscripten instead. fiddle is always built with Emscripten.
 #
 # - The bash shell
 #
@@ -56,7 +59,7 @@ dir.api = api
 dir.jacc = jaccwabyt
 dir.common = common
 dir.fiddle = fiddle
-dir.fiddle.debug = fiddle-debug
+dir.fiddle.debug = fiddle.debug
 dir.tool = $(dir.top)/tool
 # dir.dout = output dir for deliverables
 dir.dout = $(dir.wasm)/jswasm
@@ -711,7 +714,7 @@ emcc.MEMORY64 ?= --target=wasm64
 #
 
 #
-# emcc_opt = optimization-related flags. These are primarily used by
+# wasm.opt = optimization-related flags. These are primarily used by
 # the various oX targets. build times for -O levels higher than 0 are
 # painful at dev-time.
 #
@@ -723,17 +726,21 @@ emcc.MEMORY64 ?= --target=wasm64
 # Build time suffers greatly compared to -O0, which is why -O0 is the
 # default.
 #
+ifneq (,$(emcc_opt)$(emcc.INITIAL_MEMORY))
+  $(error emcc_opt and emcc.INITIAL_MEMORY were renamed to wasm.opt and \
+    wasm.INITIAL_MEMORY)
+endif
 ifeq (,$(filter $(OPTIMIZED_TARGETS),$(MAKECMDGOALS)))
-  emcc_opt ?= -O0
+  wasm.opt ?= -O0
 else
-  emcc_opt ?= -Oz
+  wasm.opt ?= -Oz
 endif
 
 #
-# When passing emcc_opt from the CLI, += and re-assignment have no
-# effect, so emcc_opt+=-g3 doesn't work. So...
+# When passing wasm.opt from the CLI, += and re-assignment have no
+# effect, so wasm.opt+=-g3 doesn't work. So...
 #
-emcc_opt_full = $(emcc_opt) -g3
+emcc.opt.full = $(wasm.opt) -g3
 # ^^^ ALWAYS use -g3. See below for why.
 #
 # ^^^ -flto improves runtime speed at -O0 considerably but doubles
@@ -762,6 +769,93 @@ emcc_opt_full = $(emcc_opt) -g3
 #
 
 #
+# toolchain = the compiler which builds the library and speedtest1:
+#
+#  clang (the default) = plain clang and wasm-ld, with the minimal C
+#    runtime in $(dir.libc) and the JS module loader in
+#    $(dir.api)/loader-*.js in place of Emscripten's.
+#
+#  emcc = Emscripten.
+#
+# fiddle and the (unsupported) wasmfs build always use Emscripten
+# because they need its virtual filesystem.  Changing the toolchain
+# requires a clean rebuild.
+#
+toolchain ?= clang
+ifeq (,$(filter clang emcc,$(toolchain)))
+  $(error toolchain must be one of: clang emcc)
+endif
+dir.libc = libc
+ifeq (clang,$(toolchain))
+  ifeq (0,$(MAKING_CLEAN))
+    ifeq (,$(bin.clang))
+      $(error toolchain=clang requires bin.clang. Re-run the configure \
+        script or pass bin.clang=/path/to/emsdk/upstream/bin/clang)
+    endif
+    clang.version = $(shell $(bin.clang) --version | sed -n 1p)
+    $(info using $(clang.version))
+  endif
+  toolchain.label = Compiler: $(clang.version)
+  toolchain.D =
+else
+  toolchain.label = Emscripten SDK: $(emcc.version)
+  toolchain.D = -Demscripten
+endif
+
+#
+# clang.cflags = flags for compiling C to WASM with $(bin.clang). The
+# --target flag is added per build.
+#
+# Unlike emcc, clang does not minify exported names, so it does not
+# need -g3 to build with -Oz.
+#
+clang.cflags = -std=c99 -nostdlibinc -I$(dir.libc)/include
+clang.cflags += -I. -I$(dir $(sqlite3.c))
+clang.cflags += -mbulk-memory
+clang.cflags += $(wasm.opt)
+# clang.cflags.libc = extra flags for $(dir.libc)/*.c.
+clang.cflags.libc = -DNDEBUG
+# clang.libc.h = the headers of $(dir.libc).
+clang.libc.h = $(wildcard $(dir.libc)/include/*.h $(dir.libc)/include/sys/*.h)
+
+#
+# clang.ldflags = flags for linking a WASM file with $(bin.clang),
+# which runs wasm-ld. The --target, --initial-memory, and exports
+# flags are added per build.
+#
+# The stack goes first so that a stack overflow traps instead of
+# overwriting static data.
+#
+clang.ldflags = -nostdlib -Wl,--no-entry
+clang.ldflags += -Wl,--stack-first -Wl,-z,stack-size=524288
+clang.ldflags += -Wl,--export-table -Wl,--growable-table
+clang.ldflags += -Wl,--export=__wasm_call_ctors
+clang.ldflags.32 = -Wl,--max-memory=2147483648
+clang.ldflags.64 = -Wl,--max-memory=4294967296
+
+#
+# $(call b.clang.post-link,LOGTAG)
+#
+# Post-processes the WASM file $@ which was just linked by $(bin.clang):
+# runs it through $(bin.wasm-opt), unless building with -O0, then
+# strips it.  wasm-opt reads the enabled WASM features from the
+# target_features section which wasm-ld writes, so it must run before
+# wasm-strip.
+#
+define b.clang.post-link
+chmod -x $@; \
+opt='$(filter -O%,$(wasm.opt))'; \
+if [ -n "$(bin.wasm-opt)" ] && [ -n "$$opt" ] && [ x-O0 != "x$$opt" ]; then \
+  echo '$(logtag.$(1)) $(emo.wasm-opt) $(bin.wasm-opt) '"$$opt"; \
+  $(bin.wasm-opt) $$opt $@ -o $@.tmp && mv $@.tmp $@ || exit; \
+fi; \
+if [ -n "$(bin.wasm-strip)" ]; then \
+  echo '$(logtag.$(1)) $(emo.strip) wasm-strip'; \
+  $(bin.wasm-strip) $@ || exit; \
+fi
+endef
+
+#
 # EXPORTED_FUNCTIONS.* = files for use with Emscripten's
 # -sEXPORTED_FUNCTION flag.
 #
@@ -775,6 +869,17 @@ $(eval $(call b.c-pp.target,filter,\
   $(EXPORTED_FUNCTIONS.api.in),\
   $(EXPORTED_FUNCTIONS.api),\
   $(EXPORTED_FUNCTIONS.c-pp.flags)))
+
+#
+# EXPORTED_FUNCTIONS.*.ld = the EXPORTED_FUNCTIONS.* files converted
+# to wasm-ld flags, for use as a response file: "_X" becomes
+# "--export=X".
+#
+EXPORTED_FUNCTIONS.api.ld = $(EXPORTED_FUNCTIONS.api).ld
+$(EXPORTED_FUNCTIONS.api.ld): $(EXPORTED_FUNCTIONS.api)
+	@$(call b.echo,@,$(emo.disk)); \
+	sed -e 's/^_//' -e 's/^/--export=/' $< > $@
+CLEAN_FILES += $(EXPORTED_FUNCTIONS.api.ld)
 
 #
 # emcc flags for .c/.o/.wasm/.js.
@@ -858,18 +963,18 @@ emcc.jsflags += -sSTRICT_JS=0
 # we want to start off with some room to grow.
 #
 emcc.jsflags += -sALLOW_MEMORY_GROWTH
-emcc.INITIAL_MEMORY.128 = 134217728
-emcc.INITIAL_MEMORY.96  = 100663296
-emcc.INITIAL_MEMORY.64  = 67108864
-emcc.INITIAL_MEMORY.32  = 33554432
-emcc.INITIAL_MEMORY.16  = 16777216
-emcc.INITIAL_MEMORY.8   = 8388608
-emcc.INITIAL_MEMORY.4   = 4194304
-emcc.INITIAL_MEMORY    ?= 8
-ifeq (,$(emcc.INITIAL_MEMORY.$(emcc.INITIAL_MEMORY)))
-$(error emcc.INITIAL_MEMORY must be one of: 4, 8, 16, 32, 64, 96, 128 (megabytes))
+wasm.INITIAL_MEMORY.128 = 134217728
+wasm.INITIAL_MEMORY.96  = 100663296
+wasm.INITIAL_MEMORY.64  = 67108864
+wasm.INITIAL_MEMORY.32  = 33554432
+wasm.INITIAL_MEMORY.16  = 16777216
+wasm.INITIAL_MEMORY.8   = 8388608
+wasm.INITIAL_MEMORY.4   = 4194304
+wasm.INITIAL_MEMORY    ?= 8
+ifeq (,$(wasm.INITIAL_MEMORY.$(wasm.INITIAL_MEMORY)))
+$(error wasm.INITIAL_MEMORY must be one of: 4, 8, 16, 32, 64, 96, 128 (megabytes))
 endif
-emcc.jsflags += -sINITIAL_MEMORY=$(emcc.INITIAL_MEMORY.$(emcc.INITIAL_MEMORY))
+emcc.jsflags += -sINITIAL_MEMORY=$(wasm.INITIAL_MEMORY.$(wasm.INITIAL_MEMORY))
 #
 # /INITIAL_MEMORY
 #
@@ -981,19 +1086,32 @@ endef
 # Maintenance reminder: there are awk binaries out there which do not
 # support -e SCRIPT.
 #
+# $(sqlite3-license-version.emcc.js) is the same for builds which use
+# Emscripten regardless of $(toolchain), namely fiddle.
+#
+# $(call b.license-version,c-pp-flags,toolchain-label)
+#
+define b.license-version
+@$(call b.mkdir@); echo '$(logtag.@) $(emo.disk)'; { \
+	$(bin.c-pp) $(D.common) $(1) \
+		$(dir.api)/sqlite3-license-version-header.c-pp.js || exit $$?;  \
+	echo '/* @preserve'; \
+	echo '** This code was built from sqlite3 version...'; \
+	echo '**'; \
+	awk '/define SQLITE_VERSION/{$$1=""; print "**" $$0}' $(sqlite3.h); \
+	awk '/define SQLITE_SOURCE_ID/{$$1=""; print "**" $$0}' $(sqlite3.h); \
+	echo '**'; echo '** $(2)'; \
+	echo '*/'; \
+} > $@
+endef
 sqlite3-license-version.js = $(dir.tmp)/sqlite3-license-version.js
-$(sqlite3-license-version.js): $(bin.version-info) \
-  $(dir.api)/sqlite3-license-version-header.js $(MAKEFILE)
-	@$(call b.mkdir@); echo '$(logtag.@) $(emo.disk)'; { \
-		cat $(dir.api)/sqlite3-license-version-header.js || exit $$?;  \
-		echo '/* @preserve'; \
-		echo '** This code was built from sqlite3 version...'; \
-		echo '**'; \
-		awk '/define SQLITE_VERSION/{$$1=""; print "**" $$0}' $(sqlite3.h); \
-		awk '/define SQLITE_SOURCE_ID/{$$1=""; print "**" $$0}' $(sqlite3.h); \
-		echo '**'; echo '** Emscripten SDK: $(emcc.version)'; \
-		echo '*/'; \
-	} > $@
+sqlite3-license-version.emcc.js = $(dir.tmp)/sqlite3-license-version-emcc.js
+sqlite3-license-version.deps = $(bin.version-info) $(bin.c-pp) \
+  $(dir.api)/sqlite3-license-version-header.c-pp.js $(MAKEFILE)
+$(sqlite3-license-version.js): $(sqlite3-license-version.deps)
+	$(call b.license-version,$(toolchain.D),$(toolchain.label))
+$(sqlite3-license-version.emcc.js): $(sqlite3-license-version.deps)
+	$(call b.license-version,-Demscripten,Emscripten SDK: $(emcc.version))
 
 #
 # $(sqlite3-api-build-version.js) injects the build version info into
@@ -1130,12 +1248,12 @@ $(EXPORTED_FUNCTIONS.fiddle): $(EXPORTED_FUNCTIONS.api.in) \
 
 
 emcc.flags.fiddle = \
-  $(emcc.cflags) $(emcc_opt_full) \
+  $(emcc.cflags) $(emcc.opt.full) \
   --minify 0 \
   -sALLOW_TABLE_GROWTH \
   -sALLOW_MEMORY_GROWTH \
   -sASSERTIONS=$(emcc.assert) \
-  -sINITIAL_MEMORY=$(emcc.INITIAL_MEMORY.8) \
+  -sINITIAL_MEMORY=$(wasm.INITIAL_MEMORY.8) \
   -sABORTING_MALLOC \
   -sSTRICT_JS=0 \
   -sENVIRONMENT=web,worker \
@@ -1166,7 +1284,7 @@ clean-fiddle:
   $(dir.fiddle)/*.gz \
   $(dir.fiddle)/index.html \
   $(EXPORTED_FUNCTIONS.fiddle)
-	rm -fr $(dir.fiddle-debug)
+	rm -fr $(dir.fiddle.debug)
 distclean: distclean-fiddle
 distclean-fiddle:
 	rm -fr $(dir.fiddle)/jqterm
@@ -1337,11 +1455,11 @@ $(foreach B,$(b.names),$(eval post: $(post-js.$(B).js)))
 # emcc.speedtest1 = emcc flags used by the main build of speedtest1
 #
 # These flags get applied via $(bin.mkwb).
-emcc.speedtest1.common = $(emcc_opt_full)
+emcc.speedtest1.common = $(emcc.opt.full)
 emcc.speedtest1 = -I. -I$(dir $(sqlite3.canonical.c))
 emcc.speedtest1 += -sENVIRONMENT=web,worker
 emcc.speedtest1 += -sALLOW_MEMORY_GROWTH
-emcc.speedtest1 += -sINITIAL_MEMORY=$(emcc.INITIAL_MEMORY.32)
+emcc.speedtest1 += -sINITIAL_MEMORY=$(wasm.INITIAL_MEMORY.32)
 emcc.speedtest1.common += -sINVOKE_RUN=0
 emcc.speedtest1.common += --no-entry
 emcc.speedtest1.common += -sABORTING_MALLOC
@@ -1380,6 +1498,10 @@ speedtest1.exit-runtime1 = -sEXIT_RUNTIME=1
 $(EXPORTED_FUNCTIONS.speedtest1): $(EXPORTED_FUNCTIONS.api)
 	@$(call b.mkdir@); $(call b.echo,@,$(emo.disk)); \
 	{ echo _wasm_main; cat $(EXPORTED_FUNCTIONS.api); } 	> $@ || exit
+$(EXPORTED_FUNCTIONS.speedtest1).ld: $(EXPORTED_FUNCTIONS.speedtest1)
+	@$(call b.echo,@,$(emo.disk)); \
+	sed -e 's/^_//' -e 's/^/--export=/' $< > $@
+CLEAN_FILES += $(EXPORTED_FUNCTIONS.speedtest1).ld
 speedtest1: b-speedtest1
 st: speedtest1
 
@@ -1439,7 +1561,7 @@ define gen-tester1.js
 # $2 = suffix for tester1${2} JS
 # $3 = $(bin.c-pp) flags
 $(call b.c-pp.target,test,tester1.c-pp.js,tester1$(2),$(3))
-tester1$(2): $(sqlite3.ext.js) $(out.$(1).wasm)
+tester1$(2): $(sqlite3.ext.js) $(out.$(1).js) $(out.$(1).wasm)
 tester1-$(1): tester1$(2)
 tester1: tester1$(2)
 endef
@@ -1567,9 +1689,9 @@ $(out.fiddle.wasm): $(dir.fiddle)/index.html
 # painful, which is why -O0 is the default.
 #
 .PHONY: o0 o1 o2 o3 os oz
-emcc-opt-extra =
+wasm.opt.extra =
 #ifeq (1,$(wasm-bare-bones))
-#emcc-opt-extra += -flto
+#wasm.opt.extra += -flto
 # ^^^^ -flto can have a considerably performance boost at -O0 but
 # doubles the build time and seems to have negligible, if any, effect
 # on higher optimization levels.
@@ -1578,18 +1700,18 @@ emcc-opt-extra =
 # amount.
 #endif
 o0: clean
-	$(MAKE) -e "emcc_opt=-O0"
+	$(MAKE) -e "wasm.opt=-O0"
 o1: clean
-	$(MAKE) -e "emcc_opt=-O1 $(emcc-opt-extra)"
+	$(MAKE) -e "wasm.opt=-O1 $(wasm.opt.extra)"
 o2: clean
-	$(MAKE) -e "emcc_opt=-O2 $(emcc-opt-extra)"
+	$(MAKE) -e "wasm.opt=-O2 $(wasm.opt.extra)"
 o3: clean
-	$(MAKE) -e "emcc_opt=-O3 $(emcc-opt-extra)"
+	$(MAKE) -e "wasm.opt=-O3 $(wasm.opt.extra)"
 os: clean
 	@echo "$(emo.fire)WARNING$(emo.fire): -Os can result in a build with mysteriously missing pieces!"
-	$(MAKE) -e "emcc_opt=-Os $(emcc-opt-extra)"
+	$(MAKE) -e "wasm.opt=-Os $(wasm.opt.extra)"
 oz: clean
-	$(MAKE) -e "emcc_opt=-Oz $(emcc-opt-extra)"
+	$(MAKE) -e "wasm.opt=-Oz $(wasm.opt.extra)"
 
 #
 # Push files to the public wasm-testing.sqlite.org server.
@@ -1620,7 +1742,7 @@ push-testing:
 # build everything needed by push-testing with -Oz
 #
 .PHONY: for-testing
-for-testing: emcc_opt=-Oz
+for-testing: wasm.opt=-Oz
 for-testing: loud=1
 for-testing.deps = \
   tester1 demos \
@@ -1740,7 +1862,7 @@ sqlite3-node.mjs \
 npm: $(sqlite3.canonical.c)
 	@echo "$(emo.cleanup) Forcing a clean rebuild to ensure consistent optimization flags."
 	$(MAKE) clean
-	$(MAKE) -e "emcc_opt=-Oz $(emcc-opt-extra)" "omit-api=$(omit-api)" $(npm_files)
+	$(MAKE) -e "wasm.opt=-Oz $(wasm.opt.extra)" "omit-api=$(omit-api)" $(npm_files)
 	rm -f $(npm.bundle.zip); zip -r $(npm.bundle.zip) $(npm_files)
 	unzip -l $(npm.bundle.zip)
 

@@ -3309,6 +3309,27 @@ T.g('"memfs" VFS',
       unlink(fn);
     }
   })
+  .t('Names are normalized', function(sqlite3){
+    const unlink = (f)=>sqlite3.util.sqlite3__wasm_vfs_unlink(0, f);
+    /* "/memfs-3" does not need to exist as a directory. */
+    const fn = '/memfs-3/x.db';
+    unlink(fn);
+    let db = new sqlite3.oo1.DB('memfs-3//./y/../x.db', 'c');
+    try{
+      db.exec("create table t(a); insert into t values(1)");
+      T.assert(fn === capi.sqlite3_db_filename(db, 'main'));
+      db.close();
+      db = new sqlite3.oo1.DB('/../memfs-3/x.db', 'r');
+      T.assert(1 === db.selectValue("select count(*) from t"));
+      db.close();
+      db = null;
+      T.assert(0 === unlink('./memfs-3/x.db'))
+        .assert(0 !== unlink(fn), "Expecting SQLITE_IOERR_DELETE_NOENT");
+    }finally{
+      if( db ) db.close();
+      unlink(fn);
+    }
+  })
 ;/* end of memfs VFS checks */
 
 ////////////////////////////////////////////////////////////////////////
