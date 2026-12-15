@@ -177,7 +177,9 @@ int sqlite3ExprDataType(const Expr *pExpr){
 */
 int sqlite3ExprTextMayBeNumeric(const Expr *pExpr){
   if( sqlite3ExprDataType(pExpr) & 0x01 ) return 1;
-  pExpr = sqlite3ExprSkipCollate((Expr*)pExpr);
+  while( pExpr->op==TK_COLLATE || pExpr->op==TK_IF_NULL_ROW ){
+    pExpr = pExpr->pLeft;
+  }
   if( pExpr->op==TK_COLUMN ){
     assert( ExprUseYTab(pExpr) && pExpr->y.pTab!=0 );
     /* A rowid is numeric, so sqlite3ExprDataType() has already returned. */
@@ -4533,9 +4535,10 @@ static void sqlite3ExprCodeIN(
     */
     if( nVector==1 ){
       char aff = zAff[0];
-      if( aff>=SQLITE_AFF_TEXT && aff!=sqlite3ExprAffinity(pLeft) ){
-        /* The OP_Affinity below may change the value. In this case, create a
-        ** copy of rLhs to run OP_Affinity on, in case the original register
+      if( aff>=SQLITE_AFF_TEXT ){
+        /* The OP_Affinity below may change the value, even if pLeft has the
+        ** same affinity, as with the USING column of a FULL JOIN.  So run
+        ** OP_Affinity on a copy of rLhs, in case the original register
         ** is used again (e.g. if it is TK_AGG_COLUMN).  */
         int rTmp = sqlite3GetTempReg(pParse);
         sqlite3VdbeAddOp3(v, OP_Copy, rLhs, rTmp, 0);
