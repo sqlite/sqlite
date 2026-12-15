@@ -720,4 +720,33 @@ do_test 13.9 {
   set sqlite3_xferopt_count
 } 1
 
+# Bug 2026-12-15T07:13:48Z sqlite.org/bugs/info/9c3c1bf5e6bdd9e8
+#
+# The transfer optimization must not copy the PRIMARY KEY of a WITHOUT
+# ROWID table into an ordinary index, as the PRIMARY KEY might hold short
+# records left by ALTER TABLE ADD COLUMN.
+#
+reset_db
+do_execsql_test 14.1 {
+  CREATE TABLE src(a INT NOT NULL, PRIMARY KEY(a)) WITHOUT ROWID;
+  INSERT INTO src VALUES(100);
+  ALTER TABLE src ADD COLUMN b INT NOT NULL DEFAULT 99;
+  CREATE UNIQUE INDEX u ON src(b);
+  CREATE TABLE dst(
+    a INT NOT NULL,
+    b INT NOT NULL DEFAULT 99,
+    PRIMARY KEY(b) ON CONFLICT ABORT,
+    UNIQUE(a)
+  ) WITHOUT ROWID;
+}
+set sqlite3_xferopt_count 0
+do_execsql_test 14.2 {
+  INSERT INTO dst SELECT * FROM src;
+  SELECT * FROM dst WHERE a=100;
+  PRAGMA integrity_check;
+} {100 99 ok}
+do_test 14.3 {
+  set sqlite3_xferopt_count
+} 0
+
 finish_test

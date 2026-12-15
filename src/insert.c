@@ -3033,6 +3033,9 @@ static int xferCompatibleIndex(Index *pDest, Index *pSrc){
   if( pDest->onError!=pSrc->onError ){
     return 0;   /* Different conflict resolution strategies */
   }
+  if( IsPrimaryKeyIndex(pDest)!=IsPrimaryKeyIndex(pSrc) ){
+    return 0;
+  }
   for(i=0; i<pSrc->nColumn; i++){
     if( pSrc->aiColumn[i]!=pDest->aiColumn[i] ){
       return 0;   /* Different columns indexed */

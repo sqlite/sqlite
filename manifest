@@ -1,5 +1,5 @@
-C Cap\smisc7.test's\sopen\sfile\sdescriptors\sat\s5000.\sSome\smodern\ssystems\shave\sa\slimit\sof\s520k,\scausing\smisc7.test\sto\sotherwise\srun\sfor\shours\strying\sto\sexhaust\sthem\sall.
-D 2026-12-15T10:07:26.556
+C Fix\san\soverzealous\sXFER\soptimization.\n[bugs:/info/2026-12-15T07:13:48Z|Bug\s2026-12-15T07:13:48Z].
+D 2026-12-15T10:29:26.394
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -774,7 +774,7 @@ F src/hash.c 73934a7f7ab1cb110614a9388cb516893b0cf5b7b69e4fd1a0780ac4ce166be7
 F src/hash.h 46b92795a95bfefb210f52f0c316e9d7cdbcdd7e7fcfb0d8be796d3a5767cddf
 F src/hwtime.h 5cb15147c8583d0fc4748e1c12ea6f38c9deaeefa147a4d8d379fd9bc81fee9a
 F src/in-operator.md 10cd8f4bcd225a32518407c2fb2484089112fd71
-F src/insert.c fbc95cd8633765e38b4226e8ae8c3bdc68a2c7681bd1b5159a987d700a41233e
+F src/insert.c 3b7f8cc21e1ecf6d77417812bf5031b6c737001cfba7a359a185aeb335562754
 F src/json.c 78a2276fb74447fe3d571f76f07d9bdd3f9de9a5ac99ca9ecd4599565d10c68a
 F src/legacy.c d7874bc885906868cd51e6c2156698f2754f02d9eee1bae2d687323c3ca8e5aa
 F src/loadext.c d18bc3502dd6ae009766d177ca7c1fc90fe48225640011aaee282ee02bc9f03b
@@ -1414,7 +1414,7 @@ F test/init.test 15c823093fdabbf7b531fe22cf037134d09587a7
 F test/insert.test 97cfb30b83ca1622b9422a1e4c4831b4cb767cf5d654660945036d1e72067e70
 F test/insert2.test 4d14b8f1b810a41995f6286b64a6943215d52208
 F test/insert3.test 1b7db95a03ad9c5013fdf7d6722b6cd66ee55e30
-F test/insert4.test 6dfe29fc83d023a380052ad0937c474dd7592a29ee3495bfce7433d52700f835
+F test/insert4.test 398ce305a6a318c61f8cfc777f21fe153e0d15f011f6712983f0420ba7056a51
 F test/insert5.test 79f6b6efd0d3db5f4e3ff442300b7d9e7185adb345b29aacc3ea5a9c58ab9beb
 F test/insertfault.test ac63d14ea3b49c573673a572f4014b9117383a03e497c58f308b5c776e4a7f74
 F test/instr.test 67ba309e9697c24a304e98a7c8f372456177dd4e32237d2a305e1e05f7bb79c2
@@ -2332,8 +2332,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 82ccc85dd72325c2cf547df3cf9c1473421dbc1b47f2b087ca77a9f3ba7e0cf9
-R 79d3f0ccf636e4e5eac17b41b2ee73f0
-U stephan
-Z 7db205422397b012e345507c00b26274
+P 9180a36a7b6798ee9c0fe1646c1b2ec27dde59d1047cb82524b55f1b5c05d457
+R 56cb5fef7786a162e82d9db621c2259d
+U drh
+Z 24dd5e521c8dffdc8b2d87570581d17a
 # Remove this line to create a well-formed Fossil manifest.
