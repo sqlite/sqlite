@@ -2995,7 +2995,11 @@ static void fts5ApiCallback(
   iCsrId = sqlite3_value_int64(argv[0]);
 
   pCsr = fts5CursorFromCsrid(pAux->pGlobal, iCsrId);
-  if( pCsr==0 || (pCsr->ePlan==0 || pCsr->ePlan==FTS5_PLAN_SPECIAL) ){
+  if( pCsr==0 
+   || pCsr->ePlan==0 
+   || pCsr->ePlan==FTS5_PLAN_SPECIAL 
+   || CsrFlagTest(pCsr, FTS5CSR_EOF)
+  ){
     fts5ResultError(context, "no such cursor: %lld", iCsrId);
   }else{
     sqlite3_vtab *pTab = pCsr->base.pVtab;
