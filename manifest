@@ -1,5 +1,5 @@
-C Rework\sthe\ssymbol\sexport\smacro\sin\ssqlite3-wasm.c\sso\sthat\sthey\swork\swithout\sextra\sbuild\sflags\swith\swasm-ld.
-D 2026-12-14T22:59:21.681
+C Merge\sthe\smisc7.test\sfile\sdescriptor\slimit\sinto\sthis\sbranch.
+D 2026-12-15T10:22:43.239
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1552,7 +1552,7 @@ F test/misc3.test 252118219f59672835c93da66679500f251e474f43e6aaecdc59a0794bb9c6
 F test/misc4.test 10cd6addb2fa9093df4751a1b92b50440175dd5468a6ec84d0386e78f087db0e
 F test/misc5.test 0a5d7604e197f10ee471280bfcaaf8229f9d8e2eebfef2c8853222cbc1ea9cd5
 F test/misc6.test 953cc693924d88e6117aeba16f46f0bf5abede91
-F test/misc7.test 4be3797297148024ff0fec6d84ac9981975ac1f956ff007c15a41eb0f635ba0c
+F test/misc7.test 8ba10fb360710619acfc8f9f8e79766c6faab09a8f07e4be3ae3a888e3c04015
 F test/misc8.test a8849402b836a25cf4220a2a394f1087b68b7c9d620d4eeb02affb52c61fa448
 F test/misuse.test 859f37014d9824ca66bd90c36372c08c80c51c9593a7cfa8a31d4f92cd4d5b7f
 F test/mjournal.test 8d32cb4efedf986cba3f598d093a570bd326cf173b192c13e1104d4f61b76347
@@ -2334,8 +2334,9 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 1a02116d2a84798f65ca43f81d8cc8853152b8c9967bc5fac066c4426ae96a30
-R ace1686b13099d63b0a638430e007dbb
+P f85eb8c161f8f90cda2096f0fc99e52b2278672cef21b51fbd6f3e6d24daab97
+Q +9180a36a7b6798ee9c0fe1646c1b2ec27dde59d1047cb82524b55f1b5c05d457
+R b798074174b2c2b7bfc20a1af7bbde4d
 U stephan
-Z e1e06e23be12017dc72abcf281d90e10
+Z 12251fedb9dbf73a0e8c319458ff5b65
 # Remove this line to create a well-formed Fossil manifest.
