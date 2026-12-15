@@ -667,6 +667,9 @@
 #include <assert.h>
 #include <stddef.h>
 #include <ctype.h>
+#ifndef SQLITE_OMIT_FLOATING_POINT
+#include <math.h>
+#endif
 
 /*
 ** Use a macro to replace memcpy() if compiled with SQLITE_INLINE_MEMCPY.
@@ -702,6 +705,16 @@
 #ifndef SQLITE_BIG_DBL
 # define SQLITE_BIG_DBL (1e99)
 #endif
+
+/* The signbit() function is missing from older Microsoft compilers
+** See tag-20261215-01 */
+#if (defined(_MSC_VER) && _MSC_VER<1900) || SQLITE_TEST_BUILTIN_SIGNBIT
+# undef signbit
+# define signbit sqlite3Signbit
+  int sqlite3Signbit(double);
+#endif
+
+
 
 /*
 ** OMIT_TEMPDB is set to 1 if SQLITE_OMIT_TEMPDB is defined, or 0
