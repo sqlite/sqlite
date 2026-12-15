@@ -1449,3 +1449,21 @@ SELECT json_object('items', json_group_array(1));
 .testcase 3810
 SELECT json_object('items', json_group_array(1)), count(*) OVER ();
 .check '{"items":[1]}|1'
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-15T09:20:44Z sqlite.org/bugs/info/8f6f03901afb049c
+#
+# EXPLAIN of a PRAGMA on the TEMP schema fails with "SQL logic error"
+# if the TEMP database has not yet been opened.
+#
+.open :memory:
+.mode list
+.testcase 3900
+EXPLAIN PRAGMA temp.integrity_check;
+.check --glob '*Halt*'
+.testcase 3910
+EXPLAIN PRAGMA temp.page_size;
+.check --glob '*Halt*'
+.testcase 3920
+PRAGMA temp.integrity_check;
+.check ok

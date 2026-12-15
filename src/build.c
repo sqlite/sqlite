@@ -5483,7 +5483,7 @@ void sqlite3Savepoint(Parse *pParse, int op, Token *pName){
 */
 int sqlite3OpenTempDatabase(Parse *pParse){
   sqlite3 *db = pParse->db;
-  if( db->aDb[1].pBt==0 && !pParse->explain ){
+  if( db->aDb[1].pBt==0 ){
     int rc;
     Btree *pBt;
     static const int flags =
