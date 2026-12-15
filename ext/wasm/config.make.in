@@ -1,5 +1,5 @@
 # config.make.in gets filtered by the top-most configure script to
-# create config.make.
+# create config.make. Any of these may be empty except for bin.bash.
 bin.bash = @BIN_BASH@
 bin.emcc = @EMCC_WRAPPER@
 bin.wasm-strip = @BIN_WASM_STRIP@

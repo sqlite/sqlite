@@ -4,10 +4,28 @@ parts of the sqlite3 build.
 
 See also: [](./api/README.md)
 
-It requires [Emscripten][] and that the build environment be set up
-for emscripten. _Release_ builds also require [the wabt tools](#wabt)
-1.0.36 or higher, but dev builds do not. A mini-HOWTO for setting that
-up follows...
+It requires a copy of clang which can build WASM files. Both
+[Emscripten][] and the [WASI SDK][wasi-sdk] include one. Emscripten
+itself is needed only for building the fiddle application, which is
+skipped if Emscripten is not found. _Release_ builds also require a
+tool for stripping WASM files: either `wasm-strip`, from [the wabt
+tools](#wabt) 1.0.36 or higher, or the `llvm-strip` which both SDKs
+include.
+
+To build without Emscripten, tell the configure script which clang to
+use:
+
+```
+$ ./configure --with-wasm-clang=/opt/wasi-sdk/bin/clang
+```
+
+That flag affects only this directory. Contrast with
+`--with-wasi-sdk=/opt/wasi-sdk`, which uses that SDK for this
+directory and for the top-level library, and disables the native
+`sqlite3` shell and fiddle. `--with-wasm-clang` may be combined with
+`--with-emsdk`, in which case Emscripten is used only for fiddle.
+
+A mini-HOWTO for setting up Emscripten follows...
 
 First, install the Emscripten SDK, as documented
 [here](https://emscripten.org/docs/getting_started/downloads.html) and summarized
@@ -168,11 +186,12 @@ be tunneled using SSH.
 <a id="wabt"></a>
 # The wabt Tools
 
-_Release_ builds require the wabt tools:
+_Release_ builds prefer the wabt tools, and fall back to `llvm-strip`
+if `wasm-strip` is not found by the configure script:
 
 <https://github.com/WebAssembly/wabt>
 
-Specifically, we need `wasm-strip` so that the resulting WASM file is not
+Specifically, we use `wasm-strip` so that the resulting WASM file is not
 several megabytes.
 
 Pre-built binaries can be downloaded from:
@@ -188,3 +207,4 @@ As of 2025-10-14, versions 1.36.0 or higher are known to work and
 [SharedArrayBuffer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer
 [OPFS]: https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system
 [www-wasm]: https://sqlite.org/wasm
+[wasi-sdk]: https://github.com/WebAssembly/wasi-sdk

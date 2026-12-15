@@ -310,10 +310,10 @@ sqlite_cfg.h: $(AS_AUTO_DEF)
 EMCC_WRAPPER = @EMCC_WRAPPER@
 fiddle: sqlite3.c shell.c
 	@if [ x = "x$(EMCC_WRAPPER)" ]; then \
-		echo "Emscripten SDK not found by configure. Cannot build fiddle." 1&>2; \
+		echo "Emscripten SDK not found by configure. Cannot build fiddle." 1>&2; \
 		exit 1; \
 	fi
-	$(MAKE) -C ext/wasm fiddle emcc_opt=-Os
+	$(MAKE) -C ext/wasm fiddle wasm.opt=-Os
 
 #
 # Spell-checking for source comments

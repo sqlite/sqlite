@@ -1264,7 +1264,9 @@ static void mk_fiddle(void){
       pf("\t@$(call b.echo,%s,$(emo.done) done!)\n", zBuildName);
     }
 
-    pf("\n%s: $(out.%s.wasm)\n", isDebug ? "more" : "all", zBuildName);
+    /* Without emcc, build fiddle only if it is explicitly requested. */
+    pf("\nifeq (1,$(have.emcc))\n%s: $(out.%s.wasm)\nendif\n",
+       isDebug ? "more" : "all", zBuildName);
 
     /* Compress fiddle files. We handle each file separately, rather
        than compressing them in a loop in the previous target, to help
@@ -1281,7 +1283,7 @@ static void mk_fiddle(void){
     if( isDebug ){
       ps("fiddle-debug: fiddle.debug"); /* older name */
     }else{
-      ps("all: b-fiddle");
+      ps("ifeq (1,$(have.emcc))\nall: b-fiddle\nendif");
     }
     pf("# End %s" zBanner, zBuildName);
   }
