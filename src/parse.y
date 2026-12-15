@@ -1997,12 +1997,10 @@ wqlist(A) ::= wqlist(A) COMMA wqitem(X). {
 %type windowdefn_list {Window*}
 %destructor windowdefn_list {sqlite3WindowListDelete(pParse->db, $$);}
 windowdefn_list(A) ::= windowdefn(Z). {
-  sqlite3WindowChain(pParse, Z, 0);
   A = Z;
 }
 windowdefn_list(A) ::= windowdefn_list(Y) COMMA windowdefn(Z). {
   assert( Z!=0 );
-  sqlite3WindowChain(pParse, Z, Y);
   Z->pNextWin = Y;
   A = Z;
 }
