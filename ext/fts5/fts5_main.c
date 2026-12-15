@@ -648,6 +648,21 @@ static int fts5BestIndexMethod(sqlite3_vtab *pVTab, sqlite3_index_info *pInfo){
     return SQLITE_ERROR;
   }
 
+  /* If this is an external content table, prepare the content statement now,
+  ** if it is not already prepared. This ensures that recursively defined
+  ** content tables are detected here, before any statement is cached.  */
+  if( pConfig->eContent==FTS5_CONTENT_EXTERNAL ){
+    Fts5Storage *pStorage = ((Fts5FullTable*)pTab)->pStorage;
+    char **pzSaved = pConfig->pzErrmsg;
+    sqlite3_stmt *pStmt = 0;
+    int rc;
+    pConfig->pzErrmsg = &pTab->base.zErrMsg;
+    rc = sqlite3Fts5StorageStmt(pStorage, FTS5_STMT_LOOKUP, &pStmt, 0);
+    pConfig->pzErrmsg = pzSaved;
+    if( rc!=SQLITE_OK ) return rc;
+    sqlite3Fts5StorageStmtRelease(pStorage, FTS5_STMT_LOOKUP, pStmt);
+  }
+
   idxStr = (char*)sqlite3_malloc64((i64)pInfo->nConstraint * 8 + 1);
   if( idxStr==0 ) return SQLITE_NOMEM;
   pInfo->idxStr = idxStr;
@@ -1495,7 +1510,12 @@ static int fts5FilterMethod(
   int iIdxStr = 0;
   Fts5Expr *pExpr = 0;
 
-  assert( pConfig->bLock==0 );
+  if( pConfig->bLock ){
+    pTab->p.base.zErrMsg = sqlite3_mprintf(
+        "recursively defined fts5 content table"
+    );
+    return SQLITE_ERROR;
+  }
   rc = fts5CheckTokenizeError(pTab);
   if( rc!=SQLITE_OK ) return rc;
   if( pCsr->ePlan ){
@@ -2995,7 +3015,11 @@ static void fts5ApiCallback(
   iCsrId = sqlite3_value_int64(argv[0]);
 
   pCsr = fts5CursorFromCsrid(pAux->pGlobal, iCsrId);
-  if( pCsr==0 || (pCsr->ePlan==0 || pCsr->ePlan==FTS5_PLAN_SPECIAL) ){
+  if( pCsr==0 
+   || pCsr->ePlan==0 
+   || pCsr->ePlan==FTS5_PLAN_SPECIAL 
+   || CsrFlagTest(pCsr, FTS5CSR_EOF)
+  ){
     fts5ResultError(context, "no such cursor: %lld", iCsrId);
   }else{
     sqlite3_vtab *pTab = pCsr->base.pVtab;

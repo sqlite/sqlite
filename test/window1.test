@@ -824,6 +824,118 @@ foreach {tn sql error} {
   do_catchsql_test 18.2.$tn $sql [list 1 $error]
 }
 
+# The restrictions on window chaining also apply to properties that the
+# base window itself inherited from another window, and to frame
+# specifications that are explicit but identical to the default.
+#
+foreach {tn sql error} {
+  1 {
+    SELECT c, sum(d) OVER win3 FROM t1
+      WINDOW win1 AS (ORDER BY b),
+             win2 AS (win1),
+             win3 AS (win2 ORDER BY d)
+  } {cannot override ORDER BY clause of window: win2}
+
+  2 {
+    SELECT c, sum(d) OVER (win2 ORDER BY d) FROM t1
+      WINDOW win1 AS (ORDER BY b),
+             win2 AS (win1)
+  } {cannot override ORDER BY clause of window: win2}
+
+  3 {
+    SELECT c, sum(d) OVER win3 FROM t1
+      WINDOW win1 AS (ORDER BY b),
+             win2 AS (win1 ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING),
+             win3 AS (win2)
+  } {cannot override frame specification of window: win2}
+
+  4 {
+    SELECT c, sum(d) OVER (win2) FROM t1
+      WINDOW win1 AS (ORDER BY b),
+             win2 AS (win1 ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING)
+  } {cannot override frame specification of window: win2}
+
+  5 {
+    SELECT c, sum(d) OVER win2 FROM t1
+      WINDOW win1 AS (RANGE UNBOUNDED PRECEDING),
+             win2 AS (win1)
+  } {cannot override frame specification of window: win1}
+
+  6 {
+    SELECT c, sum(d) OVER (win1) FROM t1
+      WINDOW win1 AS (
+        RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW EXCLUDE NO OTHERS
+      )
+  } {cannot override frame specification of window: win1}
+} {
+  do_catchsql_test 18.2b.$tn $sql [list 1 $error]
+}
+
+do_execsql_test 18.2b.7 {
+  SELECT a, sum(d) OVER win3 FROM t1
+    WINDOW win1 AS (PARTITION BY b),
+           win2 AS (win1 ORDER BY a),
+           win3 AS (win2 ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)
+    ORDER BY a
+} {1 1 2 2 3 4 4 6 5 8 6 10}
+
+# The same restrictions apply if the base window is declared after the
+# window that uses it. Report sqlite.org/bugs/forumpost/40f9324f54.
+#
+foreach {tn sql error} {
+  1 {
+    SELECT c, sum(d) OVER win2 FROM t1
+      WINDOW win2 AS (win1 PARTITION BY d),
+             win1 AS ()
+  } {cannot override PARTITION clause of window: win1}
+
+  2 {
+    SELECT c, sum(d) OVER win2 FROM t1
+      WINDOW win2 AS (win1 ORDER BY d),
+             win1 AS (ORDER BY b)
+  } {cannot override ORDER BY clause of window: win1}
+
+  3 {
+    SELECT c, sum(d) OVER win2 FROM t1
+      WINDOW win2 AS (win1 ORDER BY b),
+             win1 AS (ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING)
+  } {cannot override frame specification of window: win1}
+
+  4 {
+    SELECT c, sum(d) OVER win2 FROM t1
+      WINDOW win2 AS (win1 ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING),
+             win1 AS (ROWS BETWEEN 2 PRECEDING AND 2 FOLLOWING)
+  } {cannot override frame specification of window: win1}
+
+  5 {
+    SELECT c, sum(d) OVER (win2 PARTITION BY d) FROM t1
+      WINDOW win2 AS (win1),
+             win1 AS ()
+  } {cannot override PARTITION clause of window: win2}
+
+  6 {
+    SELECT c, sum(d) OVER (win2 ORDER BY d) FROM t1
+      WINDOW win2 AS (win1),
+             win1 AS (ORDER BY b)
+  } {cannot override ORDER BY clause of window: win2}
+
+  7 {
+    SELECT c, sum(d) OVER (win2) FROM t1
+      WINDOW win2 AS (win1 ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING),
+             win1 AS (ORDER BY b)
+  } {cannot override frame specification of window: win2}
+} {
+  do_catchsql_test 18.2c.$tn $sql [list 1 $error]
+}
+
+do_execsql_test 18.2c.8 {
+  SELECT a, sum(d) OVER win3 FROM t1
+    WINDOW win3 AS (win2 ROWS BETWEEN 1 PRECEDING AND CURRENT ROW),
+           win2 AS (win1 ORDER BY a),
+           win1 AS (PARTITION BY b)
+    ORDER BY a
+} {1 1 2 2 3 4 4 6 5 8 6 10}
+
 do_execsql_test 18.3.1 {
   SELECT string_agg(c, '.') OVER (PARTITION BY b ORDER BY c)
   FROM t1
@@ -2499,7 +2611,7 @@ do_catchsql_test 82.3 {
 do_catchsql_test 82.4 {
   SELECT a, count(*) OVER w1 FROM t1
     WINDOW w1 AS (ORDER BY a), w2 AS (w9);
-} {1 {no such window: w9}}
+} {0 {1 1 2 2}}
 
 do_catchsql_test 82.5 {
   SELECT a, count(*) OVER w3 FROM t1
@@ -2509,7 +2621,7 @@ do_catchsql_test 82.5 {
 do_catchsql_test 82.6 {
   SELECT a, count(*) OVER w1 FROM t1
     WINDOW w1 AS (ORDER BY a), w2 AS (w3), w3 AS (w1);
-} {1 {no such window: w3}}
+} {0 {1 1 2 2}}
 
 do_execsql_test 82.7 {
   SELECT a, count(*) OVER w2 FROM t1

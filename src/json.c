@@ -2682,7 +2682,7 @@ static u32 jsonTranslateBlobToText(
             jsonAppendRawNZ(pOut, "\\u000b", 6);
             break;
           case 'x':
-            if( sz2<4 ){
+            if( sz2<4 || !jsonIs2Hex(&zIn[2]) ){
               pOut->eErr |= JSTRING_MALFORMED;
               sz2 = 2;
               break;
@@ -3152,6 +3152,10 @@ static u32 jsonUnescapeOneChar(const char *z, u32 n, u32 *piOut){
       if( n<4 ){
         *piOut = JSON_INVALID_CHAR;
         return n;
+      }
+      if( !jsonIs2Hex(&z[2]) ){
+        *piOut = JSON_INVALID_CHAR;
+        return 4;
       }
       *piOut = (jsonHexToInt(z[2])<<4) | jsonHexToInt(z[3]);
       return 4;

@@ -569,4 +569,41 @@ do_execsql_test 17.2.3 {
   ORDER BY rowid DESC;
 } {2 {[zz]} 1 {[g] b}}
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/85a5ac063a
+#
+# An auxiliary function invoked with the id of an "ORDER BY rank" cursor
+# that has already reached EOF, but has not yet been closed. This was
+# causing a use-after-free, as the cursor retained a pointer to the
+# position-list blob belonging to the last row visited.
+#
+# Cursor ids are allocated sequentially for each connection. So within each
+# iteration of the loop below, test case *.2 uses cursor 1 and the rank
+# cursor opened by test case *.3 is cursor 2.
+#
+#   18.1.*: Rank cursor still points to a valid row when highlight() is called.
+#   18.2.*: Rank cursor is at EOF when highlight() is called.
+#
+foreach {tn subquery res} {
+  1 { SELECT rowid FROM t1('alpha OR beta') ORDER BY rank LIMIT 1 }
+    {0 {1 15360}}
+  2 { SELECT sum(rowid) FROM (
+        SELECT rowid FROM t1('alpha OR beta') ORDER BY rank
+      ) 
+    }
+    {1 {no such cursor: 2}}
+} {
+  reset_db
+  do_execsql_test 18.$tn.1 {
+    CREATE VIRTUAL TABLE t1 USING fts5(x);
+    CREATE VIRTUAL TABLE t2 USING fts5(y);
+    INSERT INTO t1 VALUES(replace(hex(zeroblob(1024)), '00', 'alpha beta '));
+    INSERT INTO t2 VALUES(2);
+  }
+  do_execsql_test 18.$tn.2 { SELECT t1 FROM t1('alpha') } {1}
+  do_catchsql_test 18.$tn.3 "
+    SELECT ($subquery), (SELECT length(highlight(y, 0, '\[', '\]')) FROM t2)
+  " $res
+}
+
 finish_test

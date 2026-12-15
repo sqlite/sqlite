@@ -497,4 +497,123 @@ do_catchsql_test 11.8 {
   PRAGMA integrity_check;
 } {1 {content_rowid=... requires an external content table}}
 
+#---------------------------------------------------------------------------
+# Check that a recursively defined content table is detected when the 
+# query is prepared, even if the recursive part of the content view would 
+# not be evaluated.
+#
+# Table t1 uses view v1 for content, which queries t2. And t2 uses view v2,
+# which queries t1. But the recursion only occurs if stage.value=1.
+#
+foreach {tn orderby} {
+  1 "ORDER BY rank"
+  2 "ORDER BY +rank"
+} {
+  reset_db
+  do_execsql_test 12.$tn.1 {
+    CREATE TABLE stage(value);
+    INSERT INTO stage VALUES(0);
+
+    CREATE VIEW v2 AS
+      SELECT 10 AS id, CASE WHEN value=0 THEN 'beta' 
+                            ELSE (SELECT count(t1.rank) FROM t1) END AS body 
+      FROM stage;
+    CREATE VIEW v1 AS
+      SELECT column1 AS id, CASE WHEN value=1 AND column1=1 
+                                 THEN (SELECT t2.body FROM t2('beta')) 
+                                 ELSE 'alpha' END AS body
+      FROM (VALUES(1),(2),(3)), stage;
+
+    CREATE VIRTUAL TABLE t1 USING fts5(
+      body, content=v1, content_rowid=id, columnsize=0
+    );
+    CREATE VIRTUAL TABLE t2 USING fts5(body, content=v2, content_rowid=id);
+    INSERT INTO t1(rowid, body) VALUES(1, 'alpha'), (2, 'alpha'), (3, 'alpha');
+    INSERT INTO t2(rowid, body) VALUES(10, 'beta');
+  }
+
+  do_catchsql_test 12.$tn.2 {
+    SELECT body FROM t2('beta');
+  } {1 {recursively defined fts5 content table}}
+
+  do_execsql_test 12.$tn.3 {
+    UPDATE stage SET value=1;
+  }
+  do_catchsql_test 12.$tn.4 "
+    SELECT rowid FROM t1('alpha') $orderby
+  " {1 {recursively defined fts5 content table}}
+}
+
+#---------------------------------------------------------------------------
+# As above, but the content tables only become recursively defined after both
+# t1 and t2 have prepared and cached their content statements. In this case
+# the recursion is not detected until the query is run.
+#
+foreach {tn orderby err} {
+  1 "ORDER BY rank"  {SQL logic error}
+  2 "ORDER BY +rank" {recursively defined fts5 content table}
+} {
+  reset_db
+  do_execsql_test 13.$tn.1 {
+    CREATE TABLE stage(value);
+    INSERT INTO stage VALUES(0);
+
+    CREATE VIEW v2 AS SELECT 10 AS id, 'beta' AS body;
+    CREATE VIEW v1 AS
+      SELECT column1 AS id, CASE WHEN value=1 AND column1=1 
+                                 THEN (SELECT t2.body FROM t2('beta')) 
+                                 ELSE 'alpha' END AS body
+      FROM (VALUES(1),(2),(3)), stage;
+
+    CREATE VIRTUAL TABLE t1 USING fts5(
+      body, content=v1, content_rowid=id, columnsize=0
+    );
+    CREATE VIRTUAL TABLE t2 USING fts5(body, content=v2, content_rowid=id);
+    INSERT INTO t1(rowid, body) VALUES(1, 'alpha'), (2, 'alpha'), (3, 'alpha');
+    INSERT INTO t2(rowid, body) VALUES(10, 'beta');
+
+    SELECT body FROM t2('beta');
+    SELECT body FROM t1('alpha');
+  } {beta alpha alpha alpha}
+
+  do_execsql_test 13.$tn.2 {
+    DROP VIEW v2;
+    CREATE VIEW v2 AS
+      SELECT 10 AS id, CASE WHEN value=0 THEN 'beta' 
+                            ELSE (SELECT count(t1.rank) FROM t1) END AS body 
+      FROM stage;
+    SELECT body FROM t2('beta');
+    SELECT body FROM t1('alpha');
+    UPDATE stage SET value=1;
+  } {beta alpha alpha alpha}
+
+  do_catchsql_test 13.$tn.3 "
+    SELECT rowid FROM t1('alpha') $orderby
+  " [list 1 $err]
+
+  # The cached content statements of t1 and t2 now refer to each other. Drop 
+  # one of the tables so that the database handle can be closed.
+  do_execsql_test 13.$tn.4 {
+    DROP TABLE t1;
+  }
+}
+
+#---------------------------------------------------------------------------
+# Check that if the external content table is missing, an error is returned
+# even for queries that do not read from the content table.
+#
+reset_db
+do_execsql_test 14.1 {
+  CREATE VIRTUAL TABLE x1 USING fts5(a, content=nosuch);
+  INSERT INTO x1(rowid, a) VALUES(1, 'one');
+}
+do_catchsql_test 14.2 {
+  SELECT rowid FROM x1('one');
+} {1 {no such table: main.nosuch}}
+do_execsql_test 14.3 {
+  CREATE TABLE nosuch(a);
+  INSERT INTO nosuch VALUES('one');
+  SELECT rowid, a FROM x1('one');
+} {1 one}
+
 finish_test

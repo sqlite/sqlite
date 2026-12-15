@@ -1449,3 +1449,102 @@ SELECT json_object('items', json_group_array(1));
 .testcase 3810
 SELECT json_object('items', json_group_array(1)), count(*) OVER ();
 .check '{"items":[1]}|1'
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-15T09:20:44Z sqlite.org/bugs/info/8f6f03901afb049c
+#
+# EXPLAIN of a PRAGMA on the TEMP schema fails with "SQL logic error"
+# if the TEMP database has not yet been opened.
+#
+.open :memory:
+.mode list
+.testcase 3900
+EXPLAIN PRAGMA temp.integrity_check;
+.check --glob '*Halt*'
+.testcase 3910
+EXPLAIN PRAGMA temp.page_size;
+.check --glob '*Halt*'
+.testcase 3920
+PRAGMA temp.integrity_check;
+.check ok
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-15T07:15:02Z sqlite.org/bugs/info/dfd6518b362f45d6
+#
+# The USING column of a FULL JOIN might hold a value that does not have
+# the affinity of the column.  An IN operator with three or more values
+# on the right must still apply the comparison affinity to it.  Also,
+# a HAVING term on such a column, reached through a LEFT JOIN, must not
+# be moved into the WHERE clause.
+#
+.open :memory:
+.mode list
+CREATE TABLE t1(c TEXT);
+CREATE TABLE t2(c);
+INSERT INTO t2 VALUES(1);
+.testcase 4000
+SELECT c, count(*) FROM t1 FULL JOIN t2 USING(c) GROUP BY c
+HAVING c IN (1, 2, 3);
+.check 1|1
+.testcase 4010
+SELECT c, count(*) FROM t1 FULL JOIN t2 USING(c) GROUP BY c
+HAVING c IN ('1', '2', '3');
+.check 1|1
+.testcase 4020
+WITH cte AS MATERIALIZED (SELECT c FROM t1 FULL JOIN t2 USING(c))
+SELECT c, count(*) FROM cte GROUP BY c HAVING c IN (1, 2, 3);
+.check 1|1
+.testcase 4030
+SELECT c FROM t1 FULL JOIN t2 USING(c) WHERE c IN ('1', '2', '3');
+.check 1
+CREATE TABLE t4(c INT);
+CREATE TABLE t5(c TEXT);
+INSERT INTO t5 VALUES('1');
+.testcase 4040
+SELECT c, count(*) FROM t4 FULL JOIN t5 USING(c) GROUP BY c
+HAVING c IN ('1', '2', '3');
+.check 1|1
+.testcase 4050
+SELECT c FROM t4 FULL JOIN t5 USING(c) WHERE c IN (1, 2, 3);
+.check 1
+CREATE TABLE t6(c);
+CREATE TABLE t7(x);
+INSERT INTO t6 VALUES(1),(1.0);
+INSERT INTO t7 VALUES(1);
+.testcase 4060
+WITH cte AS MATERIALIZED (SELECT c FROM t1 FULL JOIN t6 USING(c))
+SELECT sub.c, count(*)
+  FROM t7 LEFT JOIN (SELECT c COLLATE BINARY AS c FROM cte) AS sub ON 1
+ GROUP BY sub.c
+HAVING sub.c='1';
+.check 1|2
+.testcase 4070
+WITH cte AS MATERIALIZED (SELECT c FROM t1 FULL JOIN t6 USING(c))
+SELECT sub.c, count(*)
+  FROM t7 LEFT JOIN (SELECT c AS c FROM cte) AS sub ON 1
+ GROUP BY sub.c
+HAVING sub.c='1';
+.check 1|2
+
+#-----------------------------------------------------------------------------
+# Window definitions that refer to each other in a cycle are an error.
+# 2026-12-15
+#
+.open :memory:
+.testcase 4100
+CREATE TEMP TABLE t1(a);
+INSERT INTO t1 VALUES(1),(2);
+.check
+.testcase 4101
+SELECT sum(a) OVER w1 FROM t1 WINDOW w1 AS (w2), w2 AS (w1);
+.check -glob "*rror near line *: recursive window chain*"
+.testcase 4110
+SELECT sum(a) OVER w1 FROM t1 WINDOW w1 AS (w1);
+.check -glob "*rror near line *: recursive window chain*"
+.testcase 4120
+SELECT sum(a) OVER (w1 ORDER BY a) FROM t1
+WINDOW w0 AS (), w1 AS (w2), w2 AS (w3), w3 AS (w1);
+.check -glob "*rror near line *: recursive window chain*"
+.testcase 4130
+SELECT sum(a) OVER w1 FROM t1 WINDOW w1 AS (w2), w2 AS (w3), w3 AS ();
+.check 3 3
