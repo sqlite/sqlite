@@ -532,13 +532,26 @@ ifeq (0,$(wasm.os-unix))
 endif
 
 #
-#SQLITE_OPT += -DSQLITE_DEBUG
-# Enabling SQLITE_DEBUG will break sqlite3_wasm_vfs_create_file()
-# (and thus sqlite3_js_vfs_create_file()). Those functions are
-# deprecated and alternatives are in place, but this crash behavior
-# can be used to find errant uses of sqlite3_js_vfs_create_file()
-# in client code.
+# wasm.debug=1 builds the library and speedtest1 with SQLITE_DEBUG,
+# which enables the core library's assert()s and debugging aids. A
+# failed assertion reports its location on the console and aborts.
+# Such builds are larger and much slower, and are not suitable for
+# distribution. Changing this requires a clean rebuild. fiddle has
+# its own debug build: fiddle.debug.
 #
+# In builds with wasm.os-unix=1, SQLITE_DEBUG breaks the deprecated
+# sqlite3_wasm_vfs_create_file() (and thus
+# sqlite3_js_vfs_create_file()) by triggering an assert() in
+# os_unix.c. That can be used to find errant uses of
+# sqlite3_js_vfs_create_file() in client code.
+#
+wasm.debug ?= 0
+ifeq (1,$(wasm.debug))
+  ifneq (,$(filter dist snapshot,$(MAKECMDGOALS)))
+    $(error wasm.debug=1 is not permitted for distribution builds)
+  endif
+  SQLITE_OPT += -DSQLITE_DEBUG
+endif
 # The following flags are hard-coded into sqlite3-wasm.c and cannot be
 # modified via the build process:
 #

@@ -1550,10 +1550,18 @@ SQLITE_WASM_EXPORT2(int,sqlite3__wasm_vfs_create_file,
     ** it in xUnlock(). If we don't do those here, we have to add code
     ** to the VFS to account check whether it was locked before
     ** xFileSize(), xTruncate(), and the like, and release the lock
-    ** only if it was unlocked when the op was started. */
-    rc = pIo->xLock(pFile, SQLITE_LOCK_EXCLUSIVE);
+    ** only if it was unlocked when the op was started.
+    **
+    ** Go through SHARED, as the core library does. Some VFSes, e.g.
+    ** memfs, keep count of their readers and writers, and those
+    ** counts go wrong if EXCLUSIVE is requested without SHARED. */
+    rc = pIo->xLock(pFile, SQLITE_LOCK_SHARED);
     RC;
     doUnlock = 0==rc;
+    if( 0==rc ){
+      rc = pIo->xLock(pFile, SQLITE_LOCK_EXCLUSIVE);
+      RC;
+    }
   }
   if( 0==rc ){
     rc = pIo->xTruncate(pFile, nData);

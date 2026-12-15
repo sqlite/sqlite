@@ -3309,6 +3309,27 @@ T.g('"memfs" VFS',
       unlink(fn);
     }
   })
+  .t('sqlite3_js_vfs_create_file() leaves locking intact',
+     function(sqlite3){
+    /* It used to request EXCLUSIVE without SHARED, which broke the
+       lock counts of memfs files. */
+    const fn = '/memfs-4.db';
+    const unlink = (f)=>sqlite3.util.sqlite3__wasm_vfs_unlink(0, f);
+    unlink(fn);
+    capi.sqlite3_js_vfs_create_file('memfs', fn, new Uint8Array(0));
+    const db1 = new sqlite3.oo1.DB(fn, 'w');
+    const db2 = new sqlite3.oo1.DB(fn, 'w');
+    try{
+      db1.exec("begin; select count(*) from sqlite_schema");
+      T.mustThrowMatching(()=>db2.exec("create table t(a)"),
+                          /SQLITE_BUSY/);
+      db1.exec("rollback");
+    }finally{
+      db2.close();
+      db1.close();
+      unlink(fn);
+    }
+  })
   .t('Names are normalized', function(sqlite3){
     const unlink = (f)=>sqlite3.util.sqlite3__wasm_vfs_unlink(0, f);
     /* "/memfs-3" does not need to exist as a directory. */
