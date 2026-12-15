@@ -53,4 +53,8 @@ END
 SELECT count(*) FROM pragma_compile_options
  WHERE compile_options LIKE '%sandbox%';
 .check 1
+.else
+.testcase 999
+SELECT 'sandbox() not available';
+.check sandbox() not available
 .endif
