@@ -12,6 +12,8 @@ tool for stripping WASM files: either `wasm-strip`, from [the wabt
 tools](#wabt) 1.0.36 or higher, or the `llvm-strip` which both SDKs
 include.
 
+Sidebar: this directory does not support out-of-tree builds.
+
 To build without Emscripten, tell the configure script which clang to
 use:
 
@@ -98,11 +100,11 @@ Or:
 ```
 $ make sqlite3.c shell.c; # needed in advance of...
 $ cd ext/wasm
-$ make
+$ make; # or make -j4
 ```
 
-Those will generate the a number of files required for a handful of
-test and demo applications which can be accessed via
+That generates the library and a number of files required for a
+handful of test and demo applications which can be accessed via
 `index.html`. WASM content cannot, due to XMLHttpRequest security
 limitations, be loaded if the containing HTML file is opened directly
 in the browser (i.e. if it is opened using a `file://` URL), so it
@@ -127,7 +129,9 @@ When serving this app via [althttpd][], it must be a version from
 which causes althttpd to emit two HTTP response headers which are
 required to enable JavaScript's `SharedArrayBuffer` and `Atomics`
 APIs. Those APIs are required in order to enable the [OPFS][]-related
-features in the apps which use them.
+features in the apps which use them. They are _not_ required to use
+the library as a whole but this directory's test suite need them in
+order to test the OPFS features.
 
 
 <a id="targets"></a>
@@ -141,7 +145,9 @@ features in the apps which use them.
   the target name. A clean rebuild is necessary for all components to
   get the desired optimization level.
 - dist  
-  Creates an optimized build and distribution zip file.
+  Creates an optimized build and distribution zip file. These are the
+  files which end up on [the main download
+  page](https://sqlite.org/download.html).
 - snapshot  
   Similar to `dist` but the resulting archive is clearly marked as a
   snapshot/prerelease build.
@@ -180,26 +186,43 @@ Targets intended only for use by the code maintainers:
   *  Local:  `ssh -L 8180:localhost:8080 remote`
   *  Local:  Point your web-browser at http://localhost:8180/index.html
 
+The core test suite can be run headlessly if Chromium and althttpd are
+in the path: `cd ext/wasm; ./tester1-headless.html`. That launches
+many parallel instances of Chromium and takes typically 10-20 seconds
+to run, but it runs the full core test suite across (as of this
+writing) 8 combinations of builds.
+
 In order to enable [SharedArrayBuffer][], the web-browser requires
 that the two extra Cross-Origin lines be present in HTTP reply headers
 and that the request must come from "localhost" (_or_ over an SSL
 connection).  Since the web-server is on a different machine from the
 web-broser, the localhost requirement means that the connection must
-be tunneled using SSH.
+be tunneled using SSH. The SAB support is only required by two of
+the three OPFS VFSes, not the library as a whole.
 
+
+<a id="libc"></a>
+# Minimal libc Included
+
+The directory `./libc` holds a bare-minimum libc implementation and
+stubs in order to be able to build this package without Emscripten.
+If the C code ever requires libc APIs beyond those it uses today,
+`./libc` needs counterpart entries before non-Emscripten builds will
+work. (Interestingly, builds are smaller with this libc.)
 
 <a id="wabt"></a>
 # The wabt Tools
+
+**`make dist` fails loudly if no binary-stripping option is found** so
+that we do not inadvertently release 2mb WASM files.
 
 _Release_ builds prefer the wabt tools, and fall back to `llvm-strip`
 if `wasm-strip` is not found by the configure script:
 
 <https://github.com/WebAssembly/wabt>
 
-Specifically, we use `wasm-strip` so that the resulting WASM file is not
-several megabytes.
-
-Pre-built binaries can be downloaded from:
+Specifically, we use `wasm-strip` so that the resulting WASM file is
+not several megabytes.  Pre-built binaries can be downloaded from:
 
 <https://github.com/WebAssembly/wabt/releases>
 

@@ -30,11 +30,23 @@
   The resulting function resolves to the Module object, which
   extern-post-js.c-pp.js then hands to Module.runSQLite3PostLoadInit().
 */
-var sqlite3InitModule = (()=>{
+var sqlite3InitModule =
+    /* ^^^ FIXME (related to notes below): this currently breaks if
+       we use 'let' or 'const'. */
+    (function
+     /* TODO: remove the reassignment of sqlite3InitModule done in a
+        later step and give this function a local name. The current
+        structure is a limitation inherited from
+
+        https://github.com/emscripten-core/emscripten/issues/18071
+
+        which we can work around now that we can name this function.
+        Doing so right now breaks the build, though */
+     /*sqlite3InitModule*/(){
 //#if not target:es6-module
   /* document.currentScript is only set while the script is first
      being evaluated, so capture it now. */
-  var _scriptName = globalThis.document?.currentScript?.src;
+  let _scriptName = globalThis.document?.currentScript?.src;
 //#/if
-  return async function(moduleArg = {}){
-    var Module = moduleArg;
+  return async function(moduleArg = Object.create(null)){
+    const Module = moduleArg;

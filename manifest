@@ -1,5 +1,5 @@
-C Add\sa\sscript\swhich\stests\sthe\swasm\sallocator\susing\sthe\score\stcl\stest\ssuite.
-D 2026-12-16T01:00:02.107
+C Remove\sthe\s'loading\smodule'\sbanners\sfrom\ssome\stest\spages\sbecause\sthey\sdon't\sknow\show\sto\sdisappear\swithout\sEmscripten.\sMinor\stweaks\sto\sthe\snew\sloader\sfamily\sof\sJS\scode,\sworking\stowards\sremoving\sthat\sfinal\sannoying\s'var'\ssymbol\s(which\sis\snot\squite\sstraightforward).\sDoc\supdates.
+D 2026-12-16T16:40:58.178
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -654,9 +654,9 @@ F ext/vec1/tool/vec1bench.tcl a117caee3cb99712f0477fe2fa85c94c260866951d3a9d667b
 F ext/vec1/tool/vec1bench_addcols.tcl 8c509253d07b179928f2ee32e3591a2c70d13c914217e1328c01afa148717051
 F ext/vec1/tool/vec1bench_vibe2db.py 84ddb0236bc3d02a0393abce41986a1b7dad7f0d83884576f8318c2883e3aed3
 F ext/vec1/vec1.c d1e7b960d9d7754bb301ead08faeb83c82865a7921a0ebb95c6d4dc90a9cfbff
-F ext/wasm/GNUmakefile a3d3c667610515ac31616bbbf9883c2e748f9f317c4802a5ad547f34294053c7
+F ext/wasm/GNUmakefile f3bf4e2e02d9ff4898f4cf773e0add4593ad255f96d0ece18900d392f9bffe31
 F ext/wasm/README-dist.txt f01081a850ce38a56706af6b481e3a7878e24e42b314cfcd4b129f0f8427066a
-F ext/wasm/README.md 8afc133fd4685946e86c5496fe446b295090c212567225735958e2b4d243a259
+F ext/wasm/README.md e95907a30c1750b3c56962a92d387c31840181046f17fc96c56cea6fa6692852
 F ext/wasm/SQLTester/GNUmakefile e0794f676d55819951bbfae45cc5e8d7818dc460492dc317ce7f0d2eca15caff
 F ext/wasm/SQLTester/SQLTester.mjs ee3869d7b4073504c519eb1ac73cbf10da2e98234ca4e7da8a99d88bc5ed56dc
 F ext/wasm/SQLTester/SQLTester.run.mjs 57f2adb33f43f2784abbf8026c1bfd049d8013af1998e7dcb8b50c89ffc332e0
@@ -666,9 +666,9 @@ F ext/wasm/api/EXPORTED_FUNCTIONS.c-pp 0b0eee602791286ab18e07eadd38a531389285681
 F ext/wasm/api/README.md 9ef12ed0ca5c3e731809f6b99308efc996ef46ece709e04348a1240d7aa59072
 F ext/wasm/api/extern-post-js.c-pp.js 75a1e03e754a4ab03eaeb211f85b11a43ef23dc6d72a23ebb65b34657c02eb2e
 F ext/wasm/api/extern-pre-js.js cc61c09c7a24a07dbecb4c352453c3985170cec12b4e7e7e7a4d11d43c5c8f41
-F ext/wasm/api/loader-body.c-pp.js 807f94f853b2fea00e3ba26c597671ce2e8b057b1260a0ca88d90dffce111d0c
-F ext/wasm/api/loader-head.c-pp.js 6702fb751c041b3ceea2cf59bfbebfbdf461bc814a8ee7604d529c88d15c3f2b
-F ext/wasm/api/loader-tail.js d5efb3bbfb50c6eb8dd552aa109240b7cbf464f06d072bcbafaeb3c16bb939fb
+F ext/wasm/api/loader-body.c-pp.js 41530e5b00a179ebce19f0e32eaa237b7630c5f62448157d78ff5b6240b54b3f
+F ext/wasm/api/loader-head.c-pp.js fc7c9b006969f9ffc76f2d4b2d4c2f857f235ec41f58e77a17a18cb827f5a525
+F ext/wasm/api/loader-tail.c-pp.js d5efb3bbfb50c6eb8dd552aa109240b7cbf464f06d072bcbafaeb3c16bb939fb w ext/wasm/api/loader-tail.js
 F ext/wasm/api/opfs-common-inline.c-pp.js 1b515ea715e5d12f4abd2c80d9f9718c0a6ecbe1576017e2eb815689a9eba6d5
 F ext/wasm/api/opfs-common-shared.c-pp.js da5f7d4083ec20c28faa02d29228ed2a73a41da856006a414850abde7f93258b
 F ext/wasm/api/post-js-footer.js 066a29f612099413367bf9b098b747968e91abf66f033856b2dbdd943f383bb2
@@ -730,15 +730,15 @@ F ext/wasm/libc/wasm-libc.c af36d85a59f0d888a0ba5754a225b51e156b56552ff08cc530d6
 F ext/wasm/libc/wasm-stdio.c 0e5d7be667d4b1f262893157dab1f4fc8b3d797cefed726cb10f64ca319960c2
 F ext/wasm/libcmpp.c 6d6aa8ad0fea4a7e75d538f69c77ff491857f09f1801b5d0fe0d9c44a6e0bdac
 F ext/wasm/mkdist.sh 5d0e1db8c3777f497219c73ff16fc1db009448d8c64c1675f28f65d09986ae07 x
-F ext/wasm/mkwasmbuilds.c 6e1deb19cd582cf5afd0ddf0c06469b3de56734e006a06df16f819bb959686c0
+F ext/wasm/mkwasmbuilds.c c85b36a550393abe79707aa018637fa4bd0ad9f90e3d7d29cb1178be26f06740
 F ext/wasm/module-symbols.html 482af6937959c7099594a5b4e1e9aa8e807cdf7f67fa9a1ac41d6744b3342513
 F ext/wasm/scratchpad-wasmfs.html a3d7388f3c4b263676b58b526846e9d02dfcb4014ff29d3a5040935286af5b96
 F ext/wasm/scratchpad-wasmfs.mjs 66034b9256b218de59248aad796760a1584c1dd842231505895eff00dbd57c63
 F ext/wasm/speedtest1-wasmfs.html 0e9d335a9b5b5fafe6e1bc8dc0f0ca7e22e6eb916682a2d7c36218bb7d67379d
 F ext/wasm/speedtest1-wasmfs.mjs 60dd5842f6d2a70a6d0bef12633a11491bde6984aff75a37c2040980d8cbf36a
-F ext/wasm/speedtest1-worker.html 6b2c88c31153e8a36aafb7d014cc2ee18a89ce0f07724273912848d58ac5f132
+F ext/wasm/speedtest1-worker.html 6741e415fb96ce13805a396a05ff1d96c165a2d2e75577a7eb016642de6cb0c2
 F ext/wasm/speedtest1-worker.js 8acad67bfd6aeeb799bd5ae007ea32af85a082a287d8877c5a10adf4bd7efd89
-F ext/wasm/speedtest1.html f32c66997eb0b036c4546e6302cd0673157912661df0b290ab65816f713feac6
+F ext/wasm/speedtest1.html 4cbee723d8a527a5c007d60c710cd0194f763dccee79dd286b856f8fb1a3cc9d
 F ext/wasm/split-speedtest1-script.sh a3e271938d4d14ee49105eb05567c6a69ba4c1f1293583ad5af0cd3a3779e205 x
 F ext/wasm/sql/000-mandelbrot.sql 775337a4b80938ac8146aedf88808282f04d02d983d82675bd63d9c2d97a15f0
 F ext/wasm/sql/001-sudoku.sql 35b7cb7239ba5d5f193bc05ec379bcf66891bce6f2a5b3879f2f78d0917299b5
@@ -2353,8 +2353,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 1fbe2ca27af61d2687c95ad3fac12317f06fae8a195a27693ee140feb2e41f52
-R 82bc3cd01c029ec3f1e0a6e3cfc07674
+P dbc72d806d04674efe1bfae212b44e9d480986feaf1d875a40f025b12c24e489
+R 798e95398603a1fcfeffa33069e86248
 U stephan
-Z eaf728fda43fe838801831bd72e6ec47
+Z 974397565ce593b497c903f974e91ef8
 # Remove this line to create a well-formed Fossil manifest.

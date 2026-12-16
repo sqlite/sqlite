@@ -17,9 +17,11 @@
 //#/if
     let wasmExports, wasmMemory;
     {
-      const toNum = (p)=>Number(p) /* p may be a BigInt in 64-bit builds */;
+      const toNum = Number /* argument may be a BigInt in 64-bit builds */;
       const heap8u = ()=>new Uint8Array(wasmMemory.buffer);
       const env = {
+        /** Impls for a number of C functions historically provided as
+            imports to the WASM file by Emscripten. */
         /* Milliseconds since the epoch, for time() and friends. */
         wasm_now_ms: ()=>Date.now(),
         /* Populate the struct tm at pTm for time t (seconds since the
@@ -85,15 +87,10 @@
         env['wasm_' + f] = Math[f];
       }
       const imports = {env};
-      const locate = (path)=>Module['locateFile']
-            ? Module['locateFile'](path, scriptDirectory)
-            : scriptDirectory + path;
       let instance;
       if( Module['instantiateWasm'] ){
         /* Same interface as Emscripten's Module.instantiateWasm():
-           instantiateWasm(imports, onSuccess(instance, module)).
-           pre-js.c-pp.js installs one of these and forwards to a
-           client-provided one if there is one. */
+           instantiateWasm(imports, onSuccess(instance, module)). */
         instance = await new Promise((resolve, reject)=>{
           try{
             const rv = Module['instantiateWasm'](imports, resolve);
@@ -108,6 +105,9 @@
         /* Bundlers look for this exact form, with a string literal. */
         const uri = new URL('<<<sqlite3.wasm>>>', import.meta.url).href;
 //#else
+        const locate = (path)=>Module['locateFile']
+              ? Module['locateFile'](path, scriptDirectory)
+              : scriptDirectory + path;
         const uri = locate('<<<sqlite3.wasm>>>');
 //#/if
 //#@ pop policy delimiter

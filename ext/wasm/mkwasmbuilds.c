@@ -937,8 +937,8 @@ static void emit_clang_build(char const *zBuildName, BuildDef const *pB,
 
   pf("out.%s.wasm = $(clang.%s.wasm.%d)\n", zBuildName,
      (F_SPEEDTEST1 & pB->flags) ? "speedtest1" : "lib", nBits);
-  for( i = 0; i < 2; ++i ){
-    char const * const zPart = i ? "body" : "head";
+  for( i = 0; i < 3; ++i ){
+    char const * const zPart = (i ? (i==1 ? "body" : "tail") : "head");
     pf("loader-%s.%s.js = $(dir.tmp)/loader-%s.%s.js\n",
        zPart, zBuildName, zPart, zBuildName);
     pf("$(eval $(call b.c-pp.target,%s,"
@@ -956,8 +956,9 @@ static void emit_clang_build(char const *zBuildName, BuildDef const *pB,
   }
   pf("$(out.%s.js): $(MAKEFILE_LIST) $(bin.mkwb) $(dir.dout)/%s.wasm"
      " $(pre-post.%s.deps) $(loader-head.%s.js) $(loader-body.%s.js)"
-     " $(dir.api)/loader-tail.js\n",
-     zBuildName, zDotWasm, zBuildName, zBuildName, zBuildName);
+     " $(loader-tail.%s.js)\n",
+     zBuildName, zDotWasm, zBuildName, zBuildName, zBuildName,
+     zBuildName);
   emit_compile_start(zBuildName);
   if( F_UNSUPPORTED & pB->flags ){
     pf("\t@echo '$(logtag.%s) $(label.unsupported-build)'\n",
@@ -965,9 +966,10 @@ static void emit_clang_build(char const *zBuildName, BuildDef const *pB,
   }
   pf("\t$(b.cmd@)cat $(sqlite3-license-version.js)"
      " $(loader-head.%s.js) $(pre-js.%s.js) $(loader-body.%s.js)"
-     " $(post-js.%s.js) $(dir.api)/loader-tail.js"
+     " $(post-js.%s.js) $(loader-tail.%s.js)"
      " $(extern-post-js.%s.js) > $@ || exit\n",
-     zBuildName, zBuildName, zBuildName, zBuildName, zBuildName);
+     zBuildName, zBuildName, zBuildName, zBuildName, zBuildName,
+     zBuildName);
   emit_importscripts_check(zBuildName);
   emit_base64_pass(zBuildName);
   if( CP_JS & pB->flags ){
