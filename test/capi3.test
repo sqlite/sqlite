@@ -155,6 +155,62 @@ ifcapable {utf16} {
     } SQLITE_OK
   }
 
+  # Bugs 2026-12-15T13:00:57Z, 2026-12-15T14:11:19Z, 2026-12-15T14:33:05Z
+  # The tail pointer from sqlite3_prepare16() must be correct even if the
+  # input begins with a byte-order mark or contains invalid surrogates.
+  # Arguments to capi3_u16 are text or integer UTF-16 code units.
+  #
+  proc capi3_u16 {args} {
+    if {$::tcl_platform(byteOrder) eq "littleEndian"} {
+      set f s
+    } else {
+      set f S
+    }
+    set r ""
+    foreach a $args {
+      if {[string is integer -strict $a]} {
+        append r [binary format $f $a]
+      } else {
+        append r [encoding convertto unicode $a]
+      }
+    }
+    return $r
+  }
+  proc capi3_tail16 {sql} {
+    set n [string length $sql]
+    set STMT [sqlite3_prepare16 $::DB $sql $n TAIL]
+    if {$STMT ne ""} {sqlite3_finalize $STMT}
+    expr {$n - [string length $TAIL]}
+  }
+  do_test capi3-2.10 {
+    capi3_tail16 [capi3_u16 0xFEFF "SELECT 1;SELECT 2;"]
+  } 20
+  do_test capi3-2.11 {
+    capi3_tail16 [capi3_u16 0xFEFF "SELECT 1"]
+  } 18
+  do_test capi3-2.12 {
+    capi3_tail16 [capi3_u16 "SELECT 'a" 0xD800 "b';SELECT 2;"]
+  } 26
+  do_test capi3-2.13 {
+    capi3_tail16 [capi3_u16 "SELECT 'a" 0xDC00 "b';SELECT 2;"]
+  } 26
+  do_test capi3-2.14 {
+    capi3_tail16 [capi3_u16 "SELECT 'a" 0xD800 "b" 0xD800 "c';SELECT 2;"]
+  } 30
+  do_test capi3-2.15 {
+    capi3_tail16 [capi3_u16 "SELECT '" 0xD83D 0xDE00 "';SELECT 2;"]
+  } 24
+  do_test capi3-2.16 {
+    capi3_tail16 [capi3_u16 "SELECT 1 --" 0xD800]
+  } 24
+  do_test capi3-2.17 {
+    sqlite3_limit db SQLITE_LIMIT_LENGTH 100
+    set sql [capi3_u16 "SELECT '[string repeat a 41]';"]
+    set rc [catch {sqlite3_prepare16 $DB $sql [string length $sql]}]
+    sqlite3_limit db SQLITE_LIMIT_LENGTH 1000000000
+    list $rc [sqlite3_errcode $DB] [sqlite3_errmsg $DB]
+  } {1 SQLITE_TOOBIG {statement too long}}
+
 } ;# endif utf16
 
 # rename sqlite3_open sqlite3_open_old

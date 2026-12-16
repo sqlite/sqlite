@@ -5520,9 +5520,9 @@ int sqlite3GetInt32(const char *, int*);
 int sqlite3GetUInt32(const char*, u32*);
 int sqlite3Atoi(const char*);
 #ifndef SQLITE_OMIT_UTF16
-int sqlite3Utf16ByteLen(const void *pData, int nByte, int nChar);
+int sqlite3Utf16ByteLen(const void *pData, int nByte, int nUtf8);
 #endif
-int sqlite3Utf8CharLen(const char *pData, int nByte);
+int sqlite3Utf8CharLen(const char *pData);
 u32 sqlite3Utf8Read(const u8**);
 int sqlite3Utf8ReadLimited(const u8*, int, u32*);
 LogEst sqlite3LogEst(u64);

@@ -1010,7 +1010,7 @@ static void likeFunc(
     */
     const unsigned char *zEsc = sqlite3_value_text(argv[2]);
     if( zEsc==0 ) return;
-    if( sqlite3Utf8CharLen((char*)zEsc, -1)!=1 ){
+    if( sqlite3Utf8CharLen((char*)zEsc)!=1 ){
       sqlite3_result_error(context,
           "ESCAPE expression must be a single character", -1);
       return;
