@@ -1231,7 +1231,7 @@ static int jsonBlobMakeEditable(JsonParse *pParse, u32 nExtra){
   if( pParse->oom ) return 0;
   if( pParse->nBlobAlloc>0 ) return 1;
   aOld = pParse->aBlob;
-  nSize = pParse->nBlob + nExtra;
+  nSize = (u64)pParse->nBlob + (u64)nExtra;
   pParse->aBlob = 0;
   if( jsonBlobExpand(pParse, nSize) ){
     return 0;
@@ -1548,7 +1548,7 @@ static u32 jsonbValidityCheck(
             if( x==JSONB_TEXTJ ) return j+1;
           }else if( NEVER(z[j]!='\\') || j+1>=k ){
             return j+1;
-          }else if( strchr("\"\\/bfnrt",z[j+1])!=0 ){
+          }else if( z[j+1]!=0 && strchr("\"\\/bfnrt",z[j+1])!=0 ){
             j++;
           }else if( z[j+1]=='u' ){
             if( j+5>=k ) return j+1;
@@ -3109,11 +3109,16 @@ static u32 jsonUnescapeOneChar(const char *z, u32 n, u32 *piOut){
         *piOut = JSON_INVALID_CHAR;
         return n;
       }
+      if( !jsonIs4Hex(&z[2]) ){
+        *piOut = JSON_INVALID_CHAR;
+        return 6;
+      }
       v = jsonHexToInt4(&z[2]);
       if( (v & 0xfc00)==0xd800
        && n>=12
        && z[6]=='\\'
        && z[7]=='u'
+       && jsonIs4Hex(&z[8])
        && ((vlo = jsonHexToInt4(&z[8]))&0xfc00)==0xdc00
       ){
         *piOut = ((v&0x3ff)<<10) + (vlo&0x3ff) + 0x10000;
@@ -4645,9 +4650,11 @@ static int jsonMergePatch(
     u32 szPatch;        /* Total size of the patch, header+payload */
     u32 szTarget;       /* Total size of the target, header+payload */
     n = jsonbPayloadSize(pPatch, iPatch, &sz);
+    if( NEVER(n==0) ) return JSON_MERGE_BADPATCH;
     szPatch = n+sz;
     sz = 0;
     n = jsonbPayloadSize(pTarget, iTarget, &sz);
+    if( NEVER(n==0) ) return JSON_MERGE_BADTARGET;
     szTarget = n+sz;
     jsonBlobEdit(pTarget, iTarget, szTarget, pPatch->aBlob+iPatch, szPatch);
     return pTarget->oom ? JSON_MERGE_OOM : JSON_MERGE_OK;  /* Line 03 */
