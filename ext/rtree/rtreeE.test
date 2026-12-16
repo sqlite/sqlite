@@ -139,5 +139,18 @@ do_execsql_test rtreeE-2.4 {
   SELECT id FROM rt2 WHERE id MATCH breadthfirstsearch(0,10000,0,10000) ORDER BY id
 } $ans
 
+#-------------------------------------------------------------------------
+# Check that sqlite3_result_value() does not preserve pointer values. 
+# Function test_eval() uses it to return the value computed by an SQL 
+# statement, then finalizes the statement. This invokes the destructor for
+# the pointer, so using the pointer after that is a use-after-free.
+#
+do_execsql_test rtreeE-3.1 {
+  SELECT count(*) FROM rt1 WHERE id MATCH Qcircle(0.0, 0.0, 50.0, 3);
+} {25}
+do_catchsql_test rtreeE-3.2 {
+  SELECT count(*) FROM rt1 
+  WHERE id MATCH test_eval('SELECT Qcircle(0.0, 0.0, 50.0, 3)');
+} {1 {SQL logic error}}
 
 finish_test
