@@ -616,4 +616,36 @@ do_execsql_test 14.3 {
   SELECT rowid, a FROM x1('one');
 } {1 one}
 
+#---------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/84df900bc8
+#
+# The first argument passed to highlight() within view v1 is b1.x, not b1. 
+# Cursors used to be identified by integer ids, and since b1.x contains 1,
+# this identified the outer cursor on table a1 - the one that is currently
+# running the query on v1. This was causing highlight() to reset the statement
+# that was executing it, leading to a use-after-free.
+#
+# Function once() returns true the first time it is called, and false 
+# thereafter.
+#
+reset_db
+set ::nOnce 0
+proc once {} { expr {[incr ::nOnce]==1} }
+db func once once
+do_execsql_test 15.1 {
+  PRAGMA trusted_schema = on;
+  CREATE VIRTUAL TABLE b1 USING fts5(x);
+  INSERT INTO b1 VALUES(1);
+  CREATE VIEW v1 AS
+    SELECT 1 AS id, 
+           CASE WHEN once() THEN highlight(b1.x, 0, printf('%04100d', x), ']')
+                ELSE 'alpha' END AS body
+    FROM b1;
+  CREATE VIRTUAL TABLE a1 USING fts5(body, content=v1, content_rowid=id);
+  INSERT INTO a1(rowid, body) VALUES(1, 'alpha');
+}
+do_catchsql_test 15.2 {
+  SELECT body FROM a1('alpha');
+} {1 {no such cursor}}
+
 finish_test

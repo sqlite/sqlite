@@ -821,7 +821,7 @@ do_execsql_test 6.1 {
   INSERT INTO t1(t1,rank) VALUES('secure-delete',1);
 }
 do_catchsql_test 6.2 {
-  UPDATE t1 SET content=randomblob(500) WHERE t1;
+  UPDATE t1 SET content=randomblob(500) WHERE t1 IS NULL;
 } {1 {fts5: corruption in table "t1"}}
 
 #-------------------------------------------------------------------------

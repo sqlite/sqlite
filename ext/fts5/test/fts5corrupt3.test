@@ -15521,7 +15521,7 @@ do_test 80.0 {
 
 do_catchsql_test 80.1 {
 SELECT snippet(rowid, -1, '.', '..', '[', '(]'),snippet(rowid, -1, '.', '.', '', '(]'), highlight(t1, 29, 1 , '') FROM t1('g+ h') WHERE rank MATCH 'bm25(1.0, 10)' ORDER BY NOT (SELECT 1 FROM t1('g+ æ') WHERE rank MATCH 'bm25(1.0, 10)' ORDER BY rank);
-} {1 {no such cursor: 2}}
+} {1 {no such cursor}}
 
 #-------------------------------------------------------------------------
 reset_db
