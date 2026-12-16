@@ -342,12 +342,14 @@ static int alsoAnInt(Mem *pRec, double rValue, i64 *piValue){
 ** looks like a number, convert it into a number.  If it does not
 ** look like a number, leave it alone.
 **
-** If the bTryForInt flag is true, then extra effort is made to give
+** If bTryForInt is non-zero, then extra effort is made to give
 ** an integer representation.  Strings that look like floating point
 ** values but which have no fractional component (example: '48.00')
-** will have a MEM_Int representation when bTryForInt is true.
+** will have a MEM_Int representation when bTryForInt is non-zero.
+** A non-zero bTryForInt is passed as the flags argument to
+** sqlite3VdbeIntegerAffinity() and should include INTAFF_FROMTEXT.
 **
-** If bTryForInt is false, then if the input string contains a decimal
+** If bTryForInt is zero, then if the input string contains a decimal
 ** point or exponential notation, the result is only MEM_Real, even
 ** if there is an exact integer representation of the quantity.
 */
@@ -363,7 +365,7 @@ static void applyNumericAffinity(Mem *pRec, int bTryForInt){
   }else{
     pRec->u.r = rValue;
     pRec->flags |= MEM_Real;
-    if( bTryForInt ) sqlite3VdbeIntegerAffinity(pRec, 1);
+    if( bTryForInt ) sqlite3VdbeIntegerAffinity(pRec, bTryForInt);
   }
   /* TEXT->NUMERIC is many->one.  Hence, it is important to invalidate the
   ** string representation after computing a numeric equivalent, because the
@@ -404,10 +406,14 @@ static void applyAffinity(
     assert( affinity==SQLITE_AFF_INTEGER || affinity==SQLITE_AFF_REAL
              || affinity==SQLITE_AFF_NUMERIC || affinity==SQLITE_AFF_FLEXNUM );
     if( (pRec->flags & MEM_Int)==0 ){ /*OPTIMIZATION-IF-FALSE*/
+      /* Only REAL affinity preserves the sign of -0.0 */
+      int eFlags = affinity==SQLITE_AFF_REAL ? INTAFF_KEEPNEGZERO : 0;
       if( (pRec->flags & (MEM_Real|MEM_IntReal))==0 ){
-        if( pRec->flags & MEM_Str ) applyNumericAffinity(pRec,1);
+        if( pRec->flags & MEM_Str ){
+          applyNumericAffinity(pRec, INTAFF_FROMTEXT|eFlags);
+        }
       }else if( affinity<=SQLITE_AFF_REAL ){
-        sqlite3VdbeIntegerAffinity(pRec, 0);
+        sqlite3VdbeIntegerAffinity(pRec, eFlags);
       }
     }
   }else if( affinity==SQLITE_AFF_TEXT ){
@@ -5733,7 +5739,7 @@ case OP_SeekRowid: {        /* jump0, in3, ncycle */
     ** parts of the prepared statement. */
     Mem x = pIn3[0];
     if( (x.flags & (MEM_Str|MEM_Int|MEM_Real|MEM_IntReal))==MEM_Str ){
-      applyNumericAffinity(&x, 1);
+      applyNumericAffinity(&x, INTAFF_FROMTEXT);
     }
     if( x.flags & MEM_Int ){
       iKey = x.u.i;
