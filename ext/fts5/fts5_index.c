@@ -2299,6 +2299,12 @@ static void fts5SegIterNext_None(
       int nTerm = 0;
       int nList;
       sqlite3Fts5HashScanNext(p->pHash);
+      /* Advancing the scan finalizes the size field of the position list
+      ** just stepped over (see sqlite3Fts5HashScanEntry()), so it can no
+      ** longer be appended to. Clear the bDelete flag here for the same
+      ** reason it is cleared in fts5SegIterHashInit(): to prevent a
+      ** subsequent write from appending to a finalized posting. */
+      p->bDelete = 0;
       sqlite3Fts5HashScanEntry(p->pHash, &zTerm, &nTerm, &pList, &nList);
       if( pList==0 ) goto next_none_eof;
       pIter->pLeaf->p = (u8*)pList;
@@ -2376,6 +2382,8 @@ static void fts5SegIterNext(
     assert( (pIter->flags & FTS5_SEGITER_ONETERM) || pbNewTerm );
     if( 0==(pIter->flags & FTS5_SEGITER_ONETERM) ){
       sqlite3Fts5HashScanNext(p->pHash);
+      /* See the comment on the same assignment in fts5SegIterNext_None(). */
+      p->bDelete = 0;
       sqlite3Fts5HashScanEntry(p->pHash, &zTerm, &nTerm, &pList, &nList);
     }
     if( pList==0 ){

@@ -189,8 +189,13 @@ int sqlite3Fts5PoslistNext64(
       iOff = ((i64)iVal) << 32;
       assert( iOff>=0 );
       fts5FastGetVarint32(a, i, iVal);
-      if( iVal<2 ){
-        /* This is a corrupt record. So stop parsing it here. */
+      if( iVal<2 || i>n ){
+        /* This is a corrupt record. The "iVal<2" case is a malformed
+        ** position. The "i>n" case is a column marker that is the last
+        ** thing in the position list, so that the two varints above were
+        ** read from the bytes that follow it (the next entry's rowid delta
+        ** and size, or buffer padding) instead of from this position list.
+        ** Either way, stop parsing the record here. */
         *piOff = -1;
         return 1;
       }
