@@ -949,7 +949,14 @@ int sqlite3Fts5ConfigSetValue(
     if( pgsz<32 || pgsz>FTS5_MAX_PAGE_SIZE ){
       bBadkey = 1;
     }else{
-      pConfig->pgsz = pgsz;
+      /* In practice, a leaf page may be larger than the configured maximum
+      ** size by up to 14 bytes - a rowid varint (9 bytes) followed by a
+      ** position-list size varint (5 bytes). Because the size of the leaf is
+      ** stored in an unsigned 16-bit field, the configured size must be
+      ** small enough that this cannot overflow. FTS5_DATA_PADDING is the
+      ** number of bytes by which leaf buffers are over-allocated to allow
+      ** for the same thing.  */
+      pConfig->pgsz = MIN(pgsz, (0xFFFF - FTS5_DATA_PADDING));
     }
   }
 
