@@ -1,5 +1,5 @@
-C Add\s--with-wasm-clang=/path/to/clang\sflag\sto\sdefine\san\salternate\sclang\swith\swhich\sto\sbuild\ssqlite3.wasm.\sThe\slibrary\sand\sspeedtest1\snow\sbuild\sand\srun\swith\sWASI-SDK\s(major\smilestone),\sbut\sfiddle\swill\scontinue\sto\srequire\sEmscripten\sbecause\sit\sspecifically\srequires\ssome\sEmscripten\sfunctionality.
-D 2026-12-15T23:27:01.010
+C Add\sa\sscript\swhich\stests\sthe\swasm\sallocator\susing\sthe\score\stcl\stest\ssuite.
+D 2026-12-16T01:00:02.107
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -654,9 +654,9 @@ F ext/vec1/tool/vec1bench.tcl a117caee3cb99712f0477fe2fa85c94c260866951d3a9d667b
 F ext/vec1/tool/vec1bench_addcols.tcl 8c509253d07b179928f2ee32e3591a2c70d13c914217e1328c01afa148717051
 F ext/vec1/tool/vec1bench_vibe2db.py 84ddb0236bc3d02a0393abce41986a1b7dad7f0d83884576f8318c2883e3aed3
 F ext/vec1/vec1.c d1e7b960d9d7754bb301ead08faeb83c82865a7921a0ebb95c6d4dc90a9cfbff
-F ext/wasm/GNUmakefile 3b0a38fc28ae452fbce3e49e9040f33f6dc011d40207487164b9b39a35b5570c
+F ext/wasm/GNUmakefile a3d3c667610515ac31616bbbf9883c2e748f9f317c4802a5ad547f34294053c7
 F ext/wasm/README-dist.txt f01081a850ce38a56706af6b481e3a7878e24e42b314cfcd4b129f0f8427066a
-F ext/wasm/README.md 820da4440cb15678c192b4887515728696cbf3d8c8d8a51f18e721f15da4bd16
+F ext/wasm/README.md 8afc133fd4685946e86c5496fe446b295090c212567225735958e2b4d243a259
 F ext/wasm/SQLTester/GNUmakefile e0794f676d55819951bbfae45cc5e8d7818dc460492dc317ce7f0d2eca15caff
 F ext/wasm/SQLTester/SQLTester.mjs ee3869d7b4073504c519eb1ac73cbf10da2e98234ca4e7da8a99d88bc5ed56dc
 F ext/wasm/SQLTester/SQLTester.run.mjs 57f2adb33f43f2784abbf8026c1bfd049d8013af1998e7dcb8b50c89ffc332e0
@@ -723,6 +723,8 @@ F ext/wasm/libc/include/sys/time.h d99a10f8fb085224994b1fb7c23749ffe0aa4db729648
 F ext/wasm/libc/include/sys/types.h 7ea163dab38dcb36f9607a906544ec62f0691a59ac6a8870ce50135652966fed
 F ext/wasm/libc/include/time.h 6609aa5e6ce777f045e60ef3d963ba5fe198e8c31759f348b36796f55296db44
 F ext/wasm/libc/include/unistd.h beff4ff3acf1dd5a3183e715293d7083cad7e7682cee590aa7a77f7058f7f2f5
+F ext/wasm/libc/test-alloc.c 344167df06bb515b9043011c19ef99cd63e88d2c3d6ddc587689b438ae895fcf
+F ext/wasm/libc/test-alloc.sh bcfebe7143e8da605e1dd41797512d1c493e470ddfc776b248737eccaa413da6 x
 F ext/wasm/libc/wasm-alloc.c 6263623e00db78d67a9a439eb41ec20ec7be064f6d5e7c1c9966b29d871f25ac
 F ext/wasm/libc/wasm-libc.c af36d85a59f0d888a0ba5754a225b51e156b56552ff08cc530d6e28e70089c77
 F ext/wasm/libc/wasm-stdio.c 0e5d7be667d4b1f262893157dab1f4fc8b3d797cefed726cb10f64ca319960c2
@@ -2351,8 +2353,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P ab863dd1ca389e3aa87685a923b2e0f1b7d4661a4c6ad22b7cca2277fc790137
-R 4608d62dfc7b32cc9017c955c7d93655
+P 1fbe2ca27af61d2687c95ad3fac12317f06fae8a195a27693ee140feb2e41f52
+R 82bc3cd01c029ec3f1e0a6e3cfc07674
 U stephan
-Z 3fae960bf304e5494e4a45e7c594713c
+Z eaf728fda43fe838801831bd72e6ec47
 # Remove this line to create a well-formed Fossil manifest.

@@ -1797,6 +1797,16 @@ for-testing.deps = \
   b-wasmfs
 for-testing: $(for-testing.deps)
 
+#
+# Run the project's native test suite using $(dir.libc)/wasm-alloc.c as
+# its memory allocator. test-alloc.args = arguments for
+# test/testrunner.tcl. See $(dir.libc)/test-alloc.sh for the details.
+#
+test-alloc.args ?= veryquick
+.PHONY: test-alloc
+test-alloc:
+	@$(bin.bash) $(dir.libc)/test-alloc.sh $(test-alloc.args)
+
 ########################################################################
 # If we find a copy of https://sqlite.org/wasm checked out, copy
 # certain files over to it, applying some automated edits...

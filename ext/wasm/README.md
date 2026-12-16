@@ -145,6 +145,11 @@ features in the apps which use them.
 - snapshot  
   Similar to `dist` but the resulting archive is clearly marked as a
   snapshot/prerelease build.
+- test-alloc  
+  Runs the project's native test suite, which requires Tcl, using this
+  build's `malloc()` implementation. Takes optional
+  `test-alloc.args="..."` to pass on to `test/testrunner.tcl`, e.g.
+  `full` (which takes hours). See `libc/test-alloc.sh`.
 
 
 Targets intended only for use by the code maintainers:
