@@ -333,4 +333,56 @@ if {$SQLITE_MAX_RECURSION>0} {
   } {v2}
 }
 
+#-------------------------------------------------------------------------
+# A statement fails and rolls back a transaction that created a virtual
+# table.  The xDisconnect method of that table writes to the database.
+# The write must not leave behind a transaction that nothing commits.
+#
+reset_db
+load_static_extension db vtablog
+do_execsql_test 8.1 {
+  CREATE TABLE t1(x);
+  CREATE TABLE t2(x UNIQUE);
+  INSERT INTO t2 VALUES(1);
+  BEGIN;
+  CREATE VIRTUAL TABLE v1 USING vtablog(
+    xDisconnect='INSERT INTO t1 VALUES(1)'
+  );
+}
+do_catchsql_test 8.2 {
+  INSERT OR ROLLBACK INTO t2 VALUES(1);
+} {1 {UNIQUE constraint failed: t2.x}}
+do_test 8.3 {
+  sqlite3 db2 test.db
+  set rc [catch {db2 eval {INSERT INTO t2 VALUES(2)}} msg]
+  db2 close
+  list $rc $msg
+} {0 {}}
+
+# As above, but xDisconnect writes to another virtual table.  That table
+# must see a complete transaction.
+reset_db
+load_static_extension db vtablog
+do_execsql_test 8.4 {
+  CREATE TEMP TABLE log(x);
+  CREATE VIRTUAL TABLE temp.v2 USING vtablog(
+    xBegin='INSERT INTO log VALUES($api)',
+    xSync='INSERT INTO log VALUES($api)',
+    xCommit='INSERT INTO log VALUES($api)'
+  );
+  CREATE TABLE t2(x UNIQUE);
+  INSERT INTO t2 VALUES(1);
+  DELETE FROM log;
+  BEGIN;
+  CREATE VIRTUAL TABLE v1 USING vtablog(
+    xDisconnect='INSERT INTO v2 VALUES(1,2)'
+  );
+}
+do_catchsql_test 8.5 {
+  INSERT OR ROLLBACK INTO t2 VALUES(1);
+} {1 {UNIQUE constraint failed: t2.x}}
+do_execsql_test 8.6 {
+  SELECT group_concat(x,',') FROM log;
+} {xBegin,xSync,xCommit}
+
 finish_test
