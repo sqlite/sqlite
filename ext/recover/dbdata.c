@@ -602,7 +602,7 @@ static int dbdataNext(sqlite3_vtab_cursor *pCursor){
         if( pCsr->bOnePage==0 && pCsr->iPgno>pCsr->szDb ) return SQLITE_OK;
         rc = dbdataLoadPage(pCsr, pCsr->iPgno, &pCsr->aPage, &pCsr->nPage);
         if( rc!=SQLITE_OK ) return rc;
-        if( pCsr->aPage && pCsr->nPage>=256 ) break;
+        if( pCsr->aPage && pCsr->nPage>=256 && pCsr->nPage<=65536 ) break;
         sqlite3_free(pCsr->aPage);
         pCsr->aPage = 0;
         if( pCsr->bOnePage ) return SQLITE_OK;
@@ -730,9 +730,13 @@ static int dbdataNext(sqlite3_vtab_cursor *pCursor){
                 int nOvfl = 0;
                 int nCopy;
                 rc = dbdataLoadPage(pCsr, pgnoOvfl, &aOvfl, &nOvfl);
-                assert( rc!=SQLITE_OK || aOvfl==0 || nOvfl==pCsr->nPage );
                 if( rc!=SQLITE_OK ) return rc;
-                if( aOvfl==0 ) break;
+                if( aOvfl==0 || nOvfl<U ){
+                  /* A page returned by a "()" function might be shorter
+                  ** than the b-tree page.  Treat it as missing. */
+                  sqlite3_free(aOvfl);
+                  break;
+                }
 
                 nCopy = U-4;
                 if( nCopy>nRem ) nCopy = nRem;

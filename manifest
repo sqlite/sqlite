@@ -1,5 +1,5 @@
-C Do\snot\slet\smemdbFetch()\sreturn\sa\spage\swhich\shas\sfewer\sthan\s256\sbytes\sof\scontent\sfollowing\sit,\sanalog\sto\sunixFetch()\sand\swinFetch(),\sto\savoid\sthat\sa\scorrupt\sfinal\spage\scan\scause\sa\sread\spast\sthe\send\sof\sa\sbuffer\spassed\sto\ssqlite3_deserialize().\sAddresses\s[bugs:af2938a8e080|anthropic-20261216\sbug\s20].
-D 2026-12-17T22:04:57.308
+C sqlite_dbdata\sextension:\sskip\soversized\spages\sand\streat\san\soverflow\spage\sthat\sis\sshorter\sthan\sthe\sb-tree\spage\sas\smissing,\sboth\scases\sreachable\sonly\sfrom\s"()"\spage\sfunctions.\sAddresses\s[bugs:af2938a8e080|anthropic-20261216\sbugs\s24\sand\s31].
+D 2026-12-17T23:01:43.652
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -484,7 +484,7 @@ F ext/rbu/rbuvacuum4.test ffccd22f67e2d0b380d2889685742159dfe0d19a3880ca3d2d1d69
 F ext/rbu/sqlite3rbu.c 4e5e41f6a8b8d8d19b7f8f37d275d00a0c7426b6b21c7b5d1d6f1f01be296a02
 F ext/rbu/sqlite3rbu.h e3a5bf21e09ca93ce4e8740e00d6a853e90a697968ec0ea98f40826938bdb68e
 F ext/rbu/test_rbu.c 8b6e64e486c28c41ef29f6f4ea6be7b3091958987812784904f5e903f6b56418
-F ext/recover/dbdata.c eea1ced904577c6ba6b070114c483b779dae9b842cc2f1828ac599624a719f5e
+F ext/recover/dbdata.c e3cca3ecbcd7445527e8b47bbaa8da8d6c15f43a2bb3421366af24b6088fb405
 F ext/recover/recover1.test fc311a335d6510a2e7ea6b24a4785354c01beac5db41d8a54005b8066b77736c
 F ext/recover/recover_common.tcl a61306c1eb45c0c3fc45652c35b2d4ec19729e340bdf65a272ce4c229cefd85a
 F ext/recover/recoverbuild.test c74170e0f7b02456af41838afeb5353fdb985a48cc2331d661bbabbca7c6b8e3
@@ -1131,7 +1131,7 @@ F test/date2.test 6344250abb5face9174778ec0a476e2baa97ad509df9eee81fbb1ec6933b71
 F test/date3.test a1b77abf05c6772fe5ca2337cac1398892f2a41e62bce7e6be0f4a08a0e64ae5
 F test/date4.test b5ad22baf7394e008ac59383840159daedd45be31dcf74a3b2450ec0e28955ce
 F test/date5.test 14ba189bc4d03efc371dd5302e035764f6633355a3e13acb4a45e7b33530231e
-F test/dbdata.test f4b3fe016293a0f0d0fddb85f776fad1e78c69105313cee57ff2a8000a8031c0
+F test/dbdata.test e7c97c82cd01e90c3e50b731d4fabff34da4a28269100fae176cf33eea50cc78
 F test/dbfuzz.c 687793b95adc63477fdc1ce935d73befb6ec01eb9eb18f56be7fb23acd056cde
 F test/dbfuzz001.test 34d72411704e1f40731a1818ff4ba42b43319e41fb59fd809aceb9c05ba8995b
 F test/dbfuzz2-seed1.db e6225c6f3d7b63f9c5b6867146a5f329d997ab105bee64644dc2b3a2f2aebaee
@@ -2336,8 +2336,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P b9ac96068116d97d2b19f3564465ee966efc291b335ae50d384e5ee92e503583
-R 46356ad892b53d4a726cc183cd88dd65
+P 3f0ab531636ad6199ff604d3dcfe14dabcfa1742cd3f45c249fe34af9adeee77
+R b47044cee03aaf081b5791d8320912c6
 U stephan
-Z 83082c1662712f641e5572f0b5ee7411
+Z 5af9016a647c507a91fa28ccec5eb6ef
 # Remove this line to create a well-formed Fossil manifest.
