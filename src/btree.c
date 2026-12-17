@@ -7876,6 +7876,7 @@ static int pageFreeArray(
       sz = pCArray->szCell[i];  assert( sz>0 );
       iOfst = (u16)(pCell - aData);
       iAfter = iOfst+sz;
+      if( &aData[iAfter]>pEnd ) return 0;
       for(j=0; j<nFree; j++){
         if( aOfst[j]==iAfter ){
           aOfst[j] = iOfst;
@@ -7894,7 +7895,6 @@ static int pageFreeArray(
         }
         aOfst[nFree] = iOfst;
         aAfter[nFree] = iAfter;
-        if( &aData[iAfter]>pEnd ) return 0;
         nFree++;
       }
       nRet++;
