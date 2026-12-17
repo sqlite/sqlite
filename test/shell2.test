@@ -486,6 +486,37 @@ foreach {tn hexdump expect} {
 }
 
 #-------------------------------------------------------------------------
+# The .dump and .schema commands must not output arbitrary text taken from
+# the sqlite_schema table when the database is read-only.
+#
+ifcapable trigger {
+  foreach {tn type sql res} {
+    1 'trigger' {.print INJECTED}                      1
+    2 'trigger' {SELECT 'INJECTED'}                    1
+    3 NULL      {.print INJECTED}                      1
+    4 'trigger' {CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT 1; END} 0
+  } {
+    forcedelete shell2.db
+    sqlite3 db2 shell2.db
+    sqlite3_db_config db2 DEFENSIVE 0
+    db2 eval {
+      CREATE TABLE t1(a);
+      CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT 1; END;
+      PRAGMA writable_schema=ON;
+    }
+    db2 eval "UPDATE sqlite_schema SET type=$type, sql=\$sql WHERE name='r1'"
+    db2 close
+    foreach cmd {.dump .schema} {
+      do_test shell2-2.100.$tn$cmd {
+        set x [lindex [catchcmd "-readonly shell2.db" $cmd] 1]
+        list [string match *INJECTED* $x] [string match *malformed* $x]
+      } [list 0 $res]
+    }
+  }
+  forcedelete shell2.db
+}
+
+#-------------------------------------------------------------------------
 # Bug 2026-12-06T23:08:09Z sqlite.org/bugs/forumpost/4eaf8f9b12
 #
 # The fsdir table must not be available in safe mode, even if the
