@@ -4015,6 +4015,7 @@ struct Parse {
   bft colNamesSet :1;  /* TRUE after OP_ColumnName has been issued to pVdbe */
   bft bHasWith :1;     /* True if statement contains WITH */
   bft okConstFactor:1; /* OK to factor out constants */
+  bft bClrSubtype :1;  /* Clear subtypes of new row values. See iSelfTab */
   bft checkSchema :1;  /* Causes schema cookie check after an error */
   bft usesAinc :1;     /* True if pAinc is valid */
   int nRangeReg;       /* Size of the temporary register block */

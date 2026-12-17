@@ -151,3 +151,78 @@ SELECT je.value, je.json FROM t1
   LEFT JOIN t2 ON t2.v=je.value AND concat(a,b,c,d,e)
   RIGHT JOIN t3 ON 1;
 .check 1|["1"]
+
+#-----------------------------------------------------------------------------
+# Bug sqlite.org/bugs/forumpost/b331dd6ded
+# 2026-12-17
+#
+# When a value with the JSON subtype is written to a table, the subtype must
+# not be visible to json_quote() when it is used in an index expression. The
+# subtype is not stored in the table, so the index would be inconsistent.
+#
+.open :memory:
+.testcase 300
+CREATE TABLE t1(c0);
+CREATE INDEX i1 ON t1(json_quote(c0));
+INSERT INTO t1 VALUES(json('[1]'));
+PRAGMA integrity_check;
+.check ok
+.testcase 310
+SELECT count(*) FROM t1 WHERE json_quote(c0) = '"[1]"';
+.check 1
+.testcase 320
+CREATE TABLE t2(c0);
+CREATE INDEX i2 ON t2(json_quote(c0));
+INSERT INTO t2 VALUES(1);
+UPDATE t2 SET c0 = json('[1]');
+PRAGMA integrity_check;
+.check ok
+
+# Same problem with partial indexes, CHECK constraints, generated columns,
+# nested expressions and WITHOUT ROWID tables.
+#
+.testcase 330
+CREATE TABLE t3(x);
+CREATE INDEX i3 ON t3(x) WHERE json_quote(x)='[1]';
+INSERT INTO t3 VALUES(json('[1]'));
+PRAGMA integrity_check(t3);
+.check ok
+.testcase 340
+CREATE TABLE t4(x, CHECK( json_quote(x)<>'[1]' ));
+INSERT INTO t4 VALUES(json('[1]'));
+SELECT count(*) FROM t4;
+.check 1
+.testcase 350
+CREATE TABLE t5(x, g AS (json_quote(x)) STORED);
+INSERT INTO t5 VALUES(json('[1]'));
+SELECT g=json_quote(x) FROM t5;
+.check 1
+.testcase 360
+CREATE TABLE t6(h AS (g) VIRTUAL, g AS (json(x)) STORED, x, y AS (x) VIRTUAL);
+CREATE INDEX i6 ON t6(json_quote(h), json_quote(g), json_quote(y));
+INSERT INTO t6 VALUES(json('[1]'));
+PRAGMA integrity_check(t6);
+.check ok
+.testcase 370
+CREATE TABLE t7(x, y);
+CREATE INDEX i7 ON t7(
+  json_array(coalesce(x,json(y)), CASE WHEN y THEN x ELSE +y END)
+);
+INSERT INTO t7 VALUES(json('[1]'), json('[2]')), (NULL, json('[2]')),
+                     (json('[3]'), 1);
+PRAGMA integrity_check(t7);
+.check ok
+.testcase 380
+CREATE TABLE t8(x PRIMARY KEY, y) WITHOUT ROWID;
+CREATE INDEX i8 ON t8(json_quote(x)) WHERE json_quote(y)<>'[2]';
+INSERT INTO t8 VALUES(json('[1]'), json('[2]'));
+REPLACE INTO t8 VALUES(json('[1]'), json('[2]'));
+UPDATE t8 SET y = json('[2]');
+PRAGMA integrity_check(t8);
+.check ok
+.testcase 390
+CREATE TABLE t9(x, g AS (json(x)) VIRTUAL);
+CREATE INDEX i9 ON t9(json_quote(g));
+INSERT INTO t9 VALUES('[1]');
+PRAGMA integrity_check(t9);
+.check ok
