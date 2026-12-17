@@ -511,4 +511,91 @@ Parse error near line 3: no such table: fsdir}}
   forcedelete safe1.db
 }
 
+#-------------------------------------------------------------------------
+# Safe mode must block unsafe functions even if they are invoked from a
+# CHECK constraint that the authorizer never sees.
+#
+do_test shell2-4.1 {
+  catchcmd "-safe :memory:" {CREATE TEMP TABLE t(a);
+ALTER TABLE t ADD COLUMN b CHECK(edit('x','true') NOT NULL);
+INSERT INTO t(a) VALUES(1);}
+} {1 {line 3: cannot use the edit() function in safe mode}}
+do_test shell2-4.2 {
+  catchcmd ":memory:" {CREATE TEMP TABLE t(a, CHECK(readfile('cmds.txt') NOT NULL));
+INSERT INTO t(a) VALUES(1);
+SELECT count(*) FROM t;
+.safe
+INSERT INTO t(a) VALUES(2);}
+} {1 {1
+Parse error near line 5: unknown function: readfile()
+  INSERT INTO t(a) VALUES(2);
+                          ^--- error here}}
+do_test shell2-4.3 {
+  catchcmd "-safe :memory:" {.dbconfig fts3_tokenizer on
+SELECT 1;}
+} {1 {line 1: cannot enable fts3_tokenizer in safe mode}}
+
+# The fts3_tokenizer() function accepts a pointer from a bound parameter even
+# if it is disabled, so safe mode must remove it.
+#
+ifcapable fts3 {
+  foreach {tn opt pre} {
+    4 "-safe :memory:" ""
+    5 ":memory:"       "SELECT 1;\n.safe\n"
+  } {
+    do_test shell2-4.$tn {
+      set x [catchcmd $opt "$pre.parameter init
+.parameter set \$p \"x'4141414141414141'\"
+CREATE TEMP TABLE t(a);
+ALTER TABLE t ADD COLUMN b CHECK(fts3_tokenizer('evil',a) NOT NULL);
+INSERT INTO t(a) VALUES(\$p);
+CREATE VIRTUAL TABLE temp.f USING fts3(a, tokenize=evil);
+SELECT 'survived';"]
+      list [string match {*unknown function: fts3_tokenizer()*} $x] \
+           [string match {*unknown tokenizer: evil*} $x] \
+           [string match {*survived*} $x]
+    } {1 1 1}
+  }
+}
+
+# The .nonce command suspends safe mode for a single command.  Nothing that
+# the one command does, including opening the database or failing, can cause
+# unsafe features to remain available afterwards.
+#
+ifcapable vtab {
+  do_test shell2-4.10 {
+    catchcmd "-safe -nonce N :memory:" {.nonce N
+SELECT readfile('cmds.txt') NOT NULL;
+SELECT name FROM fsdir('cmds.txt');}
+  } {1 {1
+Parse error near line 3: no such table: fsdir}}
+  do_test shell2-4.11 {
+    catchcmd "-safe -nonce N :memory:" {.nonce N
+.open :memory:
+SELECT name FROM fsdir('cmds.txt');}
+  } {1 {Parse error near line 3: no such table: fsdir}}
+}
+do_test shell2-4.12 {
+  catchcmd "-safe -nonce N :memory:" {.nonce N
+.save no/such/directory/x.db
+.shell echo hello}
+} {1 {Error: cannot open "no/such/directory/x.db"
+line 3: cannot run .shell in safe mode}}
+
+# A zipfile table that is connected prior to .safe is not usable afterwards.
+#
+ifcapable vtab {
+  if {[lindex [catchcmd ":memory:" {SELECT zipfile('a','b');}] 0]==0} {
+    forcedelete shell2.zip
+    do_test shell2-4.20 {
+      catchcmd ":memory:" {CREATE VIRTUAL TABLE temp.z USING zipfile('shell2.zip');
+.safe
+INSERT INTO z(name,data) VALUES('a','hello');}
+    } {1 {Parse error near line 3: no such module: zipfile}}
+    do_test shell2-4.21 {
+      file exists shell2.zip
+    } {0}
+  }
+}
+
 finish_test

@@ -2806,6 +2806,10 @@ static void editFunc(
   sqlite3_int64 x;
   unsigned char *p = 0;
 
+  /* The safe-mode authorizer never sees functions that are part of the
+  ** schema, such as in a CHECK constraint, so check again here. */
+  failIfSafeMode((ShellState*)sqlite3_user_data(context),
+                 "cannot use the edit() function in safe mode");
   if( argc==2 ){
     zEditor = (const char*)sqlite3_value_text(argv[1]);
   }else{
@@ -3230,6 +3234,61 @@ static int shellAuth(
   return rc;
 }
 #endif
+
+/*
+** Remove from all open database connections those features that can reach
+** outside of the database and that are not allowed in safe mode.  The
+** authorizer is not sufficient by itself, because it does not see functions
+** that are already part of the schema.
+**
+** Resetting the schema disconnects any virtual tables that are already
+** connected, so that they cannot be used now that their module is gone.
+*/
+static void removeUnsafeFeatures(ShellState *p){
+  int i;
+  /* Visit every slot of p->aAuxDb[] and then the active connection,
+  ** p->db, which is not held in p->aAuxDb[] while it is active. */
+  for(i=0; i<=ArraySize(p->aAuxDb); i++){
+    sqlite3 *db = i<ArraySize(p->aAuxDb) ? p->aAuxDb[i].db : p->db;
+    int bWritable = 0;
+    if( db==0 ) continue;
+#ifndef SQLITE_OMIT_AUTHORIZATION
+    sqlite3_set_authorizer(db, safeModeAuth, p);
+#endif
+#ifndef SQLITE_OMIT_LOAD_EXTENSION
+    sqlite3_enable_load_extension(db, 0);
+#endif
+    sqlite3_create_function(db, "fts3_tokenizer", 1, 0, 0, 0, 0, 0);
+    sqlite3_create_function(db, "fts3_tokenizer", 2, 0, 0, 0, 0, 0);
+    sqlite3_create_function(db, "readfile", 1, 0, 0, 0, 0, 0);
+    sqlite3_create_function(db, "writefile", -1, 0, 0, 0, 0, 0);
+    sqlite3_create_function(db, "lsmode", 1, 0, 0, 0, 0, 0);
+    sqlite3_create_function(db, "realpath", 1, 0, 0, 0, 0, 0);
+    sqlite3_create_function(db, "zipfile", -1, 0, 0, 0, 0, 0);
+    sqlite3_create_function(db, "tryeval", -1, 0, 0, 0, 0, 0);
+    sqlite3_create_function(db, "expire", 1, 0, 0, 0, 0, 0);
+    sqlite3_create_function(db, "expire", 2, 0, 0, 0, 0, 0);
+#ifndef SQLITE_OMIT_VIRTUALTABLE
+    sqlite3_create_module(db, "fsdir", 0, 0);
+    sqlite3_create_module(db, "zipfile", 0, 0);
+    sqlite3_db_config(db, SQLITE_DBCONFIG_WRITABLE_SCHEMA, -1, &bWritable);
+    sqlite3_exec(db, "PRAGMA writable_schema=RESET", 0, 0, 0);
+    sqlite3_db_config(db, SQLITE_DBCONFIG_WRITABLE_SCHEMA, bWritable, (int*)0);
+#endif
+  }
+}
+
+/*
+** Go back to safe mode, if appropriate, after running the one command that
+** follows ".nonce".  That command might have opened a database connection
+** while safe mode was off, so unsafe features have to be removed again.
+*/
+static void resumeSafeMode(ShellState *p){
+  if( p->bSafeMode!=p->bSafeModePersist ){
+    p->bSafeMode = p->bSafeModePersist;
+    removeUnsafeFeatures(p);
+  }
+}
 
 /*
 ** Print a schema statement.  This is a helper routine to dump_callback().
@@ -5641,6 +5700,11 @@ static void open_db(ShellState *p, int openFlags){
       sqlite3_zipfile_init(p->db, 0, 0);
       sqlite3_sqlar_init(p->db, 0, 0);
 #endif
+    }else{
+      /* Disabling fts3_tokenizer() using sqlite3_db_config() would not be
+      ** sufficient, as it always accepts pointers from bound parameters. */
+      sqlite3_create_function(p->db, "fts3_tokenizer", 1, 0, 0, 0, 0, 0);
+      sqlite3_create_function(p->db, "fts3_tokenizer", 2, 0, 0, 0, 0, 0);
     }
 #ifdef SQLITE_SHELL_EXTFUNCS
     /* Create a preprocessing mechanism for extensions to make
@@ -5695,9 +5759,9 @@ static void open_db(ShellState *p, int openFlags){
     sqlite3_create_function(p->db, "dualrep",1,SQLITE_UTF8,0,
                             shellDualRepFunc, 0, 0);
 #ifndef SQLITE_NOHAVE_SYSTEM
-    sqlite3_create_function(p->db, "edit", 1, SQLITE_UTF8, 0,
+    sqlite3_create_function(p->db, "edit", 1, SQLITE_UTF8, p,
                             editFunc, 0, 0);
-    sqlite3_create_function(p->db, "edit", 2, SQLITE_UTF8, 0,
+    sqlite3_create_function(p->db, "edit", 2, SQLITE_UTF8, p,
                             editFunc, 0, 0);
 #endif
     sqlite3_create_function(p->db, "shell_prompt_test", -1, SQLITE_UTF8,
@@ -10674,27 +10738,9 @@ static int dotCmdEqp(ShellState *p){
 ** be possible using those third-party extension.
 */
 static int dotCmdSafe(ShellState *p){
-  int i;
   p->bSafeMode = 1;
   p->bSafeModePersist = 1;
-#if !defined(SQLITE_OMIT_LOAD_EXTENSION)
-  if( p->db ) sqlite3_enable_load_extension(p->db, 0);
-#endif
-  /* Visit every slot of p->aAuxDb[] and then the active connection,
-  ** p->db, which is not held in p->aAuxDb[] while it is active. */
-  for(i=0; i<=ArraySize(p->aAuxDb); i++){
-    sqlite3 *db = i<ArraySize(p->aAuxDb) ? p->aAuxDb[i].db : p->db;
-    if( db==0 ) continue;
-#ifndef SQLITE_OMIT_VIRTUALTABLE
-    sqlite3_create_module(db, "fsdir", 0, 0);
-    sqlite3_create_module(db, "zipfile", 0, 0);
-#endif
-    sqlite3_create_function(db, "writefile", -1, 0, 0, 0, 0, 0);
-    sqlite3_create_function(db, "zipfile", -1, 0, 0, 0, 0, 0);
-    sqlite3_create_function(db, "tryeval", -1, 0, 0, 0, 0, 0);
-    sqlite3_create_function(db, "expire", 1, 0, 0, 0, 0, 0);
-    sqlite3_create_function(db, "expire", 2, 0, 0, 0, 0, 0);
-  }
+  removeUnsafeFeatures(p);
   return 0;
 }
 
@@ -10892,7 +10938,8 @@ static int do_meta_command(const char *zLine, ShellState *p){
         }else
         {
           dotCmdError(p, j, "unknown option", "should be -append or -async");
-          return 1;
+          rc = 1;
+          goto meta_command_exit;
         }
       }else if( zDestFile==0 ){
         zDestFile = azArg[j];
@@ -10901,12 +10948,14 @@ static int do_meta_command(const char *zLine, ShellState *p){
         zDestFile = azArg[j];
       }else{
         cli_printf(stderr, "Usage: .backup ?DB? ?OPTIONS? FILENAME\n");
-        return 1;
+        rc = 1;
+        goto meta_command_exit;
       }
     }
     if( zDestFile==0 ){
       cli_printf(stderr, "missing FILENAME argument on .backup\n");
-      return 1;
+      rc = 1;
+      goto meta_command_exit;
     }
     if( zDb==0 ) zDb = "main";
     rc = sqlite3_open_v2(zDestFile, &pDest,
@@ -10914,7 +10963,8 @@ static int do_meta_command(const char *zLine, ShellState *p){
     if( rc!=SQLITE_OK ){
       cli_printf(stderr,"Error: cannot open \"%s\"\n", zDestFile);
       close_db(pDest);
-      return 1;
+      rc = 1;
+      goto meta_command_exit;
     }
     if( bAsync ){
       sqlite3_exec(pDest, "PRAGMA synchronous=OFF; PRAGMA journal_mode=OFF;",
@@ -10925,7 +10975,8 @@ static int do_meta_command(const char *zLine, ShellState *p){
     if( pBackup==0 ){
       shellDatabaseError(pDest);
       close_db(pDest);
-      return 1;
+      rc = 1;
+      goto meta_command_exit;
     }
     while(  (rc = sqlite3_backup_step(pBackup,100))==SQLITE_OK ){}
     sqlite3_backup_finish(pBackup);
@@ -11143,6 +11194,11 @@ static int do_meta_command(const char *zLine, ShellState *p){
     for(ii=0; ii<ArraySize(aDbConfig); ii++){
       if( nArg>1 && cli_strcmp(azArg[1], aDbConfig[ii].zName)!=0 ) continue;
       if( nArg>=3 ){
+        if( aDbConfig[ii].op==SQLITE_DBCONFIG_ENABLE_FTS3_TOKENIZER
+         && booleanValue(azArg[2])
+        ){
+          failIfSafeMode(p, "cannot enable fts3_tokenizer in safe mode");
+        }
         if( aDbConfig[ii].op==SQLITE_DBCONFIG_FP_DIGITS ){
           sqlite3_db_config(p->db, aDbConfig[ii].op, atoi(azArg[2]), (int*)0);
         }else{
@@ -11949,6 +12005,11 @@ static int do_meta_command(const char *zLine, ShellState *p){
     zFile = azArg[1];
     zProc = nArg>=3 ? azArg[2] : 0;
     open_db(p, 0);
+    if( p->bSafeModePersist ){
+      /* Only reachable after .nonce.  Disabled again when safe mode resumes */
+      sqlite3_db_config(p->db, SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION, 1,
+                        (int*)0);
+    }
     rc = sqlite3_load_extension(p->db, zFile, zProc, &zErrMsg);
     if( rc!=SQLITE_OK ){
       shellEmitError(zErrMsg);
@@ -12275,7 +12336,8 @@ static int do_meta_command(const char *zLine, ShellState *p){
         if( cli_strcmp(z,"timeout")==0 ){
           if( i==nArg-1 ){
             dotCmdError(p, i, "missing argument", 0);
-            return 1;
+            rc = 1;
+            goto meta_command_exit;
           }
           i++;
           p->tmProgress = atof(azArg[i]);
@@ -12470,14 +12532,16 @@ static int do_meta_command(const char *zLine, ShellState *p){
     if( rc!=SQLITE_OK ){
       cli_printf(stderr,"Error: cannot open \"%s\"\n", zSrcFile);
       close_db(pSrc);
-      return 1;
+      rc = 1;
+      goto meta_command_exit;
     }
     open_db(p, 0);
     pBackup = sqlite3_backup_init(p->db, zDb, pSrc, "main");
     if( pBackup==0 ){
       shellDatabaseError(p->db);
       close_db(pSrc);
-      return 1;
+      rc = 1;
+      goto meta_command_exit;
     }
     while( (rc = sqlite3_backup_step(pBackup,100))==SQLITE_OK
           || rc==SQLITE_BUSY  ){
@@ -13343,7 +13407,8 @@ static int do_meta_command(const char *zLine, ShellState *p){
     rc = sqlite3_prepare_v2(p->db, "PRAGMA database_list", -1, &pStmt, 0);
     if( rc ){
       sqlite3_finalize(pStmt);
-      return shellDatabaseError(p->db);
+      rc = shellDatabaseError(p->db);
+      goto meta_command_exit;
     }
 
     pSql = sqlite3_str_new(p->db);
@@ -13378,7 +13443,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
     shell_exec(p, sqlite3_str_value(pSql), 0);
     sqlite3_str_free(pSql);
     modePop(p);
-    if( rc ) return shellDatabaseError(p->db);
+    if( rc ) rc = shellDatabaseError(p->db);
   }else
 
   /* Set the p->zTestcase name and begin redirecting output into
@@ -14049,7 +14114,7 @@ meta_command_exit:
     p->nPopOutput--;
     if( p->nPopOutput==0 ) output_reset(p);
   }
-  p->bSafeMode = p->bSafeModePersist;
+  resumeSafeMode(p);
   p->dot.nArg = 0;
   return rc;
 }
@@ -14538,7 +14603,7 @@ static int process_input(ShellState *p, const char *zSrc){
         modePop(p);
         p->nPopMode = 0;
       }
-      p->bSafeMode = p->bSafeModePersist;
+      resumeSafeMode(p);
     }else if( nSql && line_is_all_whitespace(zSql) ){
       echo_group_input(p, zSql);
       nSql = 0;
