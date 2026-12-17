@@ -9340,6 +9340,9 @@ static int balance(BtCursor *pCur){
     }
   }while( rc==SQLITE_OK );
 
+  if( rc!=SQLITE_OK ){
+    pCur->pPage->nOverflow = 0;
+  }
   if( pFree ){
     sqlite3PageFree(pFree);
   }
