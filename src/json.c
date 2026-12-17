@@ -4012,6 +4012,34 @@ static int jsonArgIsJsonb(sqlite3_value *pArg, JsonParse *p){
 }
 
 /*
+** When this function is called, JsonParse.zJson points to the results
+** of an sqlite3_value_text() call on parameter pArg. If pArg is itself
+** an RC string, then increment the refcount on JsonParse.zJson. Otherwise,
+** create a new RC string, populate it with a copy of JsonParse.zJson, then
+** set JsonParse.zJson to point to the new RC string.
+**
+** Return SQLITE_OK if successful, or SQLITE_NOMEM if an OOM error occurs.
+** In this case, also set the JsonParse.oom flag.
+*/
+static int jsonParseMakeRCString(JsonParse *pParse, sqlite3_value *pArg){
+  int isRCStr = sqlite3ValueIsOfClass(pArg, sqlite3RCStrUnref);
+  if( !isRCStr ){
+    char *zNew = sqlite3RCStrNew(pParse->nJson);
+    if( zNew==0 ){
+      pParse->oom = 1;
+      return SQLITE_NOMEM;
+    }
+    memcpy(zNew, pParse->zJson, pParse->nJson);
+    pParse->zJson = zNew;
+    pParse->zJson[pParse->nJson] = 0;
+  }else{
+    sqlite3RCStrRef(pParse->zJson);
+  }
+  pParse->bJsonIsRCStr = 1;
+  return SQLITE_OK;
+}
+
+/*
 ** Generate a JsonParse object, containing valid JSONB in aBlob and nBlob,
 ** from the SQL function argument pArg.  Return a pointer to the new
 ** JsonParse object.
@@ -4102,18 +4130,8 @@ rebuild_from_cache:
       return 0;
     }
   }else{
-    int isRCStr = sqlite3ValueIsOfClass(pArg, sqlite3RCStrUnref);
     int rc;
-    if( !isRCStr ){
-      char *zNew = sqlite3RCStrNew( p->nJson );
-      if( zNew==0 ) goto json_pfa_oom;
-      memcpy(zNew, p->zJson, p->nJson);
-      p->zJson = zNew;
-      p->zJson[p->nJson] = 0;
-    }else{
-      sqlite3RCStrRef(p->zJson);
-    }
-    p->bJsonIsRCStr = 1;
+    if( jsonParseMakeRCString(p, pArg) ) goto json_pfa_oom;
     rc = jsonCacheInsert(ctx, p);
     if( rc==SQLITE_NOMEM ) goto json_pfa_oom;
     if( flgs & JSON_EDITABLE ){
@@ -5942,6 +5960,9 @@ static int jsonEachFilter(
   p->sParse.db = p->db;
   if( jsonArgIsJsonb(argv[0], &p->sParse) ){
     /* We have JSONB */
+    if( jsonBlobMakeEditable(&p->sParse, 0)==0 ){
+      return SQLITE_NOMEM;
+    }
   }else{
     p->sParse.zJson = (char*)sqlite3_value_text(argv[0]);
     p->sParse.nJson = sqlite3_value_bytes(argv[0]);
@@ -5949,7 +5970,9 @@ static int jsonEachFilter(
       p->i = p->iEnd = 0;
       return SQLITE_OK;
     }      
-    if( jsonConvertTextToBlob(&p->sParse, 0) ){
+    if( jsonParseMakeRCString(&p->sParse, argv[0])
+     || jsonConvertTextToBlob(&p->sParse, 0) 
+    ){
       if( p->sParse.oom ){
         return SQLITE_NOMEM;
       }
