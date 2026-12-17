@@ -1,5 +1,5 @@
-C CLI\ssafe-mode\shardening:\scheck\sedit()\sat\srun-time,\sremove\sfts3_tokenizer\sand\sother\sunsafe\sfunctions\sand\svirtual\stables\supon\sentry\sof\s.safe\sand\safter\seach\s.nonce\scommand,\seven\sif\sthat\scommand\sfails.\sAddresses\s[bugs:af2938a8e080|anthropic-20261216\sbugs\s07,\s44,\sand\s45].
-D 2026-12-17T16:27:21.644
+C configure\sscript:\swhen\schecking\sfor\sfunctions\sin\sa\sC\slibrary,\stemporarily\sdisable\sany\suser-provided\sLIBS\svalue\s(an\sautotools-ism),\sas\sthat\sbreaks\slinking\son\sOpenBSD,\sRocky\sLinux,\sand\spossibly\sothers.\s[forum:c4571dcde077d6f2|Forum\spost\s2026-12-04T21:41:07Z].
+D 2026-12-17T16:47:45.542
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -47,7 +47,7 @@ F autosetup/cc.tcl b5ff60395b32d2b5fdb1fa24a5496d646a7077fea92d23a00dc4ccbdb18df
 F autosetup/find_tclconfig.tcl 3394bcd1aad45d6af48262f50808d4f0ac4f1088ba8fa9d08f6b8b6cff80d219
 F autosetup/jimsh0.c daf13a86959fe2d055ed42d9417ceb63d698ae4b71bde959a0979ab729a83819
 F autosetup/pkg-config.tcl 4e635bf39022ff65e0d5434339dd41503ea48fc53822c9c5bde88b02d3d952ba
-F autosetup/proj.tcl 67683f214977a416baafc4c1020f9940ff047a7306b2292c5872d6287460b7d5
+F autosetup/proj.tcl 3c963f0575db06e26cc8133470135963236e908a392094b1a84c9b68cf848f6a
 F autosetup/sqlite-config.tcl 4829a2e8c55bec3eb233ff314a1a22edb0db4ecba689e5ecb0ba225324ac28a6
 F autosetup/system.tcl 51d4be76cd9a9074704b584e5c9cbba616202c8468cf9ba8a4f8294a7ab1dba9
 F autosetup/teaish/README.txt b40071e6f8506500a2f7f71d5fc69e0bf87b9d7678dd9da1e5b4d0acbf40b1ca
@@ -2334,8 +2334,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 513af6188454f3253d5058d0fac0bd731620e89db5d7b1a85654b5e9b39ae142
-R e86a77e74b0971ffc72f9204960a461e
+P 056bd8ad7f670e644dfb5ad3eb2db5243d68cfd9bd7d2c4ccaee6da01c70acaa
+R 27b3a0a3868a2403407bc5878773c675
 U stephan
-Z a661543a1705e01c3d5869b73d10019f
+Z 93919524de3314f8937ebd9ef8643fd8
 # Remove this line to create a well-formed Fossil manifest.
