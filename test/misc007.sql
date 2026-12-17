@@ -107,4 +107,80 @@
 .testcase 100
 DELETE FROM t WHERE rowid=1000
   AND tryeval('DELETE FROM t WHERE rowid=1') IS NULL;
+.check --glob '*rror near line *: abort due to ROLLBACK*'
+
+------------------------------------------------------------------------------
+-- After an SQLITE_CORRUPT error inside a transaction, the next COMMIT
+-- must fail and roll the transaction back.  In the image below, the
+-- root page of table t has an invalid page type, so any read of t is
+-- an error.  Table u is intact and has a CHECK constraint.
+--
+-- Read-only statement hits the corruption.
+.open --hexdb
+| size 1536 pagesize 512 filename t2.db
+| page 1 offset 0
+|      0: 53 51 4c 69 74 65 20 66 6f 72 6d 61 74 20 33 00   SQLite format 3.
+|     16: 02 00 01 01 00 40 20 20 00 00 00 04 00 00 00 03   .....@  ........
+|     32: 00 00 00 00 00 00 00 00 00 00 00 02 00 00 00 04   ................
+|     48: 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00   ................
+|     80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 04   ................
+|     96: 00 2e a1 80 0d 00 00 00 02 01 b3 00 01 df 01 b3   ................
+|    432: 00 00 00 2a 02 06 17 0f 0f 01 45 74 61 62 6c 65   ...*......Etable
+|    448: 75 75 03 43 52 45 41 54 45 20 54 41 42 4c 45 20   uu.CREATE TABLE 
+|    464: 75 28 62 20 43 48 45 43 4b 28 62 3e 30 29 29 1f   u(b CHECK(b>0)).
+|    480: 01 06 17 0f 0f 01 2f 74 61 62 6c 65 74 74 02 43   ....../tablett.C
+|    496: 52 45 41 54 45 20 54 41 42 4c 45 20 74 28 61 29   REATE TABLE t(a)
+| page 2 offset 512
+|      0: 00 00 00 00 02 01 f7 00 01 fc 01 f7 00 00 00 00   ................
+|    496: 00 00 00 00 00 00 00 03 02 02 01 02 02 01 02 09   ................
+| page 3 offset 1024
+|      0: 0d 00 00 00 02 01 f7 00 01 fc 01 f7 00 00 00 00   ................
+|    496: 00 00 00 00 00 00 00 03 02 02 01 02 02 01 02 09   ................
+| end t2.db
+.testcase 200
+BEGIN;
+INSERT INTO u VALUES(5);
+SELECT * FROM t;
 .check --glob '*rror near line *: database disk image is malformed*'
+.testcase 201
+COMMIT;
+.check --glob '*rror near line *: database disk image is malformed*'
+.testcase 202
+SELECT count(*) FROM u;
+.check 2
+
+-- A write that uses a statement journal hits the corruption.  The
+-- CHECK constraint on u gives the INSERT a statement journal, so only
+-- the INSERT is rolled back and the transaction stays open.
+.open --hexdb
+| size 1536 pagesize 512 filename t2.db
+| page 1 offset 0
+|      0: 53 51 4c 69 74 65 20 66 6f 72 6d 61 74 20 33 00   SQLite format 3.
+|     16: 02 00 01 01 00 40 20 20 00 00 00 04 00 00 00 03   .....@  ........
+|     32: 00 00 00 00 00 00 00 00 00 00 00 02 00 00 00 04   ................
+|     48: 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00   ................
+|     80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 04   ................
+|     96: 00 2e a1 80 0d 00 00 00 02 01 b3 00 01 df 01 b3   ................
+|    432: 00 00 00 2a 02 06 17 0f 0f 01 45 74 61 62 6c 65   ...*......Etable
+|    448: 75 75 03 43 52 45 41 54 45 20 54 41 42 4c 45 20   uu.CREATE TABLE 
+|    464: 75 28 62 20 43 48 45 43 4b 28 62 3e 30 29 29 1f   u(b CHECK(b>0)).
+|    480: 01 06 17 0f 0f 01 2f 74 61 62 6c 65 74 74 02 43   ....../tablett.C
+|    496: 52 45 41 54 45 20 54 41 42 4c 45 20 74 28 61 29   REATE TABLE t(a)
+| page 2 offset 512
+|      0: 00 00 00 00 02 01 f7 00 01 fc 01 f7 00 00 00 00   ................
+|    496: 00 00 00 00 00 00 00 03 02 02 01 02 02 01 02 09   ................
+| page 3 offset 1024
+|      0: 0d 00 00 00 02 01 f7 00 01 fc 01 f7 00 00 00 00   ................
+|    496: 00 00 00 00 00 00 00 03 02 02 01 02 02 01 02 09   ................
+| end t2.db
+.testcase 210
+BEGIN;
+INSERT INTO u VALUES(5);
+INSERT INTO u SELECT a FROM t;
+.check --glob '*rror near line *: database disk image is malformed*'
+.testcase 211
+COMMIT;
+.check --glob '*rror near line *: database disk image is malformed*'
+.testcase 212
+SELECT count(*) FROM u;
+.check 2

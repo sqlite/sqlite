@@ -1,5 +1,5 @@
-C When\sbalance()\sfails,\sdiscard\sany\soverflow\scells\sleft\son\sthe\scurrent\npage,\sas\sthey\smay\spoint\sinto\sbuffers\sthat\sbalance()\sfrees\sor\sthat\sare\non\sits\sstack.\s\sBug\s19\sof\sthe\s\n[bugs:/info/e6fb8f3478|2026-12-16\sOSS\sScanner\sreport].
-D 2026-12-17T20:44:38.371
+C Defense\sin\sdepth:\sIf\sa\swrite\soperation\sreturns\sany\sSQLITE_CORRUPT\serror\sother\nthan\sSQLITE_CORRUPT_VTAB,\sthen\srollback,\seither\sthe\sstatement\sif\sthere\sis\na\sstatement\sjournal,\sor\sthe\swhole\stransaction.
+D 2026-12-17T21:57:00.090
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -886,7 +886,7 @@ F src/vdbe.c 51628123855e0fc0d6d2782185b6f682ff02267f373e3e6c0dac1ed806822701
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
 F src/vdbeInt.h e8a15cd043ffba5580964961c2fd98dfdc1cf56239d05c6995f4fa7b181137da
 F src/vdbeapi.c 4707186ef9db95995289347ac3ebca5685d6a72c17b6702c1b090c824f9fae86
-F src/vdbeaux.c 45d24d7c1df395f9fb5fbf6480c2c9bcd70356a0129fc4343a1ac60fc6f6352c
+F src/vdbeaux.c ea80a96ba933aa2e19044276bc3ace7380b32301421539a049998e4a665076ac
 F src/vdbeblob.c b657db5cf143ea4a29b83bf05cf4eabf7574b044ac891c8b9e351ea6dcca83bb
 F src/vdbemem.c e95dc3cddb544a0fac5cffaa868a465451ab614e98a753189eb39f230020dbe4
 F src/vdbesort.c 8b76099c7b6ed09eee8658f62ffdfea88f7e301865231125a4b54b646cbc2a26
@@ -1092,7 +1092,7 @@ F test/corrupt8.test 2399dfe40d2c0c63af86706e30f3e6302a8d0516
 F test/corrupt9.test 730a3db08d4ab9aa43392ea30d9c2b4879cbff85
 F test/corruptA.test 112f4b2ae0b95ebf3ea63718642fb969a93acea557ace3a307234d19c245989b
 F test/corruptB.test 73a8d6c0b9833697ecf16b63e3c5c05c945b5dec
-F test/corruptC.test 7d6d9e907334ea3ccb7111a0656cafa30a28f8a5f2aaf1c45ad712236302856a
+F test/corruptC.test c49e6a07613858ba137c96ba2990e3d07a37ebccf993af6f99df3e3cdf33bbca
 F test/corruptD.test 614320aa519f6bf6c7dd2f581f9513ff7b6826954180cca1a606d0e25ea084a3
 F test/corruptE.test 4143791f2dfb443aec5b7fabfa5821e6063eccc3b49b06f212c2f014715fd476
 F test/corruptF.test be9fde98e4c93648f1ba52b74e5318edc8f59fe4
@@ -1101,7 +1101,7 @@ F test/corruptH.test 79801d97ec5c2f9f3c87739aa1ec2eb786f96454
 F test/corruptI.test bcb3aea07d16a18c627514799b780bacb475bbae5caf24d9e774a67b2519cd1a
 F test/corruptJ.test 4d5ccc4bf959464229a836d60142831ef76a5aa4
 F test/corruptK.test ac13504593d89d69690d45479547616ed12644d42b5cb7eeb2e759a76fc23dcb
-F test/corruptL.test 893f1d72c23070c4d7e918eb1b829b49a78a831c0bcef8661b7958efc5b658b2
+F test/corruptL.test a54ef962e6322d5f242068879405e7290c28ba7d3619dcf5b64f2132ef9d4491
 F test/corruptM.test 7d574320e08c1b36caa3e47262061f186367d593a7e305d35f15289cc2c3e067
 F test/corruptN.test 7b19453ec28cedffe15dee643650494619ebf92ba31690c0492e11a59d109c11
 F test/cost.test 3786cd1cc6d1ab416004a1e39387fb0db0c8e259f46b0bce62cbdc328f2c55a0
@@ -1547,7 +1547,7 @@ F test/misc003.sql 9b5e2d019e6c56607fd25a98ea1d36c6d57b2d23ad2c4d3e72772586ce2f2
 F test/misc004.sql c51941aae5a432256577122fd8353e2e3a2d96727f6ce77a9176b227b215107f
 F test/misc005.sql 477c30c90e812a829564801ee52d6cc5f037e78cee50ddfa6a0317c12cc285d3
 F test/misc006.sql 6970330bd4b55ed6858d2e1f5a19a56d3ced35a78ccfea027f00fe7c74ea67cf
-F test/misc007.sql 64b49a6ebf3f7c72c971ff504ea5e273dc4bf5d694f46f91f036b90805b1e663
+F test/misc007.sql 86bcc6f4521198c6ed07b136b754c80d85f52baf62925d868606411e617302ed
 F test/misc1.test e3e36262aff1bd9b8b9bf1eeb3af04adb3fc1e23f0a92dbff708bba9e939ace1
 F test/misc2.test a1a3573cc02662becd967766021d6f16c54684d56df5f227481c7ef0d9df0bd0
 F test/misc3.test 252118219f59672835c93da66679500f251e474f43e6aaecdc59a0794bb9c65b
@@ -2336,8 +2336,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P ae48c7f3eafbcff08b9d8a2e28ed10dfe5082cd51fd0a2c47b8a2d2b0a6614d9
-R cb2eb0c7f4ed0a4dd43ff000fe07ce87
+P e81c0752ea542c50711207092f3a4d91c33d11c98b2a801b3ee7e5266c677101
+R 729f223e22c8e633abc398766abdf2ac
 U drh
-Z d936f8cd05c53026316ff37aad143b7d
+Z 86a75434ff07a2b47cc3373ad05e2859
 # Remove this line to create a well-formed Fossil manifest.
