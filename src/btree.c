@@ -8407,6 +8407,11 @@ static int balance_nonroot(
   }else{
     pRight = findCell(pParent, i+nxDiv-pParent->nOverflow);
   }
+  if( pRight+4 > pParent->aData+pBt->usableSize ){ /* tag-20261217-01 */
+    rc = SQLITE_CORRUPT_PAGE(pParent);
+    memset(apOld, 0, nOld*sizeof(apOld[0]));
+    goto balance_cleanup;
+  }
   pgno = get4byte(pRight);
   while( 1 ){
     if( rc==SQLITE_OK ){
@@ -8433,6 +8438,11 @@ static int balance_nonroot(
       pParent->nOverflow = 0;
     }else{
       apDiv[i] = findCell(pParent, i+nxDiv-pParent->nOverflow);
+      if( apDiv[i]+4 > pParent->aData+pBt->usableSize ){ /* tag-20261217-02 */
+        rc = SQLITE_CORRUPT_PAGE(pParent);
+        memset(apOld, 0, (i+1)*sizeof(apOld[0]));
+        goto balance_cleanup;
+      }
       pgno = get4byte(apDiv[i]);
       szNew[i] = pParent->xCellSize(pParent, apDiv[i]);
 
