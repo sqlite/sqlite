@@ -304,5 +304,36 @@ do_test 7.3 {
        [file exists $RDB]
 } {done 1 0}
 
+#-------------------------------------------------------------------------
+# The origin side is given a REPLICA_CONFIG with a page number or count
+# of 0, or one whose hashes would run past the largest page number.  A
+# count of 0 would let a replica keep the origin hashing the same page
+# for ever.  The origin must refuse each with an error.
+#
+# Return what the origin side writes when given REPLICA_CONFIG $pgno $cnt,
+# one REPLICA_HASH of zeros and REPLICA_END.
+#
+proc origin_config {pgno cnt} {
+  set data [binary format cIIc 0x67 $pgno $cnt 0x64]
+  append data [string repeat \0 20] [binary format c 0x63]
+  lindex [side_given --origin $data 10000] 1
+}
+do_test 8.1 {
+  rsync_make_origin $ODB 100 400
+  string match {*invalid REPLICA_CONFIG 1 0*} [origin_config 1 0]
+} {1}
+do_test 8.2 {
+  string match {*invalid REPLICA_CONFIG 0 1*} [origin_config 0 1]
+} {1}
+do_test 8.3 {
+  string match {*REPLICA_HASH past page 4294967280*} \
+      [origin_config 0xfffffff0 0x20]
+} {1}
+do_test 8.4 {
+  # The largest page number is still accepted
+  string match {*REPLICA_HASH past*} [origin_config 0xfffffffe 1]
+} {0}
+do_test 8.5 { rsync_check $ODB } {ok}
+
 rsync_delete $ODB $RDB
 rsync_finish_test

@@ -2253,6 +2253,10 @@ static void originSide(SQLiteRsync *p){
         if( p->zDebugFile ){
           debugMessage(p, "<- REPLICA_CONFIG %u %u\n", iHash, nHash);
         }
+        /* A count of 0 would hash the same page for ever */
+        if( iHash==0 || nHash==0 ){
+          reportError(p, "invalid REPLICA_CONFIG %u %u", iHash, nHash);
+        }
         break;
       }
       case REPLICA_HASH: {
@@ -2272,6 +2276,11 @@ static void originSide(SQLiteRsync *p){
         }
         p->nHashSent++;
         readBytes(p, 20, buf);
+        if( (sqlite3_int64)iHash + nHash > 0xffffffff ){
+          /* Past the largest page number: the counters would wrap */
+          reportError(p, "REPLICA_HASH past page %u", iHash);
+          break;
+        }
         if( nHash>1 ){
           if( pCkHashN==0 ){
             pCkHashN = prepareStmt(p,
