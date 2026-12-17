@@ -82,6 +82,7 @@ struct SQLiteRsync {
   unsigned int msDelay;    /* Testing: replica waits this long for each page */
   u8 bStall;               /* Testing: replica stops part way into a message */
   u8 bFlood;               /* Testing: replica sends messages without pause */
+  u8 bCkptFault;           /* Testing: origin's -c checkpoints fail */
 };
 
 /* The version number of the protocol.  Sent in the *_BEGIN message
@@ -1917,6 +1918,7 @@ static void originWatch(SQLiteRsync *p){
   sqlite3_int64 tmAsked = 0;    /* Oldest unanswered keep-alive, or 0 */
   sqlite3_int64 tmDue = 0;      /* The answer is late after this time */
   unsigned int nLast = 0;       /* Pages sent since the last answer */
+  int rcCkpt = SQLITE_OK;       /* Failure of the last checkpoint, if any */
   int rc;
 
   int msWait;                   /* Longest wait between checks */
@@ -2097,8 +2099,26 @@ static void originWatch(SQLiteRsync *p){
         /* Any answer waits unread during the checkpoint, so allow that
         ** much longer for it */
         sqlite3_int64 tmEnd;
-        sqlite3_wal_checkpoint_v2(dbOld, "main", SQLITE_CHECKPOINT_PASSIVE,
-                                  0, 0);
+        if( p->bCkptFault ){
+          rc = SQLITE_IOERR;
+        }else{
+          rc = sqlite3_wal_checkpoint_v2(dbOld, "main",
+                                         SQLITE_CHECKPOINT_PASSIVE, 0, 0);
+        }
+        if( rc==SQLITE_OK || rc==SQLITE_BUSY || rc==SQLITE_LOCKED ){
+          /* Busy means another checkpoint is running: no harm */
+          rcCkpt = SQLITE_OK;
+        }else if( rc!=rcCkpt ){
+          /* Say so once for each new failure.  Replication goes on, as
+          ** the replica still gets every transaction, and the WAL limit
+          ** stops it if the WAL keeps growing. */
+          rcCkpt = rc;
+          watchDeadline(nTimeout);
+          infoMsg(p, "warning: checkpoint of the origin failed: %s;"
+                     " its WAL may grow", sqlite3_errstr(rc));
+          fflush(stdout);
+          watchDeadline(0);
+        }
         tmEnd = currentTime();
         if( tmAsked && tmEnd>tmNow ) tmDue += tmEnd - tmNow;
       }
@@ -3172,6 +3192,13 @@ int main(int argc, char const * const *argv){
       ctx.bFlood = 1;
       continue;
     }
+    if( strcmp(z, "-fault-checkpoint")==0 ){
+      /* TESTING OPTION:  --fault-checkpoint
+      ** With --continuous, each checkpoint of the origin fails with
+      ** SQLITE_IOERR without being run.  Subject to change. */
+      ctx.bCkptFault = 1;
+      continue;
+    }
     if( strcmp(z, "-encoded-filenames")==0 ){
       /* Internal use only */
       nEncoded = atoi(cli_opt_val);
@@ -3374,6 +3401,9 @@ int main(int argc, char const * const *argv){
       }
       if( ctx.nFault ){
         sqlite3_str_appendf(pStr, " --fault-after %u", ctx.nFault);
+      }
+      if( ctx.bCkptFault ){
+        append_escaped_arg(pStr, "--fault-checkpoint", 0);
       }
       if( ctx.nWrTimeout ){
         sqlite3_str_appendf(pStr, " --write-timeout %u", ctx.nWrTimeout);

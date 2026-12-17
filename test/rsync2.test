@@ -954,5 +954,47 @@ do_test 21.4 {
   expr {$UNIX ? $rc : 0}
 } {0}
 
+#-------------------------------------------------------------------------
+# Every checkpoint of the origin by --continuous fails (here
+# --fault-checkpoint makes each one fail with SQLITE_IOERR).  It must say
+# so once, not once for each checkpoint, and go on sending commits.  With
+# a remote origin the message comes back over the connection.  The
+# stand-in for ssh is a Tcl script, so that case is Unix only.
+#
+set lCase [list 1 $ODB {}]
+if {$UNIX} {
+  set SSH [rsync_path rsync2-ssh]
+  make_ssh $SSH {}
+  lappend lCase 2 host:$ODB [list --ssh $SSH --exe $RSYNC]
+}
+foreach {tn src opts} $lCase {
+  do_test 22.$tn.1 {
+    rsync_make_origin $ODB 200
+    rsync_delete $RDB
+    set chan [rsync_start $src $RDB -c --fault-checkpoint {*}$opts]
+    rsync_wait_same $ODB $RDB
+  } {0}
+  do_test 22.$tn.2 {
+    # A WAL of over WATCH_CKPT_FRAMES frames, then two quiet moments
+    add_row $ODB 2000000
+    set res [list [rsync_wait_same $ODB $RDB 30000]]
+    foreach i {1 2} {
+      rsync_sleep 1500
+      add_row $ODB 500
+      lappend res [rsync_wait_same $ODB $RDB]
+    }
+    lappend res [rsync_running $chan]
+  } {0 0 0 1}
+  do_test 22.$tn.3 {
+    # A signal ends a local replica side at once, so its status is not
+    # checked when the origin is remote
+    set rc [rsync_stop $chan]
+    list [expr {$UNIX && $tn==1 ? $rc : 0}] \
+         [regexp -all {checkpoint of the origin failed} $::rsync_lastout]
+  } {0 1}
+  do_test 22.$tn.4 { check_replica $RDB } {ok}
+}
+if {$UNIX} { forcedelete $SSH }
+
 rsync_delete $ODB $RDB
 rsync_finish_test
