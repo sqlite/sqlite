@@ -8310,12 +8310,13 @@ static u8 *balanceLoadCells(
 ** be rolled back.
 **
 ** The third argument to this function, aOvflSpace, is a pointer to a
-** buffer big enough to hold one page. If while inserting cells into the parent
-** page (pParent) the parent page becomes overfull, this buffer is
-** used to store the parent's overflow cells. Because this function inserts
-** a maximum of four divider cells into the parent page, and the maximum
-** size of a cell stored within an internal node is always less than 1/4
-** of the page-size, the aOvflSpace[] buffer is guaranteed to be large
+** buffer big enough to hold one page plus 256 bytes. If while inserting
+** cells into the parent page (pParent) the parent page becomes overfull,
+** this buffer is used to store the parent's overflow cells. This function
+** inserts a maximum of four divider cells into the parent page, and the
+** maximum size of a cell stored within an internal node is maxLocal+23
+** bytes.  With large pages, four such cells can be up to 244 bytes larger
+** than a page, so the aOvflSpace[] buffer is guaranteed to be large
 ** enough for all overflow cells.
 **
 ** If aOvflSpace is set to a null pointer, this function returns
@@ -8324,7 +8325,7 @@ static u8 *balanceLoadCells(
 static int balance_nonroot(
   MemPage *pParent,               /* Parent page of siblings being balanced */
   int iParentIdx,                 /* Index of "the page" in pParent */
-  u8 *aOvflSpace,                 /* page-size bytes of space for parent ovfl */
+  u8 *aOvflSpace,                 /* page-size+256 bytes for parent ovfl */
   int isRoot,                     /* True if pParent is a root-page */
   int bBulk                       /* True if this call is part of a bulk load */
 ){
@@ -8961,7 +8962,7 @@ static int balance_nonroot(
     }
     iOvflSpace += sz;
     assert( sz<=pBt->maxLocal+23 );
-    assert( iOvflSpace <= (int)pBt->pageSize );
+    assert( iOvflSpace <= (int)pBt->pageSize+256 );
     assert( b.ixNx[NB*2-1]>j );
     for(k=0; b.ixNx[k]<=j; k++){}
     pSrcEnd = b.apEnd[k];
@@ -9311,7 +9312,7 @@ static int balance(BtCursor *pCur){
           ** copied either into the body of a database page or into the new
           ** pSpace buffer passed to the latter call to balance_nonroot().
           */
-          u8 *pSpace = sqlite3PageMalloc(pCur->pBt->pageSize);
+          u8 *pSpace = sqlite3PageMalloc(pCur->pBt->pageSize+256);
           rc = balance_nonroot(pParent, iIdx, pSpace, iPage==1,
                                pCur->hints&BTREE_BULKLOAD);
           if( pFree ){

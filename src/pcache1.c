@@ -517,7 +517,7 @@ static void pcache1FreePage(PgHdr1 *p){
 ** exists, this function falls back to sqlite3Malloc().
 */
 void *sqlite3PageMalloc(int sz){
-  assert( sz<=65536+8 ); /* These allocations are never very large */
+  assert( sz<=65536+256 ); /* These allocations are never very large */
   return pcache1Alloc(sz);
 }
 
