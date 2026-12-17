@@ -203,6 +203,7 @@ sqlite3_int64 sqlite3_incomplete(const char *zSql){
       case '\r':
       case '\t':
       case '\n':
+      case '\v':
       case '\f': {  /* White space is ignored */
         token = tkWS;
         break;
@@ -258,6 +259,37 @@ sqlite3_int64 sqlite3_incomplete(const char *zSql){
         token = tkOTHER;
         break;
       }
+      case '$':     /* Variables.  This must match sqlite3GetToken(). */
+      case '@':
+      case ':':
+      case '#': {
+#ifdef SQLITE_EBCDIC
+        unsigned char c;     /* for IdChar() */
+#endif
+        int i;
+        int n = 0;
+        for(i=1; zSql[i]; i++){
+          if( IdChar((u8)zSql[i]) ){
+            n++;
+#ifndef SQLITE_OMIT_TCL_VARIABLE
+          }else if( zSql[i]=='(' && n>0 ){
+            /* Quotes and semicolons inside of "$x(...)" are not special */
+            do{
+              i++;
+            }while( zSql[i] && !sqlite3Isspace(zSql[i]) && zSql[i]!=')' );
+            if( zSql[i]==')' ) i++;
+            break;
+          }else if( zSql[i]==':' && zSql[i+1]==':' ){
+            i++;
+#endif
+          }else{
+            break;
+          }
+        }
+        zSql += i-1;
+        token = tkOTHER;
+        break;
+      }
       case '(': {
         nParen++;
         token = tkOTHER;
@@ -272,7 +304,11 @@ sqlite3_int64 sqlite3_incomplete(const char *zSql){
 #ifdef SQLITE_EBCDIC
         unsigned char c;
 #endif
-        if( IdChar((u8)*zSql) ){
+        if( (u8)zSql[0]==0xef && (u8)zSql[1]==0xbb && (u8)zSql[2]==0xbf ){
+          /* A byte-order mark is white space */
+          zSql += 2;
+          token = tkWS;
+        }else if( IdChar((u8)*zSql) ){
           /* Keywords and unquoted identifiers */
           int nId;
           for(nId=1; IdChar(zSql[nId]); nId++){}

@@ -201,6 +201,30 @@ do_test shell2-1.4.7 {
   SELECT 'unclosed;
          ^--- error here}}
 
+# Text that follows a trigger whose body contains a variable name such as
+# "$a([)" must not be output by .dump.  Use a read-only database so that the
+# trigger is not parsed.
+#
+ifcapable {trigger && tclvar} {
+  do_test shell2-1.4.7b {
+    forcedelete shell2.db
+    sqlite3 db2 shell2.db
+    sqlite3_db_config db2 DEFENSIVE 0
+    set sql "CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT \$a(\[); END;
+             SELECT 'INJECTED'; --\]"
+    db2 eval {
+      CREATE TABLE t1(a);
+      CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT 1; END;
+      PRAGMA writable_schema=ON;
+      UPDATE sqlite_schema SET sql=$sql WHERE name='r1';
+    }
+    db2 close
+    set x [lindex [catchcmd "-readonly shell2.db" .dump] 1]
+    forcedelete shell2.db
+    list [string match {*SELECT $a(\[); END;*} $x] [string match *INJECTED* $x]
+  } {1 0}
+}
+
 # Verify that safe mode rejects certain UDFs
 # Reported at https://sqlite.org/forum/forumpost/07beac8056151b2f
 do_test shell2-1.4.8 {

@@ -1,5 +1,5 @@
-C Do\snot\srun\sxDisconnect\smethods\sfrom\swithin\nsqlite3ResetAllSchemasOfConnection()\swhile\sa\sstatement\sis\sactive.\nFound\sby\sdbsqlfuzz.
-D 2026-12-17T14:53:54.545
+C Make\ssqlite3_complete()\sagree\swith\sthe\stoknizer\sabout\sTcl-style\svars,\sBOMs,\sand\svertical\stabs,\sso\sthat\s.dump\scannot\sbe\stricked\sinto\soutputting\smore\sthan\sone\sstatement\sper\sschema\sentry.\sAddresses\sthe\s.dump\spart\sof\s[bugs:af2938a8e080|anthropic-20261216\sbug\s41].
+D 2026-12-17T15:06:20.879
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -761,7 +761,7 @@ F src/btreeInt.h df956bca48cd49d2a38886bc3b02045c039e8a16353f86fccd116c6487f79d8
 F src/build.c cbb58f92e63a0a6d38331851d2cd5ab5506dc93ba4683ecb650313c65a1d32ac
 F src/callback.c 3605bbf02bd7ed46c79cd48346db4a32fc51d67624400539c0532f4eead804ad
 F src/carray.c 7e922b672ea82f83822baad092a0d4fd9b0074d1be2fa7d15cceeb8792212b2c
-F src/complete.c f68f545b9c6c19e2e848672dc0e4da230072fedc335d8980b55242cc4cfa60da
+F src/complete.c 9649b151d4117bc378e712fe19e68989edc62727bb5ef5265229d1fc391598a1
 F src/date.c 5f8f229831ac3f3977db5edd970bd2dd8a00da9a0003f8950a373d0284836b50
 F src/dbpage.c c2916c0acf065dfb12a98ef6ea2750ddbab40df2e772756b94c87b5697b2f306
 F src/dbstat.c 87865b1d8493d1d39d537d55e32e0a5a81ab3aee753c0fa4a787e779341a4b7e
@@ -1075,7 +1075,7 @@ F test/collateB.test 580f22af7e115644cac14b53cef20bc5733bda3f5a6f4854e60d828687d
 F test/colmeta.test 248a644cec4c7c371cf1e107fd8fdba708dc290866c572672b6260e3466cce79
 F test/colname.test 30f7fff482c141bf5baecfbbba4e22686ac4c581fae53a511908be8439fe48a7
 F test/columncount.test 6fe99c2f35738b0129357a1cf3fa483f76140f4cd8a89014c88c33c876d2638f
-F test/complete_sql.sql a965c2a26c01f3220467372ce9a1e8579079950f339cc08acb4d3ab27b9fad5b
+F test/complete_sql.sql d182ab12da3ed801aa976ea34ad09188dccfd808e7e33ac8e296c16bfa77369d
 F test/conflict.test 348aa477f658217b8d3dd55ddfeffc500b5e76a1dfb8a432e29a0cefbf2930f3
 F test/conflict2.test 5557909ce683b1073982f5d1b61dfb1d41e369533bfdaf003180c5bc87282dd1
 F test/conflict3.test 45b32ba8b7a61c3aa48f6a070aeda7963b99fd4d8ac295ab752bf8c0399d931d
@@ -1500,7 +1500,7 @@ F test/lock6.test ad5b387a3a8096afd3c68a55b9535056431b0cf5
 F test/lock7.test 49f1eaff1cdc491cc5dee3669f3c671d9f172431
 F test/lock_common.tcl f0a1f7b8f3fbb8629dc6231613a02841736f86ef72151429d5ffc12c7f613fb3
 F test/lookaside.test 5a828e7256f1ee4da8e1bdaa03373a3ccdb0f1ff98dfa82e9b76cb41a45b1083
-F test/main.test c811a84848c5fa11c25aa6cf1aaccd877b0ea9bff0cfb636aabb4eea49ea4f2c
+F test/main.test 7957f79ef6a7f9f99ddbe0fe0075f899d24a821654ef65cd2bd36e00d36ab1a0
 F test/make-where7.tcl 05c16b5d4f5d6512881dfec560cb793915932ef9
 F test/malloc.test f7781c8151179fe4b7f743044a737ac2dfd87bf9cc18dd01398caf28d34e09c5
 F test/malloc3.test 6e88bae6312854a4adb4ecc2a6a5ea8c59b4db778b724ba718e1c43fc8c3c136
@@ -1747,7 +1747,7 @@ F test/sharedlock.test 5ede3c37439067c43b0198f580fd374ebf15d304
 F test/shell-parse.clitest 63094b15913bc2a83abdb85e26fdc46253ef46b77a18c0e76ad6b71ea0fcbd52
 F test/shell-prompt.clitest 8a320a78812d75349bd5e1a95178f7ff1f2194bb4cceee572865d127c51684b3
 F test/shell1.test 3ce6cdad73101c6f9c0391afd4bdd877feb01aab9b188ca08a463d0299896026
-F test/shell2.test ddf456c4258fb8bcc23006ad41a9de5fb6d25e12d08f749af30e911fd73cdfee
+F test/shell2.test e58bd1f41b774ecb2608913b59ce635bd0661dac9f3a03089ca1ce8139b93d56
 F test/shell3.test 91efdd545097a61a1f72cf79c9ad5b49da080f3f10282eaf4c3c272cd1012db2
 F test/shell4.test 931c7555d5a0dcac255561a936fcf1f54c12dd66f668e27e8b0d9ed0d4b9fe22
 F test/shell5.test b0417f633954fc928ece00f72670cef26bf60a02d5f8680b14616d8bef763c6b
@@ -2334,8 +2334,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P bbbd431a20ffcc90d52cffd1e35eff7eeaef507b686aba88b1374b610bfd6377
-R 7863436d999720d8039e494987d4c878
-U drh
-Z 98694847fff3f0910f77e8363f3b992c
+P 521ea5be1664d501a5408f59936ca703d36d9d4835095707aa2ef071a3f954c4
+R 87b3f8bed80ea730be68b6151f0db0e3
+U stephan
+Z 4915ab531b6f3e325a1dff3fac402be0
 # Remove this line to create a well-formed Fossil manifest.

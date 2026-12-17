@@ -163,3 +163,13 @@ SELECT shell_complete_sql('CREATE TABLE t1(a); DROP TABLE t2',10) AS out;
 .check <<END
 out:
 END
+
+# Quotes and brackets inside of a TCL-style variable name are not special.
+#
+.testcase 470
+SELECT shell_complete_sql(
+  'CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT $a([); END; SELECT 2; --]',8
+) AS out;
+.check <<END
+out: CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT $a([); END
+END
