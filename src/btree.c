@@ -10119,8 +10119,10 @@ int sqlite3BtreeDelete(BtCursor *pCur, u8 flags){
       ** of the cell that was just removed. But pCur->ix now points to a
       ** different cell in the b-tree. So zero info.nSize here so that if
       ** saveCursorPosition() is called on this cursor it does not trust
-      ** the contents of pCur->info.  */
+      ** the contents of pCur->info.  The overflow page cache also describes
+      ** the removed cell, so invalidate it too.  */
       pCur->info.nSize = 0;
+      pCur->curFlags &= ~(BTCF_ValidNKey|BTCF_ValidOvfl);
     }else{
       rc = moveToRoot(pCur);
       if( bPreserve ){
