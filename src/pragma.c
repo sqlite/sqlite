@@ -2321,8 +2321,10 @@ void sqlite3Pragma(
       ** initialized. If the main database exists, the new sqlite.enc value
       ** will be overwritten when the schema is next loaded. If it does not
       ** already exists, it will be created to use the new encoding value.
+      ** Do not change the encoding while any statement is running, as
+      ** a running statement might be holding text in the old encoding.
       */
-      if( (db->mDbFlags & DBFLAG_EncodingFixed)==0 ){
+      if( (db->mDbFlags & DBFLAG_EncodingFixed)==0 && db->nVdbeActive==0 ){
         for(pEnc=&encnames[0]; pEnc->zName; pEnc++){
           if( 0==sqlite3StrICmp(zRight, pEnc->zName) ){
             u8 enc = pEnc->enc ? pEnc->enc : SQLITE_UTF16NATIVE;

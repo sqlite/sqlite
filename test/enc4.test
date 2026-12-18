@@ -134,4 +134,31 @@ do_test enc4-4.4.2 {
 
 db close
 
+#-------------------------------------------------------------------------
+# PRAGMA encoding must not change the text encoding of a connection while
+# a statement is running, as the statement might hold text in the old
+# encoding.  The loop below keeps a SELECT running while the PRAGMA runs.
+#
+# bugs:1316de359d3ee0e #22
+ifcapable {utf16} {
+  forcedelete test.db
+  sqlite3 db test.db
+  do_test enc4-5.1 {
+    set res [list]
+    db eval {
+      WITH c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c WHERE x<3)
+      SELECT 'hello' AS h, x FROM c
+    } {
+      if {$x==1} { db eval {PRAGMA encoding='UTF-16le'} }
+      lappend res $h
+    }
+    lappend res [db one {PRAGMA encoding}]
+  } {hello hello hello UTF-8}
+  do_execsql_test enc4-5.2 {
+    PRAGMA encoding='UTF-16le';
+    PRAGMA encoding;
+  } {UTF-16le}
+  db close
+}
+
 finish_test
