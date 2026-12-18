@@ -113,7 +113,7 @@ fi
 $make $makeFlag \
       t-version-info t-stripccomments \
       ${tgtFiles[@]} \
-      "emcc_opt=${optFlag}" || die $?
+      "wasm.opt=${optFlag}" || die $?
 
 dirTmp=d.dist
 rm -fr $dirTmp

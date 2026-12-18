@@ -134,41 +134,9 @@
       sims.instantiateWasm = arg; /* used by sqlite3-api-prologue.c-pp.js */
       onSuccess(arg.instance, arg.module);
     };
-//#if 0
-/*
-  The following block uses //% as a preprocessor directive delimiter
-  and is replaced in a second preprocessor pass after compilation of
-  sqlite3.js.  It implements two ways to reach the WASM file:
-  embedding it inline as a base64 blob or via a URL. The base64
-  approach results in massive memory spikes when the module loads, as
-  it needs to have the base64, the decoded base64, and the whole
-  resulting compiled WASM binary in memory at once.  Loading from a
-  URL allows streaming, such that the compiler can discard the pieces
-  of the input it has already processed. i.e. don't embed as
-  base64. It's interesting but severely memory-costly.
-*/
-//#/if
-//%define ? base64.wasm 0
-//%if base64.wasm and defined sqlite3.wasm.base64
-//%@ push policy error delimiter '<<<' '>>>'
-    let b64Wasm = `<<<[base64 -file sqlite3.wasm.base64]>>>`;
-//%@ pop policy delimiter
-    const bytes = Uint8Array.fromBase64(b64Wasm);
-    b64Wasm = null;
-
-    WebAssembly.instantiate(bytes.buffer, imports)
-      .then(finalThen)
-      .catch((err)=>{
-        console.error("Failed to instantiate embedded sqlite3.wasm", err);
-        throw err;
-      });
-
-    return {}/* Emscripten interprets this to wait on async instantiation
-                via onSuccess(). */;
-//%else
     const uri = Module.locateFile(
       sims.wasmFilename, (
-        ('undefined'===typeof scriptDirectory/*var defined by Emscripten glue*/)
+        ('undefined'===typeof scriptDirectory/*var defined by the module loader*/)
           ? "" : scriptDirectory)
     );
     sims.debugModule("instantiateWasm() uri =", uri, "sIMS =",this);
@@ -184,7 +152,6 @@
           .then(bytes => WebAssembly.instantiate(bytes, imports))
           .then(finalThen)
     return loadWasm();
-//%/if sqlite3.wasm.base64 pass 2
   }.bind(sIMS);
 //#/if Module.instantiateWasm and not wasmfs
 })(Module);

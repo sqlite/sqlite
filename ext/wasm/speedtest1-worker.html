@@ -11,20 +11,6 @@
   <body>
     <header id='titlebar'>speedtest1.wasm Worker</header>
     <div>See also: <a href='speedtest1.html'>A main-thread variant of this page.</a></div>
-    <!-- emscripten bits -->
-    <figure id="module-spinner">
-      <div class="spinner"></div>
-      <div class='center'><strong>Initializing app...</strong></div>
-      <div class='center'>
-        On a slow internet connection this may take a moment.  If this
-        message displays for "a long time", intialization may have
-        failed and the JavaScript console may contain clues as to why.
-      </div>
-    </figure>
-    <div class="emscripten" id="module-status">Downloading...</div>
-    <div class="emscripten">
-      <progress value="0" max="100" id="module-progress" hidden='1'></progress>
-    </div><!-- /emscripten bits -->
     <fieldset id='ui-controls' class='hidden'>
       <legend>Options</legend>
       <div id='toolbar'>
@@ -74,7 +60,7 @@
         </li>
         <li>The easiest way to try different optimization levels is,
           from this directory:
-          <pre>$ rm -f jswasm/speedtest1.js; make -e emcc_opt='-O2' speedtest1</pre>
+          <pre>$ make clean; make wasm.opt='-O2' speedtest1</pre>
           Then reload this page. -O2 seems to consistently produce the fastest results.
         </li>
         </ul>

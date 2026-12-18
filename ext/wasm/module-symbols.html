@@ -504,41 +504,15 @@
         renderX(E('#list-compile-options'), cou, Object.keys(cou));
     };
 
-    /**
-       This is a module object for use with the emscripten-installed
-       sqlite3InitModule() factory function.
-    */
-    const myModule = {
-        print: (...args)=>{console.log(...args)},
-        printErr: (...args)=>{console.error(...args)},
-        /**
-           Called by the Emscripten module init bits to report loading
-           progress. It gets passed an empty argument when loading is done
-           (after onRuntimeInitialized() and any this.postRun callbacks
-           have been run).
-        */
-        setStatus: function f(text){
-            if(!f.last){
-                f.last = { text: '', step: 0 };
-                f.ui = {
-                    status: E('#module-load-status')
-                };
-            }
-            if(text === f.last.text) return;
-            f.last.text = text;
-            ++f.last.step;
-            if(text) {
-                f.ui.status.classList.remove('hidden');
-                f.ui.status.innerText = text;
-            }else{
-                f.ui.status.classList.add('hidden');
-                EAll('.initially-hidden').forEach((e)=>{
-                    e.classList.remove('initially-hidden');
-                });
-            }
-        }
-    }/*myModule*/;
-    self.sqlite3InitModule(myModule).then(renderIt);
+    self.sqlite3InitModule().then(renderIt).then(()=>{
+        E('#module-load-status').classList.add('hidden');
+        EAll('.initially-hidden').forEach((e)=>{
+            e.classList.remove('initially-hidden');
+        });
+    }).catch((e)=>{
+        console.error(e);
+        E('#module-load-status').innerText = "Loading failed: "+e;
+    });
 })();</script>
 </div><!-- .fossil-doc EXTRACT_END -->
 </body></html>
