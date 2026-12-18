@@ -1533,6 +1533,38 @@ do_test shell1-15.5 {
 do_test shell1-15.6 {
   list [catchcmd {{.tables;}} {}] [file exists {.tables;}]
 } {{0 {}} 0}
-forcedelete .shell1dir .x.db
+
+# A name that looks like a dot-command but is not the name of a
+# command is a filename.
+#
+forcedelete .tup {.tup;} .tab
+do_test shell1-15.7 {
+  list [catchcmd .tup {CREATE TABLE t1(x); SELECT 'ok';}] [file exists .tup]
+} {{0 ok} 1}
+do_test shell1-15.8 {
+  set res [catchcmd {{.tup;}} {CREATE TABLE t1(x); SELECT 'ok';}]
+  list $res [file exists {.tup;}]
+} {{0 ok} 1}
+do_test shell1-15.9 {
+  list [catchcmd .tables {}] [file exists .tables]
+} {{0 {}} 0}
+
+# Undocumented commands, which begin with "," in azHelp[], are
+# still dot-commands.
+#
+do_test shell1-15.10 {
+  forcedelete .show
+  set res [catchcmd .show {}]
+  list [lindex $res 0] [regexp {echo: off} [lindex $res 1]] [file exists .show]
+} {0 1 0}
+
+# Abbreviations of command names are dot-commands.  The testrunner.tcl
+# script depends on this when it runs "sqlite3 X.sql .q".
+#
+do_test shell1-15.11 {
+  forcedelete .tab .q
+  list [catchcmd .tab {}] [file exists .tab] [catchcmd .q {}] [file exists .q]
+} {{0 {}} 0 {0 {}} 0}
+forcedelete .shell1dir .x.db .tup {.tup;} .tab .q
 
 finish_test
