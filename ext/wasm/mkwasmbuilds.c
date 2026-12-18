@@ -658,11 +658,10 @@ static void mk_pre_post(char const *zBuildName, BuildDef const * pB){
        "%s,"
        "$(pre-js.in.js),"
        "$(pre-js.%s.js),"
-       "$(c-pp.D.%s) -Dsqlite3.wasm.base64=$(dir.dout)/%s.wasm"
+       "$(c-pp.D.%s)"
        C_PP_D_CUSTOM_INSTANTIATE
        ")\n",
-       zBuildName, zBuildName, zBuildName,
-       zDotWasm/*null is harmless here*/);
+       zBuildName, zBuildName, zBuildName);
   }
 
   ps("\n# --post-js=...");
@@ -792,29 +791,6 @@ static void emit_importscripts_check(char const *zBuildName){
      "then echo '$(logtag.%s) $(emo.bug)$(emo.fire): "
      "bug fixed in 65798c09a00662a3 has re-appeared'; "
      "exit 1; fi;\n", zBuildName);
-}
-
-/*
-** Emits recipe lines which run $@ through $(bin.c-pp) a second time
-** to optionally embed the WASM file in it.
-*/
-static void emit_base64_pass(char const *zBuildName){
-  pf("\t@if [ x1 = 'x$(base64.wasm)' ]; then \\\n"
-     "\techo '$(logtag.%s) $(emo.magic) Embedding $(out.%s.wasm) into $@ ...'; \\\n"
-     "\telse \\\n"
-     "\techo '$(logtag.%s) $(emo.megaphone) Not embedding WASM in JS. Pass base64.wasm=1 to do that.'; \\\n"
-     "\tfi\n",
-     zBuildName, zBuildName, zBuildName);
-  pf("\t@mv $@ $@.in; \\\n"
-     "\t$(call b.c-pp.shcmd,%s,$@.in,$@,"
-     " \"--delimiter=//%%\" -Dbase64.wasm=$(base64.wasm)"
-     " \"-Dsqlite3.wasm.base64=$(out.%s.wasm)\""
-     "); \\\n"
-     "\tchmod u+w $@;\\\n"
-     /* ^^^ the build makes generated files read-only, which then breaks
-        rebuild. */
-     "\trm -f $@.in\n",
-     zBuildName, zBuildName);
 }
 
 /*
@@ -971,7 +947,6 @@ static void emit_clang_build(char const *zBuildName, BuildDef const *pB,
      zBuildName, zBuildName, zBuildName, zBuildName, zBuildName,
      zBuildName);
   emit_importscripts_check(zBuildName);
-  emit_base64_pass(zBuildName);
   if( CP_JS & pB->flags ){
     pf("\t@$(call b.cp,%s,$@,$(dir.dout))\n", zBuildName);
   }
@@ -1101,8 +1076,6 @@ static void mk_lib_mode(const char *zBuildName, const BuildDef * pB){
       pf("\t@$(call b.do.wasm-opt,%s)\n", zBuildName);
       pf("\t@$(call b.call.wasm-strip,%s)\n", zBuildName);
       pf("\t@$(call b.strip-js-emcc-bindings,$(logtag.%s))\n", zBuildName);
-
-      emit_base64_pass(zBuildName);
 
       if( CP_JS & pB->flags ){
         /*

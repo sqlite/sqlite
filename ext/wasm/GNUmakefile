@@ -626,19 +626,10 @@ endif
 #
 # Changing this may require a clean rebuild. It also might not work.
 #
-# A value of 1 is required for the base64.wasm=1 build, as this custom
-# instantiator is where we embed the base64-encoded WASM files.
-#
 # 2026-07: it's been deployed almost a year now and the only issues
 # with it were in npm-/node-specific builds, where we now
 # automatically disable it.
 WASM_CUSTOM_INSTANTIATE = 1
-
-ifeq (0,$(WASM_CUSTOM_INSTANTIATE))
-ifeq (1,$(base64.wasm))
-  $(error base64.wasm=1 is incompatible with WASM_CUSTOM_INSTANTIATE=0)
-endif
-endif
 
 #
 # $(bin.c-pp): a minimal text file preprocessor. Like C's but much
