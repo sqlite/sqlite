@@ -179,7 +179,7 @@ static void print_decode_line(
   const char *zMsg           /* Message to append */
 ){
   int i, j;
-  int val = aData[ofst];
+  unsigned val = aData[ofst];
   char zBuf[100];
   sprintf(zBuf, " %03x: %02x", ofst, aData[ofst]);
   i = (int)strlen(zBuf);
@@ -195,7 +195,7 @@ static void print_decode_line(
   if( asHex ){
     sprintf(&zBuf[i], "  0x%08x", val);
   }else{
-    sprintf(&zBuf[i], "   %9d", val);
+    sprintf(&zBuf[i], "   %9u", val);
   }
   printf("%s  %s\n", zBuf, zMsg);
 }

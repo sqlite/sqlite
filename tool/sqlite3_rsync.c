@@ -238,6 +238,18 @@ void *win32_utf8_to_unicode(const char *zUtf8){
 #endif
 
 /*
+** fdopen() that panics if it runs out of memory.
+*/
+static FILE *fdopen_no_oom(int fd, char *mode){
+  FILE *out = fdopen(fd,mode);
+  if( out==0 ){
+    fprintf(stderr, "out of memory\n");
+    exit(1);
+  }
+  return out;
+}
+
+/*
 ** Create a child process running shell command "zCmd".  *ppOut is
 ** a FILE that becomes the standard input of the child process.
 ** (The caller writes to *ppOut in order to send text to the child.)
@@ -279,9 +291,10 @@ static int popen2(
                              hStdinRd, hStdoutWr, hStderr,&childPid);
   *pChildPid = childPid;
   fd = _open_osfhandle(PTR_TO_INT(hStdoutRd), 0);
-  *ppIn = fdopen(fd, "rb");
+  *ppIn = fdopen_no_oom(fd, "rb");
+  if( *ppIn==0 )
   fd = _open_osfhandle(PTR_TO_INT(hStdinWr), 0);
-  *ppOut = _fdopen(fd, "wb");
+  *ppOut = _fdopen_no_oom(fd, "wb");
   CloseHandle(hStdinRd);
   CloseHandle(hStdoutWr);
   return 0;
@@ -337,9 +350,9 @@ static int popen2(
   }else{
     /* This is the parent process */
     close(pin[1]);
-    *ppIn = fdopen(pin[0], "r");
+    *ppIn = fdopen_no_oom(pin[0], "r");
     close(pout[0]);
-    *ppOut = fdopen(pout[1], "w");
+    *ppOut = fdopen_no_oom(pout[1], "w");
     return 0;
   }
 #endif
@@ -1037,6 +1050,7 @@ static int readUint32(SQLiteRsync *p, unsigned int *pU){
     return 0;
   }else{
     logError(p, "failed to read a 32-bit integer\n");
+    *pU = 0;
     return 1;
   }
 }
@@ -2468,6 +2482,7 @@ static void originSide(SQLiteRsync *p){
           sqlite3_finalize(pCkHashN);
           sqlite3_finalize(pInsHash);
           pCkHash = 0;
+          pCkHashN = 0;
           pInsHash = 0;
           if( mxHash<=p->nPage ){
             runSql(p, "WITH RECURSIVE c(n) AS"
