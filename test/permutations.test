@@ -811,6 +811,9 @@ test_suite "inmemory_journal" -description {
   # statement switches the database out of wal mode at inopportune
   # times.
   snapshot_fault.test
+
+  # sqlite3_rsync, a separate process, needs a WAL or on-disk journal.
+  rsync1.test rsync2.test rsync3.test
   
   # This test assumes a journal file is created on disk.
   delete_db.test
@@ -1006,7 +1009,8 @@ test_suite "journaltest" -description {
   pager1.test syscall.test tkt3457.test *malloc* mmap* multiplex* nolock*
   pager2.test *fault* rowal* snapshot* superlock* symlink.test
   delete_db.test shmlock.test chunksize.test
-  busy2.test avfs.test external_reader.test
+  busy2.test avfs.test external_reader.test rsync1.test rsync2.test
+  rsync3.test
 }]
 
 if {[info commands register_demovfs] != ""} {

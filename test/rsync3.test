@@ -1,0 +1,339 @@
+# 2026 December 7
+#
+# The author disclaims copyright to this source code.  In place of
+# a legal notice, here is a blessing:
+#
+#    May you do good and not evil.
+#    May you find forgiveness for yourself and forgive others.
+#    May you share freely, never taking more than you give.
+#
+#***********************************************************************
+#
+# Tests for the error handling of sqlite3_rsync.  If a page cannot be
+# read on the origin while pages are being sent, the replica must keep
+# its last complete transaction.  The --fault-after N option, which is
+# for testing only, makes the origin fail once it has sent N pages.
+# The replica side must also refuse a malformed conversation.
+#
+# TESTRUNNER: rsync
+#
+set testdir [file dirname $argv0]
+source $testdir/tester.tcl
+source $testdir/rsync_common.tcl
+set testprefix rsync3
+
+set RSYNC [test_find_rsync]
+db close
+
+set ODB [rsync_path rsync3-o.db]
+set RDB [rsync_path rsync3-r.db]
+
+# Return the value of meta.n in database $f, or an error message.
+#
+proc meta_n {f} {
+  sqlite3 dbx $f -readonly 1
+  if {[catch {dbx one {SELECT n FROM meta}} n]} { set n "error: $n" }
+  dbx close
+  return $n
+}
+
+# Add $n rows to database $f in a single transaction, keeping meta.n
+# equal to the number of rows.
+#
+proc add_rows {f n} {
+  set n [expr {int($n)}]
+  sqlite3 dbx $f
+  dbx timeout 5000
+  dbx eval {
+    BEGIN;
+    WITH RECURSIVE c(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM c WHERE i<$n)
+    INSERT INTO t(k,v) SELECT -i, randomblob(400) FROM c;
+    UPDATE meta SET n=(SELECT count(*) FROM t);
+    COMMIT;
+  }
+  dbx close
+}
+
+#-------------------------------------------------------------------------
+# Command-line handling of --fault-after.
+#
+do_test 1.1 {
+  rsync_run --fault-after 0 $ODB $RDB
+} {1 {invalid argument to --fault-after}}
+do_test 1.2 {
+  # Passed on to a remote origin
+  set res [rsync_run --dry-run --fault-after 7 host:$ODB $RDB]
+  list [lindex $res 0] [string match {*--origin*--fault-after 7*} $res]
+} {0 1}
+
+#-------------------------------------------------------------------------
+# A page cannot be read during the first sync onto an existing replica.
+# The replica keeps its old content, and a second run puts it right.
+#
+do_test 2.1 {
+  rsync_make_origin $ODB 300
+  rsync_delete $RDB
+  rsync_run $ODB $RDB
+} {0 {}}
+do_test 2.2 {
+  add_rows $ODB 200
+  set ::before [meta_n $RDB]
+  set res [rsync_run --fault-after 2 $ODB $RDB]
+  list [lindex $res 0] [string match {*simulated failure*} $res]
+} {1 1}
+do_test 2.3 { rsync_check $RDB } {ok}
+do_test 2.4 { expr {[meta_n $RDB]==$::before} } {1}
+do_test 2.5 { expr {[rsync_differ $ODB $RDB]>0} } {1}
+do_test 2.6 {
+  rsync_run $ODB $RDB
+  list [rsync_differ $ODB $RDB] [rsync_check $RDB]
+} {0 ok}
+
+#-------------------------------------------------------------------------
+# A page cannot be read while --continuous sends a later transaction.
+# sqlite3_rsync stops with an error, and the replica keeps the last
+# transaction that it received whole.
+#
+do_test 3.1 {
+  rsync_make_origin $ODB 300
+  rsync_delete $RDB
+  rsync_run $ODB $RDB
+  set ::before [meta_n $RDB]
+  set chan [rsync_start --fault-after 5 -c $ODB $RDB]
+  rsync_sleep 500
+  add_rows $ODB 200
+  set rc [rsync_finish $chan 20000]
+  list [expr {$rc ne "0" && $rc ne "killed"}] \
+       [string match {*simulated failure*} $::rsync_lastout] \
+       [string match {*Replication stopped due to errors;*} $::rsync_lastout]
+} {1 1 1}
+do_test 3.2 { rsync_check $RDB } {ok}
+do_test 3.3 { expr {[meta_n $RDB]==$::before} } {1}
+do_test 3.4 {
+  rsync_run $ODB $RDB
+  list [rsync_differ $ODB $RDB] [rsync_check $RDB]
+} {0 ok}
+
+#-------------------------------------------------------------------------
+# The replica side is given a malformed conversation directly.  It must
+# report an error and leave the replica alone.
+#
+# Run "sqlite3_rsync --replica" with bytes $data as its input, and
+# return everything that it writes.
+#
+proc replica_given {data} {
+  set chan [open [list | $::RSYNC --replica $::ODB $::RDB 2>@1] r+]
+  fconfigure $chan -translation binary -buffering none
+  # The other side may exit before it has read all of $data
+  catch {puts -nonewline $chan $data}
+  catch {close $chan write}
+  set out [read $chan]
+  catch {close $chan}
+  return $out
+}
+
+do_test 4.1 {
+  # ORIGIN_PAGE (0x44) for page 1, before any ORIGIN_BEGIN
+  rsync_delete $RDB
+  set out [replica_given [binary format cI 0x44 1][string repeat \0 4096]]
+  list [string match {*ORIGIN_PAGE received before ORIGIN_BEGIN*} $out] \
+       [file exists $RDB]
+} {1 0}
+do_test 4.2 {
+  # A message type that does not exist
+  set out [replica_given [binary format c 0x7f]]
+  list [string match {*Unknown message 0x7f*} $out] [file exists $RDB]
+} {1 0}
+do_test 4.3 {
+  # ORIGIN_MSG (0x46) with 70000 bytes of text, then an unknown message
+  # type.  Only the first 65536 bytes are shown, the rest is discarded,
+  # and the next message is still read correctly.
+  set out [replica_given \
+    [binary format cI 0x46 70000][string repeat x 70000][binary format c 0x7f]]
+  list [string match "*[string repeat x 65536] (truncated)*" $out] \
+       [string match "*[string repeat x 65537]*" $out] \
+       [string match {*Unknown message 0x7f*} $out]
+} {1 0 1}
+do_test 4.4 {
+  # ORIGIN_ERROR (0x43) that claims to be 4 GiB long, but the input
+  # ends after 10 bytes.  No large allocation is attempted.
+  set out [replica_given [binary format cI 0x43 0xffffffff][string repeat x 10]]
+  list [string match {*ERROR: xxxxxxxxxx (truncated)*} $out] \
+       [string match {*out-of-memory*} $out] [file exists $RDB]
+} {1 0 0}
+do_test 4.5 {
+  # Control characters in a message are not passed to the terminal
+  set txt "\x1b\[31mred\x07\x00end"
+  set out [replica_given [binary format cI 0x46 [string length $txt]]$txt]
+  list [expr {[string first "?\[31mred??end" $out]>=0}] \
+       [regexp {[\x00\x07\x1b]} $out]
+} {1 0}
+do_test 4.6 {
+  # An empty ORIGIN_MSG (0x46) is ignored without a word, so that a later
+  # version can send one as a keep-alive.  The next message is still read.
+  set out [replica_given [binary format cIc 0x46 0 0x7f]]
+  list [string match {*unknown*} $out] \
+       [string match {*Unknown message 0x7f*} $out]
+} {0 1}
+do_test 4.7 {
+  # An empty ORIGIN_ERROR (0x43) is still reported as an error
+  set out [replica_given [binary format cI 0x43 0]]
+  string match {*ERROR: unknown (possibly out-of-memory)*} $out
+} {1}
+do_test 4.8 {
+  # The same for an empty REPLICA_MSG (0x66) given to the origin side
+  rsync_make_origin $ODB 10 400
+  set chan [open [list | $::RSYNC --origin $::ODB $::RDB 2>@1] r+]
+  fconfigure $chan -translation binary -buffering none
+  puts -nonewline $chan [binary format cIc 0x66 0 0x7f]
+  close $chan write
+  set out [read $chan]
+  catch {close $chan}
+  list [string match {*unknown*} $out] \
+       [string match {*Unknown message 0x7f*} $out]
+} {0 1}
+
+#-------------------------------------------------------------------------
+# The origin side is given a REPLICA_CONFIG that claims each hash covers
+# 4294967295 pages, then one REPLICA_HASH.  It must not count through
+# all those pages: it is expected to finish within 10 seconds.
+#
+# Run "sqlite3_rsync $side" ($side is --origin or --replica) with bytes
+# $data as its input.  Return a list: "done", or "timeout" if it had to be
+# killed after $ms milliseconds, and everything that it wrote.
+#
+proc side_given {side data ms} {
+  set chan [open [list | $::RSYNC $side $::ODB $::RDB 2>@1] r+]
+  fconfigure $chan -translation binary -buffering none
+  # The other side may exit before it has read all of $data
+  catch {puts -nonewline $chan $data}
+  catch {close $chan write}
+  fconfigure $chan -blocking 0
+  set end [expr {[rsync_ms]+$ms}]
+  set res timeout
+  set out ""
+  while {[rsync_ms]<$end} {
+    append out [read $chan]
+    if {[eof $chan]} { set res done; break }
+    rsync_sleep 20
+  }
+  if {$res=="timeout"} { rsync_signal [pid $chan] KILL }
+  fconfigure $chan -blocking 1
+  catch {close $chan}
+  return [list $res $out]
+}
+proc origin_given {data ms} {
+  lindex [side_given --origin $data $ms] 0
+}
+do_test 5.1 {
+  rsync_make_origin $ODB 100 400
+  # REPLICA_CONFIG (0x67) 1 0xffffffff, REPLICA_HASH (0x64), REPLICA_END
+  set data [binary format cIIc 0x67 1 0xffffffff 0x64]
+  append data [string repeat \0 20] [binary format c 0x63]
+  origin_given $data 10000
+} {done}
+
+#-------------------------------------------------------------------------
+# The replica side is given an ORIGIN_DETAIL for no pages, or for pages
+# that the replica does not have.  It must refuse it, rather than build
+# an endless list of hashes to send.  It is expected to finish within 10
+# seconds.
+#
+# Return ORIGIN_BEGIN (0x41) for protocol 3 and the page size of database
+# $f, followed by $more.
+#
+proc origin_begin {f more} {
+  sqlite3 dbx $f
+  set sz [dbx one {PRAGMA page_size}]
+  set n [dbx one {PRAGMA page_count}]
+  dbx close
+  set pow2 0
+  while {(1<<$pow2)<$sz} { incr pow2 }
+  return [binary format cccI 0x41 3 $pow2 $n]$more
+}
+do_test 6.1 {
+  rsync_make_origin $ODB 200 400 0
+  rsync_make_origin $RDB 200 400 0
+  # ORIGIN_DETAIL (0x47) for 0 pages starting at page 0
+  set res [side_given --replica \
+              [origin_begin $ODB [binary format cII 0x47 0 0]] 10000]
+  list [lindex $res 0] [string match \
+       {*invalid ORIGIN_DETAIL 0 0 for a replica of*} [lindex $res 1]]
+} {done 1}
+do_test 6.2 {
+  # ORIGIN_DETAIL for pages past the end of the replica
+  set res [side_given --replica \
+              [origin_begin $ODB [binary format cII 0x47 0x7fffffff 5]] 10000]
+  list [lindex $res 0] \
+       [string match {*invalid ORIGIN_DETAIL*} [lindex $res 1]]
+} {done 1}
+do_test 6.3 { rsync_check $RDB } {ok}
+
+#-------------------------------------------------------------------------
+# The replica side is given a whole copy of the origin and its ORIGIN_TXN,
+# then a second ORIGIN_TXN with no pages before it.  The second one must
+# be refused before it reaches the replica, which keeps the copy.
+#
+do_test 7.1 {
+  rsync_make_origin $ODB 50 400 0
+  rsync_delete $RDB
+  sqlite3 dbx $ODB
+  set msg ""
+  set n 0
+  dbx eval {SELECT pgno, data FROM sqlite_dbpage ORDER BY pgno} {
+    # ORIGIN_PAGE (0x44)
+    append msg [binary format cI 0x44 $pgno] $data
+    incr n
+  }
+  dbx close
+  # ORIGIN_TXN (0x45) twice, then ORIGIN_END (0x42)
+  append msg [binary format cIcIc 0x45 $n 0x45 0 0x42]
+  set res [side_given --replica [origin_begin $ODB $msg] 10000]
+  list [lindex $res 0] [string match \
+       {*ORIGIN_TXN received outside a transaction*} [lindex $res 1]]
+} {done 1}
+do_test 7.2 {
+  list [rsync_check $RDB] [meta_n $RDB] [rsync_differ $ODB $RDB]
+} {ok 50 0}
+do_test 7.3 {
+  # Likewise for an ORIGIN_TXN before any ORIGIN_BEGIN
+  rsync_delete $RDB
+  set res [side_given --replica [binary format cI 0x45 0] 10000]
+  list [lindex $res 0] [string match \
+       {*ORIGIN_TXN received outside a transaction*} [lindex $res 1]] \
+       [file exists $RDB]
+} {done 1 0}
+
+#-------------------------------------------------------------------------
+# The origin side is given a REPLICA_CONFIG with a page number or count
+# of 0, or one whose hashes would run past the largest page number.  A
+# count of 0 would let a replica keep the origin hashing the same page
+# for ever.  The origin must refuse each with an error.
+#
+# Return what the origin side writes when given REPLICA_CONFIG $pgno $cnt,
+# one REPLICA_HASH of zeros and REPLICA_END.
+#
+proc origin_config {pgno cnt} {
+  set data [binary format cIIc 0x67 $pgno $cnt 0x64]
+  append data [string repeat \0 20] [binary format c 0x63]
+  lindex [side_given --origin $data 10000] 1
+}
+do_test 8.1 {
+  rsync_make_origin $ODB 100 400
+  string match {*invalid REPLICA_CONFIG 1 0*} [origin_config 1 0]
+} {1}
+do_test 8.2 {
+  string match {*invalid REPLICA_CONFIG 0 1*} [origin_config 0 1]
+} {1}
+do_test 8.3 {
+  string match {*REPLICA_HASH past page 4294967280*} \
+      [origin_config 0xfffffff0 0x20]
+} {1}
+do_test 8.4 {
+  # The largest page number is still accepted
+  string match {*REPLICA_HASH past*} [origin_config 0xfffffffe 1]
+} {0}
+do_test 8.5 { rsync_check $ODB } {ok}
+
+rsync_delete $ODB $RDB
+rsync_finish_test
