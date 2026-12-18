@@ -996,5 +996,47 @@ foreach {tn src opts} $lCase {
 }
 if {$UNIX} { forcedelete $SSH }
 
+#-------------------------------------------------------------------------
+# During the first copy the origin side holds a read transaction, which
+# prevents a WAL reset, so with -c neither side may wait for ever on the
+# other.  Each case starts from a replica of 10 rows, which must be left
+# as it was.  The deadlines use SIGALRM, so this is Unix only.
+#
+#   23.1: the replica side sends no hashes (--stall-hashes).
+#   23.2: the replica side reads the pages of a first copy of about 3 MB
+#         too slowly (--slow-replica 10, about 8 seconds in all).
+#   23.3: the origin side stops once it has started (--stall-origin).
+#
+if {$UNIX} {
+  foreach {tn opts msg} {
+    1 {--write-timeout 2 --stall-hashes}
+      {*replica took too long to send its hashes*}
+    2 {--write-timeout 3 --slow-replica 10}
+      {*replica took too long to accept data*}
+    3 {--write-timeout 2 --stall-origin}
+      {*origin sent no data for too long*}
+  } {
+    do_test 23.$tn.1 {
+      rsync_make_origin $ODB 200
+      if {$tn==2} {
+        dbdo $ODB {
+          WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c
+                                  WHERE x<1500)
+            INSERT INTO t(k,v) SELECT -1, randomblob(2000) FROM c;
+          UPDATE meta SET n=(SELECT count(*) FROM t);
+        }
+      }
+      rsync_make_origin $RDB 10
+      set chan [rsync_start $ODB $RDB -c {*}$opts]
+      set rc [rsync_finish $chan 20000]
+      list [expr {$rc!=0 && $rc!="killed"}] \
+           [string match $msg $::rsync_lastout]
+    } {1 1}
+    do_test 23.$tn.2 {
+      list [check_replica $RDB] [dbdo $RDB {SELECT n FROM meta}]
+    } {ok 10}
+  }
+}
+
 rsync_delete $ODB $RDB
 rsync_finish_test
