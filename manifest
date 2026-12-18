@@ -1,5 +1,5 @@
-C Add\stest\scases\sto\sdemonstrate\sthat\sbug\s05\sof\n[bugs:/info/2026-12-18T00:43:52Z|anthropic-20261216]\shas\salready\nbeen\sfixed\sby\scheck-in\s[8225d2edbe6e54f6].
-D 2026-12-18T00:58:15.511
+C When\sloading\sthe\sschema\sof\sa\sread-only\sdb,\sskip\sonly\strigger\sentries\swhose\sSQL\sbegins\swith\sCREATE\sTRIGGER,\sso\sthat\sthe\s.dump\sand\s.schema\sCLI\scommands\sdo\snot\soutput\sarbitrary\stext\sfrom\sa\scorrupt\ssqlite_schema\stable.\sAddresses\s[bugs:af2938a8e080|anthropic-20261216\sbug\s43].
+D 2026-12-18T01:17:09.000
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -810,7 +810,7 @@ F src/pcache.c 588cc3c5ccaaadde689ed35ce5c5c891a1f7b1f4d1f56f6cf0143b74d8ee6484
 F src/pcache.h 00c5797ddf546ee0fe2828d7f75d1afbf1b40ba054f362905326c5ccca15e60c
 F src/pcache1.c 93d9497272b214d25d82495db10b662b1c718050dea749d7cfe60b8e0cb0e4c2
 F src/pragma.c 3695e828730e5bd86b53d7099a13d73b749c812749a5d845c1f5fa3c85215afc
-F src/prepare.c 82b881384174182945be4887e0ac5e9cace4817a01ab8ae6f9e376e3192442be
+F src/prepare.c 0cde4e1325bf109d1e11b35cd456b85f721129f9fb8d5af2258322bd2094820b
 F src/printf.c 39902e3117dac804c4948eb12df73d6b4016b6c532310de4ebb56a66c271b2fe
 F src/random.c 606b00941a1d7dd09c381d3279a058d771f406c5213c9932bbd93d5587be4b9c
 F src/resolve.c edb212096375c87c9bb36a86061075bc28f18faf08dec94b57701026e3a89201
@@ -1546,7 +1546,7 @@ F test/misc002.sql 7dc674b8792e89b5346e00624949a3ccd68fbbc6329aee08458608e5915ca
 F test/misc003.sql 9b5e2d019e6c56607fd25a98ea1d36c6d57b2d23ad2c4d3e72772586ce2f2344
 F test/misc004.sql c51941aae5a432256577122fd8353e2e3a2d96727f6ce77a9176b227b215107f
 F test/misc005.sql 477c30c90e812a829564801ee52d6cc5f037e78cee50ddfa6a0317c12cc285d3
-F test/misc006.sql 6970330bd4b55ed6858d2e1f5a19a56d3ced35a78ccfea027f00fe7c74ea67cf
+F test/misc006.sql 161874772c5fe11454a705405a86be0bcddc2209564c0ed1da79307b1a7a0718
 F test/misc007.sql 415b9e86778f9da5ff2da6813a5c7baf74f91965d8ad9985cd21e62e3b2c6673
 F test/misc1.test e3e36262aff1bd9b8b9bf1eeb3af04adb3fc1e23f0a92dbff708bba9e939ace1
 F test/misc2.test a1a3573cc02662becd967766021d6f16c54684d56df5f227481c7ef0d9df0bd0
@@ -1749,7 +1749,7 @@ F test/sharedlock.test 5ede3c37439067c43b0198f580fd374ebf15d304
 F test/shell-parse.clitest 63094b15913bc2a83abdb85e26fdc46253ef46b77a18c0e76ad6b71ea0fcbd52
 F test/shell-prompt.clitest 8a320a78812d75349bd5e1a95178f7ff1f2194bb4cceee572865d127c51684b3
 F test/shell1.test 3ce6cdad73101c6f9c0391afd4bdd877feb01aab9b188ca08a463d0299896026
-F test/shell2.test b8f3b7ab51c157b9cf857dd470e6f6db0c5fb4bb7d2dbdfb821dfb4a2bcf7f33
+F test/shell2.test 02cf6f4e42cefa5cb6b918be9e5fb605833d9efdd7aeef2bd67d6b86b270271a
 F test/shell3.test 91efdd545097a61a1f72cf79c9ad5b49da080f3f10282eaf4c3c272cd1012db2
 F test/shell4.test 931c7555d5a0dcac255561a936fcf1f54c12dd66f668e27e8b0d9ed0d4b9fe22
 F test/shell5.test b0417f633954fc928ece00f72670cef26bf60a02d5f8680b14616d8bef763c6b
@@ -2336,8 +2336,9 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P e1ac535629250e9a7796345be05a03fe337f64ef610de795fcb2a15beac11710
-R c2b397410a3c464444a18de28af13168
-U drh
-Z 948a061efe4b363930106df728055694
+P ec8a48830243b34148eb022e63d5e757d28433ae5dbc3be46d7a8048d9d8e906 511488ff11e9eefcaf601d0676e518781f0b01baae9f3f29e78f1d4f980509e1
+R f0bb59430fa206a75d99183323a18f72
+T +closed 511488ff11e9eefcaf601d0676e518781f0b01baae9f3f29e78f1d4f980509e1 Closed\sby\sintegrate-merge.
+U stephan
+Z 50b0ff6d1799c3faf648b75dbff25bba
 # Remove this line to create a well-formed Fossil manifest.

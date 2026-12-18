@@ -11,7 +11,7 @@
 #
 
 ------------------------------------------------------------------------------
--- 2026-12-16 OSS Scanner report bug 02
+-- https://sqlite.org/bugs/forumpost/a1e8d302e1
 --
 -- balance_nonroot() must not write past a parent page when a
 -- cell pointer aims at the last three bytes of that page.
@@ -226,3 +226,32 @@ CREATE INDEX i9 ON t9(json_quote(g));
 INSERT INTO t9 VALUES('[1]');
 PRAGMA integrity_check(t9);
 .check ok
+
+#-----------------------------------------------------------------------------
+# A trigger row in sqlite_schema with a NULL rootpage is a corrupt
+# schema.  A read-only database must report it, as a read-write one
+# does.  Two attachments of a shared memdb image give the read-write
+# and the read-only view without an external file.  This needs ATTACH,
+# so the test does not run with --safe.
+#
+# Reported in sqlite.org/bugs/forumpost/af2938a8e080 bug 43
+#
+.mode --reset list
+.open :memory:
+.testcase 400
+.dbconfig defensive off
+.check defensive off
+ATTACH 'file:/bug43?vfs=memdb' AS rw;
+CREATE TABLE rw.t1(a);
+CREATE TRIGGER rw.r1 AFTER INSERT ON t1 BEGIN SELECT 1; END;
+PRAGMA rw.writable_schema=ON;
+UPDATE rw.sqlite_schema SET rootpage=NULL WHERE name='r1';
+PRAGMA rw.writable_schema=OFF;
+.testcase 410
+ATTACH 'file:/bug43?vfs=memdb&mode=ro' AS ro;
+SELECT count(*) FROM ro.t1;
+.check --glob '*rror near line *: malformed database schema (r1)*'
+.testcase 420
+ATTACH 'file:/bug43?vfs=memdb' AS rw2;
+SELECT count(*) FROM rw2.t1;
+.check --glob '*rror near line *: malformed database schema (r1)*'

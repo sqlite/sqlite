@@ -132,6 +132,17 @@ int sqlite3InitCallback(void *pInit, int argc, char **argv, char **NotUsed){
     const char *zEnd;
     TESTONLY(int rcp);            /* Return code from sqlite3_prepare() */
 
+    if( sqlite3_stricmp(argv[0],"trigger")==0
+     && sqlite3_strnicmp(argv[4],"CREATE TRIGGER ",15)==0
+     && db->aDb[iDb].pBt!=0
+     && sqlite3BtreeIsReadonly(db->aDb[iDb].pBt)
+    ){
+      /* Triggers never fire on a read-only database, so do not parse them.
+      ** But if the SQL text is something other than CREATE TRIGGER, fall
+      ** through so that the corruption is detected. */
+      return 0;
+    }
+
     assert( db->init.busy );
     db->init.iDb = iDb;
 
@@ -390,9 +401,8 @@ int sqlite3InitOne(sqlite3 *db, int iDb, char **pzErrMsg, u32 mFlags){
   {
     char *zSql;
     zSql = sqlite3MPrintf(db, 
-        "SELECT*FROM\"%w\".%s %sORDER BY rowid",
-        db->aDb[iDb].zDbSName, zSchemaTabName,
-        sqlite3BtreeIsReadonly(db->aDb[iDb].pBt)?"WHERE type<>'trigger'":"");
+        "SELECT*FROM\"%w\".%s ORDER BY rowid",
+        db->aDb[iDb].zDbSName, zSchemaTabName);
 #ifndef SQLITE_OMIT_AUTHORIZATION
     {
       sqlite3_xauth xAuth;
