@@ -1,5 +1,5 @@
-C When\sloading\sthe\sschema\sof\sa\sread-only\sdb,\sskip\sonly\strigger\sentries\swhose\sSQL\sbegins\swith\sCREATE\sTRIGGER,\sso\sthat\sthe\s.dump\sand\s.schema\sCLI\scommands\sdo\snot\soutput\sarbitrary\stext\sfrom\sa\scorrupt\ssqlite_schema\stable.\sAddresses\s[bugs:af2938a8e080|anthropic-20261216\sbug\s43].
-D 2026-12-18T01:17:09.000
+C Configure\sscript:\schange\sa\slink\sto\sa\sticket\sto\sthe\stop\sof\sthat\sthread\sfor\smore\scontext.
+D 2026-12-18T01:18:58.105
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -47,7 +47,7 @@ F autosetup/cc.tcl b5ff60395b32d2b5fdb1fa24a5496d646a7077fea92d23a00dc4ccbdb18df
 F autosetup/find_tclconfig.tcl 3394bcd1aad45d6af48262f50808d4f0ac4f1088ba8fa9d08f6b8b6cff80d219
 F autosetup/jimsh0.c daf13a86959fe2d055ed42d9417ceb63d698ae4b71bde959a0979ab729a83819
 F autosetup/pkg-config.tcl 4e635bf39022ff65e0d5434339dd41503ea48fc53822c9c5bde88b02d3d952ba
-F autosetup/proj.tcl 3c963f0575db06e26cc8133470135963236e908a392094b1a84c9b68cf848f6a
+F autosetup/proj.tcl 3e11de95a76bfecf3373fce195d99725aadababf3c610f01112eaa60513ad1c5
 F autosetup/sqlite-config.tcl 4829a2e8c55bec3eb233ff314a1a22edb0db4ecba689e5ecb0ba225324ac28a6
 F autosetup/system.tcl 51d4be76cd9a9074704b584e5c9cbba616202c8468cf9ba8a4f8294a7ab1dba9
 F autosetup/teaish/README.txt b40071e6f8506500a2f7f71d5fc69e0bf87b9d7678dd9da1e5b4d0acbf40b1ca
@@ -2336,9 +2336,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P ec8a48830243b34148eb022e63d5e757d28433ae5dbc3be46d7a8048d9d8e906 511488ff11e9eefcaf601d0676e518781f0b01baae9f3f29e78f1d4f980509e1
-R f0bb59430fa206a75d99183323a18f72
-T +closed 511488ff11e9eefcaf601d0676e518781f0b01baae9f3f29e78f1d4f980509e1 Closed\sby\sintegrate-merge.
+P 461cfcbe1202849606e0f228c916d319ff497403619eaf304d143da42ae26a1b
+R 5a4cc4f55cbe323206023b1c381fb71b
 U stephan
-Z 50b0ff6d1799c3faf648b75dbff25bba
+Z 61cecdef1403045581bab74e4aa8ab81
 # Remove this line to create a well-formed Fossil manifest.
