@@ -5399,6 +5399,22 @@ static int isScriptFile(const char *z, int bLeaveUninit){
   return 0;
 }
 
+/*
+** Return true if the command-line argument z[] looks like a dot-command
+** rather than the name of a database file.  A dot-command begins with
+** "." and a lower-case letter, and the rest of its first word contains
+** only letters, digits, and underscores, optionally followed by ";".
+** Thus ".help" and ".read x.sql" are dot-commands, but ".tup/db" and
+** ".x.db" are filenames.
+*/
+static int isDotCommandArg(const char *z){
+  int i;
+  if( z[0]!='.' || z[1]<'a' || z[1]>'z' ) return 0;
+  for(i=2; IsAlnum(z[i]) || z[i]=='_'; i++){}
+  if( z[i]==';' ) i++;
+  return z[i]==0 || IsSpace(z[i]);
+}
+
 #ifndef SQLITE_OMIT_DESERIALIZE
 /*
 ** Reconstruct an in-memory database using the output from the "dbtotxt"
@@ -15303,7 +15319,7 @@ int SQLITE_CDECL main(int argc, char **argv){
     if( z[0]!='-' || i>nOptsEnd ){
       if( data.aAuxDb->zDbFilename==0
        && !bTestMode
-       && (z[0]!='.' || !(z[1]>='a' && z[1]<='z'))
+       && !isDotCommandArg(z)
        && !isScriptFile(z,1)
       ){
         data.aAuxDb->zDbFilename = z;

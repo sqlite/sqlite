@@ -1507,4 +1507,32 @@ do_test shell1-14.2 {
 SELECT 'ok';}] 0
 } {1}
 
+#----------------------------------------------------------------------------
+# Forum post a1eae92b0d, 2026-12-18.
+# A database filename that begins with "." is not a dot-command unless
+# its first word looks like a dot-command name.
+#
+forcedelete .shell1dir .x.db
+file mkdir .shell1dir
+do_test shell1-15.1 {
+  catchcmd .shell1dir/db {CREATE TABLE t1(x); SELECT 'ok';}
+} {0 ok}
+do_test shell1-15.2 {
+  file exists .shell1dir/db
+} {1}
+do_test shell1-15.3 {
+  catchcmd .x.db {CREATE TABLE t1(x); SELECT 'ok';}
+} {0 ok}
+do_test shell1-15.4 {
+  file exists .x.db
+} {1}
+do_test shell1-15.5 {
+  forcedelete {.print ok}
+  list [catchcmd {{.print ok}} {}] [file exists {.print ok}]
+} {{0 ok} 0}
+do_test shell1-15.6 {
+  list [catchcmd {{.tables;}} {}] [file exists {.tables;}]
+} {{0 {}} 0}
+forcedelete .shell1dir .x.db
+
 finish_test
