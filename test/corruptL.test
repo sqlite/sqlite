@@ -871,9 +871,11 @@ do_execsql_test 9.1 {
 do_catchsql_test 9.3 {
   INSERT INTO t1(b,c) VALUES(5,6);
 } {1 {database disk image is malformed}}
-do_execsql_test 9.3 {
+# The corruption error rolls back the whole transaction, including
+# the savepoint.
+do_catchsql_test 9.4 {
   ROLLBACK TO one;
-}
+} {1 {no such savepoint: one}}
 
 #-------------------------------------------------------------------------
 reset_db

@@ -3422,6 +3422,11 @@ int sqlite3VdbeHalt(Vdbe *p){
   ** occur after some changes have already been made by the statement, for
   ** example when the key for a second index is too big.  So roll back the
   ** statement transaction if there is one, or else the complete transaction.
+  **
+  ** SQLITE_CORRUPT is a special error for a statement that writes.  The
+  ** write might have stopped part way through changing a b-tree, leaving
+  ** pages that later writes cannot safely use.  SQLITE_CORRUPT_VTAB is
+  ** not special, as it is reported by a virtual table, not the b-tree.
   */
 
   assert( p->eVdbeState==VDBE_RUN_STATE );
@@ -3448,7 +3453,9 @@ int sqlite3VdbeHalt(Vdbe *p){
                     || mrc==SQLITE_IOERR
                     || mrc==SQLITE_INTERRUPT
                     || mrc==SQLITE_FULL
-                    || mrc==SQLITE_TOOBIG;
+                    || mrc==SQLITE_TOOBIG
+                    || (mrc==SQLITE_CORRUPT && !p->readOnly
+                        && p->rc!=SQLITE_CORRUPT_VTAB);
     }else{
       mrc = isSpecialError = 0;
     }
@@ -3466,7 +3473,8 @@ int sqlite3VdbeHalt(Vdbe *p){
       ** the pager to a consistent state.
       */
       if( !p->readOnly || (mrc!=SQLITE_INTERRUPT && mrc!=SQLITE_TOOBIG) ){
-        if( (mrc==SQLITE_NOMEM || mrc==SQLITE_FULL || mrc==SQLITE_TOOBIG)
+        if( (mrc==SQLITE_NOMEM || mrc==SQLITE_FULL || mrc==SQLITE_TOOBIG
+             || mrc==SQLITE_CORRUPT)
          && p->usesStmtJournal
         ){
           eStatementOp = SAVEPOINT_ROLLBACK;

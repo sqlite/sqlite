@@ -183,6 +183,12 @@ struct Fts5Sorter {
 #define SZ_FTS5SORTER(N) (offsetof(Fts5Sorter,nIdx)+((N+2)/2)*sizeof(i64))
 
 /*
+** Pointer type used with sqlite3_result_pointer() and sqlite3_value_pointer()
+** to pass FTS5 cursors to auxiliary functions.
+*/
+#define FTS5_CURSOR_PTR "fts5cursor"
+
+/*
 ** Virtual-table cursor object.
 **
 ** iSpecial:
@@ -3008,21 +3014,16 @@ static void fts5ApiCallback(
 
   Fts5Auxiliary *pAux;
   Fts5Cursor *pCsr;
-  i64 iCsrId;
 
   assert( argc>=1 );
   pAux = (Fts5Auxiliary*)sqlite3_user_data(context);
-  iCsrId = sqlite3_value_int64(argv[0]);
 
-  pCsr = fts5CursorFromCsrid(pAux->pGlobal, iCsrId);
-  if( pCsr==0 
-   || pCsr->ePlan==0 
-   || pCsr->ePlan==FTS5_PLAN_SPECIAL 
-   || CsrFlagTest(pCsr, FTS5CSR_EOF)
-  ){
-    fts5ResultError(context, "no such cursor: %lld", iCsrId);
+  pCsr = (Fts5Cursor*)sqlite3_value_pointer(argv[0], FTS5_CURSOR_PTR);
+  if( pCsr==0 || pCsr->ePlan==0 || pCsr->ePlan==FTS5_PLAN_SPECIAL ){
+    fts5ResultError(context, "no such cursor");
   }else{
     sqlite3_vtab *pTab = pCsr->base.pVtab;
+    assert( CsrFlagTest(pCsr, FTS5CSR_EOF)==0 );
     fts5ApiInvoke(pAux, pCsr, context, argc-1, &argv[1]);
     sqlite3_free(pTab->zErrMsg);
     pTab->zErrMsg = 0;
@@ -3143,10 +3144,12 @@ static int fts5ColumnMethod(
 
   if( iCol==pConfig->nCol ){
     /* User is requesting the value of the special column with the same name
-    ** as the table. Return the cursor integer id number. This value is only
-    ** useful in that it may be passed as the first argument to an FTS5
-    ** auxiliary function.  */
-    sqlite3_result_int64(pCtx, pCsr->iCsrId);
+    ** as the table. Return a pointer to the cursor, using the pointer-passing
+    ** interface. SQL sees this value as NULL. It is only useful in that it 
+    ** may be passed as the first argument to an FTS5 auxiliary function. A
+    ** pointer is used instead of an integer id so that SQL code cannot forge
+    ** a reference to some other cursor.  */
+    sqlite3_result_pointer(pCtx, (void*)pCsr, FTS5_CURSOR_PTR, 0);
   }else if( iCol==pConfig->nCol+1 ){
     /* The value of the "rank" column. */
 

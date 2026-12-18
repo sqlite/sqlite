@@ -156,4 +156,25 @@ do_test 4.2 {
   list [catch { sqlite3changeset_apply db $cs xConflict } msg] $msg
 } {1 SQLITE_CORRUPT}
 
+#-------------------------------------------------------------------------
+# A streamed changeset containing a blob that claims to be 0x7FFFFFFF
+# bytes long is corrupt.
+#
+# Changeset: table header 'T', 1 column, PK flags {1}, table name "t",
+# INSERT (0x12), indirect=0, a blob with a length of 0x7FFFFFFF, and
+# 227 bytes of data.
+#
+set cs [binary format H*a227 540101740012000487FFFFFF7F [string repeat A 227]]
+set nSaved 0
+if {[info exists ::sqlite3session_streams]} {
+  set nSaved $::sqlite3session_streams
+}
+foreach {tn nStream} {1 1 2 100 3 1000} {
+  set ::sqlite3session_streams $nStream
+  do_test 5.$tn {
+    list [catch { sqlite3session_foreach c $cs { } } msg] $msg
+  } {1 SQLITE_CORRUPT}
+}
+set ::sqlite3session_streams $nSaved
+
 finish_test

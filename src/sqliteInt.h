@@ -1768,6 +1768,7 @@ struct sqlite3 {
   int nVdbeRead;                /* Number of active VDBEs that read or write */
   int nVdbeWrite;               /* Number of active VDBEs that read and write */
   int nVdbeExec;                /* Number of nested calls to VdbeExec() */
+  int nNoVtabExec;              /* Number of those for SQLITE_PREPARE_NO_VTAB */
 #if SQLITE_MAX_RECURSION>0
   int nPrepare;                 /* Number of nested calls to prepare() */
   int mxRecursion;              /* Highwater mark for recursion depth */
@@ -4015,6 +4016,7 @@ struct Parse {
   bft colNamesSet :1;  /* TRUE after OP_ColumnName has been issued to pVdbe */
   bft bHasWith :1;     /* True if statement contains WITH */
   bft okConstFactor:1; /* OK to factor out constants */
+  bft bClrSubtype :1;  /* Clear subtypes of new row values. See iSelfTab */
   bft checkSchema :1;  /* Causes schema cookie check after an error */
   bft usesAinc :1;     /* True if pAinc is valid */
   int nRangeReg;       /* Size of the temporary register block */
@@ -5520,9 +5522,9 @@ int sqlite3GetInt32(const char *, int*);
 int sqlite3GetUInt32(const char*, u32*);
 int sqlite3Atoi(const char*);
 #ifndef SQLITE_OMIT_UTF16
-int sqlite3Utf16ByteLen(const void *pData, int nByte, int nChar);
+int sqlite3Utf16ByteLen(const void *pData, int nByte, int nUtf8);
 #endif
-int sqlite3Utf8CharLen(const char *pData, int nByte);
+int sqlite3Utf8CharLen(const char *pData);
 u32 sqlite3Utf8Read(const u8**);
 int sqlite3Utf8ReadLimited(const u8*, int, u32*);
 LogEst sqlite3LogEst(u64);

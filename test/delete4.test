@@ -305,6 +305,54 @@ foreach {tn expr res} {
   do_execsql_test 8.$tn.3 { PRAGMA integrity_check } {ok}
 }
 
+#-------------------------------------------------------------------------
+# A DELETE leaves a cursor in CURSOR_SKIPNEXT state.  A later write to the
+# same b-tree saves that cursor's position.  The cursor must not use the
+# overflow page cache of the deleted cell to read the key of the next cell.
+#
+reset_db
+do_execsql_test 9.1.0 {
+  PRAGMA page_size = 512;
+  CREATE TABLE t(a PRIMARY KEY, c, d) WITHOUT ROWID;
+  CREATE TABLE u(x);
+  CREATE TABLE log(m);
+  INSERT INTO t VALUES
+    (1, zeroblob(300), 5), (2, zeroblob(40000), 5), (3, 1, 5),
+    (4, zeroblob(60), 5), (5, zeroblob(60), 5);
+  CREATE TRIGGER tr AFTER INSERT ON log BEGIN
+    DELETE FROM t WHERE a IN (0, 1) AND d=5;
+    INSERT INTO u VALUES(zeroblob(40000));
+    INSERT INTO t VALUES(8, 1, 1);
+  END;
+  PRAGMA integrity_check;
+} {ok}
+do_execsql_test 9.1.1 { INSERT INTO log VALUES(1) }
+do_execsql_test 9.1.2 {
+  SELECT a, length(c), d FROM t;
+} {2 40000 5 3 1 5 4 60 5 5 60 5 8 1 1}
+do_execsql_test 9.1.3 { PRAGMA integrity_check } {ok}
 
+# As above, but the deleted entry is in a UNIQUE index with long keys.
+reset_db
+do_execsql_test 9.2.0 {
+  PRAGMA page_size = 512;
+  CREATE TABLE t(a UNIQUE, d);
+  CREATE TABLE u(x);
+  CREATE TABLE log(m);
+  INSERT INTO t VALUES
+    (x'01'||zeroblob(300), 5), (x'02'||zeroblob(40000), 5), (x'03', 5),
+    (x'04'||zeroblob(60), 5), (x'05'||zeroblob(60), 5);
+  CREATE TRIGGER tr AFTER INSERT ON log BEGIN
+    DELETE FROM t WHERE a IN (0, x'01'||zeroblob(300)) AND d=5;
+    INSERT INTO u VALUES(zeroblob(40000));
+    INSERT INTO t VALUES(x'08', 1);
+  END;
+  PRAGMA integrity_check;
+} {ok}
+do_execsql_test 9.2.1 { INSERT INTO log VALUES(1) }
+do_execsql_test 9.2.2 {
+  SELECT hex(substr(a,1,1)), octet_length(a), d FROM t ORDER BY rowid;
+} {02 40001 5 03 1 5 04 61 5 05 61 5 08 1 1}
+do_execsql_test 9.2.3 { PRAGMA integrity_check } {ok}
 
 finish_test

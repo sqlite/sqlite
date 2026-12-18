@@ -4795,6 +4795,7 @@ void sqlite3ExprCodeGeneratedColumn(
   int iAddr;
   Vdbe *v = pParse->pVdbe;
   int nErr = pParse->nErr;
+  u8 bClrSubtype = pParse->bClrSubtype;
   assert( v!=0 );
   assert( pParse->iSelfTab!=0 );
 #if SQLITE_MAX_EXPR_DEPTH>0
@@ -4812,7 +4813,11 @@ void sqlite3ExprCodeGeneratedColumn(
   }else{
     iAddr = 0;
   }
+  /* If the generated column is a copy of some other column of a new row, it
+  ** must not inherit a subtype that will not be there when it is read back. */
+  pParse->bClrSubtype = (pParse->iSelfTab<0);
   sqlite3ExprCodeCopy(pParse, sqlite3ColumnExpr(pTab,pCol), regOut);
+  pParse->bClrSubtype = bClrSubtype;
   if( (pCol->colFlags & COLFLAG_VIRTUAL)!=0
    && (pTab->tabFlags & TF_Strict)!=0
   ){
@@ -5532,9 +5537,17 @@ expr_code_doover:
               sqlite3ExprCodeGeneratedColumn(pParse, pTab, pCol, iSrc);
             }
             pCol->colFlags &= ~(COLFLAG_BUSY|COLFLAG_NOTAVAIL);
+            if( pParse->bClrSubtype && (pCol->colFlags & COLFLAG_STORED)!=0 ){
+              sqlite3VdbeAddOp1(v, OP_ClrSubtype, iSrc);
+            }
+            /* The subtype of a VIRTUAL column is not cleared, as the same
+            ** subtype is generated when the column is read back. */
             return iSrc;
-          }else
+          }
 #endif /* SQLITE_OMIT_GENERATED_COLUMNS */
+          if( pParse->bClrSubtype ){
+            sqlite3VdbeAddOp1(v, OP_ClrSubtype, iSrc);
+          }
           if( pCol->affinity==SQLITE_AFF_REAL ){
             sqlite3VdbeAddOp2(v, OP_SCopy, iSrc, target);
             sqlite3VdbeAddOp1(v, OP_RealAffinity, target);
@@ -5861,6 +5874,7 @@ expr_code_doover:
         }
       }
       if( pFarg ){
+        u8 bClrSubtypeSave = pParse->bClrSubtype;
         if( constMask ){
           r1 = pParse->nMem+1;
           pParse->nMem += nFarg;
@@ -5890,7 +5904,13 @@ expr_code_doover:
           }
         }
 
+        if( pParse->iSelfTab<0 && (pDef->funcFlags & SQLITE_SUBTYPE)!=0 ){
+          /* This function can see the subtypes of its arguments. Ensure that
+          ** any new row values used by the arguments do not have subtypes. */
+          pParse->bClrSubtype = 1;
+        }
         sqlite3ExprCodeExprList(pParse, pFarg, r1, 0, SQLITE_ECEL_FACTOR);
+        pParse->bClrSubtype = bClrSubtypeSave;
       }else{
         r1 = 0;
       }

@@ -164,6 +164,50 @@ PRAGMA writable_schema = off;
 COMMIT;
 END
 
+# The ".recover" command must only output statements that create a
+# persistent object, and must never output CREATE TABLE ... AS SELECT.
+#
+.open :memory:
+CREATE TABLE t1(a);
+CREATE TABLE t2(a);
+CREATE TABLE t3(a);
+CREATE TABLE t4(a);
+CREATE VIEW v1 AS SELECT 1;
+CREATE TABLE t5(a INTEGER PRIMARY KEY AUTOINCREMENT, b UNIQUE);
+INSERT INTO t5 VALUES(1,'one');
+.dbconfig defensive off
+.dbconfig writable_schema on
+UPDATE sqlite_schema
+   SET sql='CREATE TABLE IF NOT EXISTS t1 AS SELECT edit(1,2)'
+ WHERE name='t2';
+UPDATE sqlite_schema SET sql='CREATE TEMP TABLE t3(a)' WHERE name='t3';
+UPDATE sqlite_schema SET sql='CREATE TABLE t4 AS SELECT abs(5) AS x'
+ WHERE name='t4';
+UPDATE sqlite_schema
+   SET sql='CREATE VIRTUAL TABLE v1 USING fts4(a;'||char(10)||'.print X)'
+ WHERE name='v1';
+.testcase 416
+.recover
+.check --glob <<END
+.dbconfig defensive off
+.safe
+BEGIN;
+PRAGMA writable_schema = on;
+PRAGMA foreign_keys = off;
+PRAGMA encoding = 'UTF-8';
+PRAGMA page_size = '#';
+PRAGMA auto_vacuum = '0';
+PRAGMA user_version = '0';
+PRAGMA application_id = '0';
+CREATE TABLE sqlite_sequence(name,seq);
+CREATE TABLE t1(a);
+CREATE TABLE t4(x);
+CREATE TABLE t5(a INTEGER PRIMARY KEY AUTOINCREMENT, b UNIQUE);
+*INSERT*INTO 't5'*'one'*
+PRAGMA writable_schema = off;
+COMMIT;
+END
+
 # The ".dump" command must not allow text from a malformed schema (which is
 # included in an error message that is output as an SQL comment) to escape
 # from the comment.  In this database the name of the only schema entry is

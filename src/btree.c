@@ -7876,6 +7876,7 @@ static int pageFreeArray(
       sz = pCArray->szCell[i];  assert( sz>0 );
       iOfst = (u16)(pCell - aData);
       iAfter = iOfst+sz;
+      if( &aData[iAfter]>pEnd ) return 0;
       for(j=0; j<nFree; j++){
         if( aOfst[j]==iAfter ){
           aOfst[j] = iOfst;
@@ -7894,7 +7895,6 @@ static int pageFreeArray(
         }
         aOfst[nFree] = iOfst;
         aAfter[nFree] = iAfter;
-        if( &aData[iAfter]>pEnd ) return 0;
         nFree++;
       }
       nRet++;
@@ -8310,12 +8310,13 @@ static u8 *balanceLoadCells(
 ** be rolled back.
 **
 ** The third argument to this function, aOvflSpace, is a pointer to a
-** buffer big enough to hold one page. If while inserting cells into the parent
-** page (pParent) the parent page becomes overfull, this buffer is
-** used to store the parent's overflow cells. Because this function inserts
-** a maximum of four divider cells into the parent page, and the maximum
-** size of a cell stored within an internal node is always less than 1/4
-** of the page-size, the aOvflSpace[] buffer is guaranteed to be large
+** buffer big enough to hold one page plus 256 bytes. If while inserting
+** cells into the parent page (pParent) the parent page becomes overfull,
+** this buffer is used to store the parent's overflow cells. This function
+** inserts a maximum of four divider cells into the parent page, and the
+** maximum size of a cell stored within an internal node is maxLocal+23
+** bytes.  With large pages, four such cells can be up to 244 bytes larger
+** than a page, so the aOvflSpace[] buffer is guaranteed to be large
 ** enough for all overflow cells.
 **
 ** If aOvflSpace is set to a null pointer, this function returns
@@ -8324,7 +8325,7 @@ static u8 *balanceLoadCells(
 static int balance_nonroot(
   MemPage *pParent,               /* Parent page of siblings being balanced */
   int iParentIdx,                 /* Index of "the page" in pParent */
-  u8 *aOvflSpace,                 /* page-size bytes of space for parent ovfl */
+  u8 *aOvflSpace,                 /* page-size+256 bytes for parent ovfl */
   int isRoot,                     /* True if pParent is a root-page */
   int bBulk                       /* True if this call is part of a bulk load */
 ){
@@ -8407,6 +8408,11 @@ static int balance_nonroot(
   }else{
     pRight = findCell(pParent, i+nxDiv-pParent->nOverflow);
   }
+  if( pRight+4 > pParent->aData+pBt->usableSize ){ /* tag-20261217-01 */
+    rc = SQLITE_CORRUPT_PAGE(pParent);
+    memset(apOld, 0, nOld*sizeof(apOld[0]));
+    goto balance_cleanup;
+  }
   pgno = get4byte(pRight);
   while( 1 ){
     if( rc==SQLITE_OK ){
@@ -8433,6 +8439,11 @@ static int balance_nonroot(
       pParent->nOverflow = 0;
     }else{
       apDiv[i] = findCell(pParent, i+nxDiv-pParent->nOverflow);
+      if( apDiv[i]+4 > pParent->aData+pBt->usableSize ){ /* tag-20261217-02 */
+        rc = SQLITE_CORRUPT_PAGE(pParent);
+        memset(apOld, 0, (i+1)*sizeof(apOld[0]));
+        goto balance_cleanup;
+      }
       pgno = get4byte(apDiv[i]);
       szNew[i] = pParent->xCellSize(pParent, apDiv[i]);
 
@@ -8951,7 +8962,7 @@ static int balance_nonroot(
     }
     iOvflSpace += sz;
     assert( sz<=pBt->maxLocal+23 );
-    assert( iOvflSpace <= (int)pBt->pageSize );
+    assert( iOvflSpace <= (int)pBt->pageSize+256 );
     assert( b.ixNx[NB*2-1]>j );
     for(k=0; b.ixNx[k]<=j; k++){}
     pSrcEnd = b.apEnd[k];
@@ -9301,7 +9312,7 @@ static int balance(BtCursor *pCur){
           ** copied either into the body of a database page or into the new
           ** pSpace buffer passed to the latter call to balance_nonroot().
           */
-          u8 *pSpace = sqlite3PageMalloc(pCur->pBt->pageSize);
+          u8 *pSpace = sqlite3PageMalloc(pCur->pBt->pageSize+256);
           rc = balance_nonroot(pParent, iIdx, pSpace, iPage==1,
                                pCur->hints&BTREE_BULKLOAD);
           if( pFree ){
@@ -9329,6 +9340,9 @@ static int balance(BtCursor *pCur){
     }
   }while( rc==SQLITE_OK );
 
+  if( rc!=SQLITE_OK ){
+    pCur->pPage->nOverflow = 0;
+  }
   if( pFree ){
     sqlite3PageFree(pFree);
   }
@@ -10119,8 +10133,10 @@ int sqlite3BtreeDelete(BtCursor *pCur, u8 flags){
       ** of the cell that was just removed. But pCur->ix now points to a
       ** different cell in the b-tree. So zero info.nSize here so that if
       ** saveCursorPosition() is called on this cursor it does not trust
-      ** the contents of pCur->info.  */
+      ** the contents of pCur->info.  The overflow page cache also describes
+      ** the removed cell, so invalidate it too.  */
       pCur->info.nSize = 0;
+      pCur->curFlags &= ~(BTCF_ValidNKey|BTCF_ValidOvfl);
     }else{
       rc = moveToRoot(pCur);
       if( bPreserve ){

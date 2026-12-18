@@ -132,6 +132,17 @@ int sqlite3InitCallback(void *pInit, int argc, char **argv, char **NotUsed){
     const char *zEnd;
     TESTONLY(int rcp);            /* Return code from sqlite3_prepare() */
 
+    if( sqlite3_stricmp(argv[0],"trigger")==0
+     && sqlite3_strnicmp(argv[4],"CREATE TRIGGER ",15)==0
+     && db->aDb[iDb].pBt!=0
+     && sqlite3BtreeIsReadonly(db->aDb[iDb].pBt)
+    ){
+      /* Triggers never fire on a read-only database, so do not parse them.
+      ** But if the SQL text is something other than CREATE TRIGGER, fall
+      ** through so that the corruption is detected. */
+      return 0;
+    }
+
     assert( db->init.busy );
     db->init.iDb = iDb;
 
@@ -390,9 +401,8 @@ int sqlite3InitOne(sqlite3 *db, int iDb, char **pzErrMsg, u32 mFlags){
   {
     char *zSql;
     zSql = sqlite3MPrintf(db, 
-        "SELECT*FROM\"%w\".%s %sORDER BY rowid",
-        db->aDb[iDb].zDbSName, zSchemaTabName,
-        sqlite3BtreeIsReadonly(db->aDb[iDb].pBt)?"WHERE type<>'trigger'":"");
+        "SELECT*FROM\"%w\".%s ORDER BY rowid",
+        db->aDb[iDb].zDbSName, zSchemaTabName);
 #ifndef SQLITE_OMIT_AUTHORIZATION
     {
       sqlite3_xauth xAuth;
@@ -1095,16 +1105,17 @@ static int sqlite3Prepare16(
   zSql8 = sqlite3Utf16to8(db, zSql, nBytes, SQLITE_UTF16NATIVE);
   if( zSql8 ){
     rc = sqlite3LockAndPrepare(db, zSql8, -1, prepFlags, 0, ppStmt, &zTail8);
+  }else if( !db->mallocFailed ){
+    sqlite3ErrorWithMsg(db, SQLITE_TOOBIG, "statement too long");
+    rc = SQLITE_TOOBIG;
   }
 
   if( zTail8 && pzTail ){
-    /* If sqlite3_prepare returns a tail pointer, we calculate the
-    ** equivalent pointer into the UTF-16 string by counting the unicode
-    ** characters between zSql8 and zTail8, and then returning a pointer
-    ** the same number of characters into the UTF-16 string.
+    /* If sqlite3_prepare returns a tail pointer, find the point in the
+    ** UTF-16 input that translates into the same place in zSql8.
     */
-    int chars_parsed = sqlite3Utf8CharLen(zSql8, (int)(zTail8-zSql8));
-    *pzTail = (u8 *)zSql + sqlite3Utf16ByteLen(zSql, nBytes, chars_parsed);
+    *pzTail = (u8 *)zSql + sqlite3Utf16ByteLen(zSql, nBytes,
+                                               (int)(zTail8-zSql8));
   }
   sqlite3DbFree(db, zSql8); 
   rc = sqlite3ApiExit(db, rc);

@@ -554,11 +554,11 @@ static void recoverFinalize(sqlite3_recover *p, sqlite3_stmt *pStmt){
 ** Return the sqlite3_finalizer() or sqlite3_prepare() result code
 ** from running the zSql statement.
 */
-static int recoverOneStmt(sqlite3 *db, const char *zSql, const char **pzTail){
+static int recoverOneStmt(sqlite3 *db, const char *zSql){
   sqlite3_stmt *pStmt = 0;
   int rc;
   if( zSql==0 ) return SQLITE_OK;
-  rc = sqlite3_prepare_v2(db, zSql, -1, &pStmt, pzTail);
+  rc = sqlite3_prepare_v2(db, zSql, -1, &pStmt, 0);
   if( rc ){
     sqlite3_finalize(pStmt);
     return rc;
@@ -579,7 +579,7 @@ static int recoverOneStmt(sqlite3 *db, const char *zSql, const char **pzTail){
 */
 static int recoverExec(sqlite3_recover *p, sqlite3 *db, const char *zSql){
   if( p->errCode==SQLITE_OK ){
-    int rc = recoverOneStmt(db, zSql, 0);
+    int rc = recoverOneStmt(db, zSql);
     if( rc ){
       recoverDbError(p, db);
     }
@@ -1220,6 +1220,65 @@ static void recoverAddTable(
 }
 
 /*
+** Argument zSql is a CREATE statement taken from the recovered schema, which
+** might have been crafted by an attacker.  Run it against the output database.
+** If doing so adds an entry to the sqlite_schema table of the output database
+** then invoke the SQL callback, if there is one, with the SQL text of that new
+** entry.  If bTable is true and the new entry is a table, also call
+** recoverAddTable() for it, with iRoot as the root page in the input database.
+**
+** The callback gets the text that SQLite stored in sqlite_schema, not zSql.
+** The two are the same for any schema that SQLite itself wrote.  But the
+** stored text is always a single CREATE statement that makes a persistent
+** object and that never has an AS SELECT clause that would be run again by
+** whoever runs the script.  A statement that succeeds without creating
+** anything, perhaps due to IF NOT EXISTS or TEMP, is omitted.
+*/
+static void recoverCreateObject(
+  sqlite3_recover *p,
+  const char *zSql,               /* CREATE statement to run */
+  int bTable,                     /* True if zSql is for a table with content */
+  i64 iRoot                       /* Root page of the table in INPUT db */
+){
+  i64 iMax = 0;                   /* Largest sqlite_schema rowid before zSql */
+  sqlite3_stmt *pStmt = 0;
+  int rc;
+
+  pStmt = recoverPrepare(p, p->dbOut, "SELECT max(rowid) FROM sqlite_schema");
+  if( pStmt && sqlite3_step(pStmt)==SQLITE_ROW ){
+    iMax = sqlite3_column_int64(pStmt, 0);
+  }
+  recoverFinalize(p, pStmt);
+  if( p->errCode!=SQLITE_OK ) return;
+
+  rc = recoverOneStmt(p->dbOut, zSql);
+  if( rc!=SQLITE_OK ){
+    if( rc!=SQLITE_ERROR ) recoverDbError(p, p->dbOut);
+    return;
+  }
+
+  pStmt = recoverPreparePrintf(p, p->dbOut,
+      "SELECT type, name, sql FROM sqlite_schema"
+      " WHERE rowid>%lld AND sql IS NOT NULL ORDER BY rowid LIMIT 1", iMax
+  );
+  if( pStmt && sqlite3_step(pStmt)==SQLITE_ROW ){
+    const char *zType = (const char*)sqlite3_column_text(pStmt, 0);
+    const char *zName = (const char*)sqlite3_column_text(pStmt, 1);
+    const char *zNew = (const char*)sqlite3_column_text(pStmt, 2);
+    if( zType==0 || zName==0 || zNew==0 ){
+      recoverError(p, SQLITE_NOMEM, 0);
+    }else if( sqlite3_strnicmp(zNew, "CREATE VIRTUAL", 14)!=0 ){
+      /* A virtual table only gets here if its schema entry is malformed */
+      recoverSqlCallback(p, zNew);
+      if( bTable && sqlite3_stricmp(zType, "table")==0 ){
+        recoverAddTable(p, zName, iRoot);
+      }
+    }
+  }
+  recoverFinalize(p, pStmt);
+}
+
+/*
 ** This function is called after recoverCacheSchema() has cached those parts
 ** of the input database schema that could be recovered in temporary table
 ** "recovery.schema". This function creates in the output database copies
@@ -1240,7 +1299,6 @@ static void recoverAddTable(
 */
 static int recoverWriteSchema1(sqlite3_recover *p){
   sqlite3_stmt *pSelect = 0;
-  sqlite3_stmt *pTblname = 0;
 
   pSelect = recoverPrepare(p, p->dbOut,
       "WITH dbschema(rootpage, name, sql, tbl, isVirtual, isIndex) AS ("
@@ -1256,11 +1314,6 @@ static int recoverWriteSchema1(sqlite3_recover *p){
       "  ORDER BY tbl DESC, name=='sqlite_sequence' DESC"
   );
 
-  pTblname = recoverPrepare(p, p->dbOut,
-      "SELECT name FROM sqlite_schema "
-      "WHERE type='table' ORDER BY rowid DESC LIMIT 1"
-  );
-
   if( pSelect ){
     sqlite3_bind_int(pSelect, 1, p->bSlowIndexes);
     while( sqlite3_step(pSelect)==SQLITE_ROW ){
@@ -1269,46 +1322,25 @@ static int recoverWriteSchema1(sqlite3_recover *p){
       int bVirtual = sqlite3_column_int(pSelect, 2);
       const char *zName = (const char*)sqlite3_column_text(pSelect, 3);
       const char *zSql = (const char*)sqlite3_column_text(pSelect, 4);
-      char *zFree = 0;
-      int rc = SQLITE_OK;
-      const char *zTail = 0;
 
       if( bVirtual ){
-        zSql = (const char*)(zFree = recoverMPrintf(p,
+        char *zInsert = recoverMPrintf(p,
             "INSERT INTO sqlite_schema VALUES('table', %Q, %Q, 0, %Q)",
             zName, zName, zSql
-        ));
-      }
-      rc = recoverOneStmt(p->dbOut, zSql, &zTail);
-      if( rc==SQLITE_OK ){
-        char *pToFree = 0;
-        if( zTail && zTail[0] ){
-          int n = (int)(zTail - zSql);
-          while( n>0
-              && (zSql[n-1]==';' || (unsigned char)zSql[n-1]<=' ') ){
-            n--;
-          }
-          pToFree = sqlite3_mprintf("%.*s", n, zSql);
-          zSql = pToFree;
-         
+        );
+        int rc = recoverOneStmt(p->dbOut, zInsert);
+        if( rc==SQLITE_OK ){
+          recoverSqlCallback(p, zInsert);
+        }else if( rc!=SQLITE_ERROR ){
+          recoverDbError(p, p->dbOut);
         }
-        recoverSqlCallback(p, zSql);
-        if( bTable && !bVirtual ){
-          if( SQLITE_ROW==sqlite3_step(pTblname) ){
-            const char *zTbl = (const char*)sqlite3_column_text(pTblname, 0);
-            if( zTbl ) recoverAddTable(p, zTbl, iRoot);
-          }
-          recoverReset(p, pTblname);
-        }
-        sqlite3_free(pToFree);
-      }else if( rc!=SQLITE_ERROR ){
-        recoverDbError(p, p->dbOut);
+        sqlite3_free(zInsert);
+      }else{
+        recoverCreateObject(p, zSql, bTable, iRoot);
       }
-      sqlite3_free(zFree);
     }
   }
   recoverFinalize(p, pSelect);
-  recoverFinalize(p, pTblname);
 
   return p->errCode;
 }
@@ -1343,25 +1375,7 @@ static int recoverWriteSchema2(sqlite3_recover *p){
   if( pSelect ){
     while( sqlite3_step(pSelect)==SQLITE_ROW ){
       const char *zSql = (const char*)sqlite3_column_text(pSelect, 1);
-      const char *zTail = 0;
-      int rc = recoverOneStmt(p->dbOut, zSql, &zTail);
-      if( rc==SQLITE_OK ){
-        char *pToFree = 0;
-        if( zTail && zTail[0] ){
-          /* Omit any extraneous text that follows the first SQL statement */
-          int n = (int)(zTail - zSql);
-          while( n>0
-              && (zSql[n-1]==';' || (unsigned char)zSql[n-1]<=' ') ){
-            n--;
-          }
-          pToFree = sqlite3_mprintf("%.*s", n, zSql);
-          zSql = pToFree;
-        }
-        recoverSqlCallback(p, zSql);
-        sqlite3_free(pToFree);
-      }else if( rc!=SQLITE_ERROR ){
-        recoverDbError(p, p->dbOut);
-      }
+      recoverCreateObject(p, zSql, 0, 0);
     }
   }
   recoverFinalize(p, pSelect);
@@ -2741,7 +2755,7 @@ static void recoverStep(sqlite3_recover *p){
           if( bUseWrapper ) recoverUninstallWrapper(p);
         }while( p->errCode==SQLITE_NOTADB 
              && (bUseWrapper--) 
-             && SQLITE_OK==recoverOneStmt(p->dbIn, "ROLLBACK", 0)
+             && SQLITE_OK==recoverOneStmt(p->dbIn, "ROLLBACK")
         );
       }
 
@@ -2806,7 +2820,7 @@ static void recoverStep(sqlite3_recover *p){
       ** database. Regardless of whether or not an error has occurred, make
       ** an attempt to end the read transaction on the input database.  */
       recoverExec(p, p->dbOut, "COMMIT");
-      rc = recoverOneStmt(p->dbIn, "END", 0);
+      rc = recoverOneStmt(p->dbIn, "END");
       if( p->errCode==SQLITE_OK ) p->errCode = rc;
 
       recoverSqlCallback(p, "PRAGMA writable_schema = off");
@@ -3009,7 +3023,7 @@ int sqlite3_recover_finish(sqlite3_recover *p){
   }else{
     recoverFinalCleanup(p);
     if( p->bCloseTransaction && sqlite3_get_autocommit(p->dbIn)==0 ){
-      rc = recoverOneStmt(p->dbIn, "END", 0);
+      rc = recoverOneStmt(p->dbIn, "END");
       if( p->errCode==SQLITE_OK ) p->errCode = rc;
     }
     rc = p->errCode;

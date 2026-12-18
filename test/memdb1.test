@@ -477,4 +477,51 @@ do_execsql_test 1460 {
   SELECT name FROM temp.sqlite_schema WHERE type='trigger';
 } {}
 
+#-------------------------------------------------------------------------
+# The last page of a read-only deserialized database must not be accessed
+# using xFetch(), as there is no padding after it to absorb the small
+# overreads which a corrupt page can cause.
+#
+ifcapable mmap {
+  reset_db
+  do_execsql_test 1500 {
+    PRAGMA page_size = 1024;
+    PRAGMA auto_vacuum = 0;
+    CREATE TABLE t1(a);
+    CREATE TABLE t2(a);
+    INSERT INTO t1 VALUES(1);
+    INSERT INTO t2 VALUES(2);
+    PRAGMA page_count;
+  } {3}
+  set blob [db serialize main]
+
+  # Reading t1, on page 2, does not use the page cache. Reading t2, on
+  # page 3, does.
+  foreach {tn tbl nMiss} {1 t1 0  2 t2 1} {
+    reset_db
+    db deserialize -readonly 1 main $blob
+    do_execsql_test 1510.$tn.1 {
+      PRAGMA mmap_size = 1000000;
+      SELECT count(*) FROM sqlite_schema;
+    } {2}
+    do_test 1510.$tn.2 {
+      sqlite3_db_status db CACHE_MISS 1
+      db eval "SELECT a FROM $tbl"
+      lindex [sqlite3_db_status db CACHE_MISS 0] 1
+    } $nMiss
+  }
+
+  # Move the only cell of t2 to the last byte of the database, so that
+  # parsing it overreads the page. Memory checkers complain if the byte
+  # following the database is read.
+  reset_db
+  set blob [string replace $blob 2056 2057 [binary format S 1023]]
+  set blob [string replace $blob 3071 3071 [binary format c 4]]
+  db deserialize -readonly 1 main $blob
+  do_execsql_test 1520 {
+    PRAGMA mmap_size = 1000000;
+    SELECT typeof(rowid) FROM t2;
+  } {integer}
+}
+
 finish_test

@@ -668,6 +668,10 @@ void sqlite3_result_value(sqlite3_context *pCtx, sqlite3_value *pValue){
   pOut = pCtx->pOut;
   assert( sqlite3_mutex_held(pCtx->pOut->db->mutex) );
   sqlite3VdbeMemCopy(pOut, pValue);
+  if( (pOut->flags & (MEM_Null|MEM_Term))==(MEM_Null|MEM_Term) ){
+    /* Do not duplicate pointer values */
+    pOut->flags &= ~(MEM_Term|MEM_Subtype);
+  }
   sqlite3VdbeChangeEncoding(pOut, pCtx->enc);
   if( sqlite3VdbeMemTooBig(pOut) ){
     sqlite3_result_error_toobig(pCtx);
@@ -932,10 +936,13 @@ static int sqlite3Step(Vdbe *p){
   }else
 #endif /* SQLITE_OMIT_EXPLAIN */
   {
+    u8 bNoVtab = (p->prepFlags & SQLITE_PREPARE_NO_VTAB)!=0;
     db->nVdbeExec++;
+    db->nNoVtabExec += bNoVtab;
     p->bInExec = 1;
     rc = sqlite3VdbeExec(p);
     p->bInExec = 0;
+    db->nNoVtabExec -= bNoVtab;
     db->nVdbeExec--;
   }
 

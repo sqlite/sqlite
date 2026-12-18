@@ -687,7 +687,10 @@ int sqlite3VdbeMemIntegerify(Mem*);
 double sqlite3VdbeRealValue(Mem*);
 int sqlite3MemRealValueRC(Mem*, double*);
 int sqlite3VdbeBooleanValue(Mem*, int ifNull);
-void sqlite3VdbeIntegerAffinity(Mem*,int bFromText);
+void sqlite3VdbeIntegerAffinity(Mem*,int);
+/* Flags for the second argument to sqlite3VdbeIntegerAffinity() */
+#define INTAFF_FROMTEXT    0x01  /* The value was originally text */
+#define INTAFF_KEEPNEGZERO 0x02  /* Leave -0.0 as a REAL (for REAL affinity) */
 int sqlite3VdbeMemRealify(Mem*);
 int sqlite3VdbeMemNumerify(Mem*);
 int sqlite3VdbeMemCast(Mem*,u8,u8);
