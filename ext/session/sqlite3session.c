@@ -3525,7 +3525,7 @@ static void sessionDiscardData(SessionInput *pIn){
 **
 ** Return an SQLite error code if an error occurs, or SQLITE_OK otherwise.
 */
-static int sessionInputBuffer(SessionInput *pIn, int nByte){
+static int sessionInputBuffer(SessionInput *pIn, i64 nByte){
   int rc = SQLITE_OK;
   if( pIn->xInput ){
     while( !pIn->bEof && (pIn->iNext+nByte)>=pIn->nData && rc==SQLITE_OK ){
