@@ -1,5 +1,5 @@
-C Fix\sa\sone\sbyte\soverread\sin\sfts5\sthat\scould\soccur\swhen\sprocessing\sa\scorrupt\sdatabase.\sBug\s30\sof\s[bugs:/info/2026-12-18T12:52:14Z\s|\sAnthropic-20261216].
-D 2026-12-18T20:58:54.076
+C Ensure\sthat\sodd-length\sUTF-16\stext\sfrom\sa\smalformed\sdb\shas\sa\s16-bit\szero\sterminator\sat\san\seven\soffset.\sAddresses\s[bugs:af2938a8e08039e|anthropic-20261216\sbug\s40].
+D 2026-12-18T21:54:48.594
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -903,13 +903,13 @@ F src/upsert.c fd8bc5649c9b4159d7103f36095da5fd03d39765dd6d0c32dc5cf1b53bbebee9
 F src/utf.c cf892460fa926fb02cc1fa8bd43b6f0821de952daec866676642b2e5d76a8973
 F src/util.c ddfe5ae330e34b4a01c4b1e14dc2ca4a9223d5a0d8faa2e80836ae8fba61bd67
 F src/vacuum.c c54f789d319fa8cbb2a0a726b134f8779ecd99c62f1f79c3e4e40a6ad32c8f7b
-F src/vdbe.c 06bc1b2a427242828f85b8a662e4380dcb870c2081985e0082cc0657671bd740
+F src/vdbe.c 7d6745b0e36f48e51a9185d63b2cc1f836a83d063a64fbc18a979cdaef6dee80
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
 F src/vdbeInt.h e8a15cd043ffba5580964961c2fd98dfdc1cf56239d05c6995f4fa7b181137da
 F src/vdbeapi.c a100d55ad1ea965cfe11ecb2ef218f1e3a5cd4d1e511ee9317939bc27d6dddd8
 F src/vdbeaux.c ea80a96ba933aa2e19044276bc3ace7380b32301421539a049998e4a665076ac
 F src/vdbeblob.c b657db5cf143ea4a29b83bf05cf4eabf7574b044ac891c8b9e351ea6dcca83bb
-F src/vdbemem.c e95dc3cddb544a0fac5cffaa868a465451ab614e98a753189eb39f230020dbe4
+F src/vdbemem.c 4c6ed617f5e00e1a11e42325ba6f66b959d5a3acd654f32e3a271d8844f17f9c
 F src/vdbesort.c a1aa8def11f263ad3dde357b3dc3127f89374b26c1278f508adf09c3168614cd
 F src/vdbetrace.c 49e689f751505839742f4a243a1a566e57d5c9eaf0d33bbaa26e2de3febf7b41
 F src/vdbevtab.c 63ef7d94e83ddc90adee99a3fc57b55d13757481afc7ed8ec0b1e3b80dfeebe9
@@ -1206,7 +1206,7 @@ F test/e_walhook.test 01b494287ba9e60b70f6ebf3c6c62e0ffe01788e344a4846b08e5de0b3
 F test/emptytable.test a38110becbdfa6325cd65cb588dca658cd885f62
 F test/enc.test e24641bea889db4ac6c2b4da6f5025dcc90bec6412e9a669b1e585233682fd00
 F test/enc2.test 872afe58db772e7dfa1ad8e0759f8cc820e9efc8172d460fae83023101c2e435
-F test/enc3.test 55ef64416d72975c66167310a51dc9fc544ba3ae4858b8d5ab22f4cb6500b087
+F test/enc3.test 17ce763e598942177a186e8a481383f3214d9c813a90f04548ff88ff1ba78cca
 F test/enc4.test c8f1ce3618508fd0909945beb8b8831feef2c020
 F test/eqp.test 472e1cb356f5c9eef821d115c7589dd463f49e9ab249183fe34712da157d7dda
 F test/eqp2.test 188bc2293b9dab0932b6ac50c3fec62976815df072d7814d5547c821a8630819
@@ -2361,8 +2361,11 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 238ccea25a1e7c3aa83ffdb6897d0303d523cd16fdc147729dd087bbde6e4bf7
-R d17ba46b6ffc0c3f998378663fe402b1
-U dan
-Z f11975224976f3c6e29c6625dbc7420a
+P 555f161fbd529d3759356a0c7bb96132397f4adc6b64f499a0c8787a7f9035bd
+R 364eacc38d8397924338cb7419dfd25d
+T *branch * anthropic-20261216-40
+T *sym-anthropic-20261216-40 *
+T -sym-trunk * Cancelled\sby\sbranch.
+U stephan
+Z 94e204b145e1d7055902e62991b7cfba
 # Remove this line to create a well-formed Fossil manifest.
