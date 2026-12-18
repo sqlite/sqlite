@@ -5754,7 +5754,8 @@ static int fts3EvalTestExpr(
       default: {
 #ifndef SQLITE_DISABLE_FTS4_DEFERRED
         if( pCsr->pDeferred && (pExpr->bDeferred || (
-            pExpr->iDocid==pCsr->iPrevId && pExpr->pPhrase->doclist.pList
+            pExpr->bEof==0 && pExpr->iDocid==pCsr->iPrevId
+         && pExpr->pPhrase->doclist.pList
         ))){
           Fts3Phrase *pPhrase = pExpr->pPhrase;
           if( pExpr->bDeferred ){

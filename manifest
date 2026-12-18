@@ -1,5 +1,5 @@
-C Add\ssupport\sfor\sthe\s--continuous\soption\sto\ssqlite3_rsync.
-D 2026-12-18T17:25:33.454
+C Fix\sanother\sbuffer\soverwrite\sin\sfts3\sthat\scould\soccur\sin\sa\sDESC\squery\sthat\suses\sdeferred\stokens.\sBug\s15\sof\s[bugs:/info/2026-12-18T12:52:14Z\s|\sAnthropic-20261216].
+D 2026-12-18T18:13:49.732
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -81,7 +81,7 @@ F ext/fts3/README.content b9078d0843a094d86af0d48dffbff13c906702b4c3558012e67b9c
 F ext/fts3/README.syntax b72477722e9b4fe43f8403227d790a1c94221bfad15c27863a4b36d1052e892b
 F ext/fts3/README.tokenizers b92bdeb8b46503f0dd301d364efc5ef59ef9fa8e2758b8e742f39fa93a2e422d
 F ext/fts3/README.txt 8c18f41574404623b76917b9da66fcb0ab38328d
-F ext/fts3/fts3.c c6d1eb7fd78d7871d67ec0ec9d3baa3a8a6447dc4dd349289979f10866226079
+F ext/fts3/fts3.c 6e0a98cb1ec1bbef36903cd847c4cedaa0538bc4320114c509a248016251516e
 F ext/fts3/fts3.h 3a10a0af180d502cecc50df77b1b22df142817fe
 F ext/fts3/fts3Int.h 27e3851211037ecf1fd3ff1c3419bf996a5540c98d1067c2f87ac40f51ddc479
 F ext/fts3/fts3_aux.c 16c6144485eb37afd96c6207a54b8070dab5f102d16ece5b189662413ca23b44
@@ -1294,7 +1294,7 @@ F test/fts3corrupt8.test 26a9bb1c384ca30c3bb32a66442b00a51c49c0565e255a3c869159c
 F test/fts3cov.test 1e5ecea0e4c1394cea97adcfb9fd3d2d5998fd563dacf465f413e6c7fa5cffb3
 F test/fts3d.test 2bd8c97bcb9975f2334147173b4872505b6a41359a4f9068960a36afe07a679f
 F test/fts3defer.test c4526accce368e03ced78978f28607139e336aaad8d5303f307f423e994603a9
-F test/fts3defer2.test 3bbe54a7fca7d548bb7ac4f59447ee591070bfbe0c9f3e279defa0b898e9afbb
+F test/fts3defer2.test af4cb0e8e68a037e04cc059fc53c495a06dbe66883f095e8345f7dd24539ea8a
 F test/fts3defer3.test dd53fc13223c6d8264a98244e9b19abd35ed71cd
 F test/fts3drop.test 1b906e293d6773812587b3dc458cb9e8f3f0c297
 F test/fts3dropmod.test 7de242ea1c8a713a8b143ea54468f4b1c4953fa068349e23ac178e2c90c59889
@@ -2361,9 +2361,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 72c47a9d7546b119e1a7f0f1968f065808f70844a062c0b997f851e03f82b2d4 1ede1c32931314f36c4bda1ee1be41ce281212935ce59568948cacf2b2b25323
-R 95a9d8da20dcd8bc3b973791ccb5e372
-T +closed 1ede1c32931314f36c4bda1ee1be41ce281212935ce59568948cacf2b2b25323
-U drh
-Z 185b0a61fa9965008007072657afc0f8
+P d6d7ad35cea4d9b1bf326aff881ee9b52c24f34aca1c4d1fcab90e8e98b451fa
+R 35ea0a81dd582a7281c28ab8d74367c2
+U dan
+Z 4a73a428d4842b646409a43c049275b3
 # Remove this line to create a well-formed Fossil manifest.
