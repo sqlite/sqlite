@@ -1456,7 +1456,7 @@ const sqlite3ApiBootstrap = async function sqlite3ApiBootstrap(
      is primarily intended for importing database files, e.g. from a
      file upload or a fetch() result.
 
-     As of version 3.TBD.0, the canonical builds store such files in
+     As of version 3.56.0, the canonical builds store such files in
      the "memfs" VFS, which is also registered under the names
      "unix", "unix-none", "unix-dotfile", and "unix-excl". memfs has
      no directories: a name with a directory part, e.g. "/a/b.db",
@@ -1486,7 +1486,7 @@ const sqlite3ApiBootstrap = async function sqlite3ApiBootstrap(
      Added in 3.43 as an alternative for the deprecated
      sqlite3_js_vfs_create_file().
 
-     Behavior change: as of version 3.TBD.0 this function fails
+     Behavior change: as of version 3.56.0 this function fails
      with SQLITE_BUSY if the file is opened. Prior to that it
      inherited Emscripten's behavior of silently overwriting the
      in-use file.
