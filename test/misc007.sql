@@ -330,3 +330,57 @@ SELECT rowid, highlight(t,0,'[',']') FROM t WHERE t MATCH 'a';
 2|[a]
 END
 .endif /* capable('unsafe') AND capable('fts5') */
+
+------------------------------------------------------------------------------
+-- 2026-12-16 OSS Scanner report bug 05
+--
+-- A view in place of an FTS5 shadow table calls rtreecheck() on a second
+-- view, and that view queries the same FTS5 table.  FTS5 reads %_docsize
+-- and %_idx with SQLITE_PREPARE_NO_VTAB statements, so the nested query
+-- fails rather than reentering FTS5.  See also bug 01 above.
+--
+.if capable('unsafe') AND capable('fts5') AND capable('rtree')
+.mode --reset list
+.open :memory:
+.testcase 600
+.dbconfig defensive off
+.check defensive off
+.testcase 601
+PRAGMA trusted_schema=ON;
+CREATE VIRTUAL TABLE f USING fts5(a);
+INSERT INTO f VALUES('one two three');
+INSERT INTO f VALUES('two three four');
+CREATE TABLE k(id, sz);
+INSERT INTO k SELECT * FROM f_docsize;
+DROP TABLE f_docsize;
+CREATE VIEW f_docsize(id,sz) AS
+  SELECT id, sz FROM k WHERE rtreecheck('x') IS NOT NULL;
+CREATE VIEW x AS
+  SELECT (SELECT count(*) FROM (SELECT rank FROM f('two') ORDER BY rank)),1,2;
+CREATE VIEW x_node AS SELECT 1 nodeno, x'00000000' data;
+CREATE VIEW x_rowid AS SELECT 1,2 WHERE 0;
+CREATE VIEW x_parent AS SELECT 1,2 WHERE 0;
+SELECT bm25(f) FROM f('three');
+.check --glob '*rror near line *: SQL logic error*'
+
+.open :memory:
+.testcase 610
+.dbconfig defensive off
+.check defensive off
+.testcase 611
+PRAGMA trusted_schema=ON;
+CREATE VIRTUAL TABLE f USING fts5(a);
+INSERT INTO f VALUES('one two three');
+INSERT INTO f VALUES('two three four');
+CREATE TABLE k(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID;
+INSERT INTO k SELECT * FROM f_idx;
+DROP TABLE f_idx;
+CREATE VIEW f_idx(segid,term,pgno) AS
+  SELECT segid, term, pgno FROM k WHERE rtreecheck('x') IS NOT NULL;
+CREATE VIEW x AS SELECT (SELECT count(*) FROM f('two')),1,2;
+CREATE VIEW x_node AS SELECT 1 nodeno, x'00000000' data;
+CREATE VIEW x_rowid AS SELECT 1,2 WHERE 0;
+CREATE VIEW x_parent AS SELECT 1,2 WHERE 0;
+SELECT count(*) FROM f('three');
+.check --glob '*rror near line *: SQL logic error*'
+.endif /* capable('unsafe') AND capable('fts5') AND capable('rtree') */
