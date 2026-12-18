@@ -4097,14 +4097,29 @@ static Expr *substExpr(
           ExprSetProperty(pNew, EP_IntValue);
         }
 
-        /* Ensure that the expression now has an implicit collation sequence,
-        ** just as it did when it was a column of a view or sub-query. */
+        /* Add a soft-collate to the substituted expression if any of
+        ** the following are true:
+        **
+        **  a) The collation sequence is different following the substitution,
+        **
+        **  b) The top of the substituted expression is not TK_COLUMN or
+        **     TK_COLLATE. This means it does not have an implicit collation,
+        **     which it did when it was a column of a FROM clause sub-query,
+        **
+        **  c) The expression is a virtual column that might have a subtype,
+        **     and it is being used in a context where this matters. In
+        **     this case the soft-collate is not really about the collation
+        **     sequence - it is a signal to other code to clear the subtype. */
         {
           CollSeq *pNat = sqlite3ExprCollSeq(pSubst->pParse, pNew);
           CollSeq *pColl = sqlite3ExprCollSeq(pSubst->pParse,
                 pSubst->pCList->a[iColumn].pExpr
           );
-          if( pNat!=pColl || (pNew->op!=TK_COLUMN && pNew->op!=TK_COLLATE) ){
+          if( pNat!=pColl                                                /* a */
+           || (pNew->op!=TK_COLUMN && pNew->op!=TK_COLLATE)              /* b */
+           || (pNew->op==TK_COLUMN && ExprHasProperty(pExpr, EP_SubtArg) /* c */
+               && sqlite3ExprCanReturnSubtype(pSubst->pParse, pNew))
+          ){
             pNew = sqlite3ExprAddCollateString(pSubst->pParse, pNew,
                 (pColl ? pColl->zName : "BINARY")
             );

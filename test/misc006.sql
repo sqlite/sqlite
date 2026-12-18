@@ -255,3 +255,57 @@ SELECT count(*) FROM ro.t1;
 ATTACH 'file:/bug43?vfs=memdb' AS rw2;
 SELECT count(*) FROM rw2.t1;
 .check --glob '*rror near line *: malformed database schema (r1)*'
+
+#-----------------------------------------------------------------------------
+# Bug sqlite.org/bugs/forumpost/5a205dd1c1
+# 2026-12-18
+#
+# A value read from a VIRTUAL generated column has the same subtype as the
+# column expression, even if the column is read from an index. But, as for any
+# other expression, the subtype does not cross a subquery boundary, whether or
+# not the subquery is flattened. STORED columns never have subtypes.
+#
+.open :memory:
+.testcase 500
+CREATE TABLE t1(a, gv AS (json_array(a)) VIRTUAL, gs AS (json_array(a)) STORED);
+INSERT INTO t1(a) VALUES(1);
+SELECT json_array(gs) FROM t1;
+.check ["[1]"]
+.testcase 510
+SELECT json_array(gv) FROM t1;
+.check [[1]]
+.testcase 520
+CREATE INDEX i1 ON t1(gv);
+SELECT json_array(gv) FROM t1 INDEXED BY i1 WHERE gv>'';
+.check [[1]]
+.testcase 530
+SELECT json_array(gv) FROM t1 NOT INDEXED WHERE gv>'';
+.check [[1]]
+.testcase 540
+WITH s(x) AS MATERIALIZED (SELECT gv FROM t1 NOT INDEXED)
+SELECT json_array(x) FROM s;
+.check ["[1]"]
+.testcase 550
+WITH s(x) AS NOT MATERIALIZED (SELECT gv FROM t1 NOT INDEXED)
+SELECT json_array(x) FROM s;
+.check ["[1]"]
+.testcase 560
+SELECT json_array((SELECT gv FROM t1));
+.check ["[1]"]
+.testcase 570
+SELECT json_array(gv), count(*) OVER () FROM t1;
+.check [[1]]|1
+
+# In an aggregate query, all references to a column share a single value. If
+# any one of them is an argument to a function that uses subtypes, the value
+# must not be read from the index.
+#
+.testcase 580
+SELECT gv, json_array(gv), count(*) FROM t1 INDEXED BY i1 WHERE gv>'';
+.check [1]|[[1]]|1
+.testcase 590
+SELECT gv, json_array(gv) FROM t1 INDEXED BY i1 WHERE gv>'' GROUP BY gv;
+.check [1]|[[1]]
+.testcase 600
+SELECT json_array(gv), gv, count(*) FROM t1 INDEXED BY i1 WHERE gv>'';
+.check [[1]]|[1]|1

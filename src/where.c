@@ -4381,10 +4381,9 @@ static int whereLoopAddBtree(
                pProbe->zName, m==0 ? "is" : "is not"));
             pNew->wsFlags = WHERE_IDX_ONLY | WHERE_INDEXED;
           }
-        }else if( m==TOPBIT
-               || (pProbe->bHasExpr && !pProbe->bHasVCol)
-               || pPartWC
-        ){
+        }else if( !pProbe->bHasVCol
+               && (m==TOPBIT || pProbe->bHasExpr || pPartWC)
+        ){ 
           u32 isCov = whereIsCoveringIndex(pWInfo, pProbe, pSrc->iCursor,
                                            pPartWC);
           if( isCov==0 ){
