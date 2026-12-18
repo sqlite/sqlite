@@ -328,7 +328,7 @@ VALUES(0, 0, 0, 0, 0,
 .check ''
 .testcase 810
 SELECT rowid FROM ft WHERE ft MATCH 'a NEAR/5 b';
-.check 1
+.check --glob '*rror near line *: database disk image is malformed*'
 
 # 6B: Signed 64-bit integer overflow in fts3PoslistPhraseMerge().  The
 # position lists contain positions close to INT64_MAX, so that 
