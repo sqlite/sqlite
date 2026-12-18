@@ -1,5 +1,5 @@
-C Add\s(.mode\slist\s--limits\soff)\sto\s/fiddle's\sMandelbrot\sexample,\sas\sQRF\sotherwise\smutilates\sit.\sPrompted\sby\s[forum:9f7c8aaedd11a1d2|forum\spost\s2026-12-18T09:54:48Z].
-D 2026-12-18T10:39:47.705
+C Fix\sa\slong-standing\sbug\sin\srecord\sheader\sparsing\sin\sthe\ssorter,\swhich\ncan\slead\sto\sincorrect\sanswers,\sand\sin\sextreme\scases,\smemory\serrors.\nBug\s11\sof\s[bugs:/info/af2938a8e08039ea|anthropic-20161216].
+D 2026-12-18T11:14:09.335
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -910,7 +910,7 @@ F src/vdbeapi.c a100d55ad1ea965cfe11ecb2ef218f1e3a5cd4d1e511ee9317939bc27d6dddd8
 F src/vdbeaux.c ea80a96ba933aa2e19044276bc3ace7380b32301421539a049998e4a665076ac
 F src/vdbeblob.c b657db5cf143ea4a29b83bf05cf4eabf7574b044ac891c8b9e351ea6dcca83bb
 F src/vdbemem.c e95dc3cddb544a0fac5cffaa868a465451ab614e98a753189eb39f230020dbe4
-F src/vdbesort.c 8b76099c7b6ed09eee8658f62ffdfea88f7e301865231125a4b54b646cbc2a26
+F src/vdbesort.c a1aa8def11f263ad3dde357b3dc3127f89374b26c1278f508adf09c3168614cd
 F src/vdbetrace.c 49e689f751505839742f4a243a1a566e57d5c9eaf0d33bbaa26e2de3febf7b41
 F src/vdbevtab.c 63ef7d94e83ddc90adee99a3fc57b55d13757481afc7ed8ec0b1e3b80dfeebe9
 F src/vtab.c c5af70144775e6538e3f3c389b21e110df65e2114887dccda3639418941f3fd4
@@ -1802,7 +1802,7 @@ F test/sort.test 7867829c576567641cefb8a3f8cfec2d56b38419d7b8241ab8e2d96414fc345
 F test/sort2.test 2f8c66402a03adebe77ce7aafca129fbf32df27d6c9b8f7a9f1b958e39f56da8
 F test/sort3.test 1480ed7c4c157682542224e05e3b75faf4a149e5
 F test/sort4.test c7a88629aecc8eec3c919eda54b221da5cf7a1b48f0cd372e7e832188d6737d8
-F test/sort5.test 6b43ae0e2169b5ceed441844492e55ba7f1ae0790528395ddf7888ab3094525d
+F test/sort5.test 545294d37613427d833b2e3156a062e7dac52b116f59a465544d775e20b0898c
 F test/sorterref.test add03578b3d5bd4bf83fa0b3abbf15880083e25a4d6e6676819c35232399d6fb
 F test/sortfault.test d4ccf606a0c77498e2beb542764fd9394acb4d66
 F test/speed1.test 0381cfd05e5e7ccfd5eb570976f9075c67ab3e34991a1addf80663b184395219
@@ -2357,8 +2357,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 8340f757b122509639bf85b5e2b670a243e1eb2ff449136e635bba5bf119c3d6
-R 2eb8e7100dad3a90e90a9d6067bbc350
-U stephan
-Z 71c07abd3f28ea96601602526c375882
+P 2a04ecf2e7562afff7274c65b4dc690b9a0235d00e8589a92f407f1a271c622c
+R ac692d0f93057e7920b7d7d1b3cb6920
+U drh
+Z 473c576be4f6f3bf9b09c334c366b6e2
 # Remove this line to create a well-formed Fossil manifest.
