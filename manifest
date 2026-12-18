@@ -1,5 +1,5 @@
-C JS/WASM:\snow\sbuilds\swithout\sEmscripten\sby\sdefault,\susing\sany\scompatible\sclang\s(including\sthe\sone\sprovided\sby\sEmscripten's\sSDK,\sbut\swithout\sthe\sEmscripten\sparts).\sIt\scan\sbe\sforced\sto\sbuild\swith\sEmscripten\susing\s'make\stoolchain=emcc'\sfrom\sext/wasm.\sThis\sshrinks\sboth\sthe\sJS\sand\sWASM\sfiles\sand\sspeeds\sup\sthe\sbuild\sdramatically.\sRemove\sthe\sstale/unused\sembedded-base64\swasm\sbuilds.\sDiscussion\sand\smore\sverbose\snotes\sare\sin\s[forum:d4f0f70d27|forum\spost\sd4f0f70d27].
-D 2026-12-18T04:12:41.161
+C Make\sexplicit\sthat\swasm-stdio.c\sfprintf()\sand\sfriends\ssupport\ssqlite's\sformatting\soptions,\snot\slibc's,\sand\sthat\sthey're\snot\salways\scompatible\s(e.g.\sPRIi64).\sRectifying\sthat\swould\srequires\stons\smore\scode,\sbut\sthe\slibrary\suses\sthese\sonly\sin\sdebug\sbuilds\sand\sspeedtest1\sgets\sby\sfine\swith\sthis\squirk.
+D 2026-12-18T05:52:08.922
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -679,7 +679,7 @@ F ext/wasm/api/sqlite3-api-glue.c-pp.js 7f5ec15e4970a11b9919e86d3a234b0a601ab025
 F ext/wasm/api/sqlite3-api-oo1.c-pp.js 701ed5d303cd2525b3f5ceef8029c5a4a7d01d2f3989e81375406a0b59ef7564
 F ext/wasm/api/sqlite3-api-prologue.c-pp.js b5367b1133437c3d21bc3b6c213968e510dfb9919287746140802610c8e695df
 F ext/wasm/api/sqlite3-api-worker1.c-pp.js f3e97f66b138331c1122bebba2102194453fc04dcafe113aac12edc1aa43edd6
-F ext/wasm/api/sqlite3-license-version-header.c-pp.js 64202e0380a02defdddee47849f446c22c55b3ce64f643208a154c49b1702416 w ext/wasm/api/sqlite3-license-version-header.js
+F ext/wasm/api/sqlite3-license-version-header.c-pp.js 64202e0380a02defdddee47849f446c22c55b3ce64f643208a154c49b1702416
 F ext/wasm/api/sqlite3-opfs-async-proxy.c-pp.js cfe3f9ccc30d7dae637a364a0605923148026613974e0e30d779964adee2c5a8
 F ext/wasm/api/sqlite3-vfs-helper.c-pp.js 22489508b37e809b9d08fb24fd0f232f93817c0ab23c5157dd104b01e40535aa
 F ext/wasm/api/sqlite3-vfs-kvvfs.c-pp.js 225ab10929d9b9c3b0a0d121229443cce6dc15637edfc9c48b46c8c3b34fa902
@@ -728,7 +728,7 @@ F ext/wasm/libc/test-alloc.c 344167df06bb515b9043011c19ef99cd63e88d2c3d6ddc58768
 F ext/wasm/libc/test-alloc.sh bcfebe7143e8da605e1dd41797512d1c493e470ddfc776b248737eccaa413da6 x
 F ext/wasm/libc/wasm-alloc.c 6263623e00db78d67a9a439eb41ec20ec7be064f6d5e7c1c9966b29d871f25ac
 F ext/wasm/libc/wasm-libc.c af36d85a59f0d888a0ba5754a225b51e156b56552ff08cc530d6e28e70089c77
-F ext/wasm/libc/wasm-stdio.c 0e5d7be667d4b1f262893157dab1f4fc8b3d797cefed726cb10f64ca319960c2
+F ext/wasm/libc/wasm-stdio.c b9a70407a6881c16923e167a306041b97aec228d9f4a36dddace33e8da94f8b8
 F ext/wasm/libcmpp.c 6d6aa8ad0fea4a7e75d538f69c77ff491857f09f1801b5d0fe0d9c44a6e0bdac
 F ext/wasm/mkdist.sh 5d0e1db8c3777f497219c73ff16fc1db009448d8c64c1675f28f65d09986ae07 x
 F ext/wasm/mkwasmbuilds.c b8a4dc1f7cb4ab78c5f752177cd8acb9f27d40d65a774b445867f17a4677b5b4
@@ -2357,9 +2357,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 99c6ea4eefcc8f21c846bb1185dbc28be87fcb0394b4fcbb6ca83e4d59b26931 7a9a66ea7b744c3e593d808e05a0abd39c291962d7bea5185ad7d0418f9adbfc
-R 429cfa09bdabb51fed71fda979e02e71
-T +closed 7a9a66ea7b744c3e593d808e05a0abd39c291962d7bea5185ad7d0418f9adbfc Closed\sby\sintegrate-merge.
+P 542ca2b5d829adbdc4fdbfe7f0c14d46462c66be729c1a7dbb82b6ee2995dfac
+R d61343cda94e8dab8bf4dc1c4bae61b7
 U stephan
-Z af567d502475fe9bcc36460c78ab506f
+Z 13a49b441e4dcbb9d3cd4ada528384aa
 # Remove this line to create a well-formed Fossil manifest.

@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <string.h>
-#include "sqlite3.h"
+#include "sqlite3.h" /* see vmprintf() */
 
 #define WASM_IMPORT(NAME) \
   __attribute__((import_module("env"), import_name(#NAME)))
@@ -67,6 +67,11 @@ int putchar(int c){
   return fputc(c, stdout);
 }
 
+/*
+** Beware: NOT libc-conformant. Supports only sqlite3's various
+** formatting options and PRIi64 and friend are (often) not correct
+** for sqlite.
+*/
 int vfprintf(FILE *pFile, const char *zFmt, va_list ap){
   char *z = sqlite3_vmprintf(zFmt, ap);
   int n;
