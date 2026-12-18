@@ -184,3 +184,113 @@ COMMIT;
 .testcase 212
 SELECT count(*) FROM u;
 .check 2
+
+------------------------------------------------------------------------------
+-- 2026-12-16 OSS Scanner report bug 01
+--
+-- A virtual table must not be used while another virtual table is
+-- running one of its SQLITE_PREPARE_NO_VTAB statements.  Below, a
+-- trigger on an FTS5 shadow table calls rtreecheck() on a view, and
+-- the view queries the FTS5 table while FTS5 is writing it.
+--
+.if capable('unsafe') AND capable('fts5') AND capable('rtree')
+.mode --reset list
+.open :memory:
+.testcase 300
+.dbconfig defensive off
+.check defensive off
+.testcase 301
+PRAGMA trusted_schema=ON;
+CREATE VIRTUAL TABLE f USING fts5(a);
+INSERT INTO f(f,rank) VALUES('pgsz',64);
+CREATE VIEW x AS SELECT (SELECT count(*) FROM f('w*')),1,2;
+CREATE VIEW x_node AS SELECT 1 nodeno, x'00000000' data;
+CREATE VIEW x_rowid AS SELECT 1,2 WHERE 0;
+CREATE VIEW x_parent AS SELECT 1,2 WHERE 0;
+CREATE TRIGGER f1 AFTER INSERT ON f_idx BEGIN SELECT rtreecheck('x'); END;
+CREATE TABLE notes1(t);
+CREATE TRIGGER n1 AFTER INSERT ON notes1 BEGIN
+  INSERT INTO f VALUES('w00 w01 w02 w03 w04 w05 w06 w07 w08 w09 w10 w11 w12
+    w13 w14 w15 w16 w17 w18 w19 w20 w21 w22 w23 w24 w25 w26 w27 w28 w29');
+END;
+INSERT INTO notes1 VALUES('hello');
+.check --glob '*rror near line *: SQL logic error*'
+.testcase 302
+SELECT count(*) FROM notes1;
+SELECT count(*) FROM f;
+.check "0\n0"
+
+-- The same view is fine when FTS5 is not running a statement of its own.
+.testcase 303
+CREATE TABLE notes2(t);
+CREATE TRIGGER n2 AFTER INSERT ON notes2 BEGIN SELECT rtreecheck('x'); END;
+DROP TRIGGER f1;
+INSERT INTO f VALUES('w1 w2 w3');
+INSERT INTO notes2 VALUES('hello');
+SELECT * FROM x;
+.check "1|1|2"
+
+-- A second form: the trigger flushes the FTS5 table again while a
+-- secure-delete is in progress.
+.open :memory:
+.testcase 310
+.dbconfig defensive off
+.check defensive off
+.testcase 311
+PRAGMA trusted_schema=ON;
+CREATE VIRTUAL TABLE g USING fts5(a, tokendata=1);
+INSERT INTO g(g,rank) VALUES('secure-delete',1);
+INSERT INTO g VALUES('alpha beta'),('alpha beta');
+CREATE VIEW y AS SELECT (SELECT count(*) FROM g('alpha')),1,2;
+CREATE VIEW y_node AS SELECT 1 nodeno, x'00000000' data;
+CREATE VIEW y_rowid AS SELECT 1,2 WHERE 0;
+CREATE VIEW y_parent AS SELECT 1,2 WHERE 0;
+CREATE TABLE once(n);
+CREATE TRIGGER g1 AFTER INSERT ON g_config WHEN NOT EXISTS(SELECT 1 FROM once)
+BEGIN
+  INSERT INTO once VALUES(1);
+  SELECT rtreecheck('y');
+END;
+DELETE FROM g WHERE rowid=2;
+.check --glob '*rror near line *: SQL logic error*'
+.testcase 312
+SELECT count(*) FROM g;
+.check 2
+.endif /* capable('unsafe') AND capable('fts5') AND capable('rtree') */
+
+-- The same rule without FTS5 or R-Tree.  The 'NOVTAB' argument makes
+-- tryeval() prepare the next statement with SQLITE_PREPARE_NO_VTAB.
+-- That statement calls tryeval() again, and the inner statement, which
+-- is prepared without the flag, tries to use a virtual table.
+--
+.if capable('unsafe')
+.if capable('generate_series') AND capable('sqlite_dbpage')
+.mode --reset list
+.open :memory:
+.testcase 400
+CREATE TABLE t1(x);
+SELECT tryeval('NOVTAB','FAIL',
+  'SELECT tryeval(''FAIL'',''SELECT count(*) FROM generate_series(1,5)'')');
+.check --glob '*rror near line *: unsafe use of a virtual table*'
+
+-- A write to a virtual table fails at OP_VBegin, before anything is read.
+.testcase 401
+SELECT tryeval('NOVTAB','FAIL',
+  'SELECT tryeval(''FAIL'',
+     ''UPDATE sqlite_dbpage SET data=data WHERE pgno=1'')');
+.check --glob '*rror near line *: unsafe use of a virtual table*'
+
+-- Ordinary tables may still be used, and virtual tables may be used
+-- again once the SQLITE_PREPARE_NO_VTAB statement has finished.
+.testcase 402
+SELECT tryeval('NOVTAB','FAIL',
+  'SELECT tryeval(''FAIL'',''INSERT INTO t1 VALUES(7) RETURNING x'')');
+.check 7
+.testcase 403
+SELECT tryeval('FAIL',
+  'SELECT tryeval(''FAIL'',''SELECT count(*) FROM generate_series(1,5)'')');
+SELECT count(*) FROM generate_series(1,5);
+SELECT x FROM t1;
+.check "5\n5\n7"
+.endif /* capable('generate_series') AND capable('sqlite_dbpage') */
+.endif /* capable('unsafe') */

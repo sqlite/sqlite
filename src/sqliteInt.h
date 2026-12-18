@@ -1768,6 +1768,7 @@ struct sqlite3 {
   int nVdbeRead;                /* Number of active VDBEs that read or write */
   int nVdbeWrite;               /* Number of active VDBEs that read and write */
   int nVdbeExec;                /* Number of nested calls to VdbeExec() */
+  int nNoVtabExec;              /* Number of those for SQLITE_PREPARE_NO_VTAB */
 #if SQLITE_MAX_RECURSION>0
   int nPrepare;                 /* Number of nested calls to prepare() */
   int mxRecursion;              /* Highwater mark for recursion depth */

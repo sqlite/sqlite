@@ -4561,7 +4561,10 @@ int sqlite3_limit(sqlite3*, int id, int newVal);
 ** [[SQLITE_PREPARE_NO_VTAB]] <dt>SQLITE_PREPARE_NO_VTAB</dt>
 ** <dd>The SQLITE_PREPARE_NO_VTAB flag causes the SQL compiler
 ** to return an error (error code SQLITE_ERROR) if the statement uses
-** any virtual tables.
+** any virtual tables.  Also, while a statement prepared with this flag
+** is running, any other statement that the running statement causes to
+** run, such as from within an application-defined function, fails with
+** SQLITE_ERROR if it tries to use a virtual table.
 **
 ** [[SQLITE_PREPARE_DONT_LOG]] <dt>SQLITE_PREPARE_DONT_LOG</dt>
 ** <dd>The SQLITE_PREPARE_DONT_LOG flag prevents SQL compiler

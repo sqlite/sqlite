@@ -8653,6 +8653,14 @@ case OP_TableLock: {
 */
 case OP_VBegin: {
   VTable *pVTab;
+  if( db->nNoVtabExec>0 ){
+    /* A virtual table is running one of its own SQLITE_PREPARE_NO_VTAB
+    ** statements, and some function or trigger it started has come back
+    ** here.  The virtual table might not be in a state to be used. */
+    sqlite3VdbeError(p, "unsafe use of a virtual table");
+    rc = SQLITE_ERROR;
+    goto abort_due_to_error;
+  }
   pVTab = pOp->p4.pVtab;
   rc = sqlite3VtabBegin(db, pVTab);
   if( pVTab ) sqlite3VtabImportErrmsg(p, pVTab->pVtab);
@@ -8721,6 +8729,12 @@ case OP_VOpen: {             /* ncycle */
   const sqlite3_module *pModule;
 
   assert( p->bIsReader );
+  if( db->nNoVtabExec>0 ){
+    /* See the comment on the same test in OP_VBegin */
+    sqlite3VdbeError(p, "unsafe use of a virtual table");
+    rc = SQLITE_ERROR;
+    goto abort_due_to_error;
+  }
   pCur = p->apCsr[pOp->p1];
   if( pCur!=0
    && ALWAYS( pCur->eCurType==CURTYPE_VTAB )

@@ -936,10 +936,13 @@ static int sqlite3Step(Vdbe *p){
   }else
 #endif /* SQLITE_OMIT_EXPLAIN */
   {
+    u8 bNoVtab = (p->prepFlags & SQLITE_PREPARE_NO_VTAB)!=0;
     db->nVdbeExec++;
+    db->nNoVtabExec += bNoVtab;
     p->bInExec = 1;
     rc = sqlite3VdbeExec(p);
     p->bInExec = 0;
+    db->nNoVtabExec -= bNoVtab;
     db->nVdbeExec--;
   }
 

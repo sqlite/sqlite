@@ -385,4 +385,47 @@ do_execsql_test 8.6 {
   SELECT group_concat(x,',') FROM log;
 } {xBegin,xSync,xCommit}
 
+#-------------------------------------------------------------------------
+# While FTS5 runs one of its own SQLITE_PREPARE_NO_VTAB statements, a
+# trigger on a shadow table calls an application-defined function that
+# runs SQL.  That SQL may use ordinary tables, but not virtual tables.
+#
+ifcapable fts5 {
+  reset_db
+  proc dosql {sql} {
+    if {[catch {db eval $sql} msg]} { lappend ::log $msg }
+    return 0
+  }
+  db func dosql dosql
+  sqlite3_db_config db DEFENSIVE 0
+  do_execsql_test 9.1 {
+    CREATE TABLE t1(x);
+    CREATE VIRTUAL TABLE f USING fts5(a);
+    INSERT INTO f(f,rank) VALUES('pgsz',64);
+    CREATE TABLE sql(z);
+    CREATE TRIGGER f1 AFTER INSERT ON f_idx BEGIN
+      SELECT dosql(z) FROM sql;
+    END;
+  }
+  foreach {tn z res} {
+    2 {SELECT count(*) FROM f('w*')}      {{unsafe use of a virtual table}}
+    3 {INSERT INTO f VALUES('w1 w2 w3')}  {{unsafe use of a virtual table}}
+    4 {INSERT INTO t1 VALUES(1)}          {}
+  } {
+    set ::log [list]
+    do_test 9.$tn {
+      execsql { DELETE FROM sql; INSERT INTO sql VALUES($z) }
+      execsql {
+        INSERT INTO f VALUES('w00 w01 w02 w03 w04 w05 w06 w07 w08 w09');
+      }
+      lsort -unique $::log
+    } $res
+  }
+  do_execsql_test 9.5 {
+    INSERT INTO f(f) VALUES('integrity-check');
+    SELECT count(*) FROM f;
+    SELECT DISTINCT x FROM t1;
+  } {3 1}
+}
+
 finish_test
