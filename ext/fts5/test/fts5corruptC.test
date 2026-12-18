@@ -1463,7 +1463,8 @@ do_catchsql_test 10.1 {
 # fts5IndexExtractColset() reads the column number from past the end of
 # the poslist and then copies bytes past the end of the input into the
 # (unpadded) output buffer.  (Assert fails in debug builds, ASAN
-# heap-buffer-overflow otherwise.)
+# heap-buffer-overflow otherwise.)  The column number running past the
+# end of the poslist is now reported as corruption.
 #
 reset_db
 do_execsql_test 11.0 {
@@ -1478,7 +1479,7 @@ sqlite3 db test.db
 do_catchsql_test 11.1 {
   SELECT highlight(ft, 0, '[', ']') IS NULL 
   FROM ft WHERE ft MATCH '{c0 c1}: ^a';
-} {0 0}
+} {1 {fts5: corruption in table "ft"}}
 
 # Forum post fde4dc22e6, issue 3.  A column-filtered query on a poslist
 # that spans many leaf pages.  Each overflow page ends with varint

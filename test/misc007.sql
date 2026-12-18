@@ -384,3 +384,31 @@ CREATE VIEW x_parent AS SELECT 1,2 WHERE 0;
 SELECT count(*) FROM f('three');
 .check --glob '*rror near line *: SQL logic error*'
 .endif /* capable('unsafe') AND capable('fts5') AND capable('rtree') */
+
+------------------------------------------------------------------------------
+-- 2026-12-16 OSS Scanner report bug 34
+--
+-- fts5IndexExtractColset() must not copy past the end of a position list
+-- when a column number runs off its end.  The leaf below holds term "x"
+-- in row 1 with a 56-byte position list.  The last byte of the list is
+-- an 0x01 column marker, so the 9-byte column number that follows lies
+-- past its end.  Filtering the list by two columns used to write past
+-- the end of the output buffer.
+--
+.if capable('unsafe') AND capable('fts5')
+.mode --reset list
+.open :memory:
+.testcase 700
+.dbconfig defensive off
+.check defensive off
+.testcase 701
+CREATE VIRTUAL TABLE t USING fts5(a, b, c, d);
+INSERT INTO t VALUES('x', 'y', 'z', 'w');
+UPDATE t_data SET block=unhex(
+  '0000004a0230780170020202020202020202020202020202020202020202'
+  || '020202020202020202020202020202020202020202020202020202020202'
+  || '020202020180808080808080800104'
+) WHERE id=137438953473;
+SELECT rowid FROM t WHERE t MATCH '{a b}:x';
+.check --glob '*rror near line *: fts5: corruption in table "t"*'
+.endif /* capable('unsafe') AND capable('fts5') */

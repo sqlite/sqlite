@@ -3824,6 +3824,11 @@ static void fts5IndexExtractColset(
         p--;
         p += fts5GetVarint32(p, iCurrent);
       }
+      if( p>pEnd ){
+        /* The position list ends part way through a column number */
+        FTS5_CORRUPT_IDX(pIter->pIndex);
+        return;
+      }
     }
   }
 
