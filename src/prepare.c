@@ -134,7 +134,7 @@ int sqlite3InitCallback(void *pInit, int argc, char **argv, char **NotUsed){
 
     if( sqlite3_stricmp(argv[0],"trigger")==0
      && sqlite3_strnicmp(argv[4],"CREATE TRIGGER ",15)==0
-     && db->aDb[iDb].pBt!=0
+     && ALWAYS(db->aDb[iDb].pBt!=0)
      && sqlite3BtreeIsReadonly(db->aDb[iDb].pBt)
     ){
       /* Triggers never fire on a read-only database, so do not parse them.
