@@ -9268,6 +9268,25 @@ static int balance(BtCursor *pCur){
       if( rc==SQLITE_OK && pParent->nFree<0 ){
         rc = btreeComputeFreeSpace(pParent);
       }
+      if( rc==SQLITE_OK && pParent->nOverflow==0 ){
+        /* Make sure cell iIdx of the parent still points to pPage.  It
+        ** might not if a corrupt database lets another b-tree share and
+        ** change the parent page. */
+        u8 *pChild;
+        if( iIdx>pParent->nCell ){
+          pChild = 0;
+        }else if( iIdx==pParent->nCell ){
+          pChild = &pParent->aData[pParent->hdrOffset+8];
+        }else{
+          pChild = findCell(pParent, iIdx);
+        }
+        if( pChild==0
+         || pChild+4 > pParent->aData+pCur->pBt->usableSize
+         || get4byte(pChild)!=pPage->pgno
+        ){
+          rc = SQLITE_CORRUPT_PAGE(pParent);
+        }
+      }
       if( rc==SQLITE_OK ){
 #ifndef SQLITE_OMIT_QUICKBALANCE
         if( pPage->intKeyLeaf

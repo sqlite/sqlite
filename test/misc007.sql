@@ -412,3 +412,122 @@ UPDATE t_data SET block=unhex(
 SELECT rowid FROM t WHERE t MATCH '{a b}:x';
 .check --glob '*rror near line *: fts5: corruption in table "t"*'
 .endif /* capable('unsafe') AND capable('fts5') */
+
+------------------------------------------------------------------------------
+-- 2026-12-16 OSS Scanner report bug 13
+--
+-- In the image below, indexes ib and i1 share interior page 6.  The
+-- REPLACE deletes a row from i1, which changes page 6 and leaves the
+-- cursor on ib with a stale position in page 6.  When balance() then
+-- runs for ib, that position is past the last cell.  balance() must
+-- see that the parent no longer points to the child page and report
+-- corruption.  Pages that the INSERT does not need are left as zeros.
+--
+.mode --reset list
+.open --hexdb
+| size 14848 pagesize 512 filename t13.db
+| page 1 offset 0
+|      0: 53 51 4c 69 74 65 20 66 6f 72 6d 61 74 20 33 00   SQLite format 3.
+|     16: 02 00 01 01 00 40 20 20 00 00 00 01 00 00 00 1d   .....@  ........
+|     96: 00 2e 95 cc 0d 00 00 00 04 01 3c 00 01 be 01 9b   ..........<.....
+|    112: 01 64 01 3c 00 00 00 00 00 00 00 00 00 00 00 00   .d.<............
+|    304: 00 00 00 00 00 00 00 00 00 00 00 00 26 04 06 17   ............&...
+|    320: 11 0f 01 3b 69 6e 64 65 78 69 31 74 07 43 52 45   ...;indexi1t.CRE
+|    336: 41 54 45 20 49 4e 44 45 58 20 69 31 20 4f 4e 20   ATE INDEX i1 ON 
+|    352: 74 28 64 29 35 03 06 17 11 0f 01 59 69 6e 64 65   t(d)5......Yinde
+|    368: 78 69 62 74 04 43 52 45 41 54 45 20 55 4e 49 51   xibt.CREATE UNIQ
+|    384: 55 45 20 49 4e 44 45 58 20 69 62 20 4f 4e 20 74   UE INDEX ib ON t
+|    400: 28 62 29 20 57 48 45 52 45 20 63 21 02 06 17 35   (b) WHERE c!...5
+|    416: 0f 01 00 69 6e 64 65 78 73 71 6c 69 74 65 5f 61   ...indexsqlite_a
+|    432: 75 74 6f 69 6e 64 65 78 5f 74 5f 31 74 03 40 01   utoindex_t_1t.@.
+|    448: 06 17 0f 0f 01 71 74 61 62 6c 65 74 74 02 43 52   .....qtablett.CR
+|    464: 45 41 54 45 20 54 41 42 4c 45 20 74 28 61 20 55   EATE TABLE t(a U
+|    480: 4e 49 51 55 45 20 4f 4e 20 43 4f 4e 46 4c 49 43   NIQUE ON CONFLIC
+|    496: 54 20 52 45 50 4c 41 43 45 2c 62 2c 63 2c 64 29   T REPLACE,b,c,d)
+| page 2 offset 512
+|      0: 0d 00 00 00 01 01 f5 00 01 f5 00 00 00 00 00 00   ................
+|    496: 00 00 00 00 00 09 03 05 01 01 01 01 06 00 00 05   ................
+| page 3 offset 1024
+|      0: 0a 00 00 00 01 01 fa 00 01 fa 00 00 00 00 00 00   ................
+|    496: 00 00 00 00 00 00 00 00 00 00 05 03 01 01 06 03   ................
+| page 4 offset 1536
+|      0: 02 00 00 00 01 01 f4 00 00 00 00 05 01 f4 00 00   ................
+|    496: 00 00 00 00 00 00 00 06 07 03 02 02 13 88 23 28   ..............#(
+| page 5 offset 2048
+|      0: 0a 00 00 00 01 01 f8 00 01 f8 00 00 00 00 00 00   ................
+| page 6 offset 2560
+|      0: 02 00 00 00 14 01 25 00 00 00 00 1c 01 f6 01 eb   ......%.........
+|     16: 01 e0 01 d5 01 ca 01 bf 01 b4 01 a9 01 9e 01 93   ................
+|     32: 01 88 01 7d 01 72 01 67 01 5c 01 51 01 46 01 3b   .....r.g...Q.F.;
+|     48: 01 30 01 25 01 88 01 7d 00 00 00 00 00 00 00 00   .0.%............
+|    384: 13 06 03 02 01 04 af 01 00 00 00 12 06 03 02 01   ................
+|    400: 04 4b 01 00 00 00 11 06 03 02 01 03 e7 01 00 00   .K..............
+|    448: 00 00 0d 06 03 02 01 02 57 01 00 00 00 0c 06 03   ........W.......
+|    464: 02 01 01 f3 01 00 00 00 0b 06 03 02 01 01 8f 01   ................
+|    480: 00 00 00 0a 06 03 02 01 01 2b 01 00 00 00 09 06   .........+......
+|    496: 03 02 01 00 c7 01 00 00 00 08 05 03 01 01 63 01   ..............c.
+| page 7 offset 3072
+|      0: 02 00 00 00 01 01 f4 00 00 00 00 05 01 f4 00 00   ................
+|    496: 00 00 00 00 00 00 00 06 07 03 02 02 13 88 23 28   ..............#(
+| page 8 offset 3584
+|      0: 0a 00 00 00 02 01 f4 00 01 fa 01 f4 00 00 00 00   ................
+|    496: 00 00 00 00 05 03 01 01 0a 01 05 03 01 01 05 03   ................
+| page 9 offset 4096
+|      0: 0a 00 00 00 01 01 f9 00 01 f9 00 00 00 00 00 00   ................
+| page 10 offset 4608
+|      0: 0a 00 00 00 01 01 f9 00 01 f9 00 00 00 00 00 00   ................
+| page 19 offset 9216
+|      0: 0a 00 00 00 01 01 f9 00 01 f9 00 00 00 00 00 00   ................
+| page 28 offset 13824
+|      0: 0a 00 00 00 38 00 78 00 01 f9 01 f2 01 eb 01 e4   ....8.x.........
+| end t13.db
+.testcase 800
+INSERT INTO t VALUES(6,2100,1,6500);
+.check --glob '*rror near line *: database disk image is malformed*'
+
+-- Make the parent cell at iIdx point to a different page.  Index ib is
+-- given the same root content as i1, so the two share their interior
+-- pages.  The insert into i1 splits a leaf, which adds a cell to the
+-- shared parent and shifts the cell that the ib cursor uses.
+--
+.if capable('sqlite_dbpage') AND capable('generate_series')
+.open :memory:
+.dbconfig defensive off
+.testcase 810
+PRAGMA page_size=512;
+CREATE TABLE t(b, d);
+CREATE UNIQUE INDEX ib ON t(b);
+CREATE INDEX i1 ON t(d);
+INSERT INTO t SELECT x, x FROM
+  (SELECT printf('%04d-%.60c',value,'x') AS x FROM generate_series(1,82));
+UPDATE sqlite_dbpage SET data=(SELECT data FROM sqlite_dbpage WHERE pgno=
+  (SELECT rootpage FROM sqlite_schema WHERE name='i1'))
+ WHERE pgno=(SELECT rootpage FROM sqlite_schema WHERE name='ib');
+INSERT INTO t VALUES(printf('%04d-%.60c',67,'x')||'z',
+                     printf('%04d-%.60c',43,'x')||'z');
+.check --glob '*rror near line *: database disk image is malformed*'
+
+-- Make the parent cell at iIdx extend past the usable part of the page.
+-- With 8 reserved bytes, the usable size is 504.  Cell 0 of shared page
+-- 36 is moved to offset 501 and given child page 7 and the key '0006'.
+--
+.open :memory:
+.dbconfig defensive off
+.filectrl reserve_bytes 8
+.testcase 820
+PRAGMA page_size=512;
+CREATE TABLE t(b, d);
+CREATE UNIQUE INDEX ib ON t(b);
+CREATE INDEX i1 ON t(d);
+INSERT INTO t SELECT x, x FROM
+  (SELECT printf('%04d-%.60c',value,'x') AS x FROM generate_series(1,49));
+UPDATE sqlite_dbpage SET data=(SELECT data FROM sqlite_dbpage WHERE pgno=
+  (SELECT rootpage FROM sqlite_schema WHERE name='i1'))
+ WHERE pgno=(SELECT rootpage FROM sqlite_schema WHERE name='ib');
+UPDATE sqlite_dbpage SET data=unhex(substr(hex(data),1,24) || '01F5'
+   || substr(hex(data),29,974) || '00000007' || '06' || '0215' || hex('0006'))
+ WHERE pgno=36;
+INSERT INTO t VALUES(printf('%04d-%.60c',27,'x')||'z',
+                     printf('%04d-%.60c',5,'x')||'z');
+.check --glob '*rror near line *: database disk image is malformed*'
+.endif /* capable('sqlite_dbpage') AND capable('generate_series') */
