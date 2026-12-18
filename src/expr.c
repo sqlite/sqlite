@@ -5141,13 +5141,17 @@ static int exprNodeCanReturnSubtype(Walker *pWalker, Expr *pExpr){
   }
 #ifndef SQLITE_OMIT_GENERATED_COLUMNS
   if( (pExpr->op==TK_COLUMN || pExpr->op==TK_AGG_COLUMN)
-   && ExprUseYTab(pExpr) && pExpr->y.pTab!=0 && pExpr->iColumn>=0
+   && ALWAYS(ExprUseYTab(pExpr))
+   && pExpr->y.pTab!=0
+   && pExpr->iColumn>=0
    && !IsVirtual(pExpr->y.pTab)
-   && pExpr->iColumn<pExpr->y.pTab->nCol
+   && ALWAYS(pExpr->iColumn<pExpr->y.pTab->nCol)
   ){
     Table *pTab = pExpr->y.pTab;
     Column *pCol = &pTab->aCol[pExpr->iColumn];
-    if( (pCol->colFlags & COLFLAG_VIRTUAL) && !(pCol->colFlags & COLFLAG_BUSY) ){
+    if( (pCol->colFlags & COLFLAG_VIRTUAL)
+     && !(pCol->colFlags & COLFLAG_BUSY)
+    ){
       pCol->colFlags |= COLFLAG_BUSY;
       if( sqlite3ExprCanReturnSubtype(pWalker->pParse,
                                       sqlite3ColumnExpr(pTab,pCol)) ){
@@ -7884,8 +7888,10 @@ static void findOrCreateAggInfoColumn(
       /* If this instance of the column is an argument to a function
       ** that takes subtypes, set the flag on pCol->pCExpr as well. This
       ** is so that it doesn't read the column from an index if the
-      ** column is actually a VIRTUAL column. */
-      if( pCol->pCExpr ) pCol->pCExpr->flags |= (pExpr->flags & EP_SubtArg);
+      ** column is actually a VIRTUAL column.  tag-20261218-01 */
+      if( pCol->pCExpr ){
+        pCol->pCExpr->flags |= (pExpr->flags & EP_SubtArg);
+      }
       goto fix_up_expr;
     }
   }

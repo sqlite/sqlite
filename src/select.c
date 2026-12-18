@@ -4117,8 +4117,9 @@ static Expr *substExpr(
           );
           if( pNat!=pColl                                                /* a */
            || (pNew->op!=TK_COLUMN && pNew->op!=TK_COLLATE)              /* b */
-           || (pNew->op==TK_COLUMN && ExprHasProperty(pExpr, EP_SubtArg) /* c */
-               && sqlite3ExprCanReturnSubtype(pSubst->pParse, pNew))
+           || (pNew->op==TK_COLUMN &&                                    /* c */
+               ExprHasProperty(pExpr, EP_SubtArg) &&
+               sqlite3ExprCanReturnSubtype(pSubst->pParse, pNew))
           ){
             pNew = sqlite3ExprAddCollateString(pSubst->pParse, pNew,
                 (pColl ? pColl->zName : "BINARY")
