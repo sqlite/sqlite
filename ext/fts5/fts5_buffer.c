@@ -15,8 +15,8 @@
 
 #include "fts5Int.h"
 
-int sqlite3Fts5BufferSize(int *pRc, Fts5Buffer *pBuf, u32 nByte){
-  if( (u32)pBuf->nSpace<nByte ){
+int sqlite3Fts5BufferSize(int *pRc, Fts5Buffer *pBuf, u64 nByte){
+  if( (u64)pBuf->nSpace<nByte ){
     u64 nNew = pBuf->nSpace ? pBuf->nSpace : 64;
     u8 *pNew;
     while( nNew<nByte ){

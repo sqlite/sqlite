@@ -6466,7 +6466,7 @@ static void fts5MergePrefixLists(
   PrefixMerger aMerger[FTS5_MERGE_NLIST];
   PrefixMerger *pHead = 0;
   int i;
-  int nOut = 0;
+  i64 nOut = 0;
   Fts5Buffer out = {0, 0, 0};
   Fts5Buffer tmp = {0, 0, 0};
   i64 iLastRowid = 0;
