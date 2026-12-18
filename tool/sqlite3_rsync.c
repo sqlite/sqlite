@@ -1576,20 +1576,44 @@ static void watchSignal(int sig){
 ** option, so that an older replica can still refuse it with a clear
 ** message.
 **
-** The deadlines that use SIGALRM are only enforced on Unix, where a
-** blocked read or write can be ended that way.  The origin side checks
-** for answers on every system.
+** A deadline ends the process with a message, as a blocked read or write
+** cannot be ended any other way.  On Unix it is alarm() and SIGALRM.  On
+** Windows it is a one-shot timer, whose callback runs on a thread of its
+** own while the main thread is blocked.
 */
 #ifndef WATCH_WRITE_TIMEOUT
 # define WATCH_WRITE_TIMEOUT 300
 #endif
+#define watchAlarmText(Z) (watchAlarmMsg = (Z))
+static const char *volatile watchAlarmMsg = "";
 #ifdef _WIN32
-# define watchDeadline(N)
-# define watchAlarmText(Z)
+static HANDLE hWatchTimer = 0;     /* The pending deadline, if any */
+static VOID CALLBACK watchAlarm(PVOID pArg, BOOLEAN bFired){
+  const char *z = watchAlarmMsg;
+  DWORD n;
+  (void)pArg;
+  (void)bFired;
+  WriteFile(GetStdHandle(STD_ERROR_HANDLE), z, (DWORD)strlen(z), &n, 0);
+  TerminateProcess(GetCurrentProcess(), 1);
+}
+/*
+** Start a deadline of N seconds, or cancel it if N is 0, as alarm() does.
+*/
+static void watchDeadline(unsigned int N){
+  if( hWatchTimer ){
+    DeleteTimerQueueTimer(0, hWatchTimer, 0);
+    hWatchTimer = 0;
+  }
+  if( N ){
+    if( N>4000000 ) N = 4000000;   /* About 46 days; the DWORD holds ms */
+    if( !CreateTimerQueueTimer(&hWatchTimer, 0, watchAlarm, 0,
+                               (DWORD)N*1000, 0, WT_EXECUTEONLYONCE) ){
+      hWatchTimer = 0;
+    }
+  }
+}
 #else
 # define watchDeadline(N) alarm(N)
-# define watchAlarmText(Z) (watchAlarmMsg = (Z))
-static const char *watchAlarmMsg = "";
 static void watchAlarm(int sig){
   (void)sig;
   if( write(2, watchAlarmMsg, strlen(watchAlarmMsg)) ){ /* nothing to do */ }
@@ -2783,8 +2807,8 @@ static void replicaSide(SQLiteRsync *p){
         }else if( p->db && !p->bFirstCopy ){
           /* Only an origin running --continuous sends keep-alives during
           ** the first copy.  From now on, do not wait for ever on it. */
-#ifndef _WIN32
           watchAlarmText("the origin sent no data for too long; stopping\n");
+#ifndef _WIN32
           signal(SIGALRM, watchAlarm);
 #endif
           p->bFirstCopy = 1;
@@ -2966,12 +2990,12 @@ static void replicaSide(SQLiteRsync *p){
         }
         if( p->nErr==0 ){
           runSqlReturnUInt(p, &iDataVersion, "PRAGMA replica.data_version");
-#ifndef _WIN32
           if( !p->bSynced ){
             watchAlarmText("the origin sent no data for too long; stopping\n");
+#ifndef _WIN32
             signal(SIGALRM, watchAlarm);
-          }
 #endif
+          }
           p->bSynced = 1;
           if( p->bStall ) replicaStall(p);
         }
@@ -3242,7 +3266,7 @@ int main(int argc, char const * const *argv){
     }
     if( strcmp(z, "-write-timeout")==0 ){
       /* TESTING OPTION:  --write-timeout N
-      ** With --continuous on Unix, use N seconds in place of
+      ** With --continuous, use N seconds in place of
       ** WATCH_WRITE_TIMEOUT for the deadlines described there.
       ** Subject to change. */
       int n = atoi(cli_opt_val);

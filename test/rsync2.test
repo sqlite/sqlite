@@ -476,7 +476,7 @@ Databases were not synced due to errors}}
 # is stopped with SIGSTOP).  With --write-timeout 2, the origin side
 # must give up within a few seconds, so that its read transactions no
 # longer prevent a WAL reset on the origin.  The replica keeps its last
-# complete transaction.  The deadline uses SIGALRM, so this is Unix only.
+# complete transaction.  This uses SIGSTOP, so it is Unix only.
 #
 if {$UNIX} {
   do_test 10.1 {
@@ -599,8 +599,8 @@ do_test 12.6 {
 # The local replica side must notice that nothing arrives and exit with
 # an error, instead of waiting for ever.  An idle origin sends keep-alives
 # so -c must keep running through a quiet spell longer than the timeout.
-# The deadline uses SIGALRM, and the stand-in for ssh is a Tcl script, so
-# this is Unix only.
+# This uses SIGSTOP, and the stand-in for ssh is a Tcl script, so it is
+# Unix only.
 #
 if {$UNIX} {
   set SSH [rsync_path rsync2-ssh]
@@ -704,64 +704,58 @@ do_test 14.7 {
 # a transaction of about 3 MB takes over 20 seconds).  With
 # --write-timeout 3, the origin side must give up after about 3 seconds,
 # as its read transactions prevent a WAL reset.  Small transactions still
-# get through, and the replica keeps its last complete transaction.  The
-# deadline uses SIGALRM, so this is Unix only.
+# get through, and the replica keeps its last complete transaction.
 #
-if {$UNIX} {
-  do_test 15.1 {
-    rsync_make_origin $ODB 200
-    rsync_delete $RDB
-    set chan [rsync_start $ODB $RDB -c --write-timeout 3 --slow-replica 10]
-    rsync_wait_same $ODB $RDB
-  } {0}
-  do_test 15.2 {
-    add_row $ODB 500
-    list [rsync_wait_same $ODB $RDB] [rsync_running $chan]
-  } {0 1}
-  do_test 15.3 {
-    set before [dbdo $RDB {SELECT n FROM meta}]
-    dbdo $ODB {
-      BEGIN;
-      WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c
-                              WHERE x<1000)
-        INSERT INTO t(k,v) SELECT -1, randomblob(2000) FROM c;
-      UPDATE meta SET n=(SELECT count(*) FROM t);
-      COMMIT;
-    }
-    set rc [rsync_finish $chan 15000]
-    expr {$rc!=0 && $rc!="killed"}
-  } {1}
-  do_test 15.4 {
-    string match "*replica took too long to accept data*" $::rsync_lastout
-  } {1}
-  do_test 15.5 {
-    list [check_replica $RDB] [expr {[dbdo $RDB {SELECT n FROM meta}]==$before}]
-  } {ok 1}
-}
+do_test 15.1 {
+  rsync_make_origin $ODB 200
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c --write-timeout 3 --slow-replica 10]
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 15.2 {
+  add_row $ODB 500
+  list [rsync_wait_same $ODB $RDB] [rsync_running $chan]
+} {0 1}
+do_test 15.3 {
+  set before [dbdo $RDB {SELECT n FROM meta}]
+  dbdo $ODB {
+    BEGIN;
+    WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c
+                            WHERE x<1000)
+      INSERT INTO t(k,v) SELECT -1, randomblob(2000) FROM c;
+    UPDATE meta SET n=(SELECT count(*) FROM t);
+    COMMIT;
+  }
+  set rc [rsync_finish $chan 15000]
+  expr {$rc!=0 && $rc!="killed"}
+} {1}
+do_test 15.4 {
+  string match "*replica took too long to accept data*" $::rsync_lastout
+} {1}
+do_test 15.5 {
+  list [check_replica $RDB] [expr {[dbdo $RDB {SELECT n FROM meta}]==$before}]
+} {ok 1}
 
 #-------------------------------------------------------------------------
 # The replica side sends the start of a message and then no more (here
 # --stall-replica makes it do so as soon as it holds a complete copy).
 # The origin side must not wait for ever for the rest of the message, as
 # its read transaction prevents a WAL reset.  With --write-timeout 2, it
-# must give up within a few seconds.  The deadline uses SIGALRM, so this
-# is Unix only.
+# must give up within a few seconds.
 #
-if {$UNIX} {
-  do_test 16.1 {
-    rsync_make_origin $ODB 200
-    rsync_delete $RDB
-    set chan [rsync_start $ODB $RDB -c --write-timeout 2 --stall-replica]
-    set rc [rsync_finish $chan 15000]
-    expr {$rc!=0 && $rc!="killed"}
-  } {1}
-  do_test 16.2 {
-    string match "*replica took too long to send a message*" $::rsync_lastout
-  } {1}
-  do_test 16.3 {
-    list [check_replica $RDB] [rsync_differ $ODB $RDB]
-  } {ok 0}
-}
+do_test 16.1 {
+  rsync_make_origin $ODB 200
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c --write-timeout 2 --stall-replica]
+  set rc [rsync_finish $chan 15000]
+  expr {$rc!=0 && $rc!="killed"}
+} {1}
+do_test 16.2 {
+  string match "*replica took too long to send a message*" $::rsync_lastout
+} {1}
+do_test 16.3 {
+  list [check_replica $RDB] [rsync_differ $ODB $RDB]
+} {ok 0}
 
 #-------------------------------------------------------------------------
 # The replica side sends messages without pause (here --flood-replica
@@ -1000,42 +994,40 @@ if {$UNIX} { forcedelete $SSH }
 # During the first copy the origin side holds a read transaction, which
 # prevents a WAL reset, so with -c neither side may wait for ever on the
 # other.  Each case starts from a replica of 10 rows, which must be left
-# as it was.  The deadlines use SIGALRM, so this is Unix only.
+# as it was.
 #
 #   23.1: the replica side sends no hashes (--stall-hashes).
 #   23.2: the replica side reads the pages of a first copy of about 3 MB
 #         too slowly (--slow-replica 10, about 8 seconds in all).
 #   23.3: the origin side stops once it has started (--stall-origin).
 #
-if {$UNIX} {
-  foreach {tn opts msg} {
-    1 {--write-timeout 2 --stall-hashes}
-      {*replica took too long to send its hashes*}
-    2 {--write-timeout 3 --slow-replica 10}
-      {*replica took too long to accept data*}
-    3 {--write-timeout 2 --stall-origin}
-      {*origin sent no data for too long*}
-  } {
-    do_test 23.$tn.1 {
-      rsync_make_origin $ODB 200
-      if {$tn==2} {
-        dbdo $ODB {
-          WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c
-                                  WHERE x<1500)
-            INSERT INTO t(k,v) SELECT -1, randomblob(2000) FROM c;
-          UPDATE meta SET n=(SELECT count(*) FROM t);
-        }
+foreach {tn opts msg} {
+  1 {--write-timeout 2 --stall-hashes}
+    {*replica took too long to send its hashes*}
+  2 {--write-timeout 3 --slow-replica 10}
+    {*replica took too long to accept data*}
+  3 {--write-timeout 2 --stall-origin}
+    {*origin sent no data for too long*}
+} {
+  do_test 23.$tn.1 {
+    rsync_make_origin $ODB 200
+    if {$tn==2} {
+      dbdo $ODB {
+        WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c
+                                WHERE x<1500)
+          INSERT INTO t(k,v) SELECT -1, randomblob(2000) FROM c;
+        UPDATE meta SET n=(SELECT count(*) FROM t);
       }
-      rsync_make_origin $RDB 10
-      set chan [rsync_start $ODB $RDB -c {*}$opts]
-      set rc [rsync_finish $chan 20000]
-      list [expr {$rc!=0 && $rc!="killed"}] \
-           [string match $msg $::rsync_lastout]
-    } {1 1}
-    do_test 23.$tn.2 {
-      list [check_replica $RDB] [dbdo $RDB {SELECT n FROM meta}]
-    } {ok 10}
-  }
+    }
+    rsync_make_origin $RDB 10
+    set chan [rsync_start $ODB $RDB -c {*}$opts]
+    set rc [rsync_finish $chan 20000]
+    list [expr {$rc!=0 && $rc!="killed"}] \
+         [string match $msg $::rsync_lastout]
+  } {1 1}
+  do_test 23.$tn.2 {
+    list [check_replica $RDB] [dbdo $RDB {SELECT n FROM meta}]
+  } {ok 10}
 }
 
 rsync_delete $ODB $RDB
