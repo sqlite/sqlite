@@ -1,5 +1,5 @@
-C Extend\sthe\spartial\sfix\s[99c6ea4eef]\ssuch\sthat\sit\swill\sonly\sever\smatch\sa\sgenuine\sbuilt-in\scommand\sname\s(with\scaveats).\sThis\sscans\sthe\sglobal\shelp\stext\sfor\sa\scandidate\smatch\sor\sprefix\smatch,\sbut\sundocumented\scommands\sand\saliases\sare\snot\sin\sthat\stext\sso\sare\snot\sconsidered\sto\sbe\scommands\sfor\sthis\spurpose.\sSimilarly,\sa\sdb\sfile\snamed\s".tab"\slooks\sa\scommand\sname\s(prefix\sit\swith\s./\sto\sdisambiguate).\si.e.\sThere's\sstill\ssome\sroom\sfor\simprovement\shere.
-D 2026-12-18T09:48:06.018
+C Add\s(.mode\slist\s--limits\soff)\sto\s/fiddle's\sMandelbrot\sexample,\sas\sQRF\sotherwise\smutilates\sit.\sPrompted\sby\s[forum:9f7c8aaedd11a1d2|forum\spost\s2026-12-18T09:54:48Z].
+D 2026-12-18T10:39:47.705
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -707,7 +707,7 @@ F ext/wasm/demo-worker1.html 2c178c1890a2beb5a5fecb1453e796d067a4b8d3d2a04d65ca2
 F ext/wasm/demo-worker1.js fdfa90aa9d6b402bfed802cf1595fe4da6cc834ac38c8ff854bf1ee01f5ff9bb
 F ext/wasm/example_extra_init.c 2347cd69d19d839ef4e5e77b7855103a7fe3ef2af86f2e8c95839afd8b05862f
 F ext/wasm/fiddle/fiddle-worker.js e45bfe9ce4cf0d0270ca0ed254af8deecc7d46c399db4a56fd1d0846d5e258ec
-F ext/wasm/fiddle/fiddle.js 2a0984cc4a35e6889c0d84ee9bf853317d5545ddb3966dfb995bbe589f923c4c
+F ext/wasm/fiddle/fiddle.js 6fcae999d40994b9bb27a04bff81e3556ac95e212cc1477bae13b5171d75a5b0
 F ext/wasm/fiddle/index.c-pp.html 5fd1f462864710d1b00d27fc4bc6190cb846cc865d7cc93b99644423f2c4cc84
 F ext/wasm/index-dist.html db23748044e286773f2768eec287669501703b5d5f72755e8db73607dc54d290
 F ext/wasm/index.html 7b27bb7518558c58c518ac3b47220226f635fa11331bac98f4aaf0d63fc4b283
@@ -2357,8 +2357,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P cf79249dc6278de8cba47c8396d74dc18f863d4ea74e96855ce79f56e51d59e5
-R c0fe022b1019986959fb934b74a08358
+P 8340f757b122509639bf85b5e2b670a243e1eb2ff449136e635bba5bf119c3d6
+R 2eb8e7100dad3a90e90a9d6067bbc350
 U stephan
-Z 136a3151c36d1a25897e9c29d46cc13b
+Z 71c07abd3f28ea96601602526c375882
 # Remove this line to create a well-formed Fossil manifest.

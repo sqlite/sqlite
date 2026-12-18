@@ -815,6 +815,8 @@
         ]},
         {name: "sqlite_schema", sql: "select * from sqlite_schema"},
         {name: "Mandelbrot", sql:[
+          ".mode list --limits off\n",
+          /* ^^^ QRF (3.52+) otherwise mutilates this */
           "WITH RECURSIVE",
           "  xaxis(x) AS (VALUES(-2.0) UNION ALL SELECT x+0.05 FROM xaxis WHERE x<1.2),\n",
           "  yaxis(y) AS (VALUES(-1.0) UNION ALL SELECT y+0.1 FROM yaxis WHERE y<1.0),\n",
