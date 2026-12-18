@@ -1,5 +1,5 @@
-C Fix\sfive\sAI-bugs\sin\ssqlite3_rsync.
-D 2026-12-18T16:57:28.300
+C Fix\sthe\sfdopen()\sOOM\stest\sin\sthe\sprevious\scheck-in\sso\sthat\sit\sworks\son\nWindows.
+D 2026-12-18T17:05:57.313
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -2313,7 +2313,7 @@ F tool/spellsift.tcl 52b4b04dc4333c7ab024f09d9d66ed6b6f7c6eb00b38497a09f338fa55d
 F tool/split-sqlite3c.tcl fca49ffd65f54b2d219200ed6b199433a9e6a0a397835045e478601c4c0ea89c
 F tool/sqldiff.c c0a72d132eb22882168d23f591b503957e1a2539914926b62ff02125d7eaece8
 F tool/sqlite3_analyzer.c.in 14f02cb5ec3c264cd6107d1f1dad77092b1cf440fc196c30b69ae87b56a1a43b
-F tool/sqlite3_rsync.c 7a167e4c22368311595221d6def8790a00a7e94ace5db1c3684798412ad9e9b7
+F tool/sqlite3_rsync.c b9f37173fb25aa71f9c78e63409e7def4bfe043a8200d587e7048757518af396
 F tool/sqltclsh.c.in c103c6fc7d42bce611f9d4596774d60b7ef3d0b291a1f58c9e6184e458b89296
 F tool/sqltclsh.tcl 862f4cf1418df5e1315b5db3b5ebe88969e2a784525af5fbf9596592f14ed848
 F tool/src-verify.c 6c655d9a8d6b30f3648fc78a79bf3838ed68f8543869d380c43ea9f17b3b8501
@@ -2333,8 +2333,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 2509f1db7df99ac536984351341485b6b8f86c3dcbb8dcd2ad7df50ee7019bd4
-R d7ea3956674a7f67c17e692bd9a86a73
+P 844db32ca48238af0f5822b0e057994a042803f4058f80011847759911851473
+R b41123bbafe0b6236eec0abd8119dd18
 U drh
-Z 97daf6c6b6e61b8e495f96cd7505d5df
+Z dd6bf6538d6a4f1acf23065256ac7133
 # Remove this line to create a well-formed Fossil manifest.

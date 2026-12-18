@@ -179,6 +179,16 @@ extern int sqlite3_sha_init(
   const sqlite3_api_routines *pApi
 );
 
+/*
+** fdopen() that panics if it runs out of memory.
+*/
+static void check_oom(void *p){
+  if( p==0 ){
+    fprintf(stderr, "out of memory\n");
+    exit(1);
+  }
+}
+
 #ifdef _WIN32
 /*
 ** On windows, create a child process and specify the stdin, stdout,
@@ -238,18 +248,6 @@ void *win32_utf8_to_unicode(const char *zUtf8){
 #endif
 
 /*
-** fdopen() that panics if it runs out of memory.
-*/
-static FILE *fdopen_no_oom(int fd, char *mode){
-  FILE *out = fdopen(fd,mode);
-  if( out==0 ){
-    fprintf(stderr, "out of memory\n");
-    exit(1);
-  }
-  return out;
-}
-
-/*
 ** Create a child process running shell command "zCmd".  *ppOut is
 ** a FILE that becomes the standard input of the child process.
 ** (The caller writes to *ppOut in order to send text to the child.)
@@ -291,10 +289,11 @@ static int popen2(
                              hStdinRd, hStdoutWr, hStderr,&childPid);
   *pChildPid = childPid;
   fd = _open_osfhandle(PTR_TO_INT(hStdoutRd), 0);
-  *ppIn = fdopen_no_oom(fd, "rb");
-  if( *ppIn==0 )
+  *ppIn = fdopen(fd, "rb");
+  check_oom(*ppIn);
   fd = _open_osfhandle(PTR_TO_INT(hStdinWr), 0);
-  *ppOut = _fdopen_no_oom(fd, "wb");
+  *ppOut = _fdopen(fd, "wb");
+  check_oom(*ppOut);
   CloseHandle(hStdinRd);
   CloseHandle(hStdoutWr);
   return 0;
@@ -350,9 +349,11 @@ static int popen2(
   }else{
     /* This is the parent process */
     close(pin[1]);
-    *ppIn = fdopen_no_oom(pin[0], "r");
+    *ppIn = fdopen(pin[0], "r");
+    check_oom(*ppIn);
     close(pout[0]);
-    *ppOut = fdopen_no_oom(pout[1], "w");
+    *ppOut = fdopen(pout[1], "w");
+    check_oom(*ppOut);
     return 0;
   }
 #endif
