@@ -3017,9 +3017,26 @@ static void fts5ApiCallback(
 
   assert( argc>=1 );
   pAux = (Fts5Auxiliary*)sqlite3_user_data(context);
-
   pCsr = (Fts5Cursor*)sqlite3_value_pointer(argv[0], FTS5_CURSOR_PTR);
-  if( pCsr==0 || pCsr->ePlan==0 || pCsr->ePlan==FTS5_PLAN_SPECIAL ){
+
+  /* The CsrFlagTest(pCsr, FTS5CSR_EOF) is required because if "glob"
+  ** (or any other infix function name) is overloaded, then when processing
+  ** an expression like (a GLOB b), if "a" is an FTS5 column, then the
+  ** overloaded FTS5 version will be used and eventually this function called.
+  ** However, in this function, argv[0] is actually "b" and argv[1] is "a". If
+  ** you work hard enough, you can craft an SQL statement that passes
+  ** a cursor pointer from another FTS5 scan as argument "b". If this cursor
+  ** is already at EOF, problems occur.  
+  **
+  ** This is not ideal - ideal would be being able to tell if this call
+  ** were as a result of an infix function call - but it is enough for 
+  ** memory safety, as virtual table cursors are always kept open until
+  ** the statement (or trigger program) is reset or finalized.  */
+  if( pCsr==0 
+   || pCsr->ePlan==0 
+   || pCsr->ePlan==FTS5_PLAN_SPECIAL 
+   || CsrFlagTest(pCsr, FTS5CSR_EOF)
+  ){
     fts5ResultError(context, "no such cursor");
   }else{
     sqlite3_vtab *pTab = pCsr->base.pVtab;
