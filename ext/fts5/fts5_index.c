@@ -4616,6 +4616,11 @@ static void fts5WriteAppendTerm(
       int n = nTerm;
       if( pPage->term.n ){
         n = 1 + fts5PrefixCompress(nMin, pPage->term.p, pTerm);
+        if( n>nTerm ){
+          /* This occurs only if terms are out of order. */
+          FTS5_CORRUPT_IDX(p);
+          return;
+        }
       }
       fts5WriteBtreeTerm(p, pWriter, n, pTerm);
       if( p->rc!=SQLITE_OK ) return;
