@@ -7438,10 +7438,12 @@ static void fts5IterSetOutputsTokendata(Fts5Iter *pIter){
         pT->aPoslistToIter = (int*)&pT->aPoslistReader[pT->nIter];
       }
 
-      /* Populate an iterator for each poslist that will be merged */
+      /* Populate an iterator for each poslist that will be merged. An
+      ** iterator at EOF may still hold rowid iRowid, but its poslist is
+      ** no longer valid, so skip it. */
       for(ii=0; ii<pT->nIter; ii++){
         Fts5Iter *p = pT->apIter[ii];
-        if( iRowid==p->base.iRowid ){
+        if( p->base.bEof==0 && iRowid==p->base.iRowid ){
           pT->aPoslistToIter[nReader] = ii;
           sqlite3Fts5PoslistReaderInit(
               p->base.pData, p->base.nData, &pT->aPoslistReader[nReader++]
@@ -7451,6 +7453,7 @@ static void fts5IterSetOutputsTokendata(Fts5Iter *pIter){
       }
 
       /* Ensure the output buffer is large enough */
+      assert( nReader==nHit );
       if( fts5BufferGrow(&pIter->pIndex->rc, &pIter->poslist, nByte+nHit*10) ){
         return;
       }

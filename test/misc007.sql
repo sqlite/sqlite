@@ -294,3 +294,39 @@ SELECT x FROM t1;
 .check "5\n5\n7"
 .endif /* capable('generate_series') AND capable('sqlite_dbpage') */
 .endif /* capable('unsafe') */
+
+------------------------------------------------------------------------------
+-- 2026-12-16 OSS Scanner report bug 03
+--
+-- In a tokendata=1 table, fts5IterSetOutputsTokendata() must not merge
+-- the position list of a token form that is already at EOF.  The leaf
+-- below holds three forms of "a".  Form x has row 10 and then, by a
+-- rowid delta that wraps, row 1 with eight positions.  Forms y and z
+-- have row 1000 and then row 1.  When y and z reach row 1, form x is
+-- at EOF but still has rowid 1, and its leaf has been freed.
+--
+.if capable('unsafe') AND capable('fts5')
+.mode --reset list
+.open :memory:
+.testcase 500
+.dbconfig defensive off
+.check defensive off
+.testcase 501
+CREATE VIRTUAL TABLE t USING fts5(x, tokendata=1);
+INSERT INTO t(rowid,x) VALUES
+  (1,'a'),(2,'a'),(10,'a'),(11,'a'),(1000,'a'),(1001,'a'),(1002,'a');
+UPDATE t_content SET c0='w w w w w w w w w w w w' WHERE rowid=1;
+UPDATE t_data SET block=unhex(
+  '0000004c04306100780a0202fffffffffffffffff71003030303030303030301'
+  || '7987680202fffffffffffffffc19020203017a87680203fffffffffffffffc19'
+  || '020301100202020202020202041a12'
+) WHERE id=137438953473;
+SELECT rowid, highlight(t,0,'[',']') FROM t WHERE t MATCH 'a';
+.check <<END
+10|[a]
+1|w [w] [w] [w] [w] [w] [w] [w] [w] w w w
+1000|[a]
+1|[w] [w] w w w w w w w w w w
+2|[a]
+END
+.endif /* capable('unsafe') AND capable('fts5') */
