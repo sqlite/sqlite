@@ -531,3 +531,44 @@ INSERT INTO t VALUES(printf('%04d-%.60c',27,'x')||'z',
                      printf('%04d-%.60c',5,'x')||'z');
 .check --glob '*rror near line *: database disk image is malformed*'
 .endif /* capable('sqlite_dbpage') AND capable('generate_series') */
+
+-- Bug sqlite.org/bugs/forumpost/c06500300c: An fts3/4 incremental merge
+-- must not loop forever if an interior segment node is its own child.
+-- Segment 0 of level 0 has a root node of height 2.  Each of its interior
+-- nodes is replaced by an empty node of height 1 with itself as its only
+-- child.  The progress handler interrupts the merge if it loops.
+--
+.if capable('fts4')
+.mode --reset quote
+.open :memory:
+.dbconfig defensive off
+.testcase 900
+PRAGMA page_size=512;
+CREATE VIRTUAL TABLE t1 USING fts4(a);
+WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<2000)
+  INSERT INTO t1 SELECT printf('%08x%08x%08x',
+      (i*2654435761)%4294967296, (i*40503)%4294967296, i) FROM c;
+INSERT INTO t1(t1) VALUES('optimize');
+WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<200)
+  INSERT INTO t1 SELECT printf('%08x%08x%08x',
+      (i*2246822519)%4294967296, (i*40503)%4294967296, i) FROM c;
+WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<200)
+  INSERT INTO t1 SELECT printf('%08x%08x%08x',
+      (i*3266489917)%4294967296, (i*40503)%4294967296, i) FROM c;
+SELECT substr(hex(root),1,2) FROM t1_segdir WHERE level=0 AND idx=0;
+.check <<END
+'02'
+END
+.testcase 910
+UPDATE t1_segments SET block = x'01' || unhex(CASE WHEN blockid<128
+         THEN printf('%02x', blockid)
+         ELSE printf('%02x%02x', (blockid&127)|128, blockid>>7) END)
+ WHERE blockid > (SELECT leaves_end_block FROM t1_segdir
+                   WHERE level=0 AND idx=0)
+   AND blockid <= (SELECT CAST(end_block AS INT) FROM t1_segdir
+                    WHERE level=0 AND idx=0);
+.progress --timeout 10
+INSERT INTO t1(t1) VALUES('merge=1,2');
+.check --glob '*rror near line *: database disk image is malformed*'
+.progress 0
+.endif /* capable('fts4') */

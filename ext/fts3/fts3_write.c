@@ -4732,11 +4732,15 @@ static int fts3TruncateSegment(
   int rc = SQLITE_OK;             /* Return code */
   Blob root = {0,0,0};            /* New root page image */
   Blob block = {0,0,0};           /* Buffer used for any other block */
+  int iHeight = 0;
   sqlite3_int64 iBlock = 0;       /* Block id */
   sqlite3_int64 iNewStart = 0;    /* New value for iStartBlock */
   sqlite3_int64 iOldStart = 0;    /* Old value for iStartBlock */
   sqlite3_stmt *pFetch = 0;       /* Statement used to fetch segdir */
 
+  /* Locate the %_segdir entry for the segment being modified. This block
+  ** also trims terms from the start of the segment root node (found
+  ** in %_segdir.root) if required.  */
   rc = fts3SqlStmt(p, SQL_SELECT_SEGDIR, &pFetch, 0);
   if( rc==SQLITE_OK ){
     int rc2;                      /* sqlite3_reset() return code */
@@ -4747,11 +4751,13 @@ static int fts3TruncateSegment(
       int nRoot = sqlite3_column_bytes(pFetch, 4);
       iOldStart = sqlite3_column_int64(pFetch, 1);
       rc = fts3TruncateNode(aRoot, nRoot, &root, zTerm, nTerm, &iBlock);
+      if( rc==SQLITE_OK ) fts3GetVarint32(aRoot, &iHeight);
     }
     rc2 = sqlite3_reset(pFetch);
     if( rc==SQLITE_OK ) rc = rc2;
   }
 
+  /* Each iteration of this loop descends one level in the segment b-tree. */
   while( rc==SQLITE_OK && iBlock ){
     char *aBlock = 0;
     int nBlock = 0;
@@ -4762,7 +4768,14 @@ static int fts3TruncateSegment(
       rc = fts3TruncateNode(aBlock, nBlock, &block, zTerm, nTerm, &iBlock);
     }
     if( rc==SQLITE_OK ){
-      rc = fts3WriteSegment(p, iNewStart, block.a, block.n);
+      int iNew = 0;
+      fts3GetVarint32(aBlock, &iNew);
+      if( iNew!=iHeight-1 ){
+        rc = FTS_CORRUPT_VTAB;
+      }else{
+        rc = fts3WriteSegment(p, iNewStart, block.a, block.n);
+        iHeight = iNew;
+      }
     }
     sqlite3_free(aBlock);
   }
