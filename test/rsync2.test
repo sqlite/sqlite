@@ -593,6 +593,30 @@ do_test 12.6 {
   rsync_differ $ODB $RDB
 } {0}
 
+# The same with an idle origin: the replica side checks at each
+# keep-alive, so -c stops within a few seconds (--write-timeout 3 sends
+# one every 300 ms) and does not wait for the next transaction.
+do_test 12.7 {
+  rsync_make_origin $ODB 300
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c --write-timeout 3]
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 12.8 {
+  dbdo $RDB {UPDATE meta SET ts=-2}
+  set rc [rsync_finish $chan 5000]
+  expr {$rc!=0 && $rc!="killed"}
+} {1}
+do_test 12.9 {
+  list [string match "*replica was written by another connection*" \
+            $::rsync_lastout] \
+       [string match "*Replication stopped due to errors; the replica holds*" \
+            $::rsync_lastout]
+} {1 1}
+do_test 12.10 {
+  list [check_replica $RDB] [dbdo $RDB {SELECT ts FROM meta}]
+} {ok -2}
+
 #-------------------------------------------------------------------------
 # The origin is on another machine, and the connection is lost without
 # being closed (here the remote origin side is stopped with SIGSTOP).

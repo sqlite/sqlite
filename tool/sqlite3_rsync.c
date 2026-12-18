@@ -2711,6 +2711,27 @@ static void replicaFlood(SQLiteRsync *p){
 #endif
 
 /*
+** With --continuous, after a transaction is committed: report an error
+** and return 1 if another connection has written the replica since,
+** as later pages from the origin were chosen to fit the replica as it
+** was then.  iDataVersion is replica.data_version after that COMMIT.  A
+** TRUNCATE checkpoint by another connection also changes data_version,
+** and is refused too: a needless stop, but never a damaged replica.
+*/
+static int replicaChanged(SQLiteRsync *p, unsigned int iDataVersion){
+  unsigned int iNow = 0;
+  if( p->nErr ) return 1;
+  runSqlReturnUInt(p, &iNow, "PRAGMA replica.data_version");
+  if( p->nErr ) return 1;
+  if( iNow!=iDataVersion ){
+    reportError(p, "the replica was written by another connection "
+                   "and no longer matches the origin");
+    return 1;
+  }
+  return 0;
+}
+
+/*
 ** Run the replica-side protocol.  The protocol is passive in the sense
 ** that it only response to message from the origin side.
 **
@@ -2800,7 +2821,10 @@ static void replicaSide(SQLiteRsync *p){
         }
         if( p->bSynced ){
           /* Answer a keep-alive, so that the origin knows that the
-          ** replica is still there */
+          ** replica is still there.  Check first that no other connection
+          ** has written the replica, so that a quiet origin does not
+          ** leave that unnoticed until its next transaction. */
+          if( replicaChanged(p, iDataVersion) ) break;
           writeByte(p, REPLICA_MSG);
           writeUint32(p, 0);
           fflush(p->pOut);
@@ -3018,19 +3042,10 @@ static void replicaSide(SQLiteRsync *p){
           /* A prior ORIGIN_TXN has already committed.  This page is the
           ** start of a new transaction from an origin running --continuous.
           ** Refuse it if another connection has written the replica since
-          ** that COMMIT, as the pages to come were chosen to fit the
-          ** replica as it was then.  A TRUNCATE checkpoint by another
-          ** connection also changes data_version, and is refused too: a
-          ** needless stop, but never a damaged replica. */
-          unsigned int iNow = 0;
+          ** that COMMIT. */
           replicaDeadline(p, 0);
           runSql(p, "BEGIN IMMEDIATE");
-          runSqlReturnUInt(p, &iNow, "PRAGMA replica.data_version");
-          if( p->nErr==0 && iNow!=iDataVersion ){
-            reportError(p, "the replica was written by another connection "
-                           "and no longer matches the origin");
-            break;
-          }
+          if( replicaChanged(p, iDataVersion) ) break;
           replicaDeadline(p, 1);
         }
         if( pIns==0 ){
