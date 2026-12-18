@@ -419,6 +419,10 @@ end_of_vacuum:
   db->autoCommit = 1;
 
   if( pDb ){
+    /* A corrupt schema can cause virtual tables in the vacuum database
+    ** to join the transaction.  End those transactions before the
+    ** vacuum database is closed. */
+    sqlite3VtabRollback(db);
     sqlite3BtreeClose(pDb->pBt);
     pDb->pBt = 0;
     pDb->pSchema = 0;
