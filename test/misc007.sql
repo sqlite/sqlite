@@ -572,3 +572,31 @@ INSERT INTO t1(t1) VALUES('merge=1,2');
 .check --glob '*rror near line *: database disk image is malformed*'
 .progress 0
 .endif /* capable('fts4') */
+
+-- 2026-12-16 OSS Scanner report bug 14
+--
+-- The header of interior page 3 says the cell content area starts at
+-- offset 1, inside the header, and the first freeblock is at offset 4.
+-- Cells 0 and 1 are placed so that the freeblock chain stays valid as
+-- balance() drops them.  The insert then overflows page 3 and
+-- balance_deeper() copied it using the bad content offset.  The
+-- database is reopened so that page 3 is read again from the file.
+--
+.if capable('sqlite_dbpage') AND capable('generate_series')
+.mode --reset list
+.open --new misc007-14.db
+.dbconfig defensive off
+CREATE TABLE t(a);
+CREATE INDEX ti ON t(a);
+INSERT INTO t SELECT printf('%.300c','m') FROM generate_series(1,52);
+UPDATE sqlite_dbpage SET data = unhex('02000400030001000000000B01D002000FF6'
+   || hex(zeroblob(446)) || '0000000403030009'
+   || hex(zeroblob(40)) || '0000000504030E09FF'
+   || hex(zeroblob(247)) || '00000004'
+   || hex(zeroblob(3314)) || '0000000905031009FFFF')
+ WHERE pgno=3;
+.open misc007-14.db
+.testcase 1000
+INSERT INTO t VALUES(printf('%.400c','a'));
+.check --glob '*rror near line *: database disk image is malformed*'
+.endif /* capable('sqlite_dbpage') AND capable('generate_series') */

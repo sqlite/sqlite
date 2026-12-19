@@ -1692,7 +1692,7 @@ static int defragmentPage(MemPage *pPage, int nMaxFrag){
           if( iFree2+sz2 > usableSize ) return SQLITE_CORRUPT_PAGE(pPage);
           memmove(&data[iFree+sz+sz2], &data[iFree+sz], iFree2-(iFree+sz));
           sz += sz2;
-        }else if( iFree+sz>usableSize ){
+        }else if( iFree+sz>usableSize ){  /* TH3: corrupt140 */
           return SQLITE_CORRUPT_PAGE(pPage);
         }
 
@@ -1873,10 +1873,10 @@ static SQLITE_INLINE int allocateSpace(MemPage *pPage, int nByte, int *pIdx){
     if( top==0 && pPage->pBt->usableSize==65536 ){
       top = 65536;
     }else{
-      return SQLITE_CORRUPT_PAGE(pPage);
+      return SQLITE_CORRUPT_PAGE(pPage); /* TH3: corrupt064 */
     }
   }else if( top>(int)pPage->pBt->usableSize ){
-    return SQLITE_CORRUPT_PAGE(pPage);
+    return SQLITE_CORRUPT_PAGE(pPage);  /* TH3: corrupt153 */
   }
 
   /* If there is enough space between gap and top for one more cell pointer,
@@ -1893,7 +1893,7 @@ static SQLITE_INLINE int allocateSpace(MemPage *pPage, int nByte, int *pIdx){
       assert( pSpace+nByte<=data+pPage->pBt->usableSize );
       *pIdx = g2 = (int)(pSpace-data);
       if( g2<=gap ){
-        return SQLITE_CORRUPT_PAGE(pPage);
+        return SQLITE_CORRUPT_PAGE(pPage); /* TH3: corrupt109 */
       }else{
         return SQLITE_OK;
       }
@@ -1972,7 +1972,7 @@ static int freeSpace(MemPage *pPage, int iStart, int iSize){
     while( (iFreeBlk = get2byte(&data[iPtr]))<iStart ){
       if( iFreeBlk<=iPtr ){
         if( iFreeBlk==0 ) break; /* TH3: corrupt082.100 */
-        return SQLITE_CORRUPT_PAGE(pPage);
+        return SQLITE_CORRUPT_PAGE(pPage); /* TH3: corrupt109, 140, 157 */
       }
       iPtr = iFreeBlk;
     }
@@ -2143,6 +2143,12 @@ static int btreeComputeFreeSpace(MemPage *pPage){
   top = get2byteNotZero(&data[hdr+5]);
   iCellFirst = hdr + 8 + pPage->childPtrSize + 2*pPage->nCell;
   iCellLast = usableSize - 4;
+  if( top<iCellFirst && !sqlite3FaultSim(422) /* 1st of 2 */ ){
+    /* Cell content area overlaps the header or cell pointer array.
+    ** Bypass the current corruption test if fault-sim 422 is enabled, to
+    ** aid in testing of corruption detection downstream. */
+    return SQLITE_CORRUPT_PAGE(pPage);
+  }
 
   /* Compute the total free space on the page
   ** EVIDENCE-OF: R-23588-34450 The two-byte integer at offset 1 gives the
@@ -2165,7 +2171,7 @@ static int btreeComputeFreeSpace(MemPage *pPage){
       }
       next = get2byte(&data[pc]);
       size = get2byte(&data[pc+2]);
-      if( size<4 && sqlite3FaultSim(422)==SQLITE_OK ){
+      if( size<4 && !sqlite3FaultSim(422) /* 2nd of 2 */ ){
         /* Minimum freeblock size is 4.  Enable fault-sim 422 to disable this
         ** check to reach interesting error states.  However, disabling this
         ** check can cause assertion faults due to min-heap overflow.  All
@@ -2194,6 +2200,7 @@ static int btreeComputeFreeSpace(MemPage *pPage){
   ** area, according to the page header, lies within the page.
   */
   if( nFree>usableSize || nFree<iCellFirst ){
+    /* TH3: btree71, corrupt003, 004, 011, 015, 016, 019, ... */
     return SQLITE_CORRUPT_PAGE(pPage);
   }
   pPage->nFree = (u16)(nFree - iCellFirst);
@@ -7706,7 +7713,9 @@ static int rebuildPage(
   assert( nCell>0 );
   assert( i<iEnd );
   j = get2byte(&aData[hdr+5]);
-  if( j>(u32)usableSize ){ j = 0; }
+  if( j>(u32)usableSize ){
+    j = 0;  /* TH3: corrupt157 */
+  }
   memcpy(&pTmp[j], &aData[j], usableSize - j);
 
   assert( pCArray->ixNx[NB*2-1]>i );
@@ -7956,7 +7965,7 @@ static int editPage(
 
   pData = &aData[get2byteNotZero(&aData[hdr+5])];
   if( pData<pBegin ) goto editpage_fail;
-  if( NEVER(pData>pPg->aDataEnd) ) goto editpage_fail;
+  if( pData>pPg->aDataEnd ) goto editpage_fail;
 
   /* Add cells to the start of the page */
   if( iNew<iOld ){
@@ -8022,7 +8031,9 @@ static int editPage(
   return SQLITE_OK;
  editpage_fail:
   /* Unable to edit this page. Rebuild it from scratch instead. */
-  if( nNew<1 ) return SQLITE_CORRUPT_BKPT;
+  if( nNew<1 ){
+    return SQLITE_CORRUPT_BKPT;  /* TH3: corrupt158 */
+  }
   populateCellCache(pCArray, iNew, nNew);
   return rebuildPage(pCArray, iNew, nNew, pPg);
 }
@@ -8221,10 +8232,15 @@ static void copyNodeContent(MemPage *pFrom, MemPage *pTo, int *pRC){
  
     assert( pFrom->isInit );
     assert( pFrom->nFree>=iToHdr );
-    assert( get2byte(&aFrom[iFromHdr+5]) <= (int)pBt->usableSize );
- 
-    /* Copy the b-tree node content from page pFrom to page pTo. */
+
+    /* Copy the b-tree node content from page pFrom to page pTo.  A
+    ** corrupt header can put the start of the content area past the
+    ** end of the page, even after btreeComputeFreeSpace() checked it. */
     iData = get2byteNotZero(&aFrom[iFromHdr+5]);
+    if( iData>(int)pBt->usableSize ){
+      *pRC = SQLITE_CORRUPT_PAGE(pFrom); /* TH3: btree89.1xx and .2xx */
+      return;
+    }
     memcpy(&aTo[iData], &aFrom[iData], pBt->usableSize-iData);
     memcpy(&aTo[iToHdr], &aFrom[iFromHdr], pFrom->cellOffset + 2*pFrom->nCell);
  
@@ -9998,7 +10014,7 @@ int sqlite3BtreeDelete(BtCursor *pCur, u8 flags){
     return SQLITE_CORRUPT_PAGE(pPage);
   }
   if( pCell<&pPage->aCellIdx[pPage->nCell] ){
-    return SQLITE_CORRUPT_PAGE(pPage);
+    return SQLITE_CORRUPT_PAGE(pPage);  /* TH3: corrupt151, 152 */
   }
 
   /* If the BTREE_SAVEPOSITION bit is on, then the cursor position must
