@@ -3367,17 +3367,21 @@ op_column_restart:
         char *z;
         pDest->n = len = (t-12)/2;
         pDest->enc = encoding;
-        if( pDest->szMalloc < len+2 ){
+        if( pDest->szMalloc < len+3 ){
           if( len>db->aLimit[SQLITE_LIMIT_LENGTH] ) goto too_big;
           pDest->flags = MEM_Null;
-          if( sqlite3VdbeMemGrow(pDest, len+2, 0) ) goto no_mem;
+          if( sqlite3VdbeMemGrow(pDest, len+3, 0) ) goto no_mem;
         }else{
           pDest->z = pDest->zMalloc;
         }
         z = pDest->z;
         memcpy(z, zData, len);
+        /* Add three zero bytes, as vdbeMemAddTerminator() does, so that
+        ** a UTF16 string is terminated even if len is odd.  An odd len
+        ** happens only with a corrupt database file. */
         z[len] = 0;
         z[len+1] = 0;
+        z[len+2] = 0;
         pDest->flags = aFlag[t&1];
       }
     } /* End of switch */

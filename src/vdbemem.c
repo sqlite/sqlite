@@ -985,7 +985,11 @@ int sqlite3VdbeMemCast(Mem *pMem, u8 aff, u8 encoding){
       sqlite3ValueApplyAffinity(pMem, SQLITE_AFF_TEXT, encoding);
       assert( pMem->flags & MEM_Str || pMem->db->mallocFailed );
       pMem->flags &= ~(MEM_Int|MEM_Real|MEM_IntReal|MEM_Blob|MEM_Zero);
-      if( encoding!=SQLITE_UTF8 ) pMem->n &= ~1;
+      if( encoding!=SQLITE_UTF8 && (pMem->n & 1)!=0 ){
+        /* Drop the final byte of an odd-length UTF16 string. */
+        pMem->n--;
+        pMem->flags &= ~MEM_Term;
+      }
       rc = sqlite3VdbeChangeEncoding(pMem, encoding);
       if( rc ) return rc;
       sqlite3VdbeMemZeroTerminateIfAble(pMem);
