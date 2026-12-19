@@ -2014,8 +2014,9 @@ char *sqlite3VdbeDisplayP4(sqlite3 *db, Op *pOp){
     }
 #ifndef SQLITE_OMIT_VIRTUALTABLE
     case P4_VTAB: {
-      sqlite3_vtab *pVtab = pOp->p4.pVtab->pVtab;
-      sqlite3_str_appendf(&x, "vtab:%p", pVtab);
+      assert( pOp->p4.pVtab!=0 );
+      assert( pOp->p4.pVtab->pMod!=0 );
+      sqlite3_str_appendf(&x, "vtab:%s", pOp->p4.pVtab->pMod->zName);
       break;
     }
 #endif

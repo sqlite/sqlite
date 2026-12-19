@@ -1,5 +1,5 @@
-C A\sdatabase\sthat\shas\san\sindex\son\ssqlite_schema\sis\smalformed.\s\sMake\ssure\sit\nis\sidentified\sas\ssuch.
-D 2026-12-19T02:52:51.901
+C Change\sthe\sEXPLAIN\sto\sshow\sthe\sname\sof\svirtual\stables\spointed\sto\sby\nthe\sP4\sparameter,\srather\sthan\stheir\saddress,\sso\sas\snot\sto\sdefeat\sASLR.
+D 2026-12-19T03:07:48.537
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -907,7 +907,7 @@ F src/vdbe.c 06bc1b2a427242828f85b8a662e4380dcb870c2081985e0082cc0657671bd740
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
 F src/vdbeInt.h a54dbca239ce64f8969be18d2d6845d38044feb1487ea26d892a801e63e200e1
 F src/vdbeapi.c a100d55ad1ea965cfe11ecb2ef218f1e3a5cd4d1e511ee9317939bc27d6dddd8
-F src/vdbeaux.c ea80a96ba933aa2e19044276bc3ace7380b32301421539a049998e4a665076ac
+F src/vdbeaux.c a03befdd59fbc5d0435e1f70733c89fe2974c6f9a704be6dbd1d3a6f906e59f4
 F src/vdbeblob.c b657db5cf143ea4a29b83bf05cf4eabf7574b044ac891c8b9e351ea6dcca83bb
 F src/vdbemem.c e95dc3cddb544a0fac5cffaa868a465451ab614e98a753189eb39f230020dbe4
 F src/vdbesort.c a1aa8def11f263ad3dde357b3dc3127f89374b26c1278f508adf09c3168614cd
@@ -1568,7 +1568,7 @@ F test/misc002.sql 7dc674b8792e89b5346e00624949a3ccd68fbbc6329aee08458608e5915ca
 F test/misc003.sql 9b5e2d019e6c56607fd25a98ea1d36c6d57b2d23ad2c4d3e72772586ce2f2344
 F test/misc004.sql c51941aae5a432256577122fd8353e2e3a2d96727f6ce77a9176b227b215107f
 F test/misc005.sql 558bc8d97c2fee443fba3dc6a4852580d773847f321109fad64cd4fc071d975c
-F test/misc006.sql 0ada509c970c651fc20ea73dccfe34b80f091b1f618962954f6bd794fe6a9163
+F test/misc006.sql 262e9b070cf9cb0335006d714c245b7e0669209cb249a85f58efe729775f2f74
 F test/misc007.sql 097a9d7d97d63c1c8d8fcabada0eced199ddaa4e15f8f5cd87bdb5b7fc93b02c
 F test/misc1.test e3e36262aff1bd9b8b9bf1eeb3af04adb3fc1e23f0a92dbff708bba9e939ace1
 F test/misc2.test a1a3573cc02662becd967766021d6f16c54684d56df5f227481c7ef0d9df0bd0
@@ -2362,8 +2362,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 382c04da9e93fdfff419f8e6c80feb6b71f4d119497961f01c267e52ad709ddd
-R 05d6b65a89cae8bf9276dc9144a61725
+P c24acaa3ec9cc7c573fd17328ffb66dfde0604b437d0d2a78fc40bec987bcd69
+R adb3523f1832f4c27c0d6217cc72e83b
 U drh
-Z df1096d5c239b7e0cf91781baaa82af4
+Z 7166028fa01e839edf201e39b6efdf6f
 # Remove this line to create a well-formed Fossil manifest.

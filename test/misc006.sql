@@ -309,3 +309,18 @@ SELECT gv, json_array(gv) FROM t1 INDEXED BY i1 WHERE gv>'' GROUP BY gv;
 .testcase 600
 SELECT json_array(gv), gv, count(*) FROM t1 INDEXED BY i1 WHERE gv>'';
 .check [[1]]|[1]|1
+
+#-----------------------------------------------------------------------------
+# 2026-12-19
+#
+# The P4 operand of virtual table opcodes shows the module name, not
+# the address of the virtual table object.  SQL must not be able to learn
+# heap addresses using EXPLAIN or bytecode().
+#
+.if capable('bytecode')
+.open :memory:
+.testcase 700
+SELECT opcode, p4 FROM bytecode('SELECT * FROM json_each(''[1]'')')
+ WHERE opcode='VOpen';
+.check VOpen|vtab:json_each
+.endif
