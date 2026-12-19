@@ -666,21 +666,22 @@ SELECT count(*), rtreecheck('r') FROM r;
 ------------------------------------------------------------------------------
 -- 2026-12-16 OSS Scanner report bug 28
 --
--- VACUUM must end the transactions of virtual tables in the vacuum
--- database before it closes that database.  A schema row of type
--- 'index' that holds a CREATE TRIGGER makes VACUUM create the trigger
--- in the vacuum database.  The R-Tree table has a non-zero rootpage, so
--- VACUUM creates it there too.  Copying t fires the trigger, which
--- leaves the R-Tree with an open blob handle.  The copy of r_rowid then
--- fails, because the shadow tables are gone from the main schema.
+-- A schema row of type 'index' that holds a CREATE TRIGGER, and an R-Tree
+-- table with a non-zero rootpage, used to make VACUUM create the trigger
+-- and the R-Tree in the vacuum database.  Copying t then fired the
+-- trigger, which left the R-Tree with an open blob handle on the vacuum
+-- database after that database was closed.  VACUUM now runs only CREATE
+-- TABLE and CREATE INDEX text from the schema, so the R-Tree and the
+-- trigger are dropped and the real index on t is kept.
 --
 .if capable('rtree')
 .mode --reset list
 .open :memory:
 .dbconfig defensive off
-.testcase 1000
+.testcase 1300
 CREATE TABLE t(a);
 INSERT INTO t VALUES(1);
+CREATE UNIQUE INDEX ti ON t(a);
 CREATE VIRTUAL TABLE r USING rtree(id, x0, x1);
 PRAGMA writable_schema=ON;
 UPDATE sqlite_schema SET rootpage=2 WHERE name='r';
@@ -690,5 +691,10 @@ INSERT INTO sqlite_schema VALUES('index', 'tr', 't', 0,
 );
 PRAGMA writable_schema=RESET;
 VACUUM;
-.check --glob '*rror near line *: no such table: main.r_rowid*'
+.check
+.testcase 1310
+SELECT type, name FROM sqlite_schema ORDER BY name;
+SELECT a FROM t;
+PRAGMA integrity_check;
+.check table|t index|ti 1 ok
 .endif /* capable('rtree') */
