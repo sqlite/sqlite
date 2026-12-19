@@ -1,5 +1,5 @@
-C The\stest/rsync2.test\smodule\sinvolves\sa\slot\sof\sidle\swaiting.\s\sSo\ssplit\sit\sup\nacross\sfour\sseparate\smodules\s(rsync2,\srsync4,\srsync5,\sand\srsync6)\sso\sthat\nthe\swaiting\scan\shappen\sin\sparallel\sand\sa\scomplete\stest\srun\sfinishes\sfaster.f
-D 2026-12-19T19:04:24.230
+C Ensure\sthat\sthe\spager\spage-size\sis\salways\sbe\srestored\sfollowing\sa\shot-journal\srollback,\seven\sif\serrors\soccur.\sBug\s36\sof\s[bugs:af2938a8e08039e\s|\santhropic-20261216].
+D 2026-12-19T19:24:28.075
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -824,7 +824,7 @@ F src/os_setup.h 8efc64eda6a6c2f221387eefc2e7e45fd5a3d5c8337a7a83519ba4fbd2957ae
 F src/os_unix.c 086a30642d3c83790e1d8462b9831ffed7140c50a11e76b75606e5031347f44c
 F src/os_win.c fed2d8891c559feb141d39d3bcdd2dfffbf899b3f9ac1ef284edf64b0954a990
 F src/os_win.h bc7792c60f1d990f651b6bc9e2f417738f49586de7b06ab64644c48fb653f352
-F src/pager.c 7c7d42d7095921f78c4d962298d264c954e5cd7cc49c4bfa1eb1e86e3d158f4a
+F src/pager.c 5d61780ebbce8d4d35ac6319e0393d95d0e40ebe925c483fb3961ae80c3e0836
 F src/pager.h 53cabc1fd881a9c078eab7db6c233bc0ed29d8938fc05585f0e75e80d905d308
 F src/parse.y bcbb2984456a806d0324809fc74a14bd3da9a1d856fed59116f8940a7b4ebee4
 F src/pcache.c 588cc3c5ccaaadde689ed35ce5c5c891a1f7b1f4d1f56f6cf0143b74d8ee6484
@@ -1569,7 +1569,7 @@ F test/misc003.sql 9b5e2d019e6c56607fd25a98ea1d36c6d57b2d23ad2c4d3e72772586ce2f2
 F test/misc004.sql c51941aae5a432256577122fd8353e2e3a2d96727f6ce77a9176b227b215107f
 F test/misc005.sql 558bc8d97c2fee443fba3dc6a4852580d773847f321109fad64cd4fc071d975c
 F test/misc006.sql 262e9b070cf9cb0335006d714c245b7e0669209cb249a85f58efe729775f2f74
-F test/misc007.sql d662b42243a1e9686e61f0864055466027669e99d747c14305449b966ab4da2a
+F test/misc007.sql cbf4267a376e0e403d9d5f96b1157b89acbe89ff546e45be79f797e1f616abff
 F test/misc1.test e3e36262aff1bd9b8b9bf1eeb3af04adb3fc1e23f0a92dbff708bba9e939ace1
 F test/misc2.test a1a3573cc02662becd967766021d6f16c54684d56df5f227481c7ef0d9df0bd0
 F test/misc3.test 252118219f59672835c93da66679500f251e474f43e6aaecdc59a0794bb9c65b
@@ -1638,7 +1638,7 @@ F test/pager3.test 4e9a83d6ca0838d7c602c9eb93d1357562d9059c1e02ffb138a8271020838
 F test/pager4.test b995066c699472614eb5949db5a2e2c51fd463863518afe68675d7fac09216bd
 F test/pagerfault.test 93c2ea516f966f582b419755212d909a802f512b9054122f7be9be0daa84f4f1
 F test/pagerfault2.test caf4c7facb914fd3b03a17b31ae2b180c8d6ca1f
-F test/pagerfault3.test 1003fcda009bf48a8e22a516e193b6ef0dd1bbd8
+F test/pagerfault3.test 3978c68b5c1365845157f8d0a6ab35b64ef4aaecd111c514712ab0ed6b87b250
 F test/pageropt.test 84e4cc5cbca285357f7906e99b21be4f2bf5abc0
 F test/pagesize.test 5769fc62d8c890a83a503f67d47508dfdc543305
 F test/parser1.test 1901cf7157fbf7842eaee4a7dea65e096c606f01d42740a7991fa85eba421d45
@@ -2366,8 +2366,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 3c2d7f744c70a104774bb8633d4d26d528a15625ce65c7cc3a4a2a78df21bb50
-R 8d3b958c1553af2fffca0b7d68cb3960
-U drh
-Z a1c743f2c4cda536edfcfcd327859dc4
+P 3f4d2c2fa4bc13bd9d0f804210559c5f89d6f93b84d415b28c7cc9da578ec7a0
+R 462806ef46629074918ebf480735d4f3
+U dan
+Z 968ad3b03952f832204accee07c18de5
 # Remove this line to create a well-formed Fossil manifest.

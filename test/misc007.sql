@@ -796,3 +796,47 @@ SELECT a.x, tryeval('DELETE FROM junk', 'COMMIT')
 SELECT (SELECT count(*) FROM a), (SELECT length(z) FROM junk);
 .check 0|5000
 .endif /* capable('sqlite_dbpage') */
+
+------------------------------------------------------------------------------
+-- 2026-12-16 OSS Scanner report bug 36
+--
+-- The page-size in the header of a hot journal may be different from that
+-- of the database.  If the rollback of such a journal failed, the pager was
+-- left using the page-size of the journal, while the b-tree layer continued
+-- to use that of the database.  If the journal page-size is the smaller of
+-- the two, later statements overran the page buffers.
+--
+-- The journal below is for a database of 0xFFFFFFFE 32KiB pages.  Extending
+-- the database to that size fails with SQLITE_IOERR on file-systems that do
+-- not support 128TiB files (e.g. ext4).  On others the rollback succeeds,
+-- and this test proves nothing, but should still pass.
+--
+.if capable('unsafe')
+.mode --reset list
+.open --new misc007-36.db
+PRAGMA page_size=65536;
+CREATE TABLE t(a);
+INSERT INTO t VALUES(1),(2),(3);
+.testcase 1500
+SELECT writefile('misc007-36.db-journal',
+  unhex('d9d505f920a163d7' || '00000000' || '00000000' || 'fffffffe'
+     || '00000200' || '00008000') || zeroblob(484));
+.check 512
+.testcase 1510
+SELECT count(*) FROM t;
+.check --glob '*'
+-- Make the journal go away, as if another process had rolled it back.
+.testcase 1520
+SELECT writefile('misc007-36.db-journal', '');
+.check 0
+.testcase 1530
+SELECT count(*) FROM t;
+.check 3
+.testcase 1540
+CREATE TABLE t2(x);
+SELECT name FROM sqlite_schema;
+PRAGMA integrity_check;
+.check "t\nt2\nok"
+.open :memory:
+.system rm -f misc007-36.db misc007-36.db-journal
+.endif /* capable('unsafe') */
