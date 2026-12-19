@@ -83,6 +83,7 @@ close $f
 do_clitest safemode.clitest --safe
 do_clitest shell-parse.clitest --test-parse
 do_clitest fpdigits.clitest --unsafe-testing
+do_clitest vacuum01.clitest --unsafe-testing
 unset -nocomplain ::env(SQLITE_PS1)
 unset -nocomplain ::env(SQLITE_PS2)
 do_clitest shell-prompt.clitest

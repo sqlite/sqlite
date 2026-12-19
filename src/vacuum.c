@@ -54,7 +54,8 @@ static int execSql(sqlite3 *db, char **pzErrMsg, const char *zSql){
      && (strncmp(zSubSql,"CREATE TABLE ",13)==0
          || strncmp(zSubSql,"CREATE INDEX ",13)==0
          || strncmp(zSubSql,"CREATE UNIQUE INDEX ",20)==0
-         || strncmp(zSubSql,"INSERT INTO ",12)==0)
+         || strncmp(zSubSql,"INSERT INTO ",12)==0
+         || sqlite3FaultSim(601))
     ){
       rc = execSql(db, pzErrMsg, zSubSql);
       if( rc!=SQLITE_OK ) break;
