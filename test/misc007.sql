@@ -600,3 +600,39 @@ UPDATE sqlite_dbpage SET data = unhex('02000400030001000000000B01D002000FF6'
 INSERT INTO t VALUES(printf('%.400c','a'));
 .check --glob '*rror near line *: database disk image is malformed*'
 .endif /* capable('sqlite_dbpage') AND capable('generate_series') */
+
+-- 2026-12-16 OSS Scanner report bug 35
+--
+-- The root of r-tree r says its depth is 39, the most that is accepted.
+-- Every node on the path from the root to leaf 1000 is full, so one
+-- insert splits each of them in turn, and then the root.  The root split
+-- used to make the depth 40, past RTREE_MAX_DEPTH, with no check.
+--
+.if capable('rtree')
+.mode --reset list
+.open :memory:
+.dbconfig defensive off
+PRAGMA page_size=512;
+CREATE VIRTUAL TABLE r USING rtree(id,x0,x1);
+WITH RECURSIVE
+  i(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM i WHERE n<26),
+  fake(c) AS (SELECT group_concat(printf('%016x447A0000447A4000',9000000+n),'')
+                FROM i),
+  d(lvl) AS (SELECT 0 UNION ALL SELECT lvl+1 FROM d WHERE lvl<39)
+REPLACE INTO r_node(nodeno,data)
+  SELECT CASE WHEN lvl=39 THEN 1 ELSE 1000+lvl END,
+         unhex(printf('%04x001b%016x000000003F800000',
+                      lvl, CASE WHEN lvl=0 THEN 1 ELSE 999+lvl END)
+               || (SELECT c FROM fake) || hex(zeroblob(12)))
+    FROM d;
+WITH RECURSIVE d(lvl) AS (SELECT 0 UNION ALL SELECT lvl+1 FROM d WHERE lvl<38)
+INSERT INTO r_parent SELECT 1000+lvl, CASE WHEN lvl=38 THEN 1 ELSE 1001+lvl END
+  FROM d;
+.testcase 1100
+INSERT INTO r VALUES(5,0,1);
+.check --glob '*rror near line *: database disk image is malformed*'
+.testcase 1110
+SELECT count(*), (SELECT hex(substr(data,1,2)) FROM r_node WHERE nodeno=1)
+  FROM r_node;
+.check 40|0027
+.endif /* capable('rtree') */
