@@ -636,3 +636,29 @@ SELECT count(*), (SELECT hex(substr(data,1,2)) FROM r_node WHERE nodeno=1)
   FROM r_node;
 .check 40|0027
 .endif /* capable('rtree') */
+
+------------------------------------------------------------------------------
+-- 2026-12-16 OSS Scanner report bug 26
+--
+-- A trigger on an r-tree shadow table must not be able to use the r-tree
+-- while the r-tree is writing its shadow tables.  Below, rtreecheck()
+-- queries r while r is writing r_node.  That used to release a node that
+-- had already been freed.
+--
+.if capable('unsafe') AND capable('rtree')
+.mode --reset list
+.open :memory:
+.testcase 1200
+.dbconfig defensive off
+.check defensive off
+PRAGMA trusted_schema=ON;
+CREATE VIRTUAL TABLE r USING rtree(id,x1,x2,y1,y2);
+CREATE TRIGGER tr AFTER INSERT ON r_node BEGIN SELECT rtreecheck('r'); END;
+.testcase 1210
+INSERT INTO r VALUES(1,1,2,1,2);
+.check --glob '*rror near line *: SQL logic error*'
+.testcase 1220
+DROP TRIGGER tr;
+SELECT count(*), rtreecheck('r') FROM r;
+.check 0|ok
+.endif /* capable('unsafe') AND capable('rtree') */
