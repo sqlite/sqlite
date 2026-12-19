@@ -4245,15 +4245,13 @@ int sqlite3BtreeIncrVacuum(Btree *p){
 */
 static int autoVacuumCommit(Btree *p){
   int rc = SQLITE_OK;
-  Pager *pPager;
   BtShared *pBt;
   sqlite3 *db;
   VVA_ONLY( int nRef );
 
   assert( p!=0 );
   pBt = p->pBt; 
-  pPager = pBt->pPager;
-  VVA_ONLY( nRef = sqlite3PagerRefcount(pPager); )
+  VVA_ONLY( nRef = sqlite3PagerRefcount(pBt->pPager); )
 
   assert( sqlite3_mutex_held(pBt->mutex) );
   invalidateAllOverflowCache(pBt);
@@ -4315,12 +4313,9 @@ static int autoVacuumCommit(Btree *p){
       pBt->bDoTruncate = 1;
       pBt->nPage = nFin;
     }
-    if( rc!=SQLITE_OK ){
-      sqlite3PagerRollback(pPager);
-    }
   }
 
-  assert( nRef>=sqlite3PagerRefcount(pPager) );
+  assert( nRef>=sqlite3PagerRefcount(pBt->pPager) );
   return rc;
 }
 

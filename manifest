@@ -1,5 +1,5 @@
-C Strengthen\sVACUUM's\sdefense\sagainst\smaliciously\scorrupted\sschemas.
-D 2026-12-19T16:40:45.496
+C Fix\sa\suse-after-free\sthat\scould\soccur\sif\san\sauto-vacuum\sCOMMIT\sfailed\son\sa\scorrupt\sdatabase\swith\sactive\sstatements.\sBug\s18\sof\s[bugs:af2938a8e08039e\s|\santhropic-20261216].
+D 2026-12-19T17:21:27.103
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -776,7 +776,7 @@ F src/auth.c b5ece4e1edccad082c0332fa0087df225473bae0feea9269f824312201377185
 F src/backup.c 3e6a9b182897b73025a4a2e8a153c8d2f0855fd0c2234c7ede2560e0f9f0ab66
 F src/bitvec.c e242d4496774dfc88fa278177dd23b607dce369ccafb3f61b41638eea2c9b399
 F src/btmutex.c 8a6878fcbb95b37021e4ec20d72efeb197d1b114915af73239f1b1f638b3b844
-F src/btree.c 02d8a7842f8a23a8dc8f90281af4c7da9205277fa72de26ccbe447567c69b9ae
+F src/btree.c 82cf8c6553d78878b1633e512bdc2b880eb91b5f2a533bd8190c0a4cef785235
 F src/btree.h 2ee0ddfdf4f8530ad1d46afffd7da21a0e243bfab10973011ac6f6b7fb4109a1
 F src/btreeInt.h df956bca48cd49d2a38886bc3b02045c039e8a16353f86fccd116c6487f79d82
 F src/build.c 90510025b37d9b9699cdb354f5b560bb9a9d249f7b3b8788347daa4a64647d38
@@ -1569,7 +1569,7 @@ F test/misc003.sql 9b5e2d019e6c56607fd25a98ea1d36c6d57b2d23ad2c4d3e72772586ce2f2
 F test/misc004.sql c51941aae5a432256577122fd8353e2e3a2d96727f6ce77a9176b227b215107f
 F test/misc005.sql 558bc8d97c2fee443fba3dc6a4852580d773847f321109fad64cd4fc071d975c
 F test/misc006.sql 262e9b070cf9cb0335006d714c245b7e0669209cb249a85f58efe729775f2f74
-F test/misc007.sql b6a5e1beeeba53f9713b4ba9dbde132a431a08c73184375fe32f9b8ccf4801e3
+F test/misc007.sql d662b42243a1e9686e61f0864055466027669e99d747c14305449b966ab4da2a
 F test/misc1.test e3e36262aff1bd9b8b9bf1eeb3af04adb3fc1e23f0a92dbff708bba9e939ace1
 F test/misc2.test a1a3573cc02662becd967766021d6f16c54684d56df5f227481c7ef0d9df0bd0
 F test/misc3.test 252118219f59672835c93da66679500f251e474f43e6aaecdc59a0794bb9c65b
@@ -2363,9 +2363,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P ed2d21e4638ca33db7016ba39f21948edbab00ddd228c0758d8a40de845915b6 ab70dfb7ae8e60fd2a1e2f280b760e2c133bc8c402880104550d6f70324fb8c3
-R 70f22839e5334f0cb75100368e9c5d01
-T +closed ab70dfb7ae8e60fd2a1e2f280b760e2c133bc8c402880104550d6f70324fb8c3
-U drh
-Z 293c8db5fa6e0377052407d157f3a019
+P 70e9ec566902ac4f6011b10270a87c3abe649a38ed5f79e3cd507e65e43014e2
+R d2e6c6ae398b2d0c522834f4800cc9c7
+U dan
+Z a100ef16c9c4a599abbc8f9b4c2b62ac
 # Remove this line to create a well-formed Fossil manifest.

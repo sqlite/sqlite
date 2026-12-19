@@ -766,3 +766,33 @@ SELECT substr(b,1,1), CASE WHEN rowid=2 THEN
 .check --notglob '*t|*'
 .open :memory:
 .endif /* capable('unsafe') AND NOT capable('OMIT_WAL') */
+
+------------------------------------------------------------------------------
+-- 2026-12-16 OSS Scanner report bug 18
+--
+.if capable('sqlite_dbpage')
+.mode --reset list
+.open :memory:
+.dbconfig defensive off
+PRAGMA page_size=512;
+PRAGMA auto_vacuum=1;
+CREATE TABLE a(x INTEGER PRIMARY KEY, y);
+CREATE TABLE b(k);
+CREATE INDEX bi ON b(k);
+CREATE TABLE junk(z);
+INSERT INTO b VALUES(zeroblob(600));
+INSERT INTO junk VALUES(zeroblob(5000));
+UPDATE sqlite_dbpage
+   SET data=CAST(substr(data,1,508) || x'7FFFFFF0' AS BLOB)
+ WHERE pgno=(SELECT rootpage FROM sqlite_schema WHERE name='bi');
+BEGIN;
+WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<20)
+  INSERT INTO a SELECT i, zeroblob(200) FROM c;
+.testcase 1400
+SELECT a.x, tryeval('DELETE FROM junk', 'COMMIT')
+  FROM a CROSS JOIN b INDEXED BY bi ORDER BY a.x DESC;
+.check --glob '*rror near line *: database disk image is malformed*'
+.testcase 1410
+SELECT (SELECT count(*) FROM a), (SELECT length(z) FROM junk);
+.check 0|5000
+.endif /* capable('sqlite_dbpage') */
