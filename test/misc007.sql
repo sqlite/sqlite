@@ -857,5 +857,4 @@ CREATE INDEX i ON t(a+1,a+2,a+3);
 .limit column 2
 .testcase 1600
 SELECT b, sum(coalesce(a+1,a+2,a+3)) FROM t INDEXED BY i GROUP BY b;
-.check --glob '*more than 2 aggregate terms*'
-.open :memory:
+.check --glob more than 2 aggregate terms
