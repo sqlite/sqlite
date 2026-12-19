@@ -584,8 +584,6 @@ INSERT INTO t1(t1) VALUES('merge=1,2');
 -- leaves the R-Tree with an open blob handle.  The copy of r_rowid then
 -- fails, because the shadow tables are gone from the main schema.
 --
--- Not usable with --safe.  Safe mode does not allow VACUUM.
---
 .if capable('rtree')
 .mode --reset list
 .open :memory:

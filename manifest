@@ -1,5 +1,5 @@
-C When\svacuuming,\send\sthe\stransactions\sof\sany\svirtual\stables\sin\sthe\svacuum\sdb\sbefore\sclosing\sit\sso\sthat\sa\smalformed\sschema\swhich\sgets\sa\svtable\sto\sjoin\sthe\stransaction\scannot\strigger\sa\sUAF\swhen\sthe\sstatement\srolls\sback.\sAddresses\s[bugs:af2938a8e08039e|anthropic-20261216\sbug\s28].
-D 2026-12-18T21:39:18.245
+C Omit\sunnecessary\scomments.
+D 2026-12-19T14:40:41.077
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -902,7 +902,7 @@ F src/update.c fec3336da349f086a8d850da4198fc7ff855bc251084bf21c9502d7aca71a4ae
 F src/upsert.c fd8bc5649c9b4159d7103f36095da5fd03d39765dd6d0c32dc5cf1b53bbebee9
 F src/utf.c cf892460fa926fb02cc1fa8bd43b6f0821de952daec866676642b2e5d76a8973
 F src/util.c ddfe5ae330e34b4a01c4b1e14dc2ca4a9223d5a0d8faa2e80836ae8fba61bd67
-F src/vacuum.c b10fb239fe1c1c410548e201531016f5af95374ac472b7505f94bfb5dfd16846
+F src/vacuum.c 4434be6c6bbfd28496741cad8547d83b6f124e7ad1e81d7d3b8f1389f80a5599
 F src/vdbe.c 06bc1b2a427242828f85b8a662e4380dcb870c2081985e0082cc0657671bd740
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
 F src/vdbeInt.h e8a15cd043ffba5580964961c2fd98dfdc1cf56239d05c6995f4fa7b181137da
@@ -1568,7 +1568,7 @@ F test/misc003.sql 9b5e2d019e6c56607fd25a98ea1d36c6d57b2d23ad2c4d3e72772586ce2f2
 F test/misc004.sql c51941aae5a432256577122fd8353e2e3a2d96727f6ce77a9176b227b215107f
 F test/misc005.sql 558bc8d97c2fee443fba3dc6a4852580d773847f321109fad64cd4fc071d975c
 F test/misc006.sql 0ada509c970c651fc20ea73dccfe34b80f091b1f618962954f6bd794fe6a9163
-F test/misc007.sql a2fd108021626131f7f5b922496afeecc7f3f4d976288a040d9f9700e8bec38c
+F test/misc007.sql 5976d8d27ccdea2569823b1a175d58f2a73508ff358390c0e7c40d35724cc59e
 F test/misc1.test e3e36262aff1bd9b8b9bf1eeb3af04adb3fc1e23f0a92dbff708bba9e939ace1
 F test/misc2.test a1a3573cc02662becd967766021d6f16c54684d56df5f227481c7ef0d9df0bd0
 F test/misc3.test 252118219f59672835c93da66679500f251e474f43e6aaecdc59a0794bb9c65b
@@ -2361,11 +2361,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 238ccea25a1e7c3aa83ffdb6897d0303d523cd16fdc147729dd087bbde6e4bf7
-R 29fce8a7b0a9f2073e05ceb5bee14ae1
-T *branch * anthropic-20261216-28
-T *sym-anthropic-20261216-28 *
-T -sym-trunk * Cancelled\sby\sbranch.
-U stephan
-Z 086e9aa4612c7554a15f419a4fe38868
+P d27609c273d538eba76d4fe95cf8769229fecac3107b5f6049917d1bf5c87e9b
+R f91bf99dc6f6d0871d2b02b8231bed4f
+U drh
+Z 0b6ad7b2336b544828ea0ea17825c6b1
 # Remove this line to create a well-formed Fossil manifest.
