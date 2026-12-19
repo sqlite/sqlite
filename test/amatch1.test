@@ -301,4 +301,31 @@ do_execsql_test amatch1-9.1 {
    WHERE t9.word MATCH column1;
 } {abe}
 
+# A vocabulary word that contains a 0xff byte used to make amatchNext()
+# increment that byte to 0x00 and rescan the same prefix forever.
+#
+reset_db
+load_static_extension db amatch
+do_execsql_test amatch1-10.0 {
+  CREATE TABLE ec(ilang, cfrom, cto, cost);
+  INSERT INTO ec VALUES(0, '?', '', 97), (0, '', '?', 98), (0, '?', '?', 99);
+  CREATE TABLE vocab(w TEXT PRIMARY KEY);
+  INSERT INTO vocab VALUES('abz'), (CAST(x'61ff7a' AS TEXT));
+  CREATE VIRTUAL TABLE f USING approximate_match(
+    vocabulary_table=vocab, vocabulary_word=w, edit_distances=ec
+  );
+} {}
+do_execsql_test amatch1-10.1 {
+  SELECT hex(word), distance FROM f WHERE word MATCH 'ab' AND distance<=500;
+} {61627A 98 61FF7A 197}
+do_execsql_test amatch1-10.2 {
+  SELECT hex(word), distance FROM f
+   WHERE word MATCH CAST(x'61ff7a' AS TEXT) AND distance<=500;
+} {61FF7A 0 61627A 99}
+do_execsql_test amatch1-10.3 {
+  INSERT INTO vocab VALUES(CAST(x'ff6162' AS TEXT)), (CAST(x'fe' AS TEXT));
+  SELECT hex(word), distance FROM f WHERE word MATCH 'ab' AND distance<=500
+   ORDER BY distance, word;
+} {61627A 98 FF6162 98 FE 196 61FF7A 197}
+
 finish_test
