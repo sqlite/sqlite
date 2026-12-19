@@ -893,6 +893,7 @@ static int sqlite3Step(Vdbe *p){
       if( p->readOnly==0 ) db->nVdbeWrite++;
       if( p->bIsReader ) db->nVdbeRead++;
       p->pc = 0;
+      p->enc = ENC(db);
       p->eVdbeState = VDBE_RUN_STATE;
     }else
 
