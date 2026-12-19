@@ -4541,10 +4541,24 @@ int sqlite3BtreeTripAllCursors(Btree *pBtree, int errCode, int writeOnly){
 ** state of the database.  Assume pBt->pPage1 is valid.
 */
 static void btreeSetNPage(BtShared *pBt, MemPage *pPage1){
-  int nPage = get4byte(&pPage1->aData[28]);
+  u32 nPage = get4byte(&pPage1->aData[28]);
+  u32 nPageFile = 0;
+
+  /* Use the page count from the header only if it would also be used by
+  ** lockBtree().  Otherwise use the size of the database file.  If the
+  ** file is empty, page 1 was built by newDatabase() and the header is
+  ** correct even though it is larger than the file. */
+  sqlite3PagerPagecount(pBt->pPager, (int*)&nPageFile);
   testcase( nPage==0 );
-  if( nPage==0 ) sqlite3PagerPagecount(pBt->pPager, &nPage);
-  testcase( pBt->nPage!=(u32)nPage );
+  testcase( nPageFile==0 );
+  testcase( nPage>nPageFile );
+  if( nPage==0
+   || memcmp(&pPage1->aData[24], &pPage1->aData[92], 4)!=0
+   || (nPage>nPageFile && nPageFile>0)
+  ){
+    nPage = nPageFile;
+  }
+  testcase( pBt->nPage!=nPage );
   pBt->nPage = nPage;
 }
 
