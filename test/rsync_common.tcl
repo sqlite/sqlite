@@ -414,3 +414,102 @@ proc rsync_spawn_wait {{ms 60000}} {
   rsync_sleep 10
 }
 array set ::rsync_child {}
+
+
+#-------------------------------------------------------------------------
+# Procedures used by the tests of --continuous: rsync2.test, rsync4.test,
+# rsync5.test and rsync6.test.  These expect the global RSYNC, set from
+# [test_find_rsync], and the globals set by [rsync_continuous_init].
+#
+
+# Set the globals ODB (the origin), RDB (the replica), SECS and UNIX
+# used by the tests of --continuous.  Database names begin with $prefix.
+# The tests that run writers for a while take about SECS seconds each
+# (default 8).  Set the RSYNC_SECONDS environment variable to run them
+# for longer.
+#
+proc rsync_continuous_init {prefix} {
+  global ODB RDB SECS UNIX env tcl_platform
+  set ODB [rsync_path $prefix-o.db]
+  set RDB [rsync_path $prefix-r.db]
+  set SECS 8
+  if {[info exists env(RSYNC_SECONDS)]} { set SECS $env(RSYNC_SECONDS) }
+  set UNIX [expr {$tcl_platform(platform)=="unix"}]
+}
+
+# Wait up to $ms milliseconds for [rsync_check $f] to return something
+# other than "busy".  Return what it returns.
+#
+proc check_replica {f {ms 10000}} {
+  set end [expr {[rsync_ms]+$ms}]
+  while {[set res [rsync_check $f]]=="busy" && [rsync_ms]<$end} {
+    rsync_sleep 50
+  }
+  return $res
+}
+
+# Run SQL $sql on database $f.
+#
+proc dbdo {f sql} {
+  sqlite3 dbx $f
+  dbx timeout 5000
+  set res [dbx eval $sql]
+  dbx close
+  return $res
+}
+
+# Add one row with a blob of $sz bytes to table t of database $f, and
+# update meta.n to match, in one transaction.
+#
+proc add_row {f sz} {
+  sqlite3 dbx $f
+  dbx timeout 5000
+  dbx eval {
+    BEGIN;
+    INSERT INTO t(k,v) VALUES(-1, randomblob($sz));
+    UPDATE meta SET n=(SELECT count(*) FROM t);
+    COMMIT;
+  }
+  dbx close
+}
+
+# Return the process ids of the replica side of the sqlite3_rsync run
+# on channel $chan.
+#
+proc replica_pids {chan} {
+  if {$::UNIX} {
+    return [exec pgrep -f "sqlite3_rsync --replica .*$::RDB"]
+  }
+  # PowerShell can fail now and then on a busy machine, so try again
+  for {set i 0} {$i<5} {incr i} {
+    set rc [catch {
+      exec powershell -NoProfile -Command "(Get-CimInstance Win32_Process\
+         -Filter 'ParentProcessId=[pid $chan]').ProcessId"
+    } res]
+    if {$rc==0 && [regexp {^[0-9]} $res]} { return $res }
+    rsync_sleep 1000
+  }
+  error "could not find the replica side: $res"
+}
+
+# Write a stand-in for ssh to $file.  It runs the remote command on this
+# machine, after applying [string map $map] to it.
+#
+proc make_ssh {file map} {
+  set fd [open $file w]
+  puts $fd "#![info nameofexecutable]"
+  puts $fd {set i [lsearch -exact $argv --]}
+  puts $fd {set cmd [join [lrange $argv [expr {$i+2}] end] " "]}
+  puts $fd [list set cmd2 [list string map $map]]
+  puts $fd {set cmd [{*}$cmd2 $cmd]}
+  # Exit with a failure if the remote command fails, as ssh does
+  puts $fd {exit [catch {exec /bin/sh -c $cmd <@ stdin >@ stdout 2>@ stderr}]}
+  close $fd
+  file attributes $file -permissions 0755
+}
+
+# Return the number of frames in the WAL of database $f.
+#
+proc wal_frames {f} {
+  lindex [dbdo $f {PRAGMA wal_checkpoint}] 1
+}

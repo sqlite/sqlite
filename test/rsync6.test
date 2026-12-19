@@ -1,0 +1,232 @@
+# 2026 December 7
+#
+# The author disclaims copyright to this source code.  In place of
+# a legal notice, here is a blessing:
+#
+#    May you do good and not evil.
+#    May you find forgiveness for yourself and forgive others.
+#    May you share freely, never taking more than you give.
+#
+#***********************************************************************
+#
+# Tests for the --continuous option of sqlite3_rsync.  With it, the
+# origin side keeps running after the first sync and sends each new
+# commit to the replica as one transaction.
+#
+# The tests are in four files, rsync2.test, rsync4.test, rsync5.test
+# and rsync6.test, so that testrunner.tcl can run them at the same
+# time.  The section numbers carry on from one file to the next.  This
+# file has sections 19 to 23.
+#
+# TESTRUNNER: rsync slow
+#
+set testdir [file dirname $argv0]
+source $testdir/tester.tcl
+source $testdir/rsync_common.tcl
+set testprefix rsync6
+
+set RSYNC [test_find_rsync]
+rsync_continuous_init rsync6
+db close
+
+#-------------------------------------------------------------------------
+# The side on the other machine goes away (here it is killed).  Its own
+# messages go to /dev/null, so the local side must at least say that the
+# connection closed.  The stand-in for ssh is a Tcl script, so this is
+# Unix only.
+#
+if {$UNIX} {
+  set SSH [rsync_path $testprefix-ssh]
+  make_ssh $SSH {}
+  foreach {tn src dst side f} [list 1 $ODB host:$RDB replica $RDB \
+                                    2 host:$ODB $RDB origin $ODB] {
+    do_test 19.$tn.1 {
+      rsync_make_origin $ODB 200
+      rsync_delete $RDB
+      set chan [rsync_start $src $dst -c --ssh $SSH --exe $RSYNC]
+      rsync_wait_same $ODB $RDB
+    } {0}
+    do_test 19.$tn.2 {
+      rsync_sleep 500
+      foreach p [exec pgrep -f "sqlite3_rsync --$side .*$f"] {
+        rsync_signal $p KILL
+      }
+      set rc [rsync_finish $chan 10000]
+      list [expr {$rc!=0 && $rc!="killed"}] \
+           [string match "*connection to the $side closed unexpectedly*" \
+                $::rsync_lastout] \
+           [string match "*Replication stopped due to errors; the replica*" \
+                $::rsync_lastout]
+    } {1 1 1}
+    do_test 19.$tn.3 { check_replica $RDB } {ok}
+  }
+  forcedelete $SSH
+}
+
+#-------------------------------------------------------------------------
+# The first copy cannot be committed, as a reader of a rollback-journal
+# replica holds it locked for longer than the replica side's busy
+# timeout.  The replica never held a copy, so -c must not say that it
+# holds the last complete transaction.
+#
+do_test 20.1 {
+  rsync_make_origin $ODB 200
+  rsync_make_origin $RDB 10 400 0
+  sqlite3 dbr $RDB
+  dbr eval {BEGIN; SELECT count(*) FROM t}
+  set chan [rsync_start $ODB $RDB -c]
+  set rc [rsync_finish $chan 20000]
+  dbr eval COMMIT
+  dbr close
+  list [expr {$rc!=0 && $rc!="killed"}] \
+       [string match "*locked*" $::rsync_lastout] \
+       [string match "*the replica holds*" $::rsync_lastout] \
+       [string match "*Databases were not synced due to errors*" \
+            $::rsync_lastout]
+} {1 1 0 1}
+do_test 20.2 {
+  list [check_replica $RDB] [dbdo $RDB {SELECT n FROM meta}]
+} {ok 10}
+
+#-------------------------------------------------------------------------
+# A writer commits again 10 ms after the replica has each commit, never
+# quiet for long enough for --continuous to see a quiet moment, and its
+# own checkpoints are turned off.  Once the WAL passes WATCH_CKPT_FRAMES
+# (1000) frames, --continuous must checkpoint anyway, so that the WAL
+# starts again from the beginning.  The WAL file keeps its largest size,
+# so it must end well under the size of every frame written.
+#
+# A writer that always commits again before --continuous has
+# checkpointed and started a new read transaction still keeps the WAL
+# from being reset.  So the writer waits for the replica, and the size
+# of the WAL is not checked when SQLITE_TMPDIR is set, as testrunner.tcl
+# sets it for each job: it runs many jobs at once, and on a Linux host
+# with 24 cores the checkpoint's syncs then often took longer than the
+# writer's 10 ms pause.
+#
+do_test 21.1 {
+  rsync_make_origin $ODB 200
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 21.2 {
+  sqlite3 dbw $ODB
+  dbw timeout 5000
+  dbw eval {PRAGMA wal_autocheckpoint=0}
+  set szFrame [expr {[dbw one {PRAGMA page_size}]+24}]
+  sqlite3 dbr $RDB
+  dbr timeout 5000
+  set tmEnd [expr {[rsync_ms]+60000}]
+  for {set i 0} {$i<300} {incr i} {
+    dbw eval {
+      BEGIN;
+      INSERT INTO t(k,v) VALUES(-1, randomblob(8000));
+      UPDATE meta SET n=(SELECT count(*) FROM t);
+      COMMIT;
+    }
+    set n [dbw one {SELECT n FROM meta}]
+    while {[dbr one {SELECT n FROM meta}]!=$n && [rsync_ms]<$tmEnd} {
+      rsync_sleep 1
+    }
+    rsync_sleep 10
+  }
+  dbr close
+  dbw close
+  list [rsync_wait_same $ODB $RDB 30000] [rsync_running $chan]
+} {0 1}
+do_test 21.3 {
+  # 300 commits of an 8000 byte row write over 3000 frames
+  set nMax [expr {[file size $ODB-wal]/$szFrame}]
+  if {$nMax>=1500} { puts "WAL reached $nMax frames" }
+  expr {$nMax<1500 || [info exists ::env(SQLITE_TMPDIR)]}
+} {1}
+do_test 21.4 {
+  set rc [rsync_stop $chan]
+  expr {$UNIX ? $rc : 0}
+} {0}
+
+#-------------------------------------------------------------------------
+# Every checkpoint of the origin by --continuous fails (here
+# --fault-checkpoint makes each one fail with SQLITE_IOERR).  It must say
+# so once, not once for each checkpoint, and go on sending commits.  With
+# a remote origin the message comes back over the connection.  The
+# stand-in for ssh is a Tcl script, so that case is Unix only.
+#
+set lCase [list 1 $ODB {}]
+if {$UNIX} {
+  set SSH [rsync_path $testprefix-ssh]
+  make_ssh $SSH {}
+  lappend lCase 2 host:$ODB [list --ssh $SSH --exe $RSYNC]
+}
+foreach {tn src opts} $lCase {
+  do_test 22.$tn.1 {
+    rsync_make_origin $ODB 200
+    rsync_delete $RDB
+    set chan [rsync_start $src $RDB -c --fault-checkpoint {*}$opts]
+    rsync_wait_same $ODB $RDB
+  } {0}
+  do_test 22.$tn.2 {
+    # A WAL of over WATCH_CKPT_FRAMES frames, then two quiet moments
+    add_row $ODB 2000000
+    set res [list [rsync_wait_same $ODB $RDB 30000]]
+    foreach i {1 2} {
+      rsync_sleep 1500
+      add_row $ODB 500
+      lappend res [rsync_wait_same $ODB $RDB]
+    }
+    lappend res [rsync_running $chan]
+  } {0 0 0 1}
+  do_test 22.$tn.3 {
+    # A signal ends a local replica side at once, so its status is not
+    # checked when the origin is remote
+    set rc [rsync_stop $chan]
+    list [expr {$UNIX && $tn==1 ? $rc : 0}] \
+         [regexp -all {checkpoint of the origin failed} $::rsync_lastout]
+  } {0 1}
+  do_test 22.$tn.4 { check_replica $RDB } {ok}
+}
+if {$UNIX} { forcedelete $SSH }
+
+#-------------------------------------------------------------------------
+# During the first copy the origin side holds a read transaction, which
+# prevents a WAL reset, so with -c neither side may wait for ever on the
+# other.  Each case starts from a replica of 10 rows, which must be left
+# as it was.
+#
+#   23.1: the replica side sends no hashes (--stall-hashes).
+#   23.2: the replica side reads the pages of a first copy of about 3 MB
+#         too slowly (--slow-replica 10, about 8 seconds in all).
+#   23.3: the origin side stops once it has started (--stall-origin).
+#
+foreach {tn opts msg} {
+  1 {--write-timeout 2 --stall-hashes}
+    {*replica took too long to send its hashes*}
+  2 {--write-timeout 3 --slow-replica 10}
+    {*replica took too long to accept data*}
+  3 {--write-timeout 2 --stall-origin}
+    {*origin sent no data for too long*}
+} {
+  do_test 23.$tn.1 {
+    rsync_make_origin $ODB 200
+    if {$tn==2} {
+      dbdo $ODB {
+        WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c
+                                WHERE x<1500)
+          INSERT INTO t(k,v) SELECT -1, randomblob(2000) FROM c;
+        UPDATE meta SET n=(SELECT count(*) FROM t);
+      }
+    }
+    rsync_make_origin $RDB 10
+    set chan [rsync_start $ODB $RDB -c {*}$opts]
+    set rc [rsync_finish $chan 20000]
+    list [expr {$rc!=0 && $rc!="killed"}] \
+         [string match $msg $::rsync_lastout]
+  } {1 1}
+  do_test 23.$tn.2 {
+    list [check_replica $RDB] [dbdo $RDB {SELECT n FROM meta}]
+  } {ok 10}
+}
+
+rsync_delete $ODB $RDB
+rsync_finish_test

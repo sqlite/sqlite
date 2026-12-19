@@ -1,5 +1,5 @@
-C A\srunning\sstatement\skeeps\sthe\stext\sencoding\sit\sstarted\swith,\seven\sif\sanother\nconnection\schanges\sthe\sdatabase\sencoding.\nCompletes\sthe\sfix\sfor\sbug\s22\sof\s\n[bugs:/info/af2938a8e08039ea|anthropic-20261216].
-D 2026-12-19T18:47:27.218
+C The\stest/rsync2.test\smodule\sinvolves\sa\slot\sof\sidle\swaiting.\s\sSo\ssplit\sit\sup\nacross\sfour\sseparate\smodules\s(rsync2,\srsync4,\srsync5,\sand\srsync6)\sso\sthat\nthe\swaiting\scan\shappen\sin\sparallel\sand\sa\scomplete\stest\srun\sfinishes\sfaster.f
+D 2026-12-19T19:04:24.230
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1647,7 +1647,7 @@ F test/pcache2.test 3eee582c5e1dabc2a6a81906a5c845ae8b1030b33dae99301c8b7ddabcbb
 F test/pcacheleak.test 5af85094f565d7e8248fb68aabc1a91f0b6bf7687d655af7dbf16ea83561803a
 F test/pendingrace.test e99efc5ab3584da3dfc8cd6a0ec4e5a42214820574f5ea24ee93f1d84655f463
 F test/percentile.test fd78896fa882fa4fbf693640097859721f3629926c2ccf804af5bcb7001fd35b
-F test/permutations.test babd03820be6f8a2b5a70d8e6de7176ee02b4909e0579247fe109b523a3083fa
+F test/permutations.test 4fb0a783ef03477601c6de9a45ae1e6632b5c6d2fc37632e50402b854bf31fd9
 F test/pg_common.tcl 3b27542224db1e713ae387459b5d117c836a5f6e328846922993b6d2b7640d9f
 F test/pragma.test 7d07b7bb76e273215d6a20c4f83c3062cc28976c737ccb70a686025801e86c8f
 F test/pragma2.test e5d5c176360c321344249354c0c16aec46214c9f
@@ -1711,9 +1711,12 @@ F test/rowvalueA.test a71f11b6aab9bf7829a73faad199ca4e84eba8d817a92d98872f6a3afd
 F test/rowvaluefault.test 963ae9cdaed30a85a29668dd514e639f3556cae903ee9f172ea972d511c54fff
 F test/rowvaluevtab.test cd9747bb3f308086944c07968f547ad6b05022e698d80b9ffbdfe09ce0b8da6f
 F test/rsync1.test a956e19c9b14cfc8a24b908c237a8b59349cfaf1c2e2f96bb21fb4bfb3660f9b
-F test/rsync2.test 3b1901889239f1be7d7b3c5fd4bbc9c7544d3d952d9938dd9bdcd742f3ac3f32
+F test/rsync2.test b8632952872c86c890ec256e3450a23e5005bf303c9645a49da06c1c6ff5e0c3
 F test/rsync3.test d36e0e79464cbeb1382a35ec7d2d1872970bfc83500e0ae8c24eb902f00e2477
-F test/rsync_common.tcl 50c8fe710bf610f753e61882c7f0be3132ff9944f2c44f7a9c3d90388aeb1e1c
+F test/rsync4.test 3a8b9ebab628920961cd727c5d1df8518433344a4353b5549243a4e5d5874140
+F test/rsync5.test 9b62a7cb5dfe359bfbc078927153b2a56c6d522a2e1df1dea4c7da0e50b4bdf7
+F test/rsync6.test 600264ee838febc256d1dc74635a55dbd31323aa52e40460dbb6df09788badc2
+F test/rsync_common.tcl d56ab7c82467a029798472a48c133263b26f476b59662f9da64bbcb7ed8e64e7
 F test/rtree.test 0c8d9dd458d6824e59683c19ab2ffa9ef946f798
 F test/run-wordcount.sh 891e89c4c2d16e629cd45951d4ed899ad12afc09
 F test/safemode.clitest 8373efb03c49a9ceae81fa6d9216c69d7e8573351b273b3f82ae2c5ad9305f99
@@ -2363,8 +2366,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 357f5474b11120bf66559eccdeacc0cbea43cc8c84b05353dcd7b4bffc149465
-R 26d3f328384a7023dc0d245c4781a43c
+P 3c2d7f744c70a104774bb8633d4d26d528a15625ce65c7cc3a4a2a78df21bb50
+R 8d3b958c1553af2fffca0b7d68cb3960
 U drh
-Z 5851ff5d07aa899a5925333204c3dfab
+Z a1c743f2c4cda536edfcfcd327859dc4
 # Remove this line to create a well-formed Fossil manifest.
