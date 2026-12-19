@@ -1,5 +1,5 @@
-C Earlier\sdetection\sof\scorruption\sin\sbtree\spages\sto\savoid\sproblems\sfurther\ndownstream\sin\sthe\sbtree\slogic.\s\sBug\s14\sof\n[bugs:/info/af2938a8e08039ea|anthropic-20261216].
-D 2026-12-19T01:34:39.842
+C Clear\sthe\sMEM_FromBind\sflag\swhenever\sMemSetTypeFlag()\schanges\sthe\svalue\sin\sa\nregister.\sThis\sprevents\sa\scomputed\svalue\sstored\sin\sa\sregister\sthat\searlier\sheld\na\sbound\sparameter\sfrom\slooking\slike\sa\sbound\sparameter\sto\nsqlite3_value_frombind(),\swhich\sin\sturn\sprevents\sattacks\sagainst\nfts3_tokenizer().
+D 2026-12-19T02:31:37.787
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -905,7 +905,7 @@ F src/util.c ddfe5ae330e34b4a01c4b1e14dc2ca4a9223d5a0d8faa2e80836ae8fba61bd67
 F src/vacuum.c c54f789d319fa8cbb2a0a726b134f8779ecd99c62f1f79c3e4e40a6ad32c8f7b
 F src/vdbe.c 06bc1b2a427242828f85b8a662e4380dcb870c2081985e0082cc0657671bd740
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
-F src/vdbeInt.h e8a15cd043ffba5580964961c2fd98dfdc1cf56239d05c6995f4fa7b181137da
+F src/vdbeInt.h a54dbca239ce64f8969be18d2d6845d38044feb1487ea26d892a801e63e200e1
 F src/vdbeapi.c a100d55ad1ea965cfe11ecb2ef218f1e3a5cd4d1e511ee9317939bc27d6dddd8
 F src/vdbeaux.c ea80a96ba933aa2e19044276bc3ace7380b32301421539a049998e4a665076ac
 F src/vdbeblob.c b657db5cf143ea4a29b83bf05cf4eabf7574b044ac891c8b9e351ea6dcca83bb
@@ -1275,7 +1275,7 @@ F test/fts3al.test 07d64326e79bbdbab20ee87fc3328fbf01641c9f
 F test/fts3am.test 218aa6ba0dfc50c7c16b2022aac5c6be593d08d8
 F test/fts3an.test a49ccadc07a2f7d646ec1b81bc09da2d85a85b18
 F test/fts3ao.test 266989148fec6d9f1bb6c5382f7aa3dcea0e9cd444576e28dd2b9287ac7dd220
-F test/fts3atoken.test dc2078ce464914efe3a8dfc545dd034a0fc14f2ab425c240471d5a5f1c721400
+F test/fts3atoken.test 5b90d9d4ff9f758e327e16a00168671ab5000d6a3349c3a6df7a04a7e382affd
 F test/fts3atoken2.test d0ec63ae6f7c67a5bc47f50590c92ee5c68c306fa7eba1629ca965c9d5b144c9
 F test/fts3auto.test 649aa4c198d7acc5cd6355e19ee073d051c40d9e88a43fc3d88af46bdf3e99d5
 F test/fts3aux1.test f2d96427caba3917b8d98ece3b59527cb8e8dd1ea4de8ce58ca21edc09165f0c
@@ -2362,8 +2362,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P fd88159b76cc695ca750817a52456068e1f5ccb420f155cc92bdad0ef2e90923
-R 7d49b0fa2e25aa31fd1508201b237038
+P 27ed7b5e84aa81619516787d021477199087e0e38a9c9dc426e0c6ad89fc1822
+R 21327ff0ee2bc77394df9b22872c9840
 U drh
-Z 86d7b0891b481a5ccef8631dd827f4a7
+Z ca4ab30305e52e6bf537ac452657c2fc
 # Remove this line to create a well-formed Fossil manifest.

@@ -358,10 +358,10 @@ struct sqlite3_value {
   (((X)->flags&(MEM_Agg|MEM_Dyn))!=0)
 
 /*
-** Clear any existing type flags from a Mem and replace them with f
+** Clear any existing type flags from a Mem and replace them with f.
 */
 #define MemSetTypeFlag(p, f) \
-   ((p)->flags = ((p)->flags&~(MEM_TypeMask|MEM_Zero))|f)
+   ((p)->flags = ((p)->flags&~(MEM_TypeMask|MEM_Zero|MEM_FromBind))|f)
 
 /*
 ** True if Mem X is a NULL-nochng type.
