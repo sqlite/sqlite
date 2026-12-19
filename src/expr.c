@@ -8004,7 +8004,11 @@ static int analyzeAggregate(Walker *pWalker, Expr *pExpr){
       tmp.iTable = pIEpr->iIdxCur;
       tmp.iColumn = pIEpr->iIdxCol;
       findOrCreateAggInfoColumn(pParse, pAggInfo, &tmp);
-      if( pParse->nErr ){ return WRC_Abort; }
+      if( pParse->nErr ){ 
+        assert( tmp.pAggInfo==0 || pAggInfo->aCol[tmp.iAgg].pCExpr==&tmp );
+        if( tmp.pAggInfo ) pAggInfo->aCol[tmp.iAgg].pCExpr = 0;
+        return WRC_Abort; 
+      }
       assert( pAggInfo->aCol!=0 );
       assert( tmp.iAgg<pAggInfo->nColumn );
       pAggInfo->aCol[tmp.iAgg].pCExpr = pExpr;

@@ -840,3 +840,22 @@ PRAGMA integrity_check;
 .open :memory:
 .system rm -f misc007-36.db misc007-36.db-journal
 .endif /* capable('unsafe') */
+
+------------------------------------------------------------------------------
+-- 2026-12-16 OSS Scanner report bug 37
+--
+-- If the "more than N aggregate terms" error was raised while replacing an
+-- indexed expression within an aggregate function argument by a reference to
+-- the index column, the AggInfo object was left holding a pointer to a stack
+-- variable of a function that had already returned.  The code generator then
+-- used that pointer.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t(a,b);
+CREATE INDEX i ON t(a+1,a+2,a+3);
+.limit column 2
+.testcase 1600
+SELECT b, sum(coalesce(a+1,a+2,a+3)) FROM t INDEXED BY i GROUP BY b;
+.check --glob '*more than 2 aggregate terms*'
+.open :memory:
