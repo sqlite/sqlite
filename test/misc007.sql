@@ -662,3 +662,33 @@ DROP TRIGGER tr;
 SELECT count(*), rtreecheck('r') FROM r;
 .check 0|ok
 .endif /* capable('unsafe') AND capable('rtree') */
+
+------------------------------------------------------------------------------
+-- 2026-12-16 OSS Scanner report bug 28
+--
+-- VACUUM must end the transactions of virtual tables in the vacuum
+-- database before it closes that database.  A schema row of type
+-- 'index' that holds a CREATE TRIGGER makes VACUUM create the trigger
+-- in the vacuum database.  The R-Tree table has a non-zero rootpage, so
+-- VACUUM creates it there too.  Copying t fires the trigger, which
+-- leaves the R-Tree with an open blob handle.  The copy of r_rowid then
+-- fails, because the shadow tables are gone from the main schema.
+--
+.if capable('rtree')
+.mode --reset list
+.open :memory:
+.dbconfig defensive off
+.testcase 1000
+CREATE TABLE t(a);
+INSERT INTO t VALUES(1);
+CREATE VIRTUAL TABLE r USING rtree(id, x0, x1);
+PRAGMA writable_schema=ON;
+UPDATE sqlite_schema SET rootpage=2 WHERE name='r';
+DELETE FROM sqlite_schema WHERE name GLOB 'r_*';
+INSERT INTO sqlite_schema VALUES('index', 'tr', 't', 0,
+  'CREATE TRIGGER tr AFTER INSERT ON t BEGIN INSERT INTO r VALUES(1,0,1); END'
+);
+PRAGMA writable_schema=RESET;
+VACUUM;
+.check --glob '*rror near line *: no such table: main.r_rowid*'
+.endif /* capable('rtree') */

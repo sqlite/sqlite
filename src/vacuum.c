@@ -419,6 +419,7 @@ end_of_vacuum:
   db->autoCommit = 1;
 
   if( pDb ){
+    sqlite3VtabRollback(db);
     sqlite3BtreeClose(pDb->pBt);
     pDb->pBt = 0;
     pDb->pSchema = 0;
