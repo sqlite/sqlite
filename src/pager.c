@@ -1680,6 +1680,9 @@ static int readJournalHdr(
   ){
     return rc;
   }
+  if( *pDbSize>SQLITE_MAX_PGNO ){
+    return SQLITE_DONE;
+  }
 
   if( pPager->journalOff==0 ){
     u32 iPageSize;               /* Page-size field of journal header */

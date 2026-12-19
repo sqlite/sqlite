@@ -692,3 +692,71 @@ PRAGMA writable_schema=RESET;
 VACUUM;
 .check --glob '*rror near line *: no such table: main.r_rowid*'
 .endif /* capable('rtree') */
+
+------------------------------------------------------------------------------
+-- 2026-12-16 OSS Scanner report bug 17
+--
+-- A corrupt *-wal or hot *-journal file may claim that the database is
+-- 0xFFFFFFFF pages in size.  When the next transaction committed, the
+-- limit passed to the page cache to truncate it, size+1, used to wrap
+-- around to 0.  That discarded every page in the cache, including those
+-- in use by other statements.  Below, the UPDATE and count(*) are run part
+-- way through a scan of p.  The scan used to go on to return rows of t.
+--
+-- Refusing to use the corrupt file is also acceptable, so long as no row
+-- of t is returned by the scan of p.
+--
+.if capable('unsafe') AND NOT capable('OMIT_WAL')
+.mode --reset list
+.open --new misc007-17.db
+PRAGMA page_size=512;
+PRAGMA auto_vacuum=0;
+CREATE TABLE u(a);
+CREATE TABLE p(b);
+CREATE TABLE t(b);
+INSERT INTO u VALUES(1);
+WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<10)
+  INSERT INTO p SELECT 'p' || hex(zeroblob(50)) FROM s;
+WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<140)
+  INSERT INTO t SELECT 't' || hex(zeroblob(50)) FROM s;
+
+-- A hot journal with no records, for a database of 0xFFFFFFFF pages.
+--
+.open :memory:
+.testcase 1300
+SELECT writefile('misc007-17.db-journal',
+  unhex('d9d505f920a163d7' || '00000000' || '00000000' || 'ffffffff'
+     || '00000200' || '00000200') || zeroblob(484));
+.check 512
+.open misc007-17.db
+.testcase 1310
+SELECT substr(b,1,1), CASE WHEN rowid=2 THEN
+    tryeval('UPDATE u SET a=a+1') || tryeval('SELECT count(*) FROM t')
+  END FROM p;
+.check --notglob '*t|*'
+.testcase 1320
+SELECT count(*) FROM p WHERE b GLOB 'p*';
+.check 10
+
+-- A wal file holding one frame, for page 2 (the root of u).  The frame
+-- commits a database of 0xFFFFFFFF pages.
+--
+.testcase 1325
+PRAGMA journal_mode=wal;
+.check wal
+.open :memory:
+.testcase 1330
+SELECT writefile('misc007-17.db-wal',
+  unhex('377f0683002de21800000200000000001111111122222222'
+     || '2715dbe8f010d7c3'
+     || '00000002ffffffff1111111122222222cf2b5d040343e228'
+     || '0d0000000101fc0001fc') || zeroblob(498) || unhex('02010209'));
+.check 568
+.open misc007-17.db
+.testcase 1340
+SELECT substr(b,1,1), CASE WHEN rowid=2 THEN
+    tryeval('UPDATE u SET a=a+1') || tryeval('SELECT count(*) FROM t')
+  END FROM p;
+.check --notglob '*t|*'
+.open :memory:
+.endif /* capable('unsafe') AND NOT capable('OMIT_WAL') */

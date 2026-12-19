@@ -1714,6 +1714,14 @@ typedef int (*sqlite3_xauth)(void*,int,const char*,const char*,const char*,
 #define SQLITE_MAX_DB (SQLITE_MAX_ATTACHED+2)
 
 /*
+** The largest page number that can ever be valid. Unlike
+** SQLITE_MAX_PAGE_COUNT, this may not be changed at compile-time. A
+** database, wal or journal file that contains a page number larger
+** than this is corrupt.
+*/
+#define SQLITE_MAX_PGNO 0xfffffffe /* 4294967294 */
+
+/*
 ** Each database connection is an instance of the following structure.
 */
 struct sqlite3 {
