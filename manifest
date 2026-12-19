@@ -1,5 +1,5 @@
-C Ensure\sthat\sodd-length\sUTF-16\stext\sfrom\sa\smalformed\sdb\shas\sa\s16-bit\szero\sterminator\sat\san\seven\soffset.\sAddresses\s[bugs:af2938a8e08039e|anthropic-20261216\sbug\s40].
-D 2026-12-19T14:48:36.893
+C In\sFTS3/4:\scompute\ssegment\sleaf\sentry\ssizes\susing\si64\sand\sreject\sentries\stoo\slarge\sfor\sthe\sleaf\sbuffer,\sto\sprevent\san\sinteger\soverflow\sand\ssubsequent\sbuffer\soverwrite\swhen\smerging\ssegments\sfrom\sa\smalformed\sdb.\sAddresses\s[bugs:af2938a8e08039e|anthropic-20261216\sbug\s23].
+D 2026-12-19T15:02:30.937
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -99,7 +99,7 @@ F ext/fts3/fts3_tokenizer.h 64c6ef6c5272c51ebe60fc607a896e84288fcbc3
 F ext/fts3/fts3_tokenizer1.c c1de4ae28356ad98ccb8b2e3388a7fdcce7607b5523738c9afb6275dab765154
 F ext/fts3/fts3_unicode.c 386adac2dfcda727cd169f195db7f77e450295e100825f9038b11e7368a50031
 F ext/fts3/fts3_unicode2.c 416eb7e1e81142703520d284b768ca2751d40e31fa912cae24ba74860532bf0f
-F ext/fts3/fts3_write.c e81c1a5c6721bf41a876fb83befb83e85547f4503aa886106c99f79a0f44cf31
+F ext/fts3/fts3_write.c daa20cb6165fa7d2f5e3404454c19fa4457bd7e18244b694c63eda249e61b474
 F ext/fts3/fts3speed.tcl b54caf6a18d38174f1a6e84219950d85e98bb1e9
 F ext/fts3/tool/fts3cov.sh c331d006359456cf6f8f953e37f2b9c7d568f3863f00bb5f7eb87fea4ac01b73
 F ext/fts3/tool/fts3view.c 4fea96ea2c2d434acb50f30554c30de23eeed5847fe4656470e2ebe5113e4d58
@@ -2362,9 +2362,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P da74593d52976c590342a5e502eee87c51ddb23e037a73be46321b5ff371b38c d49c2265c9fcb11cf0d174795517bcd4c11e5272075fb2b1c67df3f14e1db036
-R bc226eb96a025c0d64c172f01e2b4574
-T +closed d49c2265c9fcb11cf0d174795517bcd4c11e5272075fb2b1c67df3f14e1db036 Closed\sby\sintegrate-merge.
+P 01486d95f067a2913f364feb46fb072c347cc20a48abcfbf878567708b9f6baa
+R 365e67ccbd4e7fe9f86d35112a3c399e
 U stephan
-Z 29b6971b419a7acc341cce9755554042
+Z 0143924861edef3b5f88bd295e43615d
 # Remove this line to create a well-formed Fossil manifest.

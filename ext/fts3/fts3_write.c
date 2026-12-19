@@ -2255,7 +2255,7 @@ static void fts3NodeFree(SegmentNode *pTree){
 */
 static int fts3SegWriterAdd(
   Fts3Table *p,                   /* Virtual table handle */
-  SegmentWriter **ppWriter,       /* IN/OUT: SegmentWriter handle */ 
+  SegmentWriter **ppWriter,       /* IN/OUT: SegmentWriter handle */
   int isCopyTerm,                 /* True if buffer zTerm must be copied */
   const char *zTerm,              /* Pointer to buffer containing term */
   int nTerm,                      /* Size of term in bytes */
@@ -2298,13 +2298,13 @@ static int fts3SegWriterAdd(
   nPrefix = fts3PrefixCompress(pWriter->zTerm, pWriter->nTerm, zTerm, nTerm);
   nSuffix = nTerm-nPrefix;
 
-  /* If nSuffix is zero or less, then zTerm/nTerm must be a prefix of 
+  /* If nSuffix is zero or less, then zTerm/nTerm must be a prefix of
   ** pWriter->zTerm/pWriter->nTerm. i.e. must be equal to or less than when
   ** compared with BINARY collation. This indicates corruption.  */
   if( nSuffix<=0 ) return FTS_CORRUPT_VTAB;
 
-  /* Figure out how many bytes are required by this new entry */
-  nReq = sqlite3Fts3VarintLen(nPrefix) +    /* varint containing prefix size */
+  /* Figure out how many bytes are required by this new entry. */
+  nReq = (i64)sqlite3Fts3VarintLen(nPrefix) + /* varint for prefix size */
     sqlite3Fts3VarintLen(nSuffix) +         /* varint containing suffix size */
     nSuffix +                               /* Term suffix */
     sqlite3Fts3VarintLen(nDoclist) +        /* Size of doclist */
@@ -2340,12 +2340,14 @@ static int fts3SegWriterAdd(
 
     nPrefix = 0;
     nSuffix = nTerm;
-    nReq = 1 +                              /* varint containing prefix size */
+    nReq = (i64)1 +                         /* varint containing prefix size */
       sqlite3Fts3VarintLen(nTerm) +         /* varint containing suffix size */
       nTerm +                               /* Term suffix */
       sqlite3Fts3VarintLen(nDoclist) +      /* Size of doclist */
       nDoclist;                             /* Doclist data */
   }
+
+  if( nReq>0x7FFFFFFF ) return FTS_CORRUPT_VTAB;
 
   /* Increase the total number of bytes written to account for the new entry. */
   pWriter->nLeafData += nReq;
