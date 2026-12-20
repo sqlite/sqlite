@@ -225,3 +225,28 @@ UPDATE sqlite_dbpage SET data=unhex(substr(hex(data),1,44) || '0FA0'
 SELECT count(*) FROM u;
 DELETE FROM t WHERE rowid=9;
 .check --glob "40\n*rror near line *: database disk image is malformed*"
+
+# OSS Scanner report bug 32.
+# insertCellFast() is called with i>pPage->nCell.  Make the right child
+# of the root of index ib be page 3, the root of sqlite_autoindex_t_1.  The
+# INSERT checks ib for a conflict, which leaves the ib cursor at the end of
+# page 3.  The REPLACE then deletes a cell from page 3 using a different
+# cursor, so the ib cursor position is stale when the new ib entry is
+# inserted.  This used to cause an assertion fault.  The file is already
+# corrupt, so further damage to it is acceptable.
+#
+.open --new cov-20261218.db
+.dbconfig defensive off
+PRAGMA page_size=512;
+CREATE TABLE t(a UNIQUE ON CONFLICT REPLACE, b, c);
+CREATE UNIQUE INDEX ib ON t(b) WHERE c;
+WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<20)
+INSERT INTO t SELECT i, printf('%.100c',char(64+i)), 1 FROM n;
+INSERT INTO t VALUES(100, NULL, 0);
+UPDATE sqlite_dbpage SET data=unhex(substr(hex(data),1,16) || '00000003'
+  || substr(hex(data),25)) WHERE pgno=4;
+.open cov-20261218.db
+.testcase 1000
+INSERT INTO t VALUES(100, 'zzz', 1);
+SELECT count(*) FROM t;
+.check 22
