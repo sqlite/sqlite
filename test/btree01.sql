@@ -272,3 +272,34 @@ UPDATE sqlite_dbpage SET data=unhex('00000003' || hex(zeroblob(508)))
 .testcase 1100
 VACUUM;
 .check --glob '*rror near line *: database disk image is malformed*'
+
+# OSS Scanner report bug 48.
+# sqlite3BtreeRowCountEst(): the product of the cell counts along the
+# path to the first leaf overflows a 64-bit integer.  Table t is made 12
+# levels deep.  Each of the 11 interior pages, 2 through 12, holds 71
+# cells, and all 72 of its child pointers name the next page.  The
+# estimate used to wrap around to a negative number, which failed an
+# assert() in OP_IfSizeBetween.
+#
+.open --new cov-20261218.db
+.dbconfig defensive off
+PRAGMA page_size=512;
+CREATE TABLE t(a);
+INSERT INTO t VALUES(1);
+INSERT INTO sqlite_dbpage(pgno,data) SELECT 13, data FROM sqlite_dbpage
+ WHERE pgno=2;
+WITH RECURSIVE
+  pg(n) AS (SELECT 2 UNION ALL SELECT n+1 FROM pg WHERE n<12),
+  c(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM c WHERE i<70)
+INSERT OR REPLACE INTO sqlite_dbpage(pgno,data)
+  SELECT n, unhex('0500000047009D00' || printf('%08X',n+1)
+    || (SELECT group_concat(printf('%04X',157+5*i),'') FROM c)
+    || hex(zeroblob(3))
+    || (SELECT group_concat(printf('%08X%02X',n+1,i+1),'') FROM c))
+  FROM pg;
+UPDATE sqlite_dbpage SET data=unhex(substr(hex(data),1,56) || '0000000D'
+  || substr(hex(data),65)) WHERE pgno=1;
+.open cov-20261218.db
+.testcase 1200
+PRAGMA optimize=0x10003;
+.check 'ANALYZE "main"."t"'

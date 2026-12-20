@@ -1,5 +1,5 @@
-C Report\scorruption\sin\ssqlite3BtreeTransferRow()\sif\sthe\spayload\sneeds\smore\noverflow\spages\sthan\sthe\ssource\sdatabase\scan\spossibly\shold.\s\sBug\s46\sof\n[bugs:/info/af2938a8e08039ea|anthropic-20261216].
-D 2026-12-20T16:44:00.924
+C Compute\sthe\sproduct\sin\ssqlite3BtreeRowCountEst()\sas\sa\sfloating-point\svalue,\s\nso\sthat\sit\scannot\soverflow\sa\s64-bit\sinteger.\sBug\s48\sof\n[bugs:/info/af2938a8e08039ea|anthropic-20261216].
+D 2026-12-20T17:36:02.019
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -776,7 +776,7 @@ F src/auth.c b5ece4e1edccad082c0332fa0087df225473bae0feea9269f824312201377185
 F src/backup.c 3e6a9b182897b73025a4a2e8a153c8d2f0855fd0c2234c7ede2560e0f9f0ab66
 F src/bitvec.c e242d4496774dfc88fa278177dd23b607dce369ccafb3f61b41638eea2c9b399
 F src/btmutex.c 8a6878fcbb95b37021e4ec20d72efeb197d1b114915af73239f1b1f638b3b844
-F src/btree.c dabd2d945ccc5b797415b716b571b9f32aee1b8333c703cd82bd457c8c8d85c1
+F src/btree.c 702d15d1fefe5cb0456482dd54b29d42a4a53b0cb908c3be2e921d496b9eaa87
 F src/btree.h 2ee0ddfdf4f8530ad1d46afffd7da21a0e243bfab10973011ac6f6b7fb4109a1
 F src/btreeInt.h df956bca48cd49d2a38886bc3b02045c039e8a16353f86fccd116c6487f79d82
 F src/build.c 90510025b37d9b9699cdb354f5b560bb9a9d249f7b3b8788347daa4a64647d38
@@ -1046,7 +1046,7 @@ F test/boundary3.tcl 23361e108a125dca9c4080c2feb884fe54d69243
 F test/boundary3.test 56ef82096b4329aca2be74fa1e2b0f762ea0eb45
 F test/boundary4.tcl 0bb4b1a94f4fc5ae59b79b9a2b7a140c405e2983
 F test/boundary4.test 89e02fa66397b8a325d5eb102b5806f961f8ec4b
-F test/btree01.sql cd302309a16fcaae5b44fbcd971a7845691f1b575e63ef4ccb0ef66f1dc6cf1e
+F test/btree01.sql d6195b13504427190a8d09eb36b0ee7daa5cbd87df5eea0ba44bcbfc7502cc2d
 F test/btree01.test 7207a813400798c7403dbfdd0b1eb04e204804257de384dd6f221f3b189cb7fc
 F test/btree02.test 7555a5440453d900410160a52554fe6478af4faf53098f7235f1f443d5a1d6cc
 F test/btreefault.test a82a23b0578bc587afbf9a622c8f54a54f63762f062ba8a35613cfee38ab42f9
@@ -2366,8 +2366,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P f6617a87fb04bf3d90e469a26c54888cbe8c9f7b65406ec3800c1662366dfab9
-R 7c551cbb8e08ff682974fa61f1dcf41d
+P 2d56e6d8bc89c651e2c92a9291c97d6ef177a55b7022ff75f81c24b85f050b52
+R 33d88dce05166d04ea0b419c87ac6f3a
 U drh
-Z f920a2c5ac9d7927e2359d9514c056ad
+Z cec30a69885e2902a423b1069a93892c
 # Remove this line to create a well-formed Fossil manifest.

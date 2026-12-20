@@ -6349,7 +6349,7 @@ int sqlite3BtreeEof(BtCursor *pCur){
 ** available.
 */
 i64 sqlite3BtreeRowCountEst(BtCursor *pCur){
-  i64 n;
+  double n;
   u8 i;
 
   assert( cursorOwnsBtShared(pCur) );
@@ -6361,11 +6361,11 @@ i64 sqlite3BtreeRowCountEst(BtCursor *pCur){
   if( pCur->eState!=CURSOR_VALID ) return 0;
   if( NEVER(pCur->pPage->leaf==0) ) return -1;
 
-  n = pCur->pPage->nCell;
+  n = (double)pCur->pPage->nCell;
   for(i=0; i<pCur->iPage; i++){
     n *= pCur->apPage[i]->nCell+1;
   }
-  return n;
+  return sqlite3RealToI64(n);
 }
 
 /*
