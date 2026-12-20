@@ -565,6 +565,7 @@ static const char *qrfQuoteNames[] =
 #define SHFLG_DumpNoSys      0x00000200 /* .dump omits system tables */
 #define SHFLG_TestingMode    0x00000400 /* allow unsafe testing features */
 #define SHFLG_Verbose        0x00000800 /* The -v option is used */
+#define SHFLG_SchemaUnsafe   0x00001000 /* Schema lines may start with "." */
 
 /*
 ** Macros for testing and setting shellFlgs
@@ -1299,12 +1300,59 @@ static int firstStatementLen(char *z, int *pbComplete){
 }
 
 /*
+** Insert a single space at the start of every line of the text in pOut
+** that would otherwise begin with ".".
+**
+** Schema text output by .dump or .schema might be read back by a
+** different version of the CLI that has a different idea of where an
+** SQL statement ends.  If such a reader thinks a statement has ended
+** just before a line that begins with ".", it runs that line as a
+** dot-command.  Older readers only recognize a dot-command when the "."
+** is the first character of the line, so the extra space prevents this.
+**
+** The extra space does not change the meaning of the SQL unless the
+** newline is inside a string literal or quoted identifier, which is
+** rare in a real schema.  The --unsafe option to .dump, .schema, and
+** .fullschema sets SHFLG_SchemaUnsafe, which disables this routine, for
+** those rare cases.
+**
+** pCtx is the context of an SQL function whose user data is the
+** ShellState.
+*/
+static void noDotAtLineStart(sqlite3_context *pCtx, sqlite3_str *pOut){
+  ShellState *p = (ShellState*)sqlite3_user_data(pCtx);
+  char *z = sqlite3_str_value(pOut);
+  char *zCopy;
+  char *zStart;
+  char *zDot;
+  if( ShellHasFlag(p, SHFLG_SchemaUnsafe) ) return;
+  if( z==0 || strstr(z, "\n.")==0 ) return;
+  zCopy = sqlite3_mprintf("%s", z);
+  shell_check_oom(zCopy);
+  sqlite3_str_reset(pOut);
+  zStart = zCopy;
+  while( (zDot = strstr(zStart, "\n."))!=0 ){
+    sqlite3_str_append(pOut, zStart, (int)(zDot+1-zStart));
+    sqlite3_str_appendchar(pOut, 1, ' ');
+    zStart = zDot+1;
+  }
+  sqlite3_str_appendall(pOut, zStart);
+  sqlite3_free(zCopy);
+}
+
+/*
 ** Truncate the SQL text held in pOut so that it contains at most one
 ** SQL statement.  See firstStatementLen().  If bSemi is false and the
 ** statement was cut off at a ";" then the ";" is also removed, on the
 ** assumption that the caller will add its own statement terminator.
+** Also make sure that no line of the result begins with ".".
+** pCtx is the context of the calling SQL function.
 */
-static void truncateToOneStatement(sqlite3_str *pOut, int bSemi){
+static void truncateToOneStatement(
+  sqlite3_context *pCtx,  /* Context of the calling SQL function */
+  sqlite3_str *pOut,      /* SQL text to be truncated */
+  int bSemi               /* True to keep the final ";" */
+){
   char *z = sqlite3_str_value(pOut);
   int bComplete;
   int n;
@@ -1312,6 +1360,7 @@ static void truncateToOneStatement(sqlite3_str *pOut, int bSemi){
   n = firstStatementLen(z, &bComplete);
   if( bComplete && !bSemi ) n--;
   if( n<sqlite3_str_length(pOut) ) sqlite3_str_truncate(pOut, n);
+  noDotAtLineStart(pCtx, pOut);
 }
 
 /*
@@ -1356,7 +1405,7 @@ static void shell_complete_sql(
   pOut = sqlite3_str_new(sqlite3_context_db_handle(pCtx));
   if( (flags & 0x08)!=0 ){
     sqlite3_str_appendall(pOut, zSql);
-    truncateToOneStatement(pOut, (flags & 0x01)!=0);
+    truncateToOneStatement(pCtx, pOut, (flags & 0x01)!=0);
     zSql = sqlite3_str_value(pOut);
     if( flags & 0x02 ){
       sqlite3_str *pCompletion = sqlite3_str_new(sqlite3_context_db_handle(pCtx));
@@ -2147,7 +2196,7 @@ static void shellAddSchemaName(
         }else{
           sqlite3_str_appendall(pOut, zIn);
         }
-        truncateToOneStatement(pOut, 1);
+        truncateToOneStatement(pCtx, pOut, 1);
         appendCompletion(pOut, sqlite3_str_value(pOut), 1);
         if( zName
          && aPrefix[i][0]=='V'
@@ -2167,7 +2216,7 @@ static void shellAddSchemaName(
     ** single statement, so that it cannot carry a dot-command. */
     sqlite3_str *pOut = sqlite3_str_new(db);
     sqlite3_str_appendall(pOut, zIn);
-    truncateToOneStatement(pOut, 1);
+    truncateToOneStatement(pCtx, pOut, 1);
     appendCompletion(pOut, sqlite3_str_value(pOut), 1);
     sqlite3_result_str(pCtx, pOut, SQLITE_FINISH);
     return;
@@ -3459,6 +3508,8 @@ static void shellFormatSchema(
   }
   sqlite3_str_appendall(pOut, z);
   sqlite3_free(z);
+  /* Collapsing white space above might have undone noDotAtLineStart() */
+  noDotAtLineStart(pCtx, pOut);
   sqlite3_result_text(pCtx, sqlite3_str_finish(pOut), -1, sqlite3_free);
 }
 
@@ -4822,6 +4873,7 @@ static const char *(azHelp[]) = {
   "     --data-only            Output only INSERT statements",
   "     --nosys                Omit system tables (ex: \"sqlite_stat1\")",
   "     --preserve-rowids      Include ROWID values in the output",
+  "     --unsafe               Allow schema lines that begin with \".\"",
   "   OBJECTS is a LIKE pattern for tables, indexes, triggers or views to dump",
   "   Additional LIKE patterns can be given in subsequent arguments",
   ".echo on|off             Turn command echo on or off",
@@ -4849,7 +4901,10 @@ static const char *(azHelp[]) = {
   ".filectrl CMD ...        Run various sqlite3_file_control() operations",
   "   --schema SCHEMA         Use SCHEMA instead of \"main\"",
   "   --help                  Show CMD details",
-  ".fullschema ?--indent?   Show schema and the content of sqlite_stat tables",
+  ".fullschema ?OPTIONS?    Show schema and the content of sqlite_stat tables",
+  "   Options:",
+  "      --indent             Try to pretty-print the schema",
+  "      --unsafe             Allow schema lines that begin with \".\"",
   ".headers on|off          Turn display of headers on or off",
   ".help ?-all? ?PATTERN?   Show help text for PATTERN",
   ".if EXPR                 Process subsubsquent lines if EXPR is true",
@@ -4961,6 +5016,7 @@ static const char *(azHelp[]) = {
   "   Options:",
   "      --indent             Try to pretty-print the schema",
   "      --nosys              Omit objects whose names start with \"sqlite_\"",
+  "      --unsafe             Allow schema lines that begin with \".\"",
   ",selftest ?OPTIONS?      Run tests defined in the SELFTEST table",
   "    Options:",
   "       --init               Create a new SELFTEST table",
@@ -5786,7 +5842,7 @@ static void open_db(ShellState *p, int openFlags){
                             shellDtostr, 0, 0);
     sqlite3_create_function(p->db, "dtostr", 2, SQLITE_UTF8, 0,
                             shellDtostr, 0, 0);
-    sqlite3_create_function(p->db, "shell_add_schema", 3, SQLITE_UTF8, 0,
+    sqlite3_create_function(p->db, "shell_add_schema", 3, SQLITE_UTF8, p,
                             shellAddSchemaName, 0, 0);
     sqlite3_create_function(p->db, "shell_module_schema", 1, SQLITE_UTF8, p,
                             shellModuleSchema, 0, 0);
@@ -11311,6 +11367,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
     char *zSql;
     int i;
     int savedShellFlags = p->shellFlgs;
+    int bUnsafe = 0;
     Mode saved_mode;
     ShellClearFlag(p,
        SHFLG_PreserveRowid|SHFLG_DumpDataOnly|SHFLG_DumpNoSys);
@@ -11335,6 +11392,9 @@ static int do_meta_command(const char *zLine, ShellState *p){
         }else
         if( cli_strcmp(z,"nosys")==0 ){
           ShellSetFlag(p, SHFLG_DumpNoSys);
+        }else
+        if( cli_strcmp(z,"unsafe")==0 ){
+          bUnsafe = 1;
         }else
         {
           dotCmdError(p, i, "unknown option", 0);
@@ -11378,6 +11438,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
     }
     p->writableSchema = 0;
     p->mode.spec.bTitles = QRF_No;
+    if( bUnsafe ) ShellSetFlag(p, SHFLG_SchemaUnsafe);
     /* Set writable_schema=ON since doing so forces SQLite to initialize
     ** as much of the schema as it can even if the sqlite_schema table is
     ** corrupt. */
@@ -11637,15 +11698,19 @@ static int do_meta_command(const char *zLine, ShellState *p){
     int doStats = 0;
     int hasStat[5];
     int bIndent = 0;
+    int bUnsafe = 0;
+    int ii;
     char *zSql;
-    if( nArg==2 && optionMatch(azArg[1], "indent") ){
-      nArg = 1;
-      bIndent = 1;
-    }
-    if( nArg!=1 ){
-      eputz("Usage: .fullschema ?--indent?\n");
-      rc = 1;
-      goto meta_command_exit;
+    for(ii=1; ii<nArg; ii++){
+      if( optionMatch(azArg[ii], "indent") ){
+        bIndent = 1;
+      }else if( optionMatch(azArg[ii], "unsafe") ){
+        bUnsafe = 1;
+      }else{
+        eputz("Usage: .fullschema ?--indent? ?--unsafe?\n");
+        rc = 1;
+        goto meta_command_exit;
+      }
     }
     open_db(p, 0);
     zSql = sqlite3_mprintf(
@@ -11662,7 +11727,9 @@ static int do_meta_command(const char *zLine, ShellState *p){
     data.mode.spec.eText = QRF_TEXT_Plain;
     data.mode.spec.nCharLimit = 0;
     data.mode.spec.zRowSep = ";\n";
+    if( bUnsafe ) ShellSetFlag(p, SHFLG_SchemaUnsafe);
     rc = shell_exec(&data,zSql,0);
+    ShellClearFlag(p, SHFLG_SchemaUnsafe);
     sqlite3_free(zSql);
     if( rc==SQLITE_OK ){
       sqlite3_stmt *pStmt;
@@ -12651,6 +12718,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
     int bDebug = 0;
     int bNoSystemTabs = 0;
     int bIndent = 0;
+    int bUnsafe = 0;
     int ii;
     sqlite3_str *pSql;
     sqlite3_stmt *pStmt = 0;
@@ -12669,6 +12737,8 @@ static int do_meta_command(const char *zLine, ShellState *p){
         bDebug = 1;
       }else if( optionMatch(azArg[ii],"nosys") ){
         bNoSystemTabs = 1;
+      }else if( optionMatch(azArg[ii],"unsafe") ){
+        bUnsafe = 1;
       }else if( azArg[ii][0]=='-' ){
         cli_printf(stderr,"Unknown option: \"%s\"\n", azArg[ii]);
         rc = 1;
@@ -12761,7 +12831,9 @@ static int do_meta_command(const char *zLine, ShellState *p){
     if( bDebug ){
       cli_printf(p->out, "SQL: %s;\n", sqlite3_str_value(pSql));
     }else{
+      if( bUnsafe ) ShellSetFlag(p, SHFLG_SchemaUnsafe);
       rc = shell_exec(&data, sqlite3_str_value(pSql), &zErrMsg);
+      ShellClearFlag(p, SHFLG_SchemaUnsafe);
     }
     sqlite3_str_free(pSql);
 

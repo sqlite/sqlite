@@ -173,3 +173,65 @@ SELECT shell_complete_sql(
 .check <<END
 out: CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT $a([); END
 END
+
+# No line of the result may begin with ".", in case an older CLI that
+# splits statements differently reads it back.  Bug 41 of anthropic-20261216.
+#
+.testcase 480
+SELECT replace(shell_complete_sql(
+  'CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT $a('') /* '';END;'
+  || char(10) || '.print INJECTED' || char(10) || '*/; END; SELECT 2;',8
+),char(10),'|') AS out;
+.check <<END
+out: CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT $a(') /* ';END;| .print INJECTED|*/; END
+END
+.testcase 490
+SELECT replace(shell_format_schema(shell_complete_sql(
+  'CREATE TABLE t1(a,' || char(10) || '.b)',8),1),char(10),'|') AS out;
+.check <<END
+out: CREATE TABLE t1(a,| .b)
+END
+.testcase 500
+SELECT replace(shell_add_schema(
+  'create view v1 AS SELECT a' || char(10) || '.b FROM t1',NULL,'v1'
+),char(10),'|') AS out;
+.check <<END
+out: create view v1 AS SELECT a| .b FROM t1;
+END
+
+# The --unsafe option to .schema, .fullschema, and .dump turns off the
+# insertion of a space before a "." at the start of a line.  It is
+# needed when the newline is inside a string literal, as here.
+#
+.testcase 510
+CREATE VIEW v1 AS SELECT 'a
+.b' AS x;
+.schema v1
+.schema --unsafe v1
+.check <<END
+CREATE VIEW v1 AS SELECT 'a
+ .b' AS x;
+/* v1(x) */
+CREATE VIEW v1 AS SELECT 'a
+.b' AS x;
+/* v1(x) */
+END
+.testcase 520
+.fullschema --unsafe
+.dump --unsafe
+.dump
+.check <<END
+CREATE VIEW v1 AS SELECT 'a
+.b' AS x;
+/* No STAT tables available */
+PRAGMA foreign_keys=OFF;
+BEGIN TRANSACTION;
+CREATE VIEW v1 AS SELECT 'a
+.b' AS x;
+COMMIT;
+PRAGMA foreign_keys=OFF;
+BEGIN TRANSACTION;
+CREATE VIEW v1 AS SELECT 'a
+ .b' AS x;
+COMMIT;
+END
