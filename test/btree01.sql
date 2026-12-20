@@ -196,3 +196,32 @@ UPDATE sqlite_dbpage
 .testcase 800
 DELETE FROM t WHERE rowid=8;
 .check --glob '*rror near line *: database disk image is malformed*'
+
+# OSS Scanner report bug 38.
+# sqlite3BtreeDelete(): "pCell+nCell>pLeaf->aDataEnd" is true.  Index i
+# has root page 3 with leaf children.  The entry for rowid 9 is in a cell
+# on page 3, so deleting it moves the last cell of leaf page 4 up to
+# page 3.  Change the last cell pointer on page 4 to 4000, where the bytes
+# 87 68 read as a payload size of 1000.  The cell then runs about 900
+# bytes past the end of the page, and moving it used to read them.
+# Reading table u first fills the initial bulk allocation of the page
+# cache, so that page 4 gets a buffer of its own and the over-read is
+# visible to memory checkers.
+#
+.open --new cov-20261218.db
+.dbconfig defensive off
+PRAGMA page_size=4096;
+CREATE TABLE t(a);
+CREATE INDEX i ON t(a);
+WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n<40)
+INSERT INTO t SELECT unhex(printf('%04X',n)
+                           || replace(hex(zeroblob(250)),'00','8768')) FROM c;
+CREATE TABLE u(x);
+INSERT INTO u SELECT zeroblob(4000) FROM t;
+UPDATE sqlite_dbpage SET data=unhex(substr(hex(data),1,44) || '0FA0'
+  || substr(hex(data),49)) WHERE pgno=4;
+.open cov-20261218.db
+.testcase 900
+SELECT count(*) FROM u;
+DELETE FROM t WHERE rowid=9;
+.check --glob "40\n*rror near line *: database disk image is malformed*"

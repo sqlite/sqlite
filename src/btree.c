@@ -10120,6 +10120,11 @@ int sqlite3BtreeDelete(BtCursor *pCur, u8 flags){
     pCell = findCell(pLeaf, pLeaf->nCell-1);
     if( pCell<&pLeaf->aData[4] ) return SQLITE_CORRUPT_PAGE(pLeaf);
     nCell = pLeaf->xCellSize(pLeaf, pCell);
+    testcase( pCell + nCell == pLeaf->aDataEnd );
+    if( pCell + nCell > pLeaf->aDataEnd ){
+      /* Cell extends past end of page */
+      return SQLITE_CORRUPT_PAGE(pLeaf);
+    }
     assert( MX_CELL_SIZE(pBt) >= nCell );
     pTmp = pBt->pTmpSpace;
     assert( pTmp!=0 );
