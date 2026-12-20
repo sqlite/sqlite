@@ -2695,6 +2695,8 @@ do_test auth-9.3 {
   SQLITE_SELECT {} {} {} {} \
   SQLITE_READ t1 x main {} \
   SQLITE_READ t2 x main {} \
+  SQLITE_READ t1 x main {} \
+  SQLITE_READ t2 x main {} \
   SQLITE_READ t2 y2 main {} \
 ]
 
@@ -2710,6 +2712,7 @@ do_test auth-9.5 {
   set ::authargs
 } [list \
   SQLITE_SELECT {} {} {} {} \
+  SQLITE_READ t1 x main {} \
   SQLITE_READ t1 x main {} \
   SQLITE_SELECT {} {} {} {} \
 ]
@@ -2734,6 +2737,41 @@ set ::authres SQLITE_IGNORE
 do_execsql_test auth-9.11 {
   SELECT x FROM t1 FULL JOIN (SELECT NULL AS x WHERE 0) USING(x);
 } {{}}
+
+# OSS Scanner report bug 09.
+# The equality constraint that implements USING or NATURAL JOIN reads
+# the join column of each table, so the authorizer must be asked about
+# those reads.  Otherwise a join can be used to test guesses at the values
+# in a column that the authorizer denies.
+#
+proc auth {op args} {
+  foreach {a b c d} $args break
+  if {$op=="SQLITE_READ" && $a=="t2" && $b=="x" && $d!="v9"} {
+    return $::authres
+  }
+  return SQLITE_OK
+}
+do_execsql_test auth-9.12 {
+  CREATE VIEW v9 AS SELECT y1 FROM t1 JOIN t2 USING(x);
+}
+set ::authres SQLITE_DENY
+foreach {tn sql} {
+  13 {SELECT y1 FROM t1 JOIN t2 USING(x)}
+  14 {SELECT y1 FROM t1 NATURAL JOIN t2}
+  15 {SELECT 1 FROM (SELECT 99 AS x) JOIN t2 USING(x)}
+  16 {SELECT 1 FROM t2 JOIN (SELECT 99 AS x) USING(x)}
+  17 {WITH c(x) AS (VALUES(99)) SELECT 1 FROM c NATURAL JOIN t2}
+  18 {SELECT 1 FROM t2 AS a JOIN t2 AS b USING(x)}
+} {
+  do_catchsql_test auth-9.$tn $sql {1 {access to t2.x is prohibited}}
+}
+do_execsql_test auth-9.19 {
+  SELECT y1 FROM v9;
+} {}
+set ::authres SQLITE_IGNORE
+do_execsql_test auth-9.20 {
+  SELECT count(*) FROM (SELECT 99 AS x) JOIN t2 USING(x);
+} {0}
 
 rename proc {}
 rename proc_real proc
