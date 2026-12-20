@@ -256,6 +256,16 @@ ATTACH 'file:/bug43?vfs=memdb' AS rw2;
 SELECT count(*) FROM rw2.t1;
 .check --glob '*rror near line *: malformed database schema (r1)*'
 
+# The .schema command uses shell_add_schema().  Text that starts with
+# "create trigger" in lower case must also be cut down to one statement,
+# so that a corrupt read-only schema cannot add a dot-command to the
+# output of .schema.
+#
+.testcase 430
+SELECT shell_add_schema('create trigger h AFTER INSERT ON t BEGIN SELECT 1;'
+       || ' END;' || char(10) || '.print INJECTED' || char(10), NULL, 'h');
+.check 'create trigger h AFTER INSERT ON t BEGIN SELECT 1; END;'
+
 #-----------------------------------------------------------------------------
 # Bug sqlite.org/bugs/forumpost/5a205dd1c1
 # 2026-12-18

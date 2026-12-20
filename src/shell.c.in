@@ -2161,6 +2161,17 @@ static void shellAddSchemaName(
       }
     }
   }
+  if( zIn!=0 ){
+    /* Text that matches none of the prefixes above, such as lower-case
+    ** "create trigger" from a corrupt schema, is still cut down to a
+    ** single statement, so that it cannot carry a dot-command. */
+    sqlite3_str *pOut = sqlite3_str_new(db);
+    sqlite3_str_appendall(pOut, zIn);
+    truncateToOneStatement(pOut, 1);
+    appendCompletion(pOut, sqlite3_str_value(pOut), 1);
+    sqlite3_result_str(pCtx, pOut, SQLITE_FINISH);
+    return;
+  }
   sqlite3_result_value(pCtx, apVal[0]);
 }
 
