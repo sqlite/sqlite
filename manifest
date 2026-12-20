@@ -1,5 +1,5 @@
-C Invoke\sthe\sauthorizer\sfor\sthe\scolumns\scompared\sby\sthe\sjoin\sconstraint\sof\sa\nUSING\sclause\sor\sNATURAL\sJOIN,\sso\sthat\ssuch\sa\sjoin\scannot\sbe\sused\sto\stest\nguesses\sat\sthe\svalues\sof\sa\scolumn\sthat\sthe\sauthorizer\sdenies.\sBug\s09\sof\n[bugs:/info/af2938a8e08039ea|anthropic-20261216].
-D 2026-12-20T10:54:55.524
+C Do\snot\suse\sthe\sauthorizer\sto\scheck\sthe\ssource\stable\sof\sthe\stransfer\noptimization\swhen\srunning\sVACUUM,\sso\sthat\sVACUUM\sdoes\snot\sfall\sback\sto\sa\ncopy\sthat\ssets\sthe\scolumns\sthat\sthe\sauthorizer\sIGNOREs\sto\sNULL.\nBug\s10\sof\s[bugs:/info/af2938a8e08039ea|anthropic-20261216].
+D 2026-12-20T11:46:06.145
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -796,7 +796,7 @@ F src/hash.c 73934a7f7ab1cb110614a9388cb516893b0cf5b7b69e4fd1a0780ac4ce166be7
 F src/hash.h 46b92795a95bfefb210f52f0c316e9d7cdbcdd7e7fcfb0d8be796d3a5767cddf
 F src/hwtime.h 5cb15147c8583d0fc4748e1c12ea6f38c9deaeefa147a4d8d379fd9bc81fee9a
 F src/in-operator.md 10cd8f4bcd225a32518407c2fb2484089112fd71
-F src/insert.c 3b7f8cc21e1ecf6d77417812bf5031b6c737001cfba7a359a185aeb335562754
+F src/insert.c c11141722c7730305c372a9370d01e8368ded8cbfe22f0d8354bd1c5c2c82087
 F src/json.c ce9c083af5536fa911d31782ea05bea3c8c27c69e8e16e32b35fa9edaf438bc5
 F src/legacy.c d7874bc885906868cd51e6c2156698f2754f02d9eee1bae2d687323c3ca8e5aa
 F src/loadext.c d18bc3502dd6ae009766d177ca7c1fc90fe48225640011aaee282ee02bc9f03b
@@ -982,7 +982,7 @@ F test/attach3.test c59d92791070c59272e00183b7353eeb94915976
 F test/attach4.test 00e754484859998d124d144de6d114d920f2ed6ca2f961e6a7f4183c714f885e
 F test/attachmalloc.test 67309af95c6b765c13e7d2279d7fccbef78e6eb0565d75d51cefd5dc88784549
 F test/auth.test ea1ccaf0e7e2f82af323f29ebafee24129713647d8ca7edf5a6111f4513d6906
-F test/auth2.test fb34df35ceca8d24e01219e993a3c1d9cb646e83b434627e158343bda1f6e0da
+F test/auth2.test 692d529d1216abbfc3097da65671264ea1a0fba0efdd8217ed325ea57429e803
 F test/auth3.test 76d20a7fa136d63bcfcf8bcb65c0b1455ed71078d81f22bcd0550d3eb18594ab
 F test/autoanalyze1.test b9cc3f32a990fa56669b668d237c6d53e983554ae80c0604992e18869a0b2dec
 F test/autoinc.test 9df9930966dbe92c55ef37a4d89112cfd537be0d0596d397177c12db9e581be0
@@ -2366,8 +2366,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 38462d85074e58b5927ee9a235501053236e7177b59a7ab0f51dce784ed0b156
-R 372ca1b0646a817a99ca40cb78720ca9
+P 0efe487eefc0c931cd06534e40b2975ca13b3210c1f3e7c2cda1cebd4d2629fc
+R ad171785f11cede38fa17dcdaabdfdfe
 U drh
-Z 144cd09092e8b0342a9cdf61bc39c9e0
+Z f110f937b79a399487bafe7bd489ea60
 # Remove this line to create a well-formed Fossil manifest.
