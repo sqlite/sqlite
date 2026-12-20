@@ -9914,7 +9914,10 @@ int sqlite3BtreeTransferRow(BtCursor *pDest, BtCursor *pSrc, i64 iKey){
     }
  
     if( nRem>nIn ){
-      if( aIn+nIn+4>pSrc->pPage->aDataEnd ){
+      assert( pSrc->pBt->usableSize>4 );
+      if( aIn+nIn+4>pSrc->pPage->aDataEnd
+       || (nRem-nIn)/(pSrc->pBt->usableSize-4)>=btreePagecount(pSrc->pBt)
+      ){
         return SQLITE_CORRUPT_PAGE(pSrc->pPage);
       }
       ovflIn = get4byte(&pSrc->info.pPayload[nIn]);

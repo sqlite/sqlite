@@ -250,3 +250,25 @@ UPDATE sqlite_dbpage SET data=unhex(substr(hex(data),1,16) || '00000003'
 INSERT INTO t VALUES(100, 'zzz', 1);
 SELECT count(*) FROM t;
 .check 22
+
+# OSS Scanner report bug 46.
+# sqlite3BtreeTransferRow(): the payload needs more overflow pages than the
+# database holds.  Row 1 of t claims a payload of 131072 bytes, and its
+# only overflow page, page 3, names itself as the next page.  VACUUM used
+# to follow that loop for as many pages as the payload size called for.
+# With a payload size near 4 GiB, that wrote 4 GiB for one row.
+#
+.open --new cov-20261218.db
+.dbconfig defensive off
+PRAGMA page_size=512;
+CREATE TABLE t(a);
+INSERT INTO t(rowid,a) VALUES(1,zeroblob(500));
+UPDATE sqlite_dbpage SET data=unhex('0D0000000101D10001D1'
+  || hex(zeroblob(455)) || '8880000104908004'
+  || hex(zeroblob(35)) || '00000003') WHERE pgno=2;
+UPDATE sqlite_dbpage SET data=unhex('00000003' || hex(zeroblob(508)))
+ WHERE pgno=3;
+.open cov-20261218.db
+.testcase 1100
+VACUUM;
+.check --glob '*rror near line *: database disk image is malformed*'
