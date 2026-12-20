@@ -1,5 +1,5 @@
-C Do\snot\suse\sthe\sauthorizer\sto\scheck\sthe\ssource\stable\sof\sthe\stransfer\noptimization\swhen\srunning\sVACUUM,\sso\sthat\sVACUUM\sdoes\snot\sfall\sback\sto\sa\ncopy\sthat\ssets\sthe\scolumns\sthat\sthe\sauthorizer\sIGNOREs\sto\sNULL.\nBug\s10\sof\s[bugs:/info/af2938a8e08039ea|anthropic-20261216].
-D 2026-12-20T11:46:06.145
+C Minor\sperformance\stweaks.
+D 2026-12-20T15:43:17.271
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -806,7 +806,7 @@ F src/mem0.c 6a55ebe57c46ca1a7d98da93aaa07f99f1059645
 F src/mem1.c 3bb59158c38e05f6270e761a9f435bf19827a264c13d1631c58b84bdc96d73b2
 F src/mem2.c c8bfc9446fd0798bddd495eb5d9dbafa7d4b7287d8c22d50a83ac9daa26d8a75
 F src/mem3.c 30301196cace2a085cbedee1326a49f4b26deff0af68774ca82c1f7c06fda4f6
-F src/mem5.c b7da5c10a726aacacc9ad7cdcb0667deec643e117591cc69cf9b4b9e7f3e96ff
+F src/mem5.c ff8866e6b8966118d505baca47e4229d5505214d9ac3e6049fbacd4603d0dc94
 F src/memdb.c 4d24897883308a349efd0ed86b83a267bd81cb57684474f96779251d79122d1a
 F src/memjournal.c c283c6c95d940eb9dc70f1863eef3ee40382dbd35e5a1108026e7817c206e8a0
 F src/msvc.h e7dc08511bbdb3997263c80641893aa85dd2ad15acb56e9396aa28f5554c7560
@@ -903,7 +903,7 @@ F src/upsert.c fd8bc5649c9b4159d7103f36095da5fd03d39765dd6d0c32dc5cf1b53bbebee9
 F src/utf.c cf892460fa926fb02cc1fa8bd43b6f0821de952daec866676642b2e5d76a8973
 F src/util.c ddfe5ae330e34b4a01c4b1e14dc2ca4a9223d5a0d8faa2e80836ae8fba61bd67
 F src/vacuum.c 08db0f6eb3722cc2f96d93ef8f9e8ae4ec6702fa3564c53b59a9152d2a290c4c
-F src/vdbe.c ba58231b99878124f26bb2714d92ce652d0b2135407a254b13e6911f30e8da2a
+F src/vdbe.c 6abde9b12e1e076971c013cfdf47401d1f5e0371e74467e6d634bd2306110840
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
 F src/vdbeInt.h f516e82acc5ba56d7e1fe74bd20c26e7191023f9d096d552329ee4da1885d41d
 F src/vdbeapi.c 285d733dda43296293f402fe13706ef27d4d2366ffebac88a9bb7453b40b3066
@@ -913,7 +913,7 @@ F src/vdbemem.c 41cfbe67225623fd9cbbe9a5c3f9d68db05673328aee7c080772fd47fc7cc838
 F src/vdbesort.c a1aa8def11f263ad3dde357b3dc3127f89374b26c1278f508adf09c3168614cd
 F src/vdbetrace.c 49e689f751505839742f4a243a1a566e57d5c9eaf0d33bbaa26e2de3febf7b41
 F src/vdbevtab.c 63ef7d94e83ddc90adee99a3fc57b55d13757481afc7ed8ec0b1e3b80dfeebe9
-F src/vtab.c c5af70144775e6538e3f3c389b21e110df65e2114887dccda3639418941f3fd4
+F src/vtab.c b651ec77c7824cd6cedb6aacb1bf829b2682f1153ce5a1224274aea48b007437
 F src/vxworks.h 9d18819c5235b49c2340a8a4d48195ec5d5afb637b152406de95a9436beeaeab
 F src/wal.c 5b6b7e59bd8d668dff5ee90d4d813884fe31608a30a20e501e85fa125596c7a5
 F src/wal.h c6251cfc1950643a976625ca452e46dc9b466b4f5dd2e85f244f29f79bf68ace
@@ -2366,8 +2366,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 0efe487eefc0c931cd06534e40b2975ca13b3210c1f3e7c2cda1cebd4d2629fc
-R ad171785f11cede38fa17dcdaabdfdfe
+P f5e09125bf396fa08a78ada1acd7da63f7c74dfaed389dd938e59d0e84553180
+R 6d1e9dab80c2ef001c78622d0bf8bba6
 U drh
-Z f110f937b79a399487bafe7bd489ea60
+Z e072198574068876dec7afb3d3b82b7b
 # Remove this line to create a well-formed Fossil manifest.
