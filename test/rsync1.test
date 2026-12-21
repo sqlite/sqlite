@@ -287,5 +287,21 @@ do_test 8.1 {
 } {0 {}}
 do_test 8.2 { rsync_differ $ODB $RDB } {0}
 
+#-------------------------------------------------------------------------
+# A failed sync writes the error and the verdict after it to stderr, and
+# nothing to stdout.
+#
+do_test 9.1 {
+  set errf [rsync_path rsync1-stderr.txt]
+  set rc [catch {exec $RSYNC [rsync_path rsync1-none.db] $RDB 2>$errf} out]
+  set fd [open $errf]
+  set err [read $fd]
+  close $fd
+  file delete $errf
+  regsub "\n?child process exited abnormally\$" $out {} out
+  list $rc [string trim $out] \
+       [regexp {cannot open origin.*\nDatabases were not synced} $err]
+} {1 {} 1}
+
 rsync_delete $ODB $RDB
 rsync_finish_test

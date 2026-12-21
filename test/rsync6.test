@@ -16,7 +16,7 @@
 # The tests are in four files, rsync2.test, rsync4.test, rsync5.test
 # and rsync6.test, so that testrunner.tcl can run them at the same
 # time.  The section numbers carry on from one file to the next.  This
-# file has sections 19 to 24.
+# file has sections 19 to 25.
 #
 # TESTRUNNER: rsync slow
 #
@@ -249,6 +249,37 @@ xdb close
 do_test 24.4 {
   list [check_replica $RDB] [dbdo $RDB {SELECT n FROM meta}]
 } {ok 10}
+
+#-------------------------------------------------------------------------
+# With -c and -vv, sqlite3_rsync reports each transaction on stdout as
+# it sends it.  Under a pipe, stdout is fully buffered, so each message
+# must be flushed, or a reader sees nothing until the buffer fills or
+# the program ends.  Stderr goes to a file, so that only stdout is read.
+#
+do_test 25.1 {
+  rsync_make_origin $ODB 50
+  rsync_delete $RDB
+  set errf [rsync_path $testprefix-stderr.txt]
+  set chan [open [list | $RSYNC -c -vv $ODB $RDB 2>$errf] r]
+  fconfigure $chan -blocking 0 -buffering none -translation binary
+  set ::rsync_out($chan) ""
+  set ::rsync_eof($chan) 0
+  fileevent $chan readable [list rsync_readable $chan]
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 25.2 {
+  add_row $ODB 1000
+  set end [expr {[rsync_ms]+10000}]
+  while {[rsync_ms]<$end
+      && ![string match "*sent * pages, database is now*" $::rsync_out($chan)]
+  } {
+    rsync_sleep 50
+  }
+  list [rsync_running $chan] \
+       [string match "*sent * pages, database is now*" $::rsync_out($chan)]
+} {1 1}
+rsync_stop $chan
+catch {file delete $errf}
 
 rsync_delete $ODB $RDB
 rsync_finish_test

@@ -1,5 +1,5 @@
-C The\sexit\sstatus\sof\ssqlite3_rsync\sis\snow\s1\safter\sany\serror,\srather\sthan\sthe\snumber\sof\serrors,\swhich\swould\swrap\sto\s0\sat\s256.\n
-D 2026-12-21T03:18:14.145
+C sqlite3_rsync\snow\sflushes\sstdout\safter\seach\smessage,\sand\swrites\s"Databases\swere\snot\ssynced\sdue\sto\serrors"\sand\sthe\s-c\sverdict\sto\sstderr\salong\swith\sthe\serrors.\n
+D 2026-12-21T08:52:09.620
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1710,12 +1710,12 @@ F test/rowvalue9.test b23aec92a0fd76626cc2eac49a81a1fa3d95c57308e63abd462075eeb8
 F test/rowvalueA.test a71f11b6aab9bf7829a73faad199ca4e84eba8d817a92d98872f6a3afd6b251c
 F test/rowvaluefault.test 963ae9cdaed30a85a29668dd514e639f3556cae903ee9f172ea972d511c54fff
 F test/rowvaluevtab.test cd9747bb3f308086944c07968f547ad6b05022e698d80b9ffbdfe09ce0b8da6f
-F test/rsync1.test a956e19c9b14cfc8a24b908c237a8b59349cfaf1c2e2f96bb21fb4bfb3660f9b
+F test/rsync1.test 49b0c920c602c4073e339087f7829eb3a5436ced8cf5fe72d6dc363ade541893
 F test/rsync2.test b8632952872c86c890ec256e3450a23e5005bf303c9645a49da06c1c6ff5e0c3
 F test/rsync3.test fecac2751e8a3c89ddd1d32c79b3f26c801d63b4df425616f9c02c0f0586e8c5
 F test/rsync4.test 3a8b9ebab628920961cd727c5d1df8518433344a4353b5549243a4e5d5874140
 F test/rsync5.test 9b62a7cb5dfe359bfbc078927153b2a56c6d522a2e1df1dea4c7da0e50b4bdf7
-F test/rsync6.test 141da97846d140c40ce993b355440e0f1b66191068faaa6c624a13f32a3ec24e
+F test/rsync6.test d9246b4a8b6bfff33484a472e5c282ca5926581188620e6e7044bd7a961e24a2
 F test/rsync_common.tcl d56ab7c82467a029798472a48c133263b26f476b59662f9da64bbcb7ed8e64e7
 F test/rtree.test 0c8d9dd458d6824e59683c19ab2ffa9ef946f798
 F test/run-wordcount.sh 891e89c4c2d16e629cd45951d4ed899ad12afc09
@@ -2346,7 +2346,7 @@ F tool/spellsift.tcl 52b4b04dc4333c7ab024f09d9d66ed6b6f7c6eb00b38497a09f338fa55d
 F tool/split-sqlite3c.tcl fca49ffd65f54b2d219200ed6b199433a9e6a0a397835045e478601c4c0ea89c
 F tool/sqldiff.c c0a72d132eb22882168d23f591b503957e1a2539914926b62ff02125d7eaece8
 F tool/sqlite3_analyzer.c.in 14f02cb5ec3c264cd6107d1f1dad77092b1cf440fc196c30b69ae87b56a1a43b
-F tool/sqlite3_rsync.c 17de54df2d5d89c3ac49a69492f41336d0b10f5f5cfdcebfb1c39e73b5754eb4
+F tool/sqlite3_rsync.c 717440618917a4d9e700b353fcb2716af635e9f349bc88e056df6b9c02a5ea4c
 F tool/sqltclsh.c.in c103c6fc7d42bce611f9d4596774d60b7ef3d0b291a1f58c9e6184e458b89296
 F tool/sqltclsh.tcl 862f4cf1418df5e1315b5db3b5ebe88969e2a784525af5fbf9596592f14ed848
 F tool/src-verify.c 6c655d9a8d6b30f3648fc78a79bf3838ed68f8543869d380c43ea9f17b3b8501
@@ -2366,8 +2366,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P a555e8765c6174ca49a940a59601e975c1827cf73ecbf74b9e7d215d376b22b7
-R 5c1e24141d02a4415bf4f73d83b72d68
+P a6f146934430825e5560bdf9c966beace3610f8c0eaa591f93d91e4b5d03793a
+R 7c12e1088ec3604e8ac75bf5febb3e00
 U stevel
-Z 2c6396f5b3bae532b1961350fde4669f
+Z a9347a3067753a53b97558c21f28f5bb
 # Remove this line to create a well-formed Fossil manifest.

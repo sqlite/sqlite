@@ -1190,7 +1190,9 @@ static void infoMsg(SQLiteRsync *p, const char *zFormat, ...){
     writeBytes(p, nMsg, zMsg);
     fflush(p->pOut);
   }else{
+    /* Flushed at once, so that a pipe or log file gets it as it happens */
     printf("%s\n", zMsg);
+    fflush(stdout);
   }
   sqlite3_free(zMsg);
 }
@@ -2172,7 +2174,6 @@ static void originWatch(SQLiteRsync *p){
           watchDeadline(nTimeout);
           infoMsg(p, "warning: checkpoint of the origin failed: %s;"
                      " its WAL may grow", sqlite3_errstr(rc));
-          fflush(stdout);
           watchDeadline(0);
         }
         tmEnd = currentTime();
@@ -3762,12 +3763,13 @@ int main(int argc, char const * const *argv){
   if( ctx.pLog ) fclose(ctx.pLog);
   tmEnd = currentTime();
   tmElapse = tmEnd - tmStart;  /* Elapse time in milliseconds */
+  /* The verdict goes to stderr, with the errors that led to it */
   if( ctx.nErr && ctx.bWatch && ctx.bSynced ){
     /* Each transaction since the first copy was applied whole */
-    printf("Replication stopped due to errors;"
-           " the replica holds the last complete transaction\n");
+    fprintf(stderr, "Replication stopped due to errors;"
+                    " the replica holds the last complete transaction\n");
   }else if( ctx.nErr ){
-    printf("Databases were not synced due to errors\n");
+    fprintf(stderr, "Databases were not synced due to errors\n");
   }
   if( ctx.eVerbose>=1 ){
     char *zMsg;
