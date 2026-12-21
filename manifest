@@ -1,5 +1,5 @@
-C Minor\scode\stweaks\sto\said\sin\sproofs.
-D 2026-12-21T13:23:43.573
+C Fix\sa\swarning\smessage\sin\stest/complete_sql.sql\scaused\sby\sremoval\sof\sthe\s'test'\s.mode\sfrom\sthe\sCLI.
+D 2026-12-21T13:38:40.107
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1097,7 +1097,7 @@ F test/collateB.test 580f22af7e115644cac14b53cef20bc5733bda3f5a6f4854e60d828687d
 F test/colmeta.test 248a644cec4c7c371cf1e107fd8fdba708dc290866c572672b6260e3466cce79
 F test/colname.test 30f7fff482c141bf5baecfbbba4e22686ac4c581fae53a511908be8439fe48a7
 F test/columncount.test 6fe99c2f35738b0129357a1cf3fa483f76140f4cd8a89014c88c33c876d2638f
-F test/complete_sql.sql bae44dc6a0da35f2afcc9837696421c6f86c5677b8a256e1ba72770fa26d2c11
+F test/complete_sql.sql 0cc98b723b602a7a3895498b202a3769d0be014107752ff11e0481763fadcfb1
 F test/conflict.test 348aa477f658217b8d3dd55ddfeffc500b5e76a1dfb8a432e29a0cefbf2930f3
 F test/conflict2.test 5557909ce683b1073982f5d1b61dfb1d41e369533bfdaf003180c5bc87282dd1
 F test/conflict3.test 45b32ba8b7a61c3aa48f6a070aeda7963b99fd4d8ac295ab752bf8c0399d931d
@@ -2366,8 +2366,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P ca59ebaf9ed4efe5444505d178736e2a3c21937e66d64709af8bc2f74843a215
-R 6b54d3b3b76b8ed68f5df42150996000
-U drh
-Z b132f7534e25dee367339daac4a10184
+P d74920a79bf0dcd36a348996737d518b77c56fc4732d7a8761a368c058945682
+R e7b70fd2d7c307a394d5ebe197e3f6ab
+U stephan
+Z 97a87a09e1a1ae840072906ffde2ed0a
 # Remove this line to create a well-formed Fossil manifest.

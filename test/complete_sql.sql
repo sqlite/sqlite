@@ -17,7 +17,7 @@
 #
 #
 .open :memory:
-.mode -reset test
+.mode -reset list
 .testcase 100
 .mode line --limits off
 SELECT shell_complete_sql('CREATE TABLE t1(a) /*') AS out;
