@@ -858,3 +858,19 @@ CREATE INDEX i ON t(a+1,a+2,a+3);
 .testcase 1600
 SELECT b, sum(coalesce(a+1,a+2,a+3)) FROM t INDEXED BY i GROUP BY b;
 .check --glob more than 2 aggregate terms
+
+-- The separator passed to concat_ws() is a BLOB and the database encoding
+-- is UTF-16. At one point this was causing an error because value_bytes()
+-- was being called before value_text().
+--
+.mode --reset list
+.open :memory:
+PRAGMA encoding='UTF-16le';
+CREATE TABLE t1(a);
+INSERT INTO t1 VALUES(x'61006200');
+.testcase 1700
+SELECT hex(concat_ws(a, 'x', 'y')) FROM t1;
+.check 7800610062007900
+.testcase 1710
+SELECT hex(concat_ws(CAST(a AS TEXT), 'x', 'y')) FROM t1;
+.check 7800610062007900

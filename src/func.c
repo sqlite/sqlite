@@ -1803,8 +1803,8 @@ static void concatwsFunc(
   int argc,
   sqlite3_value **argv
 ){
-  int nSep = sqlite3_value_bytes(argv[0]);
   const char *zSep = (const char*)sqlite3_value_text(argv[0]);
+  int nSep = sqlite3_value_bytes(argv[0]);
   if( zSep==0 ) return;
   concatFuncCore(context, argc-1, argv+1, nSep, zSep);
 }
