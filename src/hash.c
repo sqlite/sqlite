@@ -258,6 +258,7 @@ void *sqlite3HashInsert(Hash *pH, const char *pKey, void *data){
     return old_data;
   }
   if( data==0 ) return 0;
+  if( NEVER(pH->count>=0x7fffffff) ) return data;
   new_elem = (HashElem*)sqlite3Malloc( sizeof(HashElem) );
   if( new_elem==0 ) return data;
   new_elem->pKey = pKey;

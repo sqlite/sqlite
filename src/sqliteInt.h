@@ -462,6 +462,18 @@
 #  define _XOPEN_SOURCE 600
 #endif
 
+/* If SQLITE_EXTRA_BOUNDS_CHECKING is defined, additional bounds checks
+** are inserted that help automated theorem provers prove that the code
+** is correct.  The code for these extra bounds checks cannot 100% MC/DC
+** tested, since as far as anybody knows, the bounds are never violated.
+** The extra code exists purely to assist theorem provers.
+**
+** SQLITE_DEBUG implies SQLITE_EXTRA_BOUNDS_CHECKING
+*/
+#if defined(SQLITE_DEBUG) && !defined(SQLITE_EXTRA_BOUNDS_CHECKING)
+# define SQLITE_EXTRA_BOUNDS_CHECKING 1
+#endif
+
 /*
 ** NDEBUG and SQLITE_DEBUG are opposites.  It should always be true that
 ** defined(NDEBUG)==!defined(SQLITE_DEBUG).  If this is not currently true,

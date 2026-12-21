@@ -1599,7 +1599,7 @@ static int analysisLoader(void *pData, int argc, char **argv, char **NotUsed){
   assert( argc==3 );
   UNUSED_PARAMETER2(NotUsed, argc);
 
-  if( argv==0 || argv[0]==0 || argv[2]==0 ){
+  if( NEVER(argc<3) || argv==0 || argv[0]==0 || argv[2]==0 ){
     return 0;
   }
   pTable = sqlite3FindTable(pInfo->db, argv[0], pInfo->zDatabase);

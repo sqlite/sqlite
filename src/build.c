@@ -278,6 +278,16 @@ void sqlite3FinishCoding(Parse *pParse){
   assert( v!=0 || pParse->nErr );
   assert( db->mallocFailed==0 || pParse->nErr );
   if( pParse->nErr==0 ){
+#if defined(SQLITE_EXTRA_BOUNDS_CHECKING)
+    if( (u64)pParse->nMem+(u64)pParse->nTab+pParse->nMaxArg >= 0x7fffff00 ){
+      pParse->rc = SQLITE_ERROR;
+      return;
+    }
+    if( (u32)pParse->nVar >= (1u<<(sizeof(ynVar)*8-1)) ){
+      pParse->rc = SQLITE_ERROR;
+      return;
+    }
+#endif /* SQLITE_EXTRA_BOUNDS_CHECKING */
     /* A minimum of one cursor is required if autoincrement is used
     *  See ticket [a696379c1f08866] */
     assert( pParse->usesAinc==0 || pParse->nTab>0 );
