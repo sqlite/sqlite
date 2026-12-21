@@ -874,3 +874,25 @@ SELECT hex(concat_ws(a, 'x', 'y')) FROM t1;
 .testcase 1710
 SELECT hex(concat_ws(CAST(a AS TEXT), 'x', 'y')) FROM t1;
 .check 7800610062007900
+
+-- sqlite3_value_frombind() should return false for a CAST expression, even
+-- if the operand of the CAST is a bound parameter.  fts3_tokenizer() returns
+-- NULL if its argument is not a bound parameter.
+--
+.if capable('fts3') AND NOT capable('ENABLE_FTS3_TOKENIZER')
+.mode --reset list
+.open :memory:
+.parameter init
+.parameter set ?1 simple
+.testcase 1800
+SELECT typeof(fts3_tokenizer(?1)), typeof(fts3_tokenizer(?1 || ''));
+.check blob|null
+.testcase 1810
+SELECT typeof(fts3_tokenizer(CAST(?1 AS TEXT)));
+.check null
+.parameter set ?1 "x'73696d706c65'"
+.testcase 1820
+SELECT typeof(fts3_tokenizer(CAST(?1 AS BLOB)));
+.check null
+.parameter clear
+.endif /* capable('fts3') */

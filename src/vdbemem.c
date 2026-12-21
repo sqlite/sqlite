@@ -953,6 +953,7 @@ int sqlite3VdbeMemNumerify(Mem *pMem){
 ** used (for example) to implement the SQL "cast()" operator.
 */
 int sqlite3VdbeMemCast(Mem *pMem, u8 aff, u8 encoding){
+  pMem->flags &= ~MEM_FromBind;      /* A CAST is not a bound parameter */
   if( pMem->flags & MEM_Null ) return SQLITE_OK;
   switch( aff ){
     case SQLITE_AFF_BLOB: {   /* Really a cast to BLOB */
