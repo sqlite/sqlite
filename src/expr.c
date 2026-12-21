@@ -4794,7 +4794,7 @@ void sqlite3ExprCodeGeneratedColumn(
 ){
   int iAddr;
   Vdbe *v = pParse->pVdbe;
-  int nErr = pParse->nErr;
+  u32 nErr = pParse->nErr;
   u8 bClrSubtype = pParse->bClrSubtype;
   assert( v!=0 );
   assert( pParse->iSelfTab!=0 );

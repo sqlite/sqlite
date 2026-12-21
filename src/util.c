@@ -222,12 +222,22 @@ void sqlite3ErrorWithMsg(sqlite3 *db, int err_code, const char *zFormat, ...){
 }
 
 /*
+** Increase the error count.  After return, the error count will always be
+** non-zero.  There is no known input that would cause the error count to
+** overflow and hence decrease in size, but the proof of that is difficult.
+** What is guaranteed is that the error count will be non-zero after return.
+*/
+void sqlite3ParseErrorIncr(Parse *pParse){
+  pParse->nErr = (pParse->nErr+2)|1;
+}
+
+/*
 ** Check for interrupts and invoke progress callback.
 */
 void sqlite3ProgressCheck(Parse *p){
   sqlite3 *db = p->db;
   if( AtomicLoad(&db->u1.isInterrupted) ){
-    p->nErr++;
+    sqlite3ParseErrorIncr(p);
     p->rc = SQLITE_INTERRUPT;
   }
 #ifndef SQLITE_OMIT_PROGRESS_CALLBACK
@@ -236,7 +246,7 @@ void sqlite3ProgressCheck(Parse *p){
       p->nProgressSteps = 0;
     }else if( (++p->nProgressSteps)>=db->nProgressOps ){
       if( db->xProgress(db->pProgressArg) ){
-        p->nErr++;
+        sqlite3ParseErrorIncr(p);
         p->rc = SQLITE_INTERRUPT;
       }
       p->nProgressSteps = 0;
@@ -269,11 +279,11 @@ void sqlite3ErrorMsg(Parse *pParse, const char *zFormat, ...){
   if( db->suppressErr ){
     sqlite3DbFree(db, zMsg);
     if( db->mallocFailed ){
-      pParse->nErr++;
+      sqlite3ParseErrorIncr(pParse);
       pParse->rc = SQLITE_NOMEM;
     }
   }else{
-    pParse->nErr++;
+    sqlite3ParseErrorIncr(pParse);
     sqlite3DbFree(db, pParse->zErrMsg);
     pParse->zErrMsg = zMsg;
     pParse->rc = SQLITE_ERROR;
@@ -290,7 +300,7 @@ int sqlite3ErrorToParser(sqlite3 *db, int errCode){
   Parse *pParse;
   if( db==0 || (pParse = db->pParse)==0 ) return errCode;
   pParse->rc = errCode;
-  pParse->nErr++;
+  sqlite3ParseErrorIncr(pParse);
   return errCode;
 }
 

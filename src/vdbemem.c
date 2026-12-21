@@ -1810,7 +1810,7 @@ static int valueFromFunction(
     rc = sqlite3VdbeChangeEncoding(pVal, enc);
     if( NEVER(rc==SQLITE_OK && sqlite3VdbeMemTooBig(pVal)) ){
       rc = SQLITE_TOOBIG;
-      pCtx->pParse->nErr++;
+      sqlite3ParseErrorIncr(pCtx->pParse);
     }
   }
 

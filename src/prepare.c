@@ -519,7 +519,7 @@ int sqlite3ReadSchema(Parse *pParse){
     rc = sqlite3Init(db, &pParse->zErrMsg);
     if( rc!=SQLITE_OK ){
       pParse->rc = rc;
-      pParse->nErr++;
+      sqlite3ParseErrorIncr(pParse);
     }else if( db->noSharedCache ){
       db->mDbFlags |= DBFLAG_SchemaKnownOk;
     }

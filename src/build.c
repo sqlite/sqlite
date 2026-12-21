@@ -319,7 +319,7 @@ void sqlite3NestedParse(Parse *pParse, const char *zFormat, ...){
     ** exceeds SQLITE_LIMIT_LENGTH.  In the latter case, we need to set
     ** an error */
     if( !db->mallocFailed ) pParse->rc = SQLITE_TOOBIG;
-    pParse->nErr++;
+    sqlite3ParseErrorIncr(pParse);
     return;
   }
   pParse->nested++;
@@ -1399,7 +1399,7 @@ void sqlite3StartTable(
   if( pTable==0 ){
     assert( db->mallocFailed );
     pParse->rc = SQLITE_NOMEM_BKPT;
-    pParse->nErr++;
+    sqlite3ParseErrorIncr(pParse);
     goto begin_table_error;
   }
   pTable->zName = zName;
@@ -2985,7 +2985,7 @@ void sqlite3EndTable(
 
       if( IN_SPECIAL_PARSE ){
         pParse->rc = SQLITE_ERROR;
-        pParse->nErr++;
+        sqlite3ParseErrorIncr(pParse);
         return;
       }
       iCsr = pParse->nTab++;
@@ -3345,7 +3345,7 @@ static SQLITE_NOINLINE int viewGetColumnNames(Parse *pParse, Table *pTable){
     sqlite3DeleteColumnNames(db, pTable);
   }
 #endif /* SQLITE_OMIT_VIEW */
-  return nErr + pParse->nErr; 
+  return nErr>0 || pParse->nErr>0;
 }
 int sqlite3ViewGetColumnNames(Parse *pParse, Table *pTable){
   assert( pTable!=0 );

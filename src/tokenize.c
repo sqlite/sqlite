@@ -651,7 +651,7 @@ int sqlite3RunParser(Parse *pParse, const char *zSql){
     mxSqlLen -= n;
     if( mxSqlLen<0 ){
       pParse->rc = SQLITE_TOOBIG;
-      pParse->nErr++;
+      sqlite3ParseErrorIncr(pParse);
       break;
     }
 #ifndef SQLITE_OMIT_WINDOWFUNC
@@ -668,7 +668,7 @@ int sqlite3RunParser(Parse *pParse, const char *zSql){
 #endif /* SQLITE_OMIT_WINDOWFUNC */
       if( AtomicLoad(&db->u1.isInterrupted) ){
         pParse->rc = SQLITE_INTERRUPT;
-        pParse->nErr++;
+        sqlite3ParseErrorIncr(pParse);
         break;
       }
       if( tokenType==TK_SPACE ){

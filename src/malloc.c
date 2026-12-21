@@ -844,7 +844,7 @@ void *sqlite3OomFault(sqlite3 *db){
       sqlite3ErrorMsg(db->pParse, "out of memory");
       db->pParse->rc = SQLITE_NOMEM_BKPT;
       for(pParse=db->pParse->pOuterParse; pParse; pParse = pParse->pOuterParse){
-        pParse->nErr++;
+        sqlite3ParseErrorIncr(pParse);
         pParse->rc = SQLITE_NOMEM;
       } 
     }
