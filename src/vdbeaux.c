@@ -611,7 +611,14 @@ void sqlite3VdbeEndCoroutine(Vdbe *v, int regYield){
 */
 int sqlite3VdbeMakeLabel(Parse *pParse){
 #if defined(SQLITE_EXTRA_BOUNDS_CHECKING)
-  if( pParse->nLabel <= -0x4000000 ) return pParse->nLabel;
+  /* This probably unreachable, even with enlarged limits, but that is
+  ** difficult for static analyzers (or humans) to prove that without
+  ** this branch.  There is measure performance impact by incorporating
+  ** this boundary check, however, so it is off by default. */
+  if( pParse->nLabel <= -0x40000000 ){
+    sqlite3ErrorMsg(pParse, "too many labels");
+    return pParse->nLabel;
+  }
 #endif
   return --pParse->nLabel;
 }

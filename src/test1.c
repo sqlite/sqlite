@@ -8175,6 +8175,7 @@ static int SQLITE_TCLAPI test_test_control(
     { "SQLITE_TESTCTRL_INTERNAL_FUNCTIONS", SQLITE_TESTCTRL_INTERNAL_FUNCTIONS},
     { "SQLITE_TESTCTRL_FK_NO_ACTION",       SQLITE_TESTCTRL_FK_NO_ACTION    },
     { "SQLITE_TESTCTRL_FP_DIGITS",          SQLITE_TESTCTRL_FP_DIGITS       },
+    { "SQLITE_TESTCTRL_MXHASH",             SQLITE_TESTCTRL_MXHASH          },
     { 0, 0 }
   };
   int iVerb;
@@ -8227,6 +8228,16 @@ static int SQLITE_TCLAPI test_test_control(
       }
       if( Tcl_GetIntFromObj(interp, objv[2], &val) ) return TCL_ERROR;
       sqlite3_test_control(iFlag, val, testLocaltime);
+      break;
+    }
+    case SQLITE_TESTCTRL_MXHASH: {
+      Tcl_WideInt val;
+      if( objc!=3 ){
+        Tcl_WrongNumArgs(interp, 2, objv, "0|1|2");
+        return TCL_ERROR;
+      }
+      if( Tcl_GetWideIntFromObj(interp, objv[2], &val) ) return TCL_ERROR;
+      sqlite3_test_control(iFlag, (unsigned int)(0xffffffff & val));
       break;
     }
 

@@ -1,0 +1,199 @@
+# 2026 December 21
+#
+# The author disclaims copyright to this source code.  In place of
+# a legal notice, here is a blessing:
+#
+#    May you do good and not evil.
+#    May you find forgiveness for yourself and forgive others.
+#    May you share freely, never taking more than you give.
+#
+#***********************************************************************
+#
+# Tests for SQLITE_TESTCTRL_MXHASH, which sets the maximum number of
+# entries in a symbol hash table.  An insert that would exceed the
+# limit fails the same way as an OOM.
+#
+
+set testdir [file dirname $argv0]
+source $testdir/tester.tcl
+set testprefix mxhash
+
+proc mxhash {n} { sqlite3_test_control SQLITE_TESTCTRL_MXHASH $n }
+
+# Tables.  The tblHash of the main schema holds sqlite_schema too.
+#
+reset_db
+do_test 1.1 {
+  mxhash 3
+  catchsql {
+    CREATE TABLE t1(a);
+    CREATE TABLE t2(a);
+    CREATE TABLE t3(a);
+  }
+} {1 {out of memory}}
+do_test 1.2 {
+  mxhash 0xffffffff
+  execsql { SELECT name FROM sqlite_schema ORDER BY 1 }
+} {t1 t2}
+do_test 1.3 {
+  mxhash 3
+  catchsql {
+    DROP TABLE t2;
+    CREATE TABLE t3(a);
+  }
+} {0 {}}
+do_test 1.4 {
+  catchsql { CREATE TABLE t4(a) }
+} {1 {out of memory}}
+do_test 1.5 {
+  mxhash 0xffffffff
+  execsql {
+    CREATE TABLE t4(a);
+    SELECT name FROM sqlite_schema ORDER BY 1;
+    PRAGMA integrity_check;
+  }
+} {t1 t3 t4 ok}
+
+# Loading a schema with more tables than the limit allows fails.  Open
+# the connection first, since that adds entries to other hash tables.
+#
+do_test 1.6 {
+  db close
+  sqlite3 db test.db
+  mxhash 3
+  catchsql { SELECT name FROM sqlite_schema }
+} {1 {out of memory}}
+do_test 1.7 {
+  mxhash 0xffffffff
+  db close
+  sqlite3 db test.db
+  execsql { SELECT name FROM sqlite_schema ORDER BY 1 }
+} {t1 t3 t4}
+
+# Indexes, triggers, and foreign keys.
+#
+reset_db
+do_execsql_test 2.0 {
+  CREATE TABLE t1(a, b, c);
+}
+do_test 2.1 {
+  mxhash 2
+  catchsql {
+    CREATE INDEX i1 ON t1(a);
+    CREATE INDEX i2 ON t1(b);
+    CREATE INDEX i3 ON t1(c);
+  }
+} {1 {out of memory}}
+do_test 2.2 {
+  catchsql {
+    CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT 1; END;
+    CREATE TRIGGER r2 AFTER DELETE ON t1 BEGIN SELECT 1; END;
+    CREATE TRIGGER r3 AFTER UPDATE ON t1 BEGIN SELECT 1; END;
+  }
+} {1 {out of memory}}
+
+# The fkeyHash has one entry for each distinct parent table.
+do_test 2.3 {
+  mxhash 3
+  catchsql {
+    CREATE TABLE c1(w REFERENCES p1, x REFERENCES p2,
+                    y REFERENCES p3, z REFERENCES p4);
+  }
+} {1 {out of memory}}
+do_test 2.4 {
+  catchsql {
+    CREATE TABLE c1(w REFERENCES p1, x REFERENCES p2,
+                    y REFERENCES p3, z REFERENCES p1);
+  }
+} {0 {}}
+do_test 2.5 {
+  mxhash 0xffffffff
+  execsql {
+    SELECT type, name FROM sqlite_schema ORDER BY 1, 2;
+    PRAGMA integrity_check;
+  }
+} {index i1 index i2 table c1 table t1 trigger r1 trigger r2 ok}
+
+# Column names of a subquery or CREATE TABLE AS are deduplicated
+# using a hash table.
+#
+do_test 3.1 {
+  mxhash 2
+  catchsql { SELECT * FROM (SELECT 1 AS a, 2 AS b, 3 AS c) }
+} {1 {out of memory}}
+do_test 3.2 {
+  catchsql { SELECT * FROM (SELECT 1 AS a, 2 AS b) }
+} {0 {1 2}}
+mxhash 0xffffffff
+
+# RETURNING adds a trigger to the trigHash of the TEMP schema.
+#
+do_test 4.1 {
+  mxhash 0
+  catchsql { INSERT INTO t1 VALUES(1,2,3) RETURNING a }
+} {1 {out of memory}}
+do_test 4.2 {
+  mxhash 1
+  catchsql { INSERT INTO t1 VALUES(1,2,3) RETURNING a }
+} {0 1}
+mxhash 0xffffffff
+
+# Application-defined functions, collating sequences, and virtual
+# table modules.  Set the limit to the number of entries that each
+# hash table already holds.
+#
+set nFunc [db one {
+  SELECT count(DISTINCT name) FROM pragma_function_list WHERE builtin=0
+}]
+do_test 5.1 {
+  mxhash $nFunc
+  catch { db func mxhash_f1 {expr 1} }
+  catchsql { SELECT mxhash_f1() }
+} {1 {no such function: mxhash_f1}}
+do_test 5.2 {
+  mxhash [expr {$nFunc+1}]
+  catch { db func mxhash_f1 {expr 1} }
+  catchsql { SELECT mxhash_f1() }
+} {0 1}
+mxhash 0xffffffff
+
+set nColl [db one { SELECT count(*) FROM pragma_collation_list }]
+do_test 5.3 {
+  mxhash $nColl
+  catch { db collate mxhash_c1 {string compare} }
+  catchsql { SELECT 'a'<'b' COLLATE mxhash_c1 }
+} {1 {no such collation sequence: mxhash_c1}}
+do_test 5.4 {
+  mxhash [expr {$nColl+1}]
+  catch { db collate mxhash_c1 {string compare} }
+  catchsql { SELECT 'a'<'b' COLLATE mxhash_c1 }
+} {0 1}
+mxhash 0xffffffff
+
+ifcapable vtab {
+  set nMod [db one { SELECT count(*) FROM pragma_module_list }]
+  do_test 5.5 {
+    mxhash $nMod
+    catch { register_echo_module db }
+    catchsql { CREATE VIRTUAL TABLE e1 USING echo(t1) }
+  } {1 {no such module: echo}}
+  # The register_echo_module command adds both "echo" and "echo_v2".
+  do_test 5.6 {
+    mxhash [expr {$nMod+2}]
+    catch { register_echo_module db }
+    catchsql { CREATE VIRTUAL TABLE e1 USING echo(t1) }
+  } {0 {}}
+
+  # The tblHash of main now holds sqlite_schema, t1, c1, and e1.
+  do_test 5.7 {
+    mxhash 4
+    catchsql { CREATE VIRTUAL TABLE e2 USING echo(t1) }
+  } {1 {out of memory}}
+  mxhash 0xffffffff
+  do_execsql_test 5.8 {
+    SELECT name FROM sqlite_schema ORDER BY 1;
+  } {c1 e1 i1 i2 r1 r2 t1}
+}
+
+mxhash 0xffffffff
+finish_test

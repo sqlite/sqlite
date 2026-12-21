@@ -4377,7 +4377,7 @@ int sqlite3_test_control(int op, ...){
     ** require, for example, over four billion CREATE TABLE statements
     ** in the schema.)  Even though the limit is unreachable, the code
     ** contains checks for reaching the limit, as having those checks in
-    ** place helps static analyzers prove the code correct.  This file-
+    ** place helps static analyzers prove the code correct.  This test-
     ** control exists to reduce the limit to something small so that it
     ** can be tested.
     */

@@ -464,7 +464,7 @@
 
 /* If SQLITE_EXTRA_BOUNDS_CHECKING is defined, additional bounds checks
 ** are inserted that help automated theorem provers prove that the code
-** is correct.  The code for these extra bounds checks be cannot 100% MC/DC
+** is correct.  The code for these extra bounds checks cannot be 100% MC/DC
 ** tested, since as far as anybody knows, the bounds are never violated.
 ** The extra code exists purely to assist theorem provers.
 **
