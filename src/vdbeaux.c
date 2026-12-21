@@ -610,6 +610,16 @@ void sqlite3VdbeEndCoroutine(Vdbe *v, int regYield){
 **                         the equivalent positive value.
 */
 int sqlite3VdbeMakeLabel(Parse *pParse){
+#if defined(SQLITE_EXTRA_BOUNDS_CHECKING)
+  /* This is probably unreachable, even with enlarged limits, but that is
+  ** difficult for static analyzers (or humans) to prove without this branch.
+  ** There is a measurable performance impact by incorporating this boundary
+  ** check, however, so it is off by default. */
+  if( pParse->nLabel <= -0x40000000 ){
+    sqlite3ErrorMsg(pParse, "too many labels");
+    return pParse->nLabel;
+  }
+#endif
   return --pParse->nLabel;
 }
 
@@ -625,7 +635,7 @@ static SQLITE_NOINLINE void resizeResolveLabel(Parse *p, Vdbe *v, int j){
   if( p->aLabel==0 ){
     p->nLabelAlloc = 0;
   }else{
-#if defined(SQLITE_DEBUG) || defined(SQLITE_EXTRA_INITIALIZATION)
+#if defined(SQLITE_EXTRA_BOUNDS_CHECKING)
     int i;
     for(i=p->nLabelAlloc; i<nNewSize; i++) p->aLabel[i] = -1;
 #endif
@@ -968,6 +978,14 @@ static void resolveP2Values(Vdbe *p, int *pMaxVtabArgs){
             assert( (sqlite3OpcodeProperty[pOp->opcode] & OPFLG_JUMP)!=0 );
             assert( ADDR(pOp->p2)<-pParse->nLabel );
             assert( aLabel!=0 );  /* True because of tag-20230419-1 */
+#if defined(SQLITE_EXTRA_BOUNDS_CHECKING)
+            /* This is not possible.  See the assert() a few lines back.  But
+            ** static analyzers are often unable or unwilling to prove it. */
+            if( ADDR(pOp->p2) >= pParse->nLabelAlloc ){
+              pOp->p2 = -1;
+              break;
+            }
+#endif
             pOp->p2 = aLabel[ADDR(pOp->p2)];
           }
 
@@ -987,7 +1005,10 @@ static void resolveP2Values(Vdbe *p, int *pMaxVtabArgs){
       ** have non-negative values for P2. */
       assert( (sqlite3OpcodeProperty[pOp->opcode]&OPFLG_JUMP)==0 || pOp->p2>=0);
     }
-    assert( pOp>p->aOp );   
+    assert( pOp>p->aOp );
+#if defined(SQLITE_EXTRA_BOUNDS_CHECKING)
+    if( pOp==p->aOp ) break; /* op 0 is OP_Init, and the loop ends there */
+#endif
     pOp--;
   }
 resolve_p2_values_loop_exit:
