@@ -601,10 +601,9 @@ static const char *qrfQuoteNames[] =
 #define MODE_Table    19  /* MySQL-style table formatting */
 #define MODE_Tabs     20  /* Tab-separated values */
 #define MODE_Tcl      21  /* Space-separated list of TCL strings */
-#define MODE_Test     22  /* list -colsep , -quote on  <-- for testing */
-#define MODE_Www      23  /* Full web-page output */
+#define MODE_Www      22  /* Full web-page output */
 
-#define MODE_BUILTIN  23  /* Maximum built-in mode */
+#define MODE_BUILTIN  22  /* Maximum built-in mode */
 #define MODE_BATCH    50  /* Default mode for batch processing */
 #define MODE_TTY      51  /* Default mode for interactive processing */
 #define MODE_USER     75  /* First user-defined mode */
@@ -2689,6 +2688,7 @@ static void modeDefault(ShellState *p){
 */
 static int modeFind(ShellState *p, const char *zName){
   int i;
+  assert( ArraySize(aModeInfo)==MODE_BUILTIN+1 );
   for(i=0; i<ArraySize(aModeInfo); i++){
     if( cli_strcmp(aModeInfo[i].zName,zName)==0 ) return i;
   }
