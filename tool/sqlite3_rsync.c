@@ -2587,6 +2587,7 @@ static void originSide(SQLiteRsync *p){
   if( bTimed ) watchDeadline(0);
 
   if( pCkHash ) sqlite3_finalize(pCkHash);
+  if( pCkHashN ) sqlite3_finalize(pCkHashN);
   if( pInsHash ) sqlite3_finalize(pInsHash);
   closeDb(p);
 }
@@ -3805,5 +3806,6 @@ int main(int argc, char const * const *argv){
     pclose2(pIn, pOut, childPid);
   }
   sqlite3_shutdown();
-  return ctx.nErr;
+  /* Not the error count: an exit status of 256 or more would wrap */
+  return ctx.nErr!=0;
 }

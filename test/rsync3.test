@@ -335,5 +335,38 @@ do_test 8.4 {
 } {0}
 do_test 8.5 { rsync_check $ODB } {ok}
 
+#-------------------------------------------------------------------------
+# The exit status is 1 after any error, not the number of errors (which
+# would wrap to 0 at 256).  The stand-in for ssh plays the other side:
+# it sends one ORIGIN_ERROR (0x43) and exits with status 1, which counts
+# as two errors (the exit status used to be 2).  The stand-in is a Tcl
+# script, so this is Unix only.
+#
+if {$tcl_platform(platform)=="unix"} {
+  set FAKE [rsync_path $testprefix-fake]
+  set fd [open $FAKE w]
+  puts $fd "#![info nameofexecutable]"
+  puts $fd {fconfigure stdout -translation binary}
+  puts $fd {set m "trouble on the other side"}
+  puts $fd {puts -nonewline [binary format cIa* 0x43 [string length $m] $m]}
+  puts $fd {catch {flush stdout}}
+  puts $fd {exit 1}
+  close $fd
+  file attributes $FAKE -permissions 0755
+  rsync_make_origin $ODB 50
+  rsync_make_origin $RDB 10
+  do_test 9.1 {
+    lassign [rsync_run --ssh $FAKE host:$ODB $RDB] rc out
+    list $rc [string match "*trouble on the other side*" $out]
+  } {1 1}
+  do_test 9.2 {
+    lassign [rsync_run --ssh $FAKE $ODB host:$RDB] rc out
+    list $rc [string match "*Unknown message 0x43*" $out]
+  } {1 1}
+  do_test 9.3 {
+    list [rsync_check $RDB] [meta_n $RDB]
+  } {ok 10}
+}
+
 rsync_delete $ODB $RDB
 rsync_finish_test
