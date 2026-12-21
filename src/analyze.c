@@ -1597,7 +1597,7 @@ static int analysisLoader(void *pData, int argc, char **argv, char **NotUsed){
   const char *z;
 
   assert( argc==3 );
-  UNUSED_PARAMETER2(NotUsed, argc);
+  UNUSED_PARAMETER(NotUsed);
 
   if( NEVER(argc<3) || argv==0 || argv[0]==0 || argv[2]==0 ){
     return 0;
