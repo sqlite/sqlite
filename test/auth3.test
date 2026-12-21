@@ -131,4 +131,150 @@ ifcapable altertable {
   } {DoNotRead sqlite_autoindex_DoNotRead_1}
 }
 
+#--------------------------------------------------------------------------
+# Test that if the authorizer returns SQLITE_IGNORE for an SQLITE_READ
+# request, the column is replaced by NULL in a RETURNING clause, just as
+# it is in the result set of a SELECT.
+#
+# https://sqlite.org/bugs/forumpost/8078bf46f8
+#
+proc auth {code arg1 arg2 args} {
+  if {$code=="SQLITE_READ" && $arg1=="t4" && $arg2=="secret"} {
+    return SQLITE_IGNORE
+  }
+  return SQLITE_OK
+}
+db nullvalue NULL
+do_execsql_test auth3-4.0 {
+  CREATE TABLE t4(id INTEGER PRIMARY KEY, n, secret);
+  INSERT INTO t4 VALUES(1, 10, 'abc'), (2, 20, 'def');
+}
+do_execsql_test auth3-4.1 {
+  SELECT id, secret FROM t4 ORDER BY id;
+} {1 NULL 2 NULL}
+do_execsql_test auth3-4.2 {
+  UPDATE t4 SET n=n WHERE id=1 RETURNING id, secret;
+} {1 NULL}
+do_execsql_test auth3-4.3 {
+  INSERT INTO t4(id, n) VALUES(1, 11)
+    ON CONFLICT(id) DO UPDATE SET n=excluded.n RETURNING id, secret;
+} {1 NULL}
+do_execsql_test auth3-4.4 {
+  DELETE FROM t4 WHERE id=2 RETURNING id, secret;
+} {2 NULL}
+
+# As above, but with column "secret" used within expressions and subqueries,
+# and with other columns and literal NULL values that are not affected.
+#
+do_execsql_test auth3-4.5 {
+  CREATE TABLE u4(x);
+  INSERT INTO u4 VALUES(1), (2), (3);
+  INSERT INTO t4 VALUES(3, 30, 'ghi') RETURNING *;
+} {3 30 NULL}
+do_execsql_test auth3-4.6 {
+  UPDATE t4 SET n=n WHERE id=3
+    RETURNING secret||'', coalesce(secret, 'none'), t4.secret, NULL, n;
+} {NULL none NULL NULL 30}
+do_execsql_test auth3-4.7 {
+  UPDATE t4 SET n=n WHERE id=3 RETURNING 
+    (SELECT secret), 
+    (SELECT count(*) FROM u4 WHERE t4.secret IS NULL),
+    (SELECT y FROM (SELECT t4.secret AS y FROM u4)),
+    (SELECT max(t4.secret) FROM u4);
+} {NULL 3 NULL NULL}
+do_execsql_test auth3-4.8 {
+  INSERT INTO t4 VALUES(4, 1, 'jkl'), (5, 10, 'mno')
+    RETURNING (SELECT sum(t4.n) FROM u4), secret;
+} {3 NULL 30 NULL}
+
+# A NOT NULL column.
+#
+do_execsql_test auth3-4.9 {
+  CREATE TABLE t5(id INTEGER PRIMARY KEY, secret TEXT NOT NULL);
+  INSERT INTO t5 VALUES(1, 'abc');
+}
+proc auth {code arg1 arg2 arg3 arg4 args} {
+  if {$code=="SQLITE_READ" && $arg2==$::ignore && $arg4==""} {
+    return SQLITE_IGNORE
+  }
+  return SQLITE_OK
+}
+set ::ignore secret
+do_execsql_test auth3-4.10 {
+  UPDATE t5 SET id=id RETURNING
+    secret, secret IS NULL, secret IN ('abc', 'def'), 
+    secret IN (SELECT 'abc' UNION ALL SELECT x FROM u4);
+} {NULL 1 NULL NULL}
+
+# An INTEGER PRIMARY KEY column, by name and as the rowid.
+#
+set ::ignore id
+do_execsql_test auth3-4.11 {
+  UPDATE t5 SET secret=secret RETURNING id, rowid, id+1, secret;
+} {NULL NULL NULL abc}
+
+# The rowid of a table with no INTEGER PRIMARY KEY. In this case the column
+# name passed to the authorizer is "ROWID".
+#
+do_execsql_test auth3-4.11.0 {
+  CREATE TABLE t6(a, b);
+}
+set ::ignore ROWID
+do_execsql_test auth3-4.11.1 {
+  INSERT INTO t6 VALUES('one', 'two') RETURNING rowid, a, b;
+  UPDATE t6 SET a=a RETURNING _rowid_, oid+1, a, b, (SELECT t6.rowid);
+  DELETE FROM t6 RETURNING rowid IS NULL, a, b;
+} {NULL one two NULL NULL one two NULL 1 one two}
+set ::ignore a
+do_execsql_test auth3-4.11.2 {
+  INSERT INTO t6 VALUES('one', 'two') RETURNING rowid, a, b;
+} {1 NULL two}
+
+# The values seen by triggers are not changed. The authorizer allows triggers
+# to read column "secret".
+#
+set ::ignore secret
+do_execsql_test auth3-4.12 {
+  CREATE TABLE log(op, old, new);
+  CREATE TRIGGER t5ai AFTER INSERT ON t5 BEGIN
+    INSERT INTO log VALUES('insert', NULL, new.secret);
+  END;
+  CREATE TRIGGER t5au AFTER UPDATE ON t5 BEGIN
+    INSERT INTO log VALUES('update', old.secret, new.secret);
+  END;
+  CREATE TRIGGER t5ad AFTER DELETE ON t5 BEGIN
+    INSERT INTO log VALUES('delete', old.secret, NULL);
+  END;
+  INSERT INTO t5 VALUES(2, 'def') RETURNING id, secret;
+  UPDATE t5 SET secret='xyz' WHERE id=2 RETURNING id, secret;
+  DELETE FROM t5 WHERE id=2 RETURNING id, secret;
+} {2 NULL 2 NULL 2 NULL}
+do_execsql_test auth3-4.13 {
+  SELECT * FROM log;
+} {insert NULL def update def xyz delete xyz NULL}
+
+# A view with an INSTEAD OF trigger. Check that a literal NULL is not confused
+# with an ignored reference to the left-most column.
+#
+do_execsql_test auth3-4.14 {
+  CREATE VIEW v5 AS SELECT id, secret FROM t5;
+  CREATE TRIGGER v5ii INSTEAD OF INSERT ON v5 BEGIN
+    INSERT INTO log VALUES('view', new.id, new.secret);
+  END;
+  DELETE FROM log;
+  INSERT INTO v5 VALUES(7, 'pqr') RETURNING NULL, id, secret;
+  SELECT * FROM log;
+} {NULL 7 NULL view 7 pqr}
+
+# SQLITE_DENY is still an error.
+#
+proc auth {code arg1 arg2 args} {
+  if {$code=="SQLITE_READ" && $arg2=="secret"} { return SQLITE_DENY }
+  return SQLITE_OK
+}
+do_catchsql_test auth3-4.15 {
+  UPDATE t5 SET id=id RETURNING secret;
+} {1 {access to t5.secret is prohibited}}
+db nullvalue {}
+
 finish_test
