@@ -16,7 +16,7 @@
 # The tests are in four files, rsync2.test, rsync4.test, rsync5.test
 # and rsync6.test, so that testrunner.tcl can run them at the same
 # time.  The section numbers carry on from one file to the next.  This
-# file has sections 19 to 23.
+# file has sections 19 to 24.
 #
 # TESTRUNNER: rsync slow
 #
@@ -227,6 +227,28 @@ foreach {tn opts msg} {
     list [check_replica $RDB] [dbdo $RDB {SELECT n FROM meta}]
   } {ok 10}
 }
+
+#-------------------------------------------------------------------------
+# Another process already holds the origin, in WAL mode, with
+# locking_mode=EXCLUSIVE.  sqlite3_rsync cannot read it, and must say
+# that it is locked, not that it is not in WAL mode.  The replica is
+# left as it was.
+#
+rsync_make_origin $ODB 50
+rsync_make_origin $RDB 10
+sqlite3 xdb $ODB
+xdb eval {PRAGMA locking_mode=EXCLUSIVE; UPDATE meta SET ts=ts+1}
+foreach {tn opts} {1 {} 2 --wal-only 3 -c} {
+  do_test 24.$tn.1 {
+    lassign [rsync_run {*}$opts $ODB $RDB] rc out
+    list [expr {$rc!=0}] [string match "*database is locked*" $out] \
+         [string match "*not in WAL mode*" $out]
+  } {1 1 0}
+}
+xdb close
+do_test 24.4 {
+  list [check_replica $RDB] [dbdo $RDB {SELECT n FROM meta}]
+} {ok 10}
 
 rsync_delete $ODB $RDB
 rsync_finish_test

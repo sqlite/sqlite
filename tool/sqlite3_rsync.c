@@ -2268,13 +2268,21 @@ static void originSide(SQLiteRsync *p){
     hashRegister(p->db);
     runSql(p, "BEGIN");
     if( p->bWalOnly || p->bWatch ){
-      runSqlReturnText(p, buf, "PRAGMA journal_mode");
-      if( sqlite3_stricmp(buf,"wal")!=0 ){
+      /* If the query fails (for example "database is locked", when
+      ** another process holds the origin with locking_mode=EXCLUSIVE),
+      ** that error is the one to report, not a wrong journal mode. */
+      if( runSqlReturnText(p, buf, "PRAGMA journal_mode")==0
+       && sqlite3_stricmp(buf,"wal")!=0
+      ){
         reportError(p, "Origin database is not in WAL mode");
       }
     }
-    runSqlReturnUInt(p, &nPage, "PRAGMA page_count");
-    runSqlReturnUInt(p, &szPg, "PRAGMA page_size");
+    if( p->nErr==0 ){
+      runSqlReturnUInt(p, &nPage, "PRAGMA page_count");
+    }
+    if( p->nErr==0 ){
+      runSqlReturnUInt(p, &szPg, "PRAGMA page_size");
+    }
   
     if( p->nErr==0 ){
       /* Send the ORIGIN_BEGIN message */
