@@ -8857,7 +8857,7 @@ static int vec1ParseQueryParamCb(
         break;
   
       case 1: assert( sqlite3_stricmp("K", zOpt)==0 );
-        if( eType==SQLITE_INTEGER ){
+        if( eType==SQLITE_INTEGER && iVal!=VEC1_SMALLEST_INT64 ){
           pQuery->K = iVal;
         }else{
           pQuery->K = -1;
@@ -9018,20 +9018,6 @@ static void vec1ValueToFilter(
   }
 }
 
-/*
-** Return true if value pVal contains an integer - either an SQL integer,
-** text that looks like an integer, or a double that can be converted
-** to an integer without loss of data.
-*/
-static int vecIsIntegerValue(sqlite3_value *pVal){
-  if( sqlite3_value_numeric_type(pVal)==SQLITE_INTEGER ) return 1;
-  if( sqlite3_value_numeric_type(pVal)==SQLITE_FLOAT ){
-    double fVal = sqlite3_value_double(pVal);
-    if( fVal==(double)((i64)fVal) ) return 1;
-  }
-  return 0;
-}
-
 static int vec1SetupKANNQuery(
   Vec1Tab *pTab,
   const char *idxStr,             /* idxStr passed to xFilter */
@@ -9116,8 +9102,22 @@ static int vec1SetupKANNQuery(
   ** the first character of idxStr is 'P' - parameters. */
   if( rc==SQLITE_OK && idxStr[0]==VEC1_OP_PARAMS ){
     sqlite3_value *pVal = argv[iArg++];
-    if( vecIsIntegerValue(pVal) ){
+    int eNumType = sqlite3_value_numeric_type(pVal);
+    if( eNumType==SQLITE_INTEGER ){
+      /* An integer. Accept the value as is, except clamp negative values to
+      ** -1. This is in case the user sets K to VEC1_SMALLEST_INT64 (the
+      ** no-value-specified sentinel). */
       p->K = sqlite3_value_int64(pVal);
+      if( p->K<0 ) p->K = -1;
+    }else if( eNumType==SQLITE_FLOAT ){
+      /* A real value. If it looks like an integer in the allowable range,
+      ** use it. Otherwise, set K to -1 to provoke an error later on.  */
+      double val = sqlite3_value_double(pVal);
+      if( val>0.0 && val<=VEC1_MAX_K && val==(double)((i64)val) ){
+        p->K = sqlite3_value_int64(pVal);
+      }else{
+        p->K = -1;
+      }
     }else if( sqlite3_value_type(pVal)==SQLITE_TEXT ){
       assert( pTab->base.zErrMsg==0 );
       rc = vec1ParseJsonConfig(pTab->db, 

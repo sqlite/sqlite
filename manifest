@@ -1,5 +1,5 @@
-C Fix\sa\swarning\smessage\sin\stest/complete_sql.sql\scaused\sby\sremoval\sof\sthe\s'test'\s.mode\sfrom\sthe\sCLI.
-D 2026-12-21T13:38:40.107
+C Avoid\sedge\scases\sin\svec1\ssurrounding\snegative\sK\svalues.\sReport\s[bugs:/info/2026-12-20T15:02:39Z\s|\s2026-12-20T15:02:39Z].
+D 2026-12-21T13:45:12.682
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -629,7 +629,7 @@ F ext/vec1/test/vec1intck.test 45fd8d3619b8116d2dfc0fbc8ae76c044de176f96a316e16e
 F ext/vec1/test/vec1intck2.test a25d41c108b1c63a20a90125543f5ecb3eb696e6c3716a3c2c6325cd8e18b026
 F ext/vec1/test/vec1ivf.test 32ece2817587ce8a38e2b9798c7bd0c1e991bc65cf59c03bd91a655ff7a81e06
 F ext/vec1/test/vec1join.test 7f13b951303ed6aebf18bc70b70673ab6dbd7ac3ca99a22a47c7cdb369245218
-F ext/vec1/test/vec1limit.test 175972f00c4230896c5e09e0944c8b74ae1b39f08683a8e0538b25ced2c2b1de
+F ext/vec1/test/vec1limit.test d8e294bc8ba396d8f8776f246866e4368e280a3943013f2772c5f3872b3fa793
 F ext/vec1/test/vec1meta.test 5a3ae0338a6168bab4a381817b13425028b6ab04dff270065077be471d77a5fc
 F ext/vec1/test/vec1meta2.test 4997a26728d24aaf8219b3c168209df00f8174eec521415ff94dfdd2d7db5da0
 F ext/vec1/test/vec1meta3.test 91907adb451e17b777f526dd39c8cdfd2c5928a47b3a864eb2df6b812a8ce461
@@ -654,7 +654,7 @@ F ext/vec1/tool/vec1_algo_test.c 2777488a8b9ab9545732562c93988aa2424d7afd8b4895d
 F ext/vec1/tool/vec1bench.tcl a117caee3cb99712f0477fe2fa85c94c260866951d3a9d667b62631b480c2d2d
 F ext/vec1/tool/vec1bench_addcols.tcl 8c509253d07b179928f2ee32e3591a2c70d13c914217e1328c01afa148717051
 F ext/vec1/tool/vec1bench_vibe2db.py 84ddb0236bc3d02a0393abce41986a1b7dad7f0d83884576f8318c2883e3aed3
-F ext/vec1/vec1.c d1e7b960d9d7754bb301ead08faeb83c82865a7921a0ebb95c6d4dc90a9cfbff
+F ext/vec1/vec1.c 8e459e9479d76edba1339d39de8a4386c8f036f8c251ce24f66d37db76fc897e
 F ext/wasm/GNUmakefile 8fd7dd6c7bc25262bc5fc097fbc0761211e34a493bc8eaa02441c810c3360cac
 F ext/wasm/README-dist.txt f01081a850ce38a56706af6b481e3a7878e24e42b314cfcd4b129f0f8427066a
 F ext/wasm/README.md e95907a30c1750b3c56962a92d387c31840181046f17fc96c56cea6fa6692852
@@ -2366,8 +2366,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P d74920a79bf0dcd36a348996737d518b77c56fc4732d7a8761a368c058945682
-R e7b70fd2d7c307a394d5ebe197e3f6ab
-U stephan
-Z 97a87a09e1a1ae840072906ffde2ed0a
+P 9237ae65ff30b2b77c21eb6c96883aa5da562f9fb85c6aa81879cf816de3b36c
+R de2773b143904ef832fad4ba0545bfca
+U dan
+Z 9d62354a8079943e1dfc286816e3923d
 # Remove this line to create a well-formed Fossil manifest.
