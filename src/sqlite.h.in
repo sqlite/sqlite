@@ -8902,7 +8902,8 @@ int sqlite3_test_control(int op, ...);
 #define SQLITE_TESTCTRL_ATOF                    34
 #define SQLITE_TESTCTRL_EXPIRE_STMTS            35
 #define SQLITE_TESTCTRL_FP_DIGITS               36
-#define SQLITE_TESTCTRL_LAST                    36  /* Largest TESTCTRL */
+#define SQLITE_TESTCTRL_MXHASH                  37
+#define SQLITE_TESTCTRL_LAST                    37  /* Largest TESTCTRL */
 
 /*
 ** CAPI3REF: SQL Keyword Checking

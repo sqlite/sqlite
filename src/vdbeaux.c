@@ -973,7 +973,7 @@ static void resolveP2Values(Vdbe *p, int *pMaxVtabArgs){
             assert( aLabel!=0 );  /* True because of tag-20230419-1 */
 #if defined(SQLITE_EXTRA_BOUNDS_CHECKING)
             /* This is not possible.  See the assert() a few lines back.  But
-            ** theorem provers are often unable or unwill to prove it. */
+            ** static analyzers are often unable or unwilling to prove it. */
             if( ADDR(pOp->p2) >= pParse->nLabelAlloc ){
               pOp->p2 = -1;
               break;

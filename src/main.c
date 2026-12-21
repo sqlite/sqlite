@@ -4369,6 +4369,25 @@ int sqlite3_test_control(int op, ...){
     }
 #endif
 
+    /*  sqlite3_test_control(SQLITE_TESTCTRL_MXHASH, unsigned int n);
+    **
+    ** Set the maximum number of entries that can be added to a symbol
+    ** hash table.  The default is 0xffffffff which is believed to be
+    ** unreachable due to other limitations.  (Reaching that value would
+    ** require, for example, over four billion CREATE TABLE statements
+    ** in the schema.)  Even though the limit is unreachable, the code
+    ** contains checks for reaching the limit, as having those checks in
+    ** place helps static analyzers prove the code correct.  This file-
+    ** control exists to reduce the limit to something small so that it
+    ** can be tested.
+    */
+#ifndef SQLITE_OMIT_WSD
+    case SQLITE_TESTCTRL_MXHASH: {
+      sqlite3Config.mxHash = va_arg(ap, unsigned int);
+      break;
+    }
+#endif
+
     /*  sqlite3_test_control(SQLITE_TESTCTRL_FK_NO_ACTION, sqlite3 *db, int b);
     **
     ** If b is true, then activate the SQLITE_FkNoAction setting.  If b is

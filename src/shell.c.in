@@ -13589,6 +13589,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
     {"internal_functions", SQLITE_TESTCTRL_INTERNAL_FUNCTIONS,0,""          },
     {"json_selfcheck",     SQLITE_TESTCTRL_JSON_SELFCHECK ,0,"BOOLEAN"      },
     {"localtime_fault",    SQLITE_TESTCTRL_LOCALTIME_FAULT,0,"BOOLEAN"      },
+    {"mxhash",             SQLITE_TESTCTRL_MXHASH,1,"MAX"                   },
     {"never_corrupt",      SQLITE_TESTCTRL_NEVER_CORRUPT,1, "BOOLEAN"       },
     {"optimizations",      SQLITE_TESTCTRL_OPTIMIZATIONS,0,"DISABLE-MASK ..."},
 #ifdef YYCOVERAGE
@@ -13762,7 +13763,8 @@ static int do_meta_command(const char *zLine, ShellState *p){
           }
           break;
 
-        /* sqlite3_test_control(int, uint) */
+        /* sqlite3_test_control(uint) */
+        case SQLITE_TESTCTRL_MXHASH:
         case SQLITE_TESTCTRL_PENDING_BYTE:
           if( nArg==3 ){
             unsigned int opt = (unsigned int)integerValue(azArg[2]);

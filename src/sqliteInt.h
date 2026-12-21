@@ -464,7 +464,7 @@
 
 /* If SQLITE_EXTRA_BOUNDS_CHECKING is defined, additional bounds checks
 ** are inserted that help automated theorem provers prove that the code
-** is correct.  The code for these extra bounds checks cannot 100% MC/DC
+** is correct.  The code for these extra bounds checks be cannot 100% MC/DC
 ** tested, since as far as anybody knows, the bounds are never violated.
 ** The extra code exists purely to assist theorem provers.
 **
@@ -4506,6 +4506,7 @@ struct Sqlite3Config {
   int iOnceResetThreshold;          /* When to reset OP_Once counters */
   u32 szSorterRef;                  /* Min size in bytes to use sorter-refs */
   unsigned int iPrngSeed;           /* Alternative fixed seed for the PRNG */
+  unsigned int mxHash;              /* Maximum number of hash table entries */
   /* vvvv--- must be last ---vvv */
 #if 0
   sqlite3_int64 aTune[SQLITE_NTUNE]; /* Tuning parameters */
