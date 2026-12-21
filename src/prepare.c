@@ -869,7 +869,10 @@ static int sqlite3Prepare(
     assert( 0==(*ppStmt) );
     rc = sParse.rc;
     if( sParse.zErrMsg ){
-      sqlite3ErrorWithMsg(db, rc, "%s", sParse.zErrMsg);
+      char *zE = sParse.zErrMsg;
+      sParse.zErrMsg = 0;
+      sqlite3ErrorWithMsg(db, rc, "%s", zE);
+      sqlite3DbFree(db, zE);
       sqlite3DbFree(db, sParse.zErrMsg);
     }else{
       sqlite3Error(db, rc);
