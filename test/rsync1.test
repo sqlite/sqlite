@@ -303,5 +303,46 @@ do_test 9.1 {
        [regexp {cannot open origin.*\nDatabases were not synced} $err]
 } {1 {} 1}
 
+#-------------------------------------------------------------------------
+# If the first ssh attempt gets no answer at all, sqlite3_rsync tries
+# again with a PATH= setting.  The first attempt's stderr is discarded
+# unless -vv is given, so sqlite3_rsync says which attempt any error
+# shown came from, and with -vv labels each attempt.  If the other side
+# answers, even with an error, there is no second attempt.  The stand-in
+# for ssh is a Tcl script, so this is Unix only.
+#
+if {$tcl_platform(platform)=="unix"} {
+  set SSH [rsync_path rsync1-ssh]
+  make_ssh $SSH {}
+  set BAD /nonexistent/sqlite3_rsync
+  do_test 10.1 {
+    lassign [rsync_run --ssh $SSH --exe $BAD host:$ODB $RDB] rc out
+    list $rc [string match "*first ssh attempt got no answer*" $out]
+  } {1 1}
+  do_test 10.2 {
+    lassign [rsync_run --ssh $SSH --exe $BAD $ODB host:$RDB] rc out
+    list $rc [string match "*first ssh attempt got no answer*" $out]
+  } {1 1}
+  do_test 10.3 {
+    # With -vv, each attempt's command comes before its errors
+    lassign [rsync_run -vv --ssh $SSH --exe $BAD host:$ODB $RDB] rc out
+    set a1 [string first "ssh attempt 1: " $out]
+    set a2 [string first "ssh attempt 2: " $out]
+    set re "ssh attempt 1: \[^\n\]*\n\[^\n\]*$BAD\[^\n\]*\nssh attempt 2: "
+    list $rc [expr {$a1>=0 && $a2>$a1}] \
+         [string match "*first ssh attempt got no answer*" $out] \
+         [regexp $re $out]
+  } {1 1 0 1}
+  do_test 10.4 {
+    # The remote origin side answers with an error: one attempt only
+    set none [rsync_path rsync1-none.db]
+    lassign [rsync_run -vv --ssh $SSH --exe $RSYNC host:$none $RDB] rc out
+    # -vv shows the command line of each attempt, each with --origin
+    list $rc [string match "*ssh attempt 1: *" $out] \
+         [regexp -all -- {--origin} $out] \
+         [regexp -all {cannot open origin} $out]
+  } {1 1 1 1}
+}
+
 rsync_delete $ODB $RDB
 rsync_finish_test

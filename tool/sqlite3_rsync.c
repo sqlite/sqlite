@@ -3222,6 +3222,7 @@ int main(int argc, char const * const *argv){
   int bCompress = 0;
   const char *zExe = "sqlite3_rsync";
   char *zCmd = 0;
+  int nSshTry = 0;     /* Number of ssh attempts made */
   sqlite3_int64 tmStart;
   sqlite3_int64 tmEnd;
   sqlite3_int64 tmElapse;
@@ -3609,7 +3610,12 @@ int main(int argc, char const * const *argv){
         if( iRetry>=1 ) exit(0);
         continue;
       }
-      if( ctx.eVerbose>=2 ) printf("%s\n", zCmd);
+      if( ctx.eVerbose>=2 ){
+        /* Flushed, so that it comes before this attempt's errors */
+        printf("ssh attempt %d: %s\n", iRetry+1, zCmd);
+        fflush(stdout);
+      }
+      nSshTry = iRetry+1;
       if( popen2(zCmd, &ctx.pIn, &ctx.pOut, &childPid, 0) ){
         if( iRetry>=1 ){
           fprintf(stderr, "Could not start auxiliary process: %s\n", zCmd);
@@ -3621,7 +3627,9 @@ int main(int argc, char const * const *argv){
         continue;
       }
       replicaSide(&ctx);
-      if( ctx.nHashSent==0 && iRetry==0 ){
+      /* Try again with PATH= only if nothing at all came back.  If the
+      ** other side answered, even with an error, it was found. */
+      if( ctx.nHashSent==0 && ctx.nIn==0 && iRetry==0 ){
         pclose2(ctx.pIn, ctx.pOut, childPid);
         continue;
       }
@@ -3692,7 +3700,11 @@ int main(int argc, char const * const *argv){
         if( iRetry>=1 ) exit(0);
         continue;
       }
-      if( ctx.eVerbose>=2 ) printf("%s\n", zCmd);
+      if( ctx.eVerbose>=2 ){
+        printf("ssh attempt %d: %s\n", iRetry+1, zCmd);
+        fflush(stdout);
+      }
+      nSshTry = iRetry+1;
       if( ctx.bWatch ) watchIgnoreCtrlC(1);
       if( popen2(zCmd, &ctx.pIn, &ctx.pOut, &childPid, 0) ){
         if( iRetry>=1 ){
@@ -3705,7 +3717,7 @@ int main(int argc, char const * const *argv){
       }
       if( ctx.bWatch ) watchIgnoreCtrlC(0);
       originSide(&ctx);
-      if( ctx.nHashSent==0 && iRetry==0 ){
+      if( ctx.nHashSent==0 && ctx.nIn==0 && iRetry==0 ){
         pclose2(ctx.pIn, ctx.pOut, childPid);
         continue;
       }
@@ -3763,6 +3775,12 @@ int main(int argc, char const * const *argv){
   if( ctx.pLog ) fclose(ctx.pLog);
   tmEnd = currentTime();
   tmElapse = tmEnd - tmStart;  /* Elapse time in milliseconds */
+  if( ctx.nErr && nSshTry>=2 && ctx.nHashSent==0 && ctx.eVerbose<2 ){
+    /* The first attempt's stderr went to /dev/null */
+    fprintf(stderr, "the first ssh attempt got no answer, so it was tried"
+                    " again with PATH set; any errors above are from the"
+                    " second attempt (-vv shows both)\n");
+  }
   /* The verdict goes to stderr, with the errors that led to it */
   if( ctx.nErr && ctx.bWatch && ctx.bSynced ){
     /* Each transaction since the first copy was applied whole */
