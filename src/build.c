@@ -690,6 +690,7 @@ void sqlite3ResetAllSchemasOfConnection(sqlite3 *db){
         sqlite3SchemaClear(pDb->pSchema);
       }else{
         DbSetProperty(db, i, DB_ResetWanted);
+        db->bPendingSchemaReset = 1;
       }
     }
   }

@@ -1,5 +1,5 @@
-C A\ssqlite3_rsync\swithout\s--continuous\snow\shas\sthe\ssame\stime\slimits\sduring\sthe\scopy\sas\s--continuous,\swhen\sboth\ssides\suse\sprotocol\s3.\n
-D 2026-12-22T07:38:37.409
+C When\ssqlite3ResetAllSchemasOfConnection()\shas\sto\sdefer\sa\sschema\sreset\nbecause\sa\svirtual\stable\sconstructor\sholds\sthe\sschema\slock,\salso\sset\nbPendingSchemaReset\sso\sthat\sthe\sreset\sis\sretried\slater.\sOtherwise\sa\sschema\nleft\shalf-built\sby\san\sOOM\sinside\sxCreate\scould\sremain\sin\suse.
+D 2026-12-22T12:21:27.708
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -779,7 +779,7 @@ F src/btmutex.c 8a6878fcbb95b37021e4ec20d72efeb197d1b114915af73239f1b1f638b3b844
 F src/btree.c 702d15d1fefe5cb0456482dd54b29d42a4a53b0cb908c3be2e921d496b9eaa87
 F src/btree.h 2ee0ddfdf4f8530ad1d46afffd7da21a0e243bfab10973011ac6f6b7fb4109a1
 F src/btreeInt.h df956bca48cd49d2a38886bc3b02045c039e8a16353f86fccd116c6487f79d82
-F src/build.c 3662b0d2170f2220569c0a750b5ae9185dcdc3ea687d719f47a61476a2de7bdf
+F src/build.c 0cc9be29957a0301702931ae57637d4393325521f8924949d339a1c4cffa6372
 F src/callback.c 3605bbf02bd7ed46c79cd48346db4a32fc51d67624400539c0532f4eead804ad
 F src/carray.c 7e922b672ea82f83822baad092a0d4fd9b0074d1be2fa7d15cceeb8792212b2c
 F src/complete.c 9649b151d4117bc378e712fe19e68989edc62727bb5ef5265229d1fc391598a1
@@ -1737,7 +1737,7 @@ F test/schema3.test 8ed4ae66e082cdd8b1b1f22d8549e1e7a0db4527a8e6ee8b6193053ee1e5
 F test/schema4.test 3b26c9fa916abb6dadf894137adcf41b7796f7b9
 F test/schema5.test 29699b4421f183c8f0e88bd28ce7d75d13ea653e
 F test/schema6.test e4bd1f23d368695eb9e7b51ef6e02ca0642ea2ab4a52579959826b5e7dce1f9b
-F test/schemafault.test 1936bceca55ac82c5efbcc9fc91a1933e45c8d1e1d106b9a7e56c972a5a2a51e
+F test/schemafault.test 6f8c4b07daa661d0d811e5d1248c1bd4e6acfff3908ff2982b13c3dd7d7c94f6
 F test/schemareset.test 08f8a692397bed3bf24abe698e2295729331e58640cb97442db34d100d939cad
 F test/securedel.test 2f70b2449186a1921bd01ec9da407fbfa98c3a7a5521854c300c194b2ff09384
 F test/securedel2.test 0c1ca19265448788bab8c1180f8a61e96d513ced292878df73b099140ad46776
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 793bd26413c9fb321186b72bf607501f89e79b299456d05b3653492a9ea74da8
-R a23b5344a7614e3cacc5a6ac910e02d2
-U stevel
-Z 348a7db59f17aba67844af5a8087a23b
+P d6ea14068f7c8d1e232e119548c5a42c529f6bd2eca54263e087ec3394430026
+R 377065c15bb1bdfaacf875e578f506ff
+U drh
+Z adddc927525f82412f76e3103544f0ca
 # Remove this line to create a well-formed Fossil manifest.
