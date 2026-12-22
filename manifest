@@ -1,5 +1,5 @@
-C FTS5\shardening\sfor\sstatements\sderived\sfrom\sthe\sschema:\sRequire\sthe\srank\s\nfunction\sto\sbe\san\sauxiliary\sfunction\sfor\s"ORDER\sBY\srank"\squeries,\sas\sis\s\nalready\srequired\swhen\sreading\sthe\srank\scolumn.\sHave\sfts5vocab\scheck\sthat\sthe\nschema\sis\sallowed\sto\suse\sthe\stable\sit\sreads\sbefore\squerying\sit.\sItems\s1\sand\n3\sof\s[bugs:/info/2026-12-22T15:14:50Z|bug\s2026-12-22T15:14:50Z].
-D 2026-12-22T16:24:45.989
+C R-Tree\shardening\sfor\scorrupt\sschemas:\sDo\snot\sallow\sthe\sshadow\stables\sof\san\nrtree\sor\sgeopoly\stable\sto\sbe\svirtual\stables\sin\sany\sstatement,\sincluding\sthe\s\nnode-size\squery\srun\sby\sxConnect\sand\sthe\squeries\srun\sby\srtreecheck().\sRead\s\nsqlite_stat1\sunder\sthe\ssame\srules\sas\sthe\sschema,\sso\sthat\sit\scannot\sbe\sa\s\nvirtual\stable\sthe\sschema\sis\snot\sallowed\sto\suse.\sItem\s2\sof\s\n[bugs:/info/2026-12-22T15:14:50Z|bug\s2026-12-22T15:14:50Z].
+D 2026-12-22T16:59:28.978
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -504,8 +504,8 @@ F ext/recover/sqlite3recover.c a839c1dbf9a4b16b597ce221e1e7a7d95e7ac971c588e48ea
 F ext/recover/sqlite3recover.h 0f6d76b7fccd6cf05429e90007cb0d05bde488df1344b1e0ac65aa55fc1d8fc1
 F ext/recover/test_recover.c 1cadc7c0561646624527755877b24f97af439af28375754b1f5c6e054beb0ec6
 F ext/rtree/README 734aa36238bcd2dee91db5dba107d5fcbdb02396612811377a8ad50f1272b1c1
-F ext/rtree/geopoly.c 0bac00bd2e8bc5431a1414650d4912f6b977781f60f5e204aec2d9c795607d28
-F ext/rtree/rtree.c 1aae34fca6e23765e95110fbc05fac1e889f07ea6310132c7f9010845747e39f
+F ext/rtree/geopoly.c 335bbbb1ee31522bb8c41baa320445d87fb2cb232a6b111787354c7a799efe5b
+F ext/rtree/rtree.c 83480fdb1b60fd256e3c7e33f5a0c930ef5de92f8afad7f08d3b5de21a44b30b
 F ext/rtree/rtree.h 4a690463901cb5e6127cf05eb8e642f127012fd5003830dbc974eca5802d9412
 F ext/rtree/rtree1.test b127b954b8eb68ad40df3264bb69a4543af621bd55ff08075db0005aaca82af3
 F ext/rtree/rtree2.test 9d9deddbb16fd0c30c36e6b4fdc3ee3132d765567f0f9432ee71e1303d32603d
@@ -530,7 +530,7 @@ F ext/rtree/rtree_perf.tcl 6c18c1f23cd48e0f948930c98dfdd37dfccb5195
 F ext/rtree/rtree_util.tcl 202ca70df1f0645ef9d5a2170e62d378a28098d9407f0569e85c9c1cf1bd020a
 F ext/rtree/rtreecheck.test 84eedb43b25b3edf591125266d0bb1cebdfcdcc9c4a56b27d85bcb63c7dd7558
 F ext/rtree/rtreecirc.test aec664eb21ae943aeb344191407afff5d392d3ae9d12b9a112ced0d9c5de298e
-F ext/rtree/rtreeconnect.test 225ad3fcb483d36cbee423a25052a6bbae762c9576ae9268332360c68c170d3d
+F ext/rtree/rtreeconnect.test 804392ae26f1092b03b1dafdf4a01d67e3a0e5fdb05234dcd64a1147dad8e92b
 F ext/rtree/rtreedoc.test fd584488a374f840380ad585f928bcfc37ada07b948db10cf1b4c9346fe1d6b7
 F ext/rtree/rtreedoc2.test 0102b4e60f1baf0039bef7c1c4b39f1d3d77a68a5741513a0c190db28b884835
 F ext/rtree/rtreedoc3.test 555a878c4d79c4e37fa439a1c3b02ee65d3ebaf75d9e8d96a9c55d66db3efbf8
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 0bafd5586492fcf3d78b35823f28cdf45ce887d3eac2b0112920143cc0a3acef
-R b6fee4f56bfe14c4fdff9c8bed895c16
+P 5ee1c78d5b98ae1f08625217fc3bf380fdedb367b73324b508a569f2f6594cb2
+R a4737b921bc2b2abcf6d4f5b14e8126a
 U drh
-Z fa393870c16024b8b95cfa09b2cddfc5
+Z 051f5abe08b16e89aa6b6841f3feda64
 # Remove this line to create a well-formed Fossil manifest.

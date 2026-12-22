@@ -1827,8 +1827,8 @@ static int rtreeColumn(sqlite3_vtab_cursor *cur, sqlite3_context *ctx, int i){
   }else{
     if( !pCsr->bAuxValid ){
       if( pCsr->pReadAux==0 ){
-        rc = sqlite3_prepare_v3(pRtree->db, pRtree->zReadAuxSql, -1, 0,
-                                &pCsr->pReadAux, 0);
+        rc = sqlite3_prepare_v3(pRtree->db, pRtree->zReadAuxSql, -1,
+                                SQLITE_PREPARE_NO_VTAB, &pCsr->pReadAux, 0);
         if( rc ) return rc;
       }
       sqlite3_bind_int64(pCsr->pReadAux, 1, 
@@ -3437,7 +3437,9 @@ static int rtreeQueryStat1(sqlite3 *db, Rtree *pRtree){
   if( zSql==0 ){
     rc = SQLITE_NOMEM;
   }else{
-    rc = sqlite3_prepare_v2(db, zSql, -1, &p, 0);
+    /* The schema might make sqlite_stat1 a view or virtual table, so
+    ** prepare the statement as if it came from the schema */
+    rc = sqlite3_prepare_v3(db, zSql, -1, SQLITE_PREPARE_FROM_DDL, &p, 0);
     if( rc==SQLITE_OK ){
       if( sqlite3_step(p)==SQLITE_ROW ) nRow = sqlite3_column_int64(p, 0);
       rc = sqlite3_finalize(p);
@@ -3632,7 +3634,8 @@ static int getIntFromStmt(sqlite3 *db, const char *zSql, int *piVal){
   int rc = SQLITE_NOMEM;
   if( zSql ){
     sqlite3_stmt *pStmt = 0;
-    rc = sqlite3_prepare_v2(db, zSql, -1, &pStmt, 0);
+    /* The shadow tables must not be virtual tables */
+    rc = sqlite3_prepare_v3(db, zSql, -1, SQLITE_PREPARE_NO_VTAB, &pStmt, 0);
     if( rc==SQLITE_OK ){
       if( SQLITE_ROW==sqlite3_step(pStmt) ){
         *piVal = sqlite3_column_int(pStmt, 0);
@@ -3963,9 +3966,14 @@ static void rtreeCheckReset(RtreeCheck *pCheck, sqlite3_stmt *pStmt){
 **
 ** If successful, a pointer to the new SQL statement is returned. Otherwise,
 ** NULL is returned and an error code left in RtreeCheck.rc.
+**
+** The statement may read virtual tables only if bVtab is true.  Only the
+** statement that reads the rtree table itself sets bVtab.  The shadow
+** tables are never virtual tables.
 */
 static sqlite3_stmt *rtreeCheckPrepare(
   RtreeCheck *pCheck,             /* RtreeCheck object */
+  int bVtab,                      /* True to allow virtual tables */
   const char *zFmt, ...           /* Format string and trailing args */
 ){
   va_list ap;
@@ -3979,7 +3987,9 @@ static sqlite3_stmt *rtreeCheckPrepare(
     if( z==0 ){
       pCheck->rc = SQLITE_NOMEM;
     }else{
-      pCheck->rc = sqlite3_prepare_v2(pCheck->db, z, -1, &pRet, 0);
+      pCheck->rc = sqlite3_prepare_v3(pCheck->db, z, -1,
+          bVtab ? 0 : SQLITE_PREPARE_NO_VTAB, &pRet, 0
+      );
     }
   }
 
@@ -4031,7 +4041,7 @@ static u8 *rtreeCheckGetNode(RtreeCheck *pCheck, i64 iNode, int *pnNode){
   u8 *pRet = 0;                   /* Return value */
 
   if( pCheck->rc==SQLITE_OK && pCheck->pGetNode==0 ){
-    pCheck->pGetNode = rtreeCheckPrepare(pCheck,
+    pCheck->pGetNode = rtreeCheckPrepare(pCheck, 0,
         "SELECT data FROM %Q.'%q_node' WHERE nodeno=?", 
         pCheck->zDb, pCheck->zTab
     );
@@ -4086,7 +4096,7 @@ static void rtreeCheckMapping(
 
   assert( bLeaf==0 || bLeaf==1 );
   if( pCheck->aCheckMapping[bLeaf]==0 ){
-    pCheck->aCheckMapping[bLeaf] = rtreeCheckPrepare(pCheck,
+    pCheck->aCheckMapping[bLeaf] = rtreeCheckPrepare(pCheck, 0,
         azSql[bLeaf], pCheck->zDb, pCheck->zTab
     );
   }
@@ -4235,7 +4245,7 @@ static void rtreeCheckNode(
 static void rtreeCheckCount(RtreeCheck *pCheck, const char *zTbl, i64 nExpect){
   if( pCheck->rc==SQLITE_OK ){
     sqlite3_stmt *pCount;
-    pCount = rtreeCheckPrepare(pCheck, "SELECT count(*) FROM %Q.'%q%s'",
+    pCount = rtreeCheckPrepare(pCheck, 0, "SELECT count(*) FROM %Q.'%q%s'",
         pCheck->zDb, pCheck->zTab, zTbl
     );
     if( pCount ){
@@ -4273,7 +4283,8 @@ static int rtreeCheckTable(
   check.zTab = zTab;
 
   /* Find the number of auxiliary columns */
-  pStmt = rtreeCheckPrepare(&check, "SELECT * FROM %Q.'%q_rowid'", zDb, zTab);
+  pStmt = rtreeCheckPrepare(&check, 0, "SELECT * FROM %Q.'%q_rowid'",
+                            zDb, zTab);
   if( pStmt ){
     nAux = sqlite3_column_count(pStmt) - 2;
     sqlite3_finalize(pStmt);
@@ -4283,7 +4294,7 @@ static int rtreeCheckTable(
   }
 
   /* Find number of dimensions in the rtree table. */
-  pStmt = rtreeCheckPrepare(&check, "SELECT * FROM %Q.%Q", zDb, zTab);
+  pStmt = rtreeCheckPrepare(&check, 1, "SELECT * FROM %Q.%Q", zDb, zTab);
   if( pStmt ){
     int rc;
     check.nDim = (sqlite3_column_count(pStmt) - 1 - nAux) / 2;

@@ -1573,8 +1573,8 @@ static int geopolyColumn(sqlite3_vtab_cursor *cur, sqlite3_context *ctx, int i){
   if( i<=pRtree->nAux ){
     if( !pCsr->bAuxValid ){
       if( pCsr->pReadAux==0 ){
-        rc = sqlite3_prepare_v3(pRtree->db, pRtree->zReadAuxSql, -1, 0,
-                                &pCsr->pReadAux, 0);
+        rc = sqlite3_prepare_v3(pRtree->db, pRtree->zReadAuxSql, -1,
+                                SQLITE_PREPARE_NO_VTAB, &pCsr->pReadAux, 0);
         if( rc ) return rc;
       }
       sqlite3_bind_int64(pCsr->pReadAux, 1, 
@@ -1655,8 +1655,8 @@ static int geopolyUpdate(
       ** is needed for the bounding box of the new r-tree entry and for the
       ** %_rowid record of the new rowid. */
       sqlite3_stmt *pRead = 0;
-      rc = sqlite3_prepare_v3(pRtree->db, pRtree->zReadAuxSql, -1, 0,
-                              &pRead, 0);
+      rc = sqlite3_prepare_v3(pRtree->db, pRtree->zReadAuxSql, -1,
+                              SQLITE_PREPARE_NO_VTAB, &pRead, 0);
       if( rc==SQLITE_OK ){
         int rc2;
         sqlite3_bind_int64(pRead, 1, oldRowid);
