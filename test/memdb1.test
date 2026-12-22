@@ -482,7 +482,7 @@ do_execsql_test 1460 {
 # using xFetch(), as there is no padding after it to absorb the small
 # overreads which a corrupt page can cause.
 #
-ifcapable mmap {
+ifcapable mmap&&!oversize_cell_check {
   reset_db
   do_execsql_test 1500 {
     PRAGMA page_size = 1024;

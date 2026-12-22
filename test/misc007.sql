@@ -585,6 +585,7 @@ INSERT INTO t1(t1) VALUES('merge=1,2');
 .if capable('sqlite_dbpage') AND capable('generate_series')
 .mode --reset list
 .open --new misc007-14.db
+PRAGMA page_size = 4096;
 .dbconfig defensive off
 CREATE TABLE t(a);
 CREATE INDEX ti ON t(a);

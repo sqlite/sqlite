@@ -546,6 +546,7 @@ Parse error near line 3: no such table: fsdir}}
 # Safe mode must block unsafe functions even if they are invoked from a
 # CHECK constraint that the authorizer never sees.
 #
+ifcapable altertable {
 do_test shell2-4.1 {
   catchcmd "-safe :memory:" {CREATE TEMP TABLE t(a);
 ALTER TABLE t ADD COLUMN b CHECK(edit('x','true') NOT NULL);
@@ -565,6 +566,7 @@ do_test shell2-4.3 {
   catchcmd "-safe :memory:" {.dbconfig fts3_tokenizer on
 SELECT 1;}
 } {1 {line 1: cannot enable fts3_tokenizer in safe mode}}
+}
 
 # The fts3_tokenizer() function accepts a pointer from a bound parameter even
 # if it is disabled, so safe mode must remove it.

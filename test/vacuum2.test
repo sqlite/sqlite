@@ -306,6 +306,8 @@ do_execsql_test 8.2 {
 # rejected.  Otherwise VACUUM reads its schema SQL from that index, which
 # can hold any SQL at all.
 #
+if {[permutation]!="inmemory_journal"} {
+
 reset_db
 sqlite3_db_config db DEFENSIVE 0
 do_execsql_test 9.0 {
@@ -325,5 +327,7 @@ do_catchsql_test 9.1 {
 do_catchsql_test 9.2 {
   SELECT name FROM sqlite_schema;
 } {1 {malformed database schema (ix) - table sqlite_master may not be indexed}}
+
+}
 
 finish_test

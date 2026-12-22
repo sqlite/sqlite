@@ -108,6 +108,7 @@ INSERT INTO t(a, b) VALUES(-1, 'x');
 # returns content from an unrelated table, because the register holding the
 # argument is overwritten while building an automatic index.
 #
+.if capable('vtab && json')
 .open :memory:
 .testcase 200
 CREATE TABLE t1(x);
@@ -151,6 +152,7 @@ SELECT je.value, je.json FROM t1
   LEFT JOIN t2 ON t2.v=je.value AND concat(a,b,c,d,e)
   RIGHT JOIN t3 ON 1;
 .check 1|["1"]
+.endif
 
 #-----------------------------------------------------------------------------
 # Bug sqlite.org/bugs/forumpost/b331dd6ded

@@ -1908,6 +1908,7 @@ SELECT changes();
 -- secure_delete on, freeSpace() zeroes those 3 bytes.  The image
 -- cannot be built by SQL.
 --
+.if NOT capable('enable_oversize_cell_check')
 .mode --reset list
 .open --hexdb
 | size 2048 pagesize 512 filename t1.db
@@ -1954,3 +1955,4 @@ DELETE FROM w WHERE x='00000000000000000000000000000000000000000000000003';
 SELECT changes();
 .check 1
 .open :memory:
+.endif /* capable('enable_oversize_cell_check') */
