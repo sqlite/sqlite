@@ -2088,9 +2088,15 @@ static int fts3SelectLeaf(
 /*
 ** This function is used to create delta-encoded serialized lists of FTS3 
 ** varints. Each call to this function appends a single varint to a list.
+**
+** Parameter pEnd points to the first byte past the end of the output
+** buffer. If there is not enough space in the buffer for the varint,
+** nothing is written and FTS_CORRUPT_VTAB is returned. This only happens
+** with a corrupt db. Otherwise, SQLITE_OK is returned.
 */
-static void fts3PutDeltaVarint(
+static int fts3PutDeltaVarint(
   char **pp,                      /* IN/OUT: Output pointer */
+  char *pEnd,                     /* First byte past end of output buffer */
   sqlite3_int64 *piPrev,          /* IN/OUT: Previous value written to list */
   sqlite3_int64 iVal              /* Write this value to the list */
 ){
@@ -2099,9 +2105,13 @@ static void fts3PutDeltaVarint(
     /* Refuse to write a negative delta integer. This only happens with a 
     ** corrupt db (see the assert above) and can cause buffer overwrites
     ** in some cases.  */
+    if( sqlite3Fts3VarintLen(iVal-*piPrev)>(pEnd - *pp) ){
+      return FTS_CORRUPT_VTAB;
+    }
     *pp += sqlite3Fts3PutVarint(*pp, iVal-*piPrev);
     *piPrev = iVal;
   }
+  return SQLITE_OK;
 }
 
 /*
@@ -2163,9 +2173,15 @@ static void fts3PoslistCopy(char **pp, char **ppPoslist){
 ** If pp is not NULL, then the contents of the column-list are copied
 ** to *pp. *pp is set to point to the first byte past the last byte copied
 ** before this function returns.  The POS_COLUMN or POS_END terminator
-** is not copied into *pp.
+** is not copied into *pp. In this case pOutEnd must point to the first
+** byte past the end of the output buffer. If the column-list will not fit
+** in the space remaining, nothing is copied, neither *pp nor *ppPoslist
+** is modified and FTS_CORRUPT_VTAB is returned. This only happens with a
+** corrupt db.
+**
+** SQLITE_OK is returned if no error occurs.
 */
-static void fts3ColumnlistCopy(char **pp, char **ppPoslist){
+static int fts3ColumnlistCopy(char **pp, char *pOutEnd, char **ppPoslist){
   char *pEnd = *ppPoslist;
   char c = 0;
 
@@ -2179,11 +2195,13 @@ static void fts3ColumnlistCopy(char **pp, char **ppPoslist){
   if( pp ){
     int n = (int)(pEnd - *ppPoslist);
     char *p = *pp;
+    if( n>(pOutEnd - p) ) return FTS_CORRUPT_VTAB;
     memcpy(p, *ppPoslist, n);
     p += n;
     *pp = p;
   }
   *ppPoslist = pEnd;
+  return SQLITE_OK;
 }
 
 /*
@@ -2233,11 +2251,16 @@ static void fts3ReadNextPos(
 ** Set *pp to point to the byte just after the last byte written before 
 ** returning (do not modify it if iCol==0). Return the total number of bytes
 ** written (0 if iCol==0).
+**
+** Or, if there is not enough space between *pp and pEnd (the first byte
+** past the end of the output buffer) for the column number, write nothing
+** and return -1. This only happens with a corrupt db.
 */
-static int fts3PutColNumber(char **pp, int iCol){
+static int fts3PutColNumber(char **pp, char *pEnd, int iCol){
   int n = 0;                      /* Number of bytes written */
   if( iCol ){
     char *p = *pp;                /* Output pointer */
+    if( 1+sqlite3Fts3VarintLen(iCol)>(pEnd - p) ) return -1;
     n = 1 + sqlite3Fts3PutVarint(&p[1], iCol);
     *p = 0x01;
     *pp = &p[n];
@@ -2249,11 +2272,19 @@ static int fts3PutColNumber(char **pp, int iCol){
 ** Compute the union of two position lists.  The output written
 ** into *pp contains all positions of both *pp1 and *pp2 in sorted
 ** order and with any duplicates removed.  All pointers are
-** updated appropriately.   The caller is responsible for insuring
-** that there is enough space in *pp to hold the complete output.
+** updated appropriately.
+**
+** Parameter pEnd points to the first byte past the end of the output
+** buffer. If the output does not fit, FTS_CORRUPT_VTAB is returned and
+** none of *pp, *pp1 or *pp2 are modified (although some data may have
+** been written to the output buffer). With a well-formed db the output
+** is never larger than the two inputs combined. Or, if the output is
+** written over one of the inputs, it is never larger than that input.
+** So the caller can make sure this never happens if the db is not corrupt.
 */
 static int fts3PoslistMerge(
   char **pp,                      /* Output buffer */
+  char *pEnd,                     /* First byte past end of output buffer */
   char **pp1,                     /* Left input list */
   char **pp2                      /* Right input list */
 ){
@@ -2292,7 +2323,8 @@ static int fts3PoslistMerge(
       sqlite3_int64 i1 = 0;       /* Last position from pp1 */
       sqlite3_int64 i2 = 0;       /* Last position from pp2 */
       sqlite3_int64 iPrev = 0;
-      int n = fts3PutColNumber(&p, iCol1);
+      int n = fts3PutColNumber(&p, pEnd, iCol1);
+      if( n<0 ) return FTS_CORRUPT_VTAB;
       p1 += n;
       p2 += n;
       iPrevCol1 = iPrevCol2 = iCol1;
@@ -2314,7 +2346,9 @@ static int fts3PoslistMerge(
       do {
         sqlite3_int64 iOld1 = i1;
         sqlite3_int64 iOld2 = i2;
-        fts3PutDeltaVarint(&p, &iPrev, (i1<i2) ? i1 : i2);
+        if( fts3PutDeltaVarint(&p, pEnd, &iPrev, (i1<i2) ? i1 : i2) ){
+          return FTS_CORRUPT_VTAB;
+        }
         iPrev -= 2;
         if( i1==i2 ){
           fts3ReadNextPos(&p1, &i1);
@@ -2329,16 +2363,21 @@ static int fts3PoslistMerge(
         }
       }while( i1!=POSITION_LIST_END || i2!=POSITION_LIST_END );
     }else if( iCol1<iCol2 ){
+      int n = fts3PutColNumber(&p, pEnd, iCol1);
       iPrevCol1 = iCol1;
-      p1 += fts3PutColNumber(&p, iCol1);
-      fts3ColumnlistCopy(&p, &p1);
+      if( n<0 ) return FTS_CORRUPT_VTAB;
+      p1 += n;
+      if( fts3ColumnlistCopy(&p, pEnd, &p1) ) return FTS_CORRUPT_VTAB;
     }else{
+      int n = fts3PutColNumber(&p, pEnd, iCol2);
       iPrevCol2 = iCol2;
-      p2 += fts3PutColNumber(&p, iCol2);
-      fts3ColumnlistCopy(&p, &p2);
+      if( n<0 ) return FTS_CORRUPT_VTAB;
+      p2 += n;
+      if( fts3ColumnlistCopy(&p, pEnd, &p2) ) return FTS_CORRUPT_VTAB;
     }
   }
 
+  if( p>=pEnd ) return FTS_CORRUPT_VTAB;
   *p++ = POS_END;
   *pp = p;
   *pp1 = p1 + 1;
@@ -2375,14 +2414,25 @@ static int fts3PoslistMerge(
 ** slots before it.
 **
 ** e.g. nToken==1 searches for adjacent positions.
+**
+** Non-zero is returned if one or more positions are written to the output.
+** Parameter pEnd points to the first byte past the end of the output
+** buffer. If the output does not fit, *pRc is set to FTS_CORRUPT_VTAB, zero
+** is returned and none of *pp, *pp1 or *pp2 are modified (although some
+** data may have been written to the output buffer). With a well-formed db
+** the output is never larger than whichever of the inputs it is a subset
+** of, so the caller can make sure this never happens if the db is not
+** corrupt.
 */
 static int fts3PoslistPhraseMerge(
   char **pp,                      /* IN/OUT: Preallocated output buffer */
+  char *pEnd,                     /* First byte past end of output buffer */
   int nToken,                     /* Maximum difference in token positions */
   int isSaveLeft,                 /* Save the left position */
   int isExact,                    /* If *pp1 is exactly nTokens before *pp2 */
   char **pp1,                     /* IN/OUT: Left input list */
-  char **pp2                      /* IN/OUT: Right input list */
+  char **pp2,                     /* IN/OUT: Right input list */
+  int *pRc                        /* OUT: Set to FTS_CORRUPT_VTAB on overflow */
 ){
   char *p = *pp;
   char *p1 = *pp1;
@@ -2416,6 +2466,10 @@ static int fts3PoslistPhraseMerge(
       sqlite3_int64 iPos2 = 0;
 
       if( iCol1 ){
+        if( 1+sqlite3Fts3VarintLen(iCol1)>(pEnd - p) ){
+          *pRc = FTS_CORRUPT_VTAB;
+          return 0;
+        }
         *p++ = POS_COLUMN;
         p += sqlite3Fts3PutVarint(p, iCol1);
       }
@@ -2435,7 +2489,11 @@ static int fts3PoslistPhraseMerge(
         ){
           sqlite3_int64 iSave;
           iSave = isSaveLeft ? iPos1 : iPos2;
-          fts3PutDeltaVarint(&p, &iPrev, iSave+2); iPrev -= 2;
+          if( fts3PutDeltaVarint(&p, pEnd, &iPrev, iSave+2) ){
+            *pRc = FTS_CORRUPT_VTAB;
+            return 0;
+          }
+          iPrev -= 2;
           pSave = 0;
           assert( p );
         }
@@ -2457,8 +2515,8 @@ static int fts3PoslistPhraseMerge(
         p = pSave;
       }
 
-      fts3ColumnlistCopy(0, &p1);
-      fts3ColumnlistCopy(0, &p2);
+      fts3ColumnlistCopy(0, 0, &p1);
+      fts3ColumnlistCopy(0, 0, &p2);
       assert( (*p1&0xFE)==0 && (*p2&0xFE)==0 );
       if( 0==*p1 || 0==*p2 ) break;
 
@@ -2474,18 +2532,22 @@ static int fts3PoslistPhraseMerge(
     ** column-number in the position list. 
     */
     else if( iCol1<iCol2 ){
-      fts3ColumnlistCopy(0, &p1);
+      fts3ColumnlistCopy(0, 0, &p1);
       if( 0==*p1 ) break;
       p1++;
       p1 += fts3GetVarint32(p1, &iCol1);
     }else{
-      fts3ColumnlistCopy(0, &p2);
+      fts3ColumnlistCopy(0, 0, &p2);
       if( 0==*p2 ) break;
       p2++;
       p2 += fts3GetVarint32(p2, &iCol2);
     }
   }
 
+  if( *pp!=p && p>=pEnd ){
+    *pRc = FTS_CORRUPT_VTAB;
+    return 0;
+  }
   fts3PoslistCopy(0, &p2);
   fts3PoslistCopy(0, &p1);
   *pp1 = p1;
@@ -2512,14 +2574,25 @@ static int fts3PoslistPhraseMerge(
 **
 ** The output position list - written to *pp - is a copy of *pp2 with those
 ** entries that are not sufficiently NEAR entries in *pp1 removed.
+**
+** The output may be written over the *pp2 input list (as it is by
+** fts3EvalNearTrim()). So that a corrupt input list cannot cause a buffer
+** overwrite, it is not allowed to be larger than the *pp2 list. If it
+** would be, or if the space between aTmp and aTmpEnd is exhausted, *pRc
+** is set to FTS_CORRUPT_VTAB and zero is returned.
+**
+** Otherwise, zero is returned if the output is empty, or non-zero if it
+** is not.
 */
 static int fts3PoslistNearMerge(
   char **pp,                      /* Output buffer */
   char *aTmp,                     /* Temporary buffer space */
+  char *aTmpEnd,                  /* First byte past end of aTmp[] */
   int nRight,                     /* Maximum difference in token positions */
   int nLeft,                      /* Maximum difference in token positions */
   char **pp1,                     /* IN/OUT: Left input list */
-  char **pp2                      /* IN/OUT: Right input list */
+  char **pp2,                     /* IN/OUT: Right input list */
+  int *pRc                        /* OUT: Set to FTS_CORRUPT_VTAB on overflow */
 ){
   char *p1 = *pp1;
   char *p2 = *pp2;
@@ -2527,23 +2600,45 @@ static int fts3PoslistNearMerge(
   char *pTmp1 = aTmp;
   char *pTmp2;
   char *aTmp2;
+  char *pEnd;                     /* First byte past end of output space */
+  int rc = SQLITE_OK;
   int res = 1;
 
-  fts3PoslistPhraseMerge(&pTmp1, nRight, 0, 0, pp1, pp2);
+  fts3PoslistPhraseMerge(&pTmp1, aTmpEnd, nRight, 0, 0, pp1, pp2, &rc);
+
+  /* The output may be as large as the *pp2 input list, and no larger. The
+  ** first fts3PoslistPhraseMerge() call leaves *pp2 pointing to the byte
+  ** just past the end of that list.  */
+  pEnd = &(*pp)[*pp2 - p2];
+
   aTmp2 = pTmp2 = pTmp1;
   *pp1 = p1;
   *pp2 = p2;
-  fts3PoslistPhraseMerge(&pTmp2, nLeft, 1, 0, pp2, pp1);
-  if( pTmp1!=aTmp && pTmp2!=aTmp2 ){
-    fts3PoslistMerge(pp, &aTmp, &aTmp2);
-  }else if( pTmp1!=aTmp ){
-    fts3PoslistCopy(pp, &aTmp);
-  }else if( pTmp2!=aTmp2 ){
-    fts3PoslistCopy(pp, &aTmp2);
-  }else{
-    res = 0;
+  if( rc==SQLITE_OK ){
+    fts3PoslistPhraseMerge(&pTmp2, aTmpEnd, nLeft, 1, 0, pp2, pp1, &rc);
+  }
+  if( rc==SQLITE_OK ){
+    if( pTmp1!=aTmp && pTmp2!=aTmp2 ){
+      rc = fts3PoslistMerge(pp, pEnd, &aTmp, &aTmp2);
+    }else if( pTmp1!=aTmp || pTmp2!=aTmp2 ){
+      /* Only one of the merges above produced any output. Copy it. */
+      char *aCopy = (pTmp1!=aTmp) ? aTmp : aTmp2;
+      i64 nCopy = (pTmp1!=aTmp) ? (pTmp1 - aTmp) : (pTmp2 - aTmp2);
+      if( nCopy>(pEnd - *pp) ){
+        rc = FTS_CORRUPT_VTAB;
+      }else{
+        memcpy(*pp, aCopy, nCopy);
+        *pp += nCopy;
+      }
+    }else{
+      res = 0;
+    }
   }
 
+  if( rc!=SQLITE_OK ){
+    *pRc = rc;
+    res = 0;
+  }
   return res;
 }
 
@@ -2715,7 +2810,9 @@ static int fts3DoclistOrMerge(
 
     if( p2 && p1 && iDiff==0 ){
       fts3PutDeltaVarint3(&p, bDescDoclist, &iPrev, &bFirstOut, i1);
-      rc = fts3PoslistMerge(&p, &p1, &p2);
+      rc = fts3PoslistMerge(
+          &p, &aOut[(i64)n1+n2+FTS3_VARINT_MAX-1], &p1, &p2
+      );
       if( rc ) break;
       fts3GetDeltaVarint3(&p1, pEnd1, bDescDoclist, &i1);
       fts3GetDeltaVarint3(&p2, pEnd2, bDescDoclist, &i2);
@@ -2773,13 +2870,17 @@ static int fts3DoclistPhraseMerge(
   char *p;
   int bFirstOut = 0;
   char *aOut;
+  char *pOutEnd;                  /* First byte past end of aOut[] */
+  int rc = SQLITE_OK;
 
   assert( nDist>0 );
   if( bDescDoclist ){
     aOut = sqlite3_malloc64((sqlite3_int64)*pnRight + FTS3_VARINT_MAX);
     if( aOut==0 ) return SQLITE_NOMEM;
+    pOutEnd = &aOut[*pnRight + FTS3_VARINT_MAX];
   }else{
     aOut = aRight;
+    pOutEnd = pEnd2;
   }
   p = aOut;
 
@@ -2792,12 +2893,15 @@ static int fts3DoclistPhraseMerge(
       char *pSave = p;
       sqlite3_int64 iPrevSave = iPrev;
       int bFirstOutSave = bFirstOut;
+      int bOut;                   /* True if fts3PoslistPhraseMerge() output */
 
       fts3PutDeltaVarint3(&p, bDescDoclist, &iPrev, &bFirstOut, i1);
-      if( 0==fts3PoslistPhraseMerge(&p, nDist, 0, 1, &p1, &p2) ){
+      bOut = fts3PoslistPhraseMerge(&p, pOutEnd, nDist, 0, 1, &p1, &p2, &rc);
+      if( bOut==0 ){
         p = pSave;
         iPrev = iPrevSave;
         bFirstOut = bFirstOutSave;
+        if( rc!=SQLITE_OK ) break;
       }
       fts3GetDeltaVarint3(&p1, pEnd1, bDescDoclist, &i1);
       fts3GetDeltaVarint3(&p2, pEnd2, bDescDoclist, &i2);
@@ -2816,7 +2920,7 @@ static int fts3DoclistPhraseMerge(
     *paRight = aOut;
   }
 
-  return SQLITE_OK;
+  return rc;
 }
 
 /*
@@ -2844,7 +2948,7 @@ int sqlite3Fts3FirstFilter(
       pOut[nOut++] = 0x02;
       bWritten = 1;
     }
-    fts3ColumnlistCopy(0, &p);
+    fts3ColumnlistCopy(0, 0, &p);
   }
 
   while( p<pEnd ){
@@ -2860,7 +2964,7 @@ int sqlite3Fts3FirstFilter(
       nOut += sqlite3Fts3PutVarint(&pOut[nOut], iCol);
       pOut[nOut++] = 0x02;
     }
-    fts3ColumnlistCopy(0, &p);
+    fts3ColumnlistCopy(0, 0, &p);
   }
   if( bWritten ){
     pOut[nOut++] = 0x00;
@@ -4476,6 +4580,7 @@ static int fts3EvalDeferredPhrase(Fts3Cursor *pCsr, Fts3Phrase *pPhrase){
   int nPoslist = 0;               /* Number of bytes in aPoslist */
   int iPrev = -1;                 /* Token number of previous deferred token */
   char *aFree = (pPhrase->doclist.bFreeList ? pPhrase->doclist.pList : 0);
+  int rc = SQLITE_OK;             /* Return code */
 
   for(iToken=0; iToken<pPhrase->nToken; iToken++){
     Fts3PhraseToken *pToken = &pPhrase->aToken[iToken];
@@ -4484,7 +4589,7 @@ static int fts3EvalDeferredPhrase(Fts3Cursor *pCsr, Fts3Phrase *pPhrase){
     if( pDeferred ){
       char *pList;
       int nList;
-      int rc = sqlite3Fts3DeferredTokenList(pDeferred, &pList, &nList);
+      rc = sqlite3Fts3DeferredTokenList(pDeferred, &pList, &nList);
       if( rc!=SQLITE_OK ){
         sqlite3_free(aPoslist);
         return rc;
@@ -4507,16 +4612,19 @@ static int fts3EvalDeferredPhrase(Fts3Cursor *pCsr, Fts3Phrase *pPhrase){
         char *p2 = aOut;
 
         assert( iPrev>=0 );
-        fts3PoslistPhraseMerge(&aOut, iToken-iPrev, 0, 1, &p1, &p2);
+        fts3PoslistPhraseMerge(
+            &aOut, &pList[nList], iToken-iPrev, 0, 1, &p1, &p2, &rc
+        );
         sqlite3_free(aPoslist);
         aPoslist = pList;
         nPoslist = (int)(aOut - aPoslist);
         if( nPoslist==0 ){
+          /* If an error occurred, nothing was written, so nPoslist==0. */
           sqlite3_free(aPoslist);
           sqlite3_free(aFree);
           pPhrase->doclist.pList = 0;
           pPhrase->doclist.nList = 0;
-          return SQLITE_OK;
+          return rc;
         }
       }
       iPrev = iToken;
@@ -4561,10 +4669,14 @@ static int fts3EvalDeferredPhrase(Fts3Cursor *pCsr, Fts3Phrase *pPhrase){
       
       pPhrase->doclist.pList = aOut;
       assert( p1 && p2 );
-      if( fts3PoslistPhraseMerge(&aOut, nDistance, 0, 1, &p1, &p2) ){
+      if( fts3PoslistPhraseMerge(
+            &aOut, &aOut[nAlloc], nDistance, 0, 1, &p1, &p2, &rc
+      )){
         pPhrase->doclist.bFreeList = 1;
         pPhrase->doclist.nList = (int)(aOut - pPhrase->doclist.pList);
       }else{
+        /* If an error occurred, aOut was not advanced. So it still points
+        ** to the start of the allocation.  */
         sqlite3_free(aOut);
         pPhrase->doclist.pList = 0;
         pPhrase->doclist.nList = 0;
@@ -4574,7 +4686,7 @@ static int fts3EvalDeferredPhrase(Fts3Cursor *pCsr, Fts3Phrase *pPhrase){
   }
 
   if( pPhrase->doclist.pList!=aFree ) sqlite3_free(aFree);
-  return SQLITE_OK;
+  return rc;
 }
 #endif /* SQLITE_DISABLE_FTS4_DEFERRED */
 
@@ -4889,7 +5001,7 @@ static int fts3EvalIncrPhraseNext(
     assert( p->nToken<=MAX_INCR_PHRASE_TOKENS );
     assert( p->iDoclistToken<MAX_INCR_PHRASE_TOKENS );
 
-    while( bEof==0 ){
+    while( bEof==0 && rc==SQLITE_OK ){
       int bMaxSet = 0;
       sqlite3_int64 iMax = 0;     /* Largest docid for all iterators */
       int i;                      /* Used to iterate through tokens */
@@ -4933,7 +5045,9 @@ static int fts3EvalIncrPhraseNext(
             char *pR = aDoclist;
             char *pOut = aDoclist;
             int nDist = p->nToken-1-i;
-            int res = fts3PoslistPhraseMerge(&pOut, nDist, 0, 1, &pL, &pR);
+            int res = fts3PoslistPhraseMerge(
+                &pOut, &aDoclist[nByte+1], nDist, 0, 1, &pL, &pR, &rc
+            );
             if( res==0 ) break;
             nList = (int)(pOut - aDoclist);
           }
@@ -5388,13 +5502,18 @@ static void fts3EvalInvalidatePoslist(Fts3Phrase *pPhrase){
 ** Before returning, *paPoslist is set to point to the position lsit 
 ** associated with pPhrase. And *pnToken is set to the number of tokens in
 ** pPhrase.
+**
+** If the position lists are found to be corrupt, *pRc is set to
+** FTS_CORRUPT_VTAB and zero is returned.
 */
 static int fts3EvalNearTrim(
   int nNear,                      /* NEAR distance. As in "NEAR/nNear". */
   char *aTmp,                     /* Temporary space to use */
+  char *aTmpEnd,                  /* First byte past end of aTmp[] */
   char **paPoslist,               /* IN/OUT: Position list */
   int *pnToken,                   /* IN/OUT: Tokens in phrase of *paPoslist */
-  Fts3Phrase *pPhrase             /* The phrase object to trim the doclist of */
+  Fts3Phrase *pPhrase,            /* The phrase object to trim the doclist of */
+  int *pRc                        /* OUT: Set to FTS_CORRUPT_VTAB if corrupt */
 ){
   int nParam1 = nNear + pPhrase->nToken;
   int nParam2 = nNear + *pnToken;
@@ -5407,7 +5526,7 @@ static int fts3EvalNearTrim(
 
   p2 = pOut = pPhrase->doclist.pList;
   res = fts3PoslistNearMerge(
-    &pOut, aTmp, nParam1, nParam2, paPoslist, &p2
+    &pOut, aTmp, aTmpEnd, nParam1, nParam2, paPoslist, &p2, pRc
   );
   if( res ){
     nNew = (int)(pOut - pPhrase->doclist.pList) - 1;
@@ -5649,13 +5768,16 @@ static int fts3EvalNearTest(Fts3Expr *pExpr, int *pRc){
       *pRc = SQLITE_NOMEM;
       res = 0;
     }else{
+      char *aTmpEnd = &aTmp[nTmp*2 + FTS3_VARINT_MAX];
       char *aPoslist = p->pPhrase->doclist.pList;
       int nToken = p->pPhrase->nToken;
 
       for(p=p->pParent;res && p && p->eType==FTSQUERY_NEAR; p=p->pParent){
         Fts3Phrase *pPhrase = p->pRight->pPhrase;
         int nNear = p->nNear;
-        res = fts3EvalNearTrim(nNear, aTmp, &aPoslist, &nToken, pPhrase);
+        res = fts3EvalNearTrim(
+            nNear, aTmp, aTmpEnd, &aPoslist, &nToken, pPhrase, pRc
+        );
       }
 
       aPoslist = pExpr->pRight->pPhrase->doclist.pList;
@@ -5668,7 +5790,9 @@ static int fts3EvalNearTest(Fts3Expr *pExpr, int *pRc){
         pPhrase = (
             p->eType==FTSQUERY_NEAR ? p->pRight->pPhrase : p->pPhrase
         );
-        res = fts3EvalNearTrim(nNear, aTmp, &aPoslist, &nToken, pPhrase);
+        res = fts3EvalNearTrim(
+            nNear, aTmp, aTmpEnd, &aPoslist, &nToken, pPhrase, pRc
+        );
       }
     }
 
@@ -5754,7 +5878,8 @@ static int fts3EvalTestExpr(
       default: {
 #ifndef SQLITE_DISABLE_FTS4_DEFERRED
         if( pCsr->pDeferred && (pExpr->bDeferred || (
-            pExpr->iDocid==pCsr->iPrevId && pExpr->pPhrase->doclist.pList
+            pExpr->bEof==0 && pExpr->iDocid==pCsr->iPrevId
+         && pExpr->pPhrase->doclist.pList
         ))){
           Fts3Phrase *pPhrase = pExpr->pPhrase;
           if( pExpr->bDeferred ){
@@ -6273,7 +6398,7 @@ int sqlite3Fts3EvalPhrasePoslist(
     iThis = 0;
   }
   while( iThis<iCol ){
-    fts3ColumnlistCopy(0, &pIter);
+    fts3ColumnlistCopy(0, 0, &pIter);
     if( *pIter==0x00 ) return SQLITE_OK;
     pIter++;
     pIter += fts3GetVarint32(pIter, &iThis);

@@ -336,6 +336,29 @@ do_execsql_test 8.1 {
   SELECT * FROM t2 WHERE term<0;
 }
 
+#-------------------------------------------------------------------------
+# Writing to an fts5 table while an fts5vocab cursor that has been filtered
+# more than once is reading from it. At one point this was causing a
+# use-after-free (visible with ASAN or similar).
+#
+reset_db
+do_execsql_test 9.0 {
+  CREATE VIRTUAL TABLE ft USING fts5(a);
+  CREATE VIRTUAL TABLE v USING fts5vocab(ft, 'row');
+  CREATE TABLE s(x);
+  INSERT INTO s VALUES(1), (2);
+  INSERT INTO ft VALUES('aaa bbb');
+}
+
+do_execsql_test 9.1 {
+  INSERT INTO ft 
+    SELECT replace(hex(zeroblob(200)), '00', 'aaa bbb ') FROM s CROSS JOIN v;
+}
+
+do_execsql_test 9.2 {
+  SELECT count(*) FROM ft;
+  INSERT INTO ft(ft) VALUES('integrity-check');
+} {5}
 
 finish_test
 

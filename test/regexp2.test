@@ -237,4 +237,54 @@ do_catchsql_test 9.2 {
   SELECT 'a' REGEXP (printf('%.24999c','(') || 'a' || printf('%.24999c',')'));
 } {1 {REGEXP pattern nested too deep}}
 
+# A quantifier that follows another quantifier applies to the whole
+# quantified term.  A "?" that follows a quantifier makes it non-greedy,
+# which does not change whether or not the input matches.  Formerly the
+# second quantifier applied only to the last opcode of the first and
+# could break its jumps.
+#
+do_execsql_test 10.1 {
+  SELECT 'x' REGEXP 'a*?', 'xy' REGEXP '^xa*?y$', 'xaay' REGEXP '^xa*?y$';
+} {1 1 1}
+do_execsql_test 10.2 {
+  SELECT 'xy' REGEXP '^xa+?y$', 'xay' REGEXP '^xa+?y$',
+         'xaay' REGEXP '^xa+?y$';
+} {0 1 1}
+do_execsql_test 10.3 {
+  SELECT 'xy' REGEXP '^xa??y$', 'xay' REGEXP '^xa??y$',
+         'xaay' REGEXP '^xa??y$';
+} {1 1 0}
+do_execsql_test 10.4 {
+  SELECT 'xay' REGEXP '^xa{2,3}?y$', 'xaay' REGEXP '^xa{2,3}?y$',
+         'xaaay' REGEXP '^xa{2,3}?y$', 'xaaaay' REGEXP '^xa{2,3}?y$';
+} {0 1 1 0}
+do_execsql_test 10.5 {
+  SELECT 'xay' REGEXP '^xa{2,}?y$', 'xaaay' REGEXP '^xa{2,}?y$',
+         'xy' REGEXP '^xa{0,}?y$', 'xay' REGEXP '^xa{0,1}?y$';
+} {0 1 1 1}
+do_execsql_test 10.6 {
+  SELECT 'xaby' REGEXP '^x[ab]*?y$', 'xy' REGEXP '^x[ab]*?y$',
+         'xaby' REGEXP '^x(ab)+?y$', 'xababy' REGEXP '^x(ab)+?y$';
+} {1 1 1 1}
+do_execsql_test 10.7 {
+  SELECT 'xy' REGEXP '^xa**y$', 'xaay' REGEXP '^xa**y$',
+         'xy' REGEXP '^xa+*y$', 'xaay' REGEXP '^xa+*y$',
+         'xy' REGEXP '^xa?+y$', 'xaay' REGEXP '^xa?+y$';
+} {1 1 1 1 1 1}
+do_execsql_test 10.8 {
+  SELECT 'xy' REGEXP '^xa++y$', 'xaay' REGEXP '^xa++y$',
+         'xy' REGEXP '^xa???y$', 'xaay' REGEXP '^xa???y$';
+} {0 1 1 0}
+do_execsql_test 10.9 {
+  SELECT 'xababababy' REGEXP '^x(ab){2}{2}y$',
+         'xababy' REGEXP '^x(ab){2}{2}y$',
+         'aaaaaa' REGEXP '^a{2}{3}$', 'aaaa' REGEXP '^a{2}{3}$';
+} {1 0 1 0}
+do_execsql_test 10.10 {
+  SELECT printf('%.10000c','a') REGEXP '^a{100}{100}$';
+} {1}
+do_catchsql_test 10.11 {
+  SELECT 'a' REGEXP 'a{200}{200}';
+} {1 {REGEXP pattern too big}}
+
 finish_test

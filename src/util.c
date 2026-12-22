@@ -18,12 +18,21 @@
 #include "sqliteInt.h"
 #include <stdarg.h>
 #ifndef SQLITE_OMIT_FLOATING_POINT
-#include <math.h>
 
 /* Work around a bug in older Microsoft compilers
 ** Forum post 2026-04-10T06:33:11z */
 #if !defined(INFINITY) && defined(_MSC_VER)
 # define INFINITY HUGE_VAL
+#endif
+
+/* Work around missing signbit() in older Microsoft compilers
+** See also tag-20261215-01.  Forum post 2026-12-14T11:19:53Z */
+#if (defined(_MSC_VER) && _MSC_VER<1900) || SQLITE_TEST_BUILTIN_SIGNBIT
+int sqlite3Signbit(double x){
+  sqlite3_uint64 y;
+  memcpy(&y, &x, 8);
+  return y>>63;
+}
 #endif
 
 #endif /* SQLITE_OMIT_FLOATING_POINT */
@@ -213,12 +222,22 @@ void sqlite3ErrorWithMsg(sqlite3 *db, int err_code, const char *zFormat, ...){
 }
 
 /*
+** Increase the error count.  After return, the error count will always be
+** non-zero.  There is no known input that would cause the error count to
+** overflow and hence decrease in size, but the proof of that is difficult.
+** What is guaranteed is that the error count will be non-zero after return.
+*/
+void sqlite3ParseErrorIncr(Parse *pParse){
+  pParse->nErr = (pParse->nErr+2)|1;
+}
+
+/*
 ** Check for interrupts and invoke progress callback.
 */
 void sqlite3ProgressCheck(Parse *p){
   sqlite3 *db = p->db;
   if( AtomicLoad(&db->u1.isInterrupted) ){
-    p->nErr++;
+    sqlite3ParseErrorIncr(p);
     p->rc = SQLITE_INTERRUPT;
   }
 #ifndef SQLITE_OMIT_PROGRESS_CALLBACK
@@ -227,7 +246,7 @@ void sqlite3ProgressCheck(Parse *p){
       p->nProgressSteps = 0;
     }else if( (++p->nProgressSteps)>=db->nProgressOps ){
       if( db->xProgress(db->pProgressArg) ){
-        p->nErr++;
+        sqlite3ParseErrorIncr(p);
         p->rc = SQLITE_INTERRUPT;
       }
       p->nProgressSteps = 0;
@@ -260,11 +279,11 @@ void sqlite3ErrorMsg(Parse *pParse, const char *zFormat, ...){
   if( db->suppressErr ){
     sqlite3DbFree(db, zMsg);
     if( db->mallocFailed ){
-      pParse->nErr++;
+      sqlite3ParseErrorIncr(pParse);
       pParse->rc = SQLITE_NOMEM;
     }
   }else{
-    pParse->nErr++;
+    sqlite3ParseErrorIncr(pParse);
     sqlite3DbFree(db, pParse->zErrMsg);
     pParse->zErrMsg = zMsg;
     pParse->rc = SQLITE_ERROR;
@@ -281,7 +300,7 @@ int sqlite3ErrorToParser(sqlite3 *db, int errCode){
   Parse *pParse;
   if( db==0 || (pParse = db->pParse)==0 ) return errCode;
   pParse->rc = errCode;
-  pParse->nErr++;
+  sqlite3ParseErrorIncr(pParse);
   return errCode;
 }
 
@@ -935,7 +954,7 @@ int sqlite3AtoF(const char *zIn, double *pResult){
     mState |= 2;
   }else if( mState==0 ){
     if( sqlite3StrICmp((const char*)z,"Inf")==0 ){
-      *pResult = neg ? -INFINITY : INFINITY;
+      *pResult = neg ? -(double)INFINITY : (double)INFINITY;
       return 0x13;
     }else{
       *pResult = 0.0;

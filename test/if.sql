@@ -846,7 +846,7 @@ SELECT capable(NULL);
 # Self-reference of capable()
 #
 .testcase 860
-SELECT capable('capable')
+SELECT capable('capable');
 .check 1
 
 .testcase 870
@@ -856,3 +856,39 @@ SELECT capable('capable')
 .print 870-a
 .endif
 .check 870-a
+
+#-----------------------------------------------------------------------
+# Forum thread 2026-12-08T13:34:58Z
+#
+# Fix on-line help for .if, .elseif, .else, and .endif
+#
+.testcase 900
+.help .if
+.check --glob USAGE: .if
+.testcase 901
+.help if
+.check --glob USAGE: .if
+.testcase 910
+.help .else
+.check --glob USAGE: .else
+.testcase 911
+.help else
+.check --glob USAGE: .else
+.testcase 920
+.help .elseif
+.check --glob USAGE: .elseif
+.testcase 921
+.help elseif
+.check --glob USAGE: .elseif
+.testcase 922
+.help elsei
+.check --glob USAGE: .elseif
+.testcase 930
+.help .endif
+.check --glob USAGE: .endif
+.testcase 931
+.help endif
+.check --glob USAGE: .endif
+.testcase 932
+.help end
+.check --glob USAGE: .endif

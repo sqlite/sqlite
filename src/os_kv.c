@@ -31,7 +31,8 @@
 ** malfunction and you will get SQLITE_CORRUPT errors.
 */
 #include <sqliteInt.h>
-#if SQLITE_OS_KV || (SQLITE_OS_UNIX && defined(SQLITE_OS_KV_OPTIONAL))
+#if SQLITE_OS_KV \
+ || ((SQLITE_OS_UNIX || SQLITE_OS_OTHER) && defined(SQLITE_OS_KV_OPTIONAL))
 
 /*****************************************************************************
 ** Debugging logic
@@ -1143,7 +1144,7 @@ int sqlite3_os_end(void){
 }
 #endif /* SQLITE_OS_KV */
 
-#if SQLITE_OS_UNIX && defined(SQLITE_OS_KV_OPTIONAL)
+#if (SQLITE_OS_UNIX || SQLITE_OS_OTHER) && defined(SQLITE_OS_KV_OPTIONAL)
 int sqlite3KvvfsInit(void){
   return sqlite3_vfs_register(&sqlite3OsKvvfsObject, 0);
 }

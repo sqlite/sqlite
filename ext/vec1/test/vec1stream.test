@@ -117,5 +117,24 @@ for {set ii 1} {$ii <= 16} {incr ii} {
   } [sequence 400]
 }
 
-finish_test
+#-------------------------------------------------------------------------
+# streaming:1 should also be honoured on a table with no index
+# (index:"none"). Currently a LIMIT K is applied, so only K rows are
+# returned.
+#
+reset_db
+vec1_load db
+do_execsql_test 4.0 {
+  CREATE VIRTUAL TABLE vn USING vec1;
+  INSERT INTO vn(rowid, vector) VALUES
+    (1, vec1_from_json('[0,0]')), (2, vec1_from_json('[1,1]'));
+}
+do_execsql_test 4.1 {
+  SELECT rowid FROM vn(vec1_from_json('[0,0]'), '{K:1, streaming:1}');
+} {1 2}
+do_execsql_test 4.2 {
+  INSERT INTO vn(cmd, vector) VALUES('rebuild', '{index:"flat"}');
+  SELECT rowid FROM vn(vec1_from_json('[0,0]'), '{K:1, streaming:1}');
+} {1 2}
 
+finish_test

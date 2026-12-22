@@ -1287,12 +1287,14 @@ static const unsigned char sqlite3Utf8Trans1[] = {
 ** Return the value of the first UTF-8 character in the string.
 */
 static int utf8Read(const unsigned char *z, int n, int *pSize){
-  int c, i;
+  unsigned int c;
+  int i;
 
   /* All callers to this routine (in the current implementation)
   ** always have n>0. */
   if( n==0 ){
-    c = i = 0;
+    c = 0;
+    i = 0;
   }else{
     c = z[0];
     i = 1;
@@ -1301,10 +1303,11 @@ static int utf8Read(const unsigned char *z, int n, int *pSize){
       while( i<n && (z[i] & 0xc0)==0x80 ){
         c = (c<<6) + (0x3f & z[i++]);
       }
+      if( c>0x10ffff ) c = 0xfffd;
     }
   }
   *pSize = i;
-  return c;
+  return (int)c;
 }
 
 /*

@@ -12,6 +12,14 @@
 #include "sqliteInt.h"
 
 /*
+** Use strchrnul() if it is available.  Glibc provides it when _GNU_SOURCE
+** is defined, which sqliteInt.h does for GCC and clang.
+*/
+#if !defined(HAVE_STRCHRNUL) && defined(__GLIBC__) && defined(_GNU_SOURCE)
+# define HAVE_STRCHRNUL 1
+#endif
+
+/*
 ** Conversion types fall into various categories as defined by the
 ** following enumeration.
 */

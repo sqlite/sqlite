@@ -119,4 +119,25 @@ foreach {tn pgsz cachesz bTemp} {
   } $bTemp
 }
 
+#-------------------------------------------------------------------------
+# A GROUP BY that reads many expressions from an index puts records into
+# the sorter whose header size is more than one byte, even though the
+# sorter key has fewer than 13 fields.  The sorter must not read byte 1
+# of such a record as the first serial type.  Scanner report bug 11 of
+# 2026-12-16.
+#
+for {set n 120} {$n<=145} {incr n} {
+  set ex [list]
+  for {set i 1} {$i<=$n} {incr i} { lappend ex "a+$i" }
+  set ex [join $ex ,]
+  reset_db
+  do_execsql_test 3.$n "
+    CREATE TABLE t(a, b);
+    CREATE INDEX i ON t($ex, b);
+    INSERT INTO t VALUES(NULL,0),(NULL,1),(NULL,0),(NULL,1),(NULL,0),(NULL,1);
+    SELECT b, count(coalesce($ex)), count(*)
+      FROM t INDEXED BY i WHERE a+1 IS NULL GROUP BY b;
+  " {0 0 3 1 0 3}
+}
+
 finish_test

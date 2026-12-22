@@ -409,8 +409,6 @@ static int fts5VocabOpenMethod(
         );
         rc = SQLITE_ERROR;
       }
-    }else{
-      rc = sqlite3Fts5FlushToDisk(pFts5);
     }
   }
 
@@ -704,6 +702,11 @@ static int fts5VocabFilterMethod(
   UNUSED_PARAM2(zUnused, nUnused);
 
   fts5VocabResetCursor(pCsr);
+
+  /* Flush any pending terms to disk. */
+  rc = sqlite3Fts5FlushToDisk(pCsr->pFts5);
+  if( rc!=SQLITE_OK ) return rc;
+
   if( idxNum & FTS5_VOCAB_TERM_EQ ){
     pEq = apVal[iVal++];
     if( sqlite3_value_type(pEq)!=SQLITE_TEXT ) pEq = 0;

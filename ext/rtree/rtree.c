@@ -2643,7 +2643,15 @@ static int SplitNode(
   RtreeCell leftbbox;
   RtreeCell rightbbox;
 
-  /* Allocate an array and populate it with a copy of pCell and 
+  /* Splitting the root makes the tree one level deeper.  Do not let it
+  ** reach RTREE_MAX_DEPTH, the depth at which nodeAcquire() reports the
+  ** r-tree to be corrupt.  Only a corrupt r-tree can get this deep. */
+  if( pNode->iNode==1 && pRtree->iDepth>=RTREE_MAX_DEPTH-1 ){
+    RTREE_IS_CORRUPT(pRtree);
+    return SQLITE_CORRUPT_VTAB;
+  }
+
+  /* Allocate an array and populate it with a copy of pCell and
   ** all cells from node pLeft. Then zero the original node.
   */
   aCell = sqlite3_malloc64((sizeof(RtreeCell)+sizeof(int))*(nCell+1));

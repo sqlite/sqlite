@@ -201,6 +201,30 @@ do_test shell2-1.4.7 {
   SELECT 'unclosed;
          ^--- error here}}
 
+# Text that follows a trigger whose body contains a variable name such as
+# "$a([)" must not be output by .dump.  Use a read-only database so that the
+# trigger is not parsed.
+#
+ifcapable {trigger && tclvar} {
+  do_test shell2-1.4.7b {
+    forcedelete shell2.db
+    sqlite3 db2 shell2.db
+    sqlite3_db_config db2 DEFENSIVE 0
+    set sql "CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT \$a(\[); END;
+             SELECT 'INJECTED'; --\]"
+    db2 eval {
+      CREATE TABLE t1(a);
+      CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT 1; END;
+      PRAGMA writable_schema=ON;
+      UPDATE sqlite_schema SET sql=$sql WHERE name='r1';
+    }
+    db2 close
+    set x [lindex [catchcmd "-readonly shell2.db" .dump] 1]
+    forcedelete shell2.db
+    list [string match {*SELECT $a(\[); END;*} $x] [string match *INJECTED* $x]
+  } {1 0}
+}
+
 # Verify that safe mode rejects certain UDFs
 # Reported at https://sqlite.org/forum/forumpost/07beac8056151b2f
 do_test shell2-1.4.8 {
@@ -462,6 +486,37 @@ foreach {tn hexdump expect} {
 }
 
 #-------------------------------------------------------------------------
+# The .dump and .schema commands must not output arbitrary text taken from
+# the sqlite_schema table when the database is read-only.
+# Reported at https://sqlite.org/bugs/forumpost/af2938a8e080 bug 43
+ifcapable trigger {
+  foreach {tn type sql res} {
+    1 'trigger' {.print INJECTED}                      1
+    2 'trigger' {SELECT 'INJECTED'}                    1
+    3 NULL      {.print INJECTED}                      1
+    4 'trigger' {CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT 1; END} 0
+  } {
+    forcedelete shell2.db
+    sqlite3 db2 shell2.db
+    sqlite3_db_config db2 DEFENSIVE 0
+    db2 eval {
+      CREATE TABLE t1(a);
+      CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT 1; END;
+      PRAGMA writable_schema=ON;
+    }
+    db2 eval "UPDATE sqlite_schema SET type=$type, sql=\$sql WHERE name='r1'"
+    db2 close
+    foreach cmd {.dump .schema} {
+      do_test shell2-2.100.$tn$cmd {
+        set x [lindex [catchcmd "-readonly shell2.db" $cmd] 1]
+        list [string match *INJECTED* $x] [string match *malformed* $x]
+      } [list 0 $res]
+    }
+  }
+  forcedelete shell2.db
+}
+
+#-------------------------------------------------------------------------
 # Bug 2026-12-06T23:08:09Z sqlite.org/bugs/forumpost/4eaf8f9b12
 #
 # The fsdir table must not be available in safe mode, even if the
@@ -485,6 +540,93 @@ Parse error near line 3: no such table: fsdir}}
     catchcmd "safe1.db" {SELECT name FROM fsdir('safe1.db');}
   } {0 safe1.db}
   forcedelete safe1.db
+}
+
+#-------------------------------------------------------------------------
+# Safe mode must block unsafe functions even if they are invoked from a
+# CHECK constraint that the authorizer never sees.
+#
+do_test shell2-4.1 {
+  catchcmd "-safe :memory:" {CREATE TEMP TABLE t(a);
+ALTER TABLE t ADD COLUMN b CHECK(edit('x','true') NOT NULL);
+INSERT INTO t(a) VALUES(1);}
+} {1 {line 3: cannot use the edit() function in safe mode}}
+do_test shell2-4.2 {
+  catchcmd ":memory:" {CREATE TEMP TABLE t(a, CHECK(readfile('cmds.txt') NOT NULL));
+INSERT INTO t(a) VALUES(1);
+SELECT count(*) FROM t;
+.safe
+INSERT INTO t(a) VALUES(2);}
+} {1 {1
+Parse error near line 5: unknown function: readfile()
+  INSERT INTO t(a) VALUES(2);
+                          ^--- error here}}
+do_test shell2-4.3 {
+  catchcmd "-safe :memory:" {.dbconfig fts3_tokenizer on
+SELECT 1;}
+} {1 {line 1: cannot enable fts3_tokenizer in safe mode}}
+
+# The fts3_tokenizer() function accepts a pointer from a bound parameter even
+# if it is disabled, so safe mode must remove it.
+#
+ifcapable fts3 {
+  foreach {tn opt pre} {
+    4 "-safe :memory:" ""
+    5 ":memory:"       "SELECT 1;\n.safe\n"
+  } {
+    do_test shell2-4.$tn {
+      set x [catchcmd $opt "$pre.parameter init
+.parameter set \$p \"x'4141414141414141'\"
+CREATE TEMP TABLE t(a);
+ALTER TABLE t ADD COLUMN b CHECK(fts3_tokenizer('evil',a) NOT NULL);
+INSERT INTO t(a) VALUES(\$p);
+CREATE VIRTUAL TABLE temp.f USING fts3(a, tokenize=evil);
+SELECT 'survived';"]
+      list [string match {*unknown function: fts3_tokenizer()*} $x] \
+           [string match {*unknown tokenizer: evil*} $x] \
+           [string match {*survived*} $x]
+    } {1 1 1}
+  }
+}
+
+# The .nonce command suspends safe mode for a single command.  Nothing that
+# the one command does, including opening the database or failing, can cause
+# unsafe features to remain available afterwards.
+#
+ifcapable vtab {
+  do_test shell2-4.10 {
+    catchcmd "-safe -nonce N :memory:" {.nonce N
+SELECT readfile('cmds.txt') NOT NULL;
+SELECT name FROM fsdir('cmds.txt');}
+  } {1 {1
+Parse error near line 3: no such table: fsdir}}
+  do_test shell2-4.11 {
+    catchcmd "-safe -nonce N :memory:" {.nonce N
+.open :memory:
+SELECT name FROM fsdir('cmds.txt');}
+  } {1 {Parse error near line 3: no such table: fsdir}}
+}
+do_test shell2-4.12 {
+  catchcmd "-safe -nonce N :memory:" {.nonce N
+.save no/such/directory/x.db
+.shell echo hello}
+} {1 {Error: cannot open "no/such/directory/x.db"
+line 3: cannot run .shell in safe mode}}
+
+# A zipfile table that is connected prior to .safe is not usable afterwards.
+#
+ifcapable vtab {
+  if {[lindex [catchcmd ":memory:" {SELECT zipfile('a','b');}] 0]==0} {
+    forcedelete shell2.zip
+    do_test shell2-4.20 {
+      catchcmd ":memory:" {CREATE VIRTUAL TABLE temp.z USING zipfile('shell2.zip');
+.safe
+INSERT INTO z(name,data) VALUES('a','hello');}
+    } {1 {Parse error near line 3: no such module: zipfile}}
+    do_test shell2-4.21 {
+      file exists shell2.zip
+    } {0}
+  }
 }
 
 finish_test

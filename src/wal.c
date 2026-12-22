@@ -1041,6 +1041,7 @@ static int walDecodeFrame(
   int nativeCksum;                /* True for native byte-order checksums */
   u32 *aCksum = pWal->hdr.aFrameCksum;
   u32 pgno;                       /* Page number of the frame */
+  u32 nTruncate;                  /* Value of db size field */
   assert( WAL_FRAME_HDRSIZE==24 );
 
   /* A frame is only valid if the salt values in the frame-header
@@ -1050,10 +1051,12 @@ static int walDecodeFrame(
     return 0;
   }
 
-  /* A frame is only valid if the page number is greater than zero.
-  */
+  /* A frame is only valid if the page number is between 1 and
+  ** SQLITE_MAX_PGNO, inclusive. The "truncate" field must be
+  ** between 0 and SQLITE_MAX_PGNO.  */
   pgno = sqlite3Get4byte(&aFrame[0]);
-  if( pgno==0 ){
+  nTruncate = sqlite3Get4byte(&aFrame[4]);
+  if( pgno==0 || pgno>SQLITE_MAX_PGNO || nTruncate>SQLITE_MAX_PGNO ){
     return 0;
   }
 
@@ -1082,7 +1085,7 @@ static int walDecodeFrame(
   ** and the new database size.
   */
   *piPage = pgno;
-  *pnTruncate = sqlite3Get4byte(&aFrame[4]);
+  *pnTruncate = nTruncate;
   return 1;
 }
 

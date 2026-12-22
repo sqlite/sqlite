@@ -94,6 +94,7 @@ static SQLITE_WSD struct Mem5Global {
   ** Memory available for allocation
   */
   int szAtom;      /* Smallest possible allocation in bytes */
+  int szAtomLog;   /* Log base 2 of szAtom */
   int nBlock;      /* Number of szAtom sized blocks in zPool */
   u8 *zPool;       /* Memory available to be allocated */
   
@@ -201,7 +202,7 @@ static void memsys5Leave(void){
 static int memsys5Size(void *p){
   int iSize, i;
   assert( p!=0 );
-  i = (int)(((u8 *)p-mem5.zPool)/mem5.szAtom);
+  i = (int)(((u8 *)p-mem5.zPool)>>mem5.szAtomLog);
   assert( i>=0 && i<mem5.nBlock );
   iSize = mem5.szAtom * (1 << (mem5.aCtrl[i]&CTRL_LOGSIZE));
   return iSize;
@@ -239,7 +240,17 @@ static void *memsys5MallocUnsafe(int nByte){
 
 
   /* Round nByte up to the next valid power of two */
+#if GCC_VERSION>=4003000
+  if( nByte<=mem5.szAtom ){
+    iLogsize = 0;
+  }else{
+    iLogsize = 32 - __builtin_clz((unsigned)(nByte-1)) - mem5.szAtomLog;
+  }
+  iFullSz = mem5.szAtom<<iLogsize;
+#else
   for(iFullSz=mem5.szAtom,iLogsize=0; iFullSz<nByte; iFullSz*=2,iLogsize++){}
+#endif
+  assert( iFullSz>=nByte && (iLogsize==0 || iFullSz/2<nByte) );
 
   /* Make sure mem5.aiFreelist[iLogsize] contains at least one free
   ** block.  If not, then split a block of the next larger power of
@@ -294,7 +305,7 @@ static void memsys5FreeUnsafe(void *pOld){
   /* Set iBlock to the index of the block pointed to by pOld in 
   ** the array of mem5.szAtom byte blocks pointed to by mem5.zPool.
   */
-  iBlock = (int)(((u8 *)pOld-mem5.zPool)/mem5.szAtom);
+  iBlock = (int)(((u8 *)pOld-mem5.zPool)>>mem5.szAtomLog);
 
   /* Check that the pointer pOld points to a valid, non-free block. */
   assert( iBlock>=0 && iBlock<mem5.nBlock );
@@ -479,10 +490,11 @@ static int memsys5Init(void *NotUsed){
 
   /* boundaries on sqlite3GlobalConfig.mnReq are enforced in sqlite3_config() */
   nMinLog = memsys5Log(sqlite3GlobalConfig.mnReq);
-  mem5.szAtom = (1<<nMinLog);
-  while( (int)sizeof(Mem5Link)>mem5.szAtom ){
-    mem5.szAtom = mem5.szAtom << 1;
+  if( (1<<nMinLog)<(int)sizeof(Mem5Link) ){
+    nMinLog = memsys5Log(sizeof(Mem5Link));
   }
+  mem5.szAtom = (1<<nMinLog);
+  mem5.szAtomLog = nMinLog;
 
   mem5.nBlock = (nByte / (mem5.szAtom+sizeof(u8)));
   mem5.zPool = zByte;

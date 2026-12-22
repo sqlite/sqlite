@@ -519,7 +519,7 @@ void sqlite3Pragma(
       sqlite3ErrorMsg(pParse, "%s", aFcntl[0]);
       sqlite3_free(aFcntl[0]);
     }
-    pParse->nErr++;
+    sqlite3ParseErrorIncr(pParse);
     pParse->rc = rc;
     goto pragma_out;
   }
@@ -684,7 +684,7 @@ void sqlite3Pragma(
     }else{
       if( zRight && sqlite3DecOrHexToI64(zRight,&x)==0 ){
         if( x<0 ) x = 0;
-        else if( x>0xfffffffe ) x = 0xfffffffe;
+        else if( x>SQLITE_MAX_PGNO ) x = SQLITE_MAX_PGNO;
       }else{
         x = 0;
       }
@@ -986,7 +986,7 @@ void sqlite3Pragma(
     if( rc==SQLITE_OK ){
       returnSingleInt(v, sz);
     }else if( rc!=SQLITE_NOTFOUND ){
-      pParse->nErr++;
+      sqlite3ParseErrorIncr(pParse);
       pParse->rc = rc;
     }
     break;
@@ -2321,8 +2321,10 @@ void sqlite3Pragma(
       ** initialized. If the main database exists, the new sqlite.enc value
       ** will be overwritten when the schema is next loaded. If it does not
       ** already exists, it will be created to use the new encoding value.
+      ** Do not change the encoding while any statement is running, as
+      ** a running statement might be holding text in the old encoding.
       */
-      if( (db->mDbFlags & DBFLAG_EncodingFixed)==0 ){
+      if( (db->mDbFlags & DBFLAG_EncodingFixed)==0 && db->nVdbeActive==0 ){
         for(pEnc=&encnames[0]; pEnc->zName; pEnc++){
           if( 0==sqlite3StrICmp(zRight, pEnc->zName) ){
             u8 enc = pEnc->enc ? pEnc->enc : SQLITE_UTF16NATIVE;

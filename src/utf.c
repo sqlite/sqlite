@@ -462,23 +462,13 @@ int sqlite3VdbeMemHandleBom(Mem *pMem){
 #endif /* SQLITE_OMIT_UTF16 */
 
 /*
-** pZ is a UTF-8 encoded unicode string. If nByte is less than zero,
-** return the number of unicode characters in pZ up to (but not including)
-** the first 0x00 byte. If nByte is not less than zero, return the
-** number of unicode characters in the first nByte of pZ (or up to 
-** the first 0x00, whichever comes first).
+** zIn is a zero-terminated UTF-8 string.  Return the number of unicode
+** characters in zIn, not counting the zero terminator.
 */
-int sqlite3Utf8CharLen(const char *zIn, int nByte){
+int sqlite3Utf8CharLen(const char *zIn){
   int r = 0;
   const u8 *z = (const u8*)zIn;
-  const u8 *zTerm;
-  if( nByte>=0 ){
-    zTerm = &z[nByte];
-  }else{
-    zTerm = (const u8*)(-1);
-  }
-  assert( z<=zTerm );
-  while( *z!=0 && z<zTerm ){
+  while( *z!=0 ){
     SQLITE_SKIP_UTF8(z);
     r++;
   }
@@ -520,13 +510,19 @@ int sqlite3Utf8To8(unsigned char *zIn){
 ** Memory to hold the UTF-8 string is obtained from sqlite3_malloc and must
 ** be freed by the calling function.
 **
-** NULL is returned if there is an allocation error.
+** NULL is returned if there is an allocation error or if the input is
+** longer than SQLITE_LIMIT_LENGTH.  db->mallocFailed distinguishes
+** the two cases.
 */
 char *sqlite3Utf16to8(sqlite3 *db, const void *z, int nByte, u8 enc){
   Mem m;
   memset(&m, 0, sizeof(m));
   m.db = db;
-  sqlite3VdbeMemSetStr(&m, z, nByte, enc, SQLITE_STATIC);
+  if( sqlite3VdbeMemSetStr(&m, z, nByte, enc, SQLITE_STATIC) ){
+    /* The input is too big or a malloc() failed */
+    sqlite3VdbeMemRelease(&m);
+    return 0;
+  }
   sqlite3VdbeChangeEncoding(&m, SQLITE_UTF8);
   if( db->mallocFailed ){
     sqlite3VdbeMemRelease(&m);
@@ -539,26 +535,59 @@ char *sqlite3Utf16to8(sqlite3 *db, const void *z, int nByte, u8 enc){
 }
 
 /*
-** zIn is a UTF-16 encoded unicode string at least nByte bytes long.
-** Return the number of bytes in the first nChar unicode characters
-** in pZ.  nChar must be non-negative.  Surrogate pairs count as a single
-** character.
+** zIn is a UTF-16 string of nByte bytes in the native byte order,
+** possibly starting with a byte-order mark.  It is the same text that
+** sqlite3Utf16to8() translates into UTF-8.  Return the number of bytes
+** of zIn that translate into the first nUtf8 bytes of that UTF-8.
+**
+** This routine must group UTF-16 code units into characters exactly
+** as sqlite3VdbeMemTranslate() does, including for invalid surrogates.
+** nByte must be even, and nUtf8 must fall on a character boundary.
 */
-int sqlite3Utf16ByteLen(const void *zIn, int nByte, int nChar){
-  int c;
-  unsigned char const *z = zIn;
-  unsigned char const *zEnd = &z[nByte-1];
-  int n = 0;
-  
-  if( SQLITE_UTF16NATIVE==SQLITE_UTF16LE ) z++;
-  while( n<nChar && z<=zEnd ){
-    c = z[0];
-    z += 2;
-    if( c>=0xd8 && c<0xdc && z<=zEnd && z[0]>=0xdc && z[0]<0xe0 ) z += 2;
-    n++;
+int sqlite3Utf16ByteLen(const void *zIn, int nByte, int nUtf8){
+  const u8 *z = (const u8*)zIn;
+  int i = 0;         /* Bytes of zIn consumed so far */
+  int n = 0;         /* Bytes of UTF-8 generated so far */
+  int iHi;           /* Offset of the high-order byte in each code unit */
+  u32 c;             /* One UTF-16 code unit */
+
+  assert( (nByte&1)==0 );
+  iHi = SQLITE_UTF16NATIVE==SQLITE_UTF16BE ? 0 : 1;
+  if( nByte>1 ){
+    /* Skip a byte-order mark, as sqlite3VdbeMemHandleBom() does */
+    if( z[0]==0xFE && z[1]==0xFF ){
+      iHi = 0;
+      i = 2;
+    }else if( z[0]==0xFF && z[1]==0xFE ){
+      iHi = 1;
+      i = 2;
+    }
   }
-  return (int)(z-(unsigned char const *)zIn) 
-              - (SQLITE_UTF16NATIVE==SQLITE_UTF16LE);
+  while( n<nUtf8 && ALWAYS(i<nByte) ){
+    c = (z[i+iHi]<<8) + z[i+1-iHi];
+    i += 2;
+    if( c<0x80 ){
+      n += 1;
+    }else if( c<0x800 ){
+      n += 2;
+    }else if( c<0xd800 || c>=0xe000 || i>=nByte ){
+      n += 3;
+    }else{
+#ifdef SQLITE_REPLACE_INVALID_UTF
+      u32 c2 = (z[i+iHi]<<8) + z[i+1-iHi];
+      if( c>=0xdc00 || c2<0xdc00 || c2>=0xe000 ){
+        /* This unit alone becomes U+FFFD */
+        n += 3;
+        continue;
+      }
+#endif
+      /* This unit and the next become a single 4-byte character */
+      i += 2;
+      n += 4;
+    }
+  }
+  assert( n==nUtf8 );
+  return i;
 }
 
 #if defined(SQLITE_TEST)

@@ -200,11 +200,11 @@ do_execsql_test 6.0 {
 
 do_catchsql_test 6.1 {
   SELECT my_rowid(z) FROM e11 WHERE e11 MATCH 'b'
-} {1 {no such cursor: 45}}
+} {1 {no such cursor}}
 
 do_catchsql_test 6.2 {
   SELECT my_rowid(y) FROM e11 WHERE e11 MATCH 'b'
-} {1 {no such cursor: 0}}
+} {1 {no such cursor}}
 
 #-------------------------------------------------------------------------
 # Test passing an out-of-range phrase number to xPhraseSize (should 
@@ -568,5 +568,49 @@ do_execsql_test 17.2.3 {
   SELECT rowid, highlight(t3, 0, '[', ']') FROM t3('g OR (zz NOT b)')
   ORDER BY rowid DESC;
 } {2 {[zz]} 1 {[g] b}}
+
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/85a5ac063a
+#
+# An auxiliary function invoked on an "ORDER BY rank" cursor belonging to 
+# a different statement. This was causing a use-after-free if the cursor had
+# already reached EOF, as it retained a pointer to the position-list blob 
+# belonging to the last row visited.
+#
+# It is no longer possible to do this. Here, view v1 - the external content 
+# of table a1 - returns an fts5 cursor. But this is converted to an ordinary 
+# NULL before it is returned as the value of column a1.body.
+#
+foreach {tn view} {
+  1 { SELECT 1 AS id, t1 AS body FROM t1('alpha OR beta') ORDER BY rank }
+  2 { SELECT 1 AS id, h AS body, sum(r) AS s FROM (
+        SELECT t1 AS h, rowid AS r FROM t1('alpha OR beta') ORDER BY rank
+      )
+    }
+} {
+  reset_db
+  do_execsql_test 18.$tn.1 "
+    CREATE VIRTUAL TABLE t1 USING fts5(x);
+    INSERT INTO t1 VALUES(replace(hex(zeroblob(1024)), '00', 'alpha beta '));
+    CREATE VIEW v1 AS $view;
+    CREATE VIRTUAL TABLE a1 USING fts5(body, content=v1, content_rowid=id);
+    INSERT INTO a1(rowid, body) VALUES(1, 'one');
+  "
+  do_catchsql_test 18.$tn.2 {
+    SELECT length(highlight(body, 0, '[', ']')) FROM a1('one')
+  } {1 {no such cursor}}
+}
+
+# The column with the same name as the table reads as NULL. And an integer
+# may not be used in place of a cursor.
+reset_db
+do_execsql_test 19.1 {
+  CREATE VIRTUAL TABLE t1 USING fts5(x);
+  INSERT INTO t1 VALUES(1), (2), (3);
+  SELECT t1, typeof(t1) FROM t1('1');
+} {{} null}
+do_catchsql_test 19.2 {
+  SELECT highlight(x, 0, '[', ']') FROM t1;
+} {1 {no such cursor}}
 
 finish_test

@@ -337,6 +337,11 @@ proc sqlite-configure {buildMode configScript} {
           => {Top-most dir of the Emscripten SDK installation.
               Needed only by ext/wasm. Default=EMSDK env var.}
 
+        with-wasm-clang:CLANG
+          => {The clang binary to use for building ext/wasm, e.g.
+              /opt/wasi-sdk/bin/clang. It needs access to wasm-ld.
+              Default = the one from --with-wasi-sdk or --with-emsdk.}
+
         amalgamation-extra-src:FILES
           => {Space-separated list of source files to append as-is to the resulting
               sqlite3.c amalgamation file. May be provided multiple times.}
@@ -991,63 +996,141 @@ proc sqlite-handle-tempstore {} {
 }
 
 ########################################################################
-# Check for the Emscripten SDK for building the web-based wasm
-# components.  The core lib and tools do not require this but ext/wasm
-# does. Most of the work is done via [proj-check-emsdk], then this
+# Internal helper for [sqlite-handle-ext-wasm]. Returns 1 if $clang can
+# compile and link WASM binaries, else 0. Linking requires that clang
+# be able to find wasm-ld, which many clang installations lack.
+proc sqlite-wasm-clang-works {clang} {
+  if {[catch {
+    exec $clang --target=wasm32 -nostdlib -Wl,--no-entry \
+      -x c - -o /dev/null << "int sqlite3_x;\n"
+  } msg]} {
+    configlog "$clang cannot build WASM files: $msg"
+    return 0
+  }
+  return 1
+}
+
+########################################################################
+# Check for the tools needed for building the web-based wasm components
+# in ext/wasm. The core lib and tools do not require these. This
 # function adds the following defines:
 #
 # - EMCC_WRAPPER = "" or top-srcdir/tool/emcc.sh
+# - BIN_WASM_CLANG = "" or path to a clang which can build WASM files
 # - BIN_WASM_OPT = "" or path to wasm-opt
-# - BIN_WASM_STRIP = "" or path to wasm-strip
+# - BIN_WASM_STRIP = "" or path to wasm-strip or llvm-strip
+#
+# BIN_WASM_CLANG is the first of these which is available:
+#
+# 1) The value of the --with-wasm-clang flag. It is a fatal error if
+#    that one does not work.
+#
+# 2) The WASI SDK's clang, if --with-wasi-sdk is used.
+#
+# 3) The Emscripten SDK's clang.
 #
 # Noting that:
 #
-# 1) Not finding the SDK is not fatal at this level, nor is failure to
-#    find one of the related binaries.
+# 1) Not finding any of these is not fatal at this level unless the
+#    user explicitly asked for them. ext/wasm/config.make is generated
+#    only if clang or the Emscripten SDK is found.
 #
-# 2) wasm-strip is part of the wabt package:
+# 2) Only fiddle, and builds which explicitly ask for it, require
+#    Emscripten.
 #
-#   https://github.com/WebAssembly/wabt
+# 3) ext/wasm requires a strip tool for production-mode builds but not
+#    dev builds. wasm-strip is part of the wabt package:
 #
-# and this project requires it for production-mode builds but not dev
-# builds.
+#    https://github.com/WebAssembly/wabt
 #
-proc sqlite-handle-emsdk {} {
+#    llvm-strip, which the SDKs include, is used if wasm-strip is not
+#    found.
+#
+# 4) wasm-opt is always optional.
+#
+# This must come after [sqlite-handle-wasi-sdk].
+proc sqlite-handle-ext-wasm {} {
   define EMCC_WRAPPER ""
   define BIN_WASM_STRIP ""
   define BIN_WASM_OPT ""
+  define BIN_WASM_CLANG ""
   set srcdir $::autosetup(srcdir)
+  set clang [join [opt-val with-wasm-clang]]
   if {$srcdir ne $::autosetup(builddir)} {
-    # The EMSDK pieces require writing to the original source tree
-    # even when doing an out-of-tree build. The ext/wasm pieces do not
-    # support an out-of-tree build so we treat that case as if EMSDK
-    # were not found.
-    msg-result "Out-of tree build: not checking for EMSDK."
+    # The ext/wasm pieces require writing to the original source tree
+    # and do not support an out-of-tree build, so we treat that case as
+    # if the tools were not found.
+    msg-result "Out-of tree build: not checking for ext/wasm tools."
+    if {"" ne $clang} {
+      proj-warn "Ignoring --with-wasm-clang for an out-of-tree build."
+    }
     return
   }
   set emccSh $srcdir/tool/emcc.sh
   set extWasmConfig $srcdir/ext/wasm/config.make
+  set emsdkBin ""
   if {![get-define HAVE_WASI_SDK] && [proj-check-emsdk]} {
     define EMCC_WRAPPER $emccSh
-    set emsdkHome [get-define EMSDK_HOME ""]
-    proj-assert {"" ne $emsdkHome}
+    set emsdkBin [get-define EMSDK_HOME]/upstream/bin
     #define EMCC_WRAPPER ""; # just for testing
-    proj-bin-define wasm-strip
-    proj-bin-define bash; # ext/wasm/GNUmakefile requires bash
-    if {[file-isexec $emsdkHome/upstream/bin/wasm-opt]} {
-      define BIN_WASM_OPT $emsdkHome/upstream/bin/wasm-opt
-    } else {
-      # Maybe there's a copy in the path?
-      proj-bin-define wasm-opt BIN_WASM_OPT
-    }
     proj-dot-ins-append $emccSh.in $emccSh {
       catch {exec chmod u+x $dotInsOut}
     }
-    proj-dot-ins-append $extWasmConfig.in $extWasmConfig
   } else {
-    define EMCC_WRAPPER ""
-    file delete -force -- $emccSh $extWasmConfig
+    file delete -force -- $emccSh
   }
+
+  msg-checking "clang for ext/wasm? "
+  if {"" ne $clang} {
+    set x [proj-find-executable-path $clang]
+    if {"" eq $x && [file-isexec $clang]} {
+      set x [file-normalize $clang]
+    }
+    if {"" eq $x || ![sqlite-wasm-clang-works $x]} {
+      msg-result "no"
+      proj-fatal "--with-wasm-clang=$clang cannot build WASM files." \
+        "It must be the name of a clang binary which has access to wasm-ld."
+    }
+    define BIN_WASM_CLANG $x
+  } else {
+    if {[get-define HAVE_WASI_SDK]} {
+      set x [get-define WASI_SDK_DIR]/bin/clang
+    } else {
+      set x $emsdkBin/clang
+    }
+    if {[file-isexec $x] && [sqlite-wasm-clang-works $x]} {
+      define BIN_WASM_CLANG $x
+    }
+  }
+  set clang [get-define BIN_WASM_CLANG]
+  if {"" eq $clang} {
+    msg-result "no"
+    if {"" eq [get-define EMCC_WRAPPER]} {
+      file delete -force -- $extWasmConfig
+      return
+    }
+  } else {
+    msg-result $clang
+  }
+
+  proj-bin-define bash; # ext/wasm/GNUmakefile requires bash
+  if {"" eq [proj-bin-define wasm-strip] && "" ne $clang} {
+    # -print-prog-name emits only the bare name if it finds no match.
+    catch {
+      set x [exec $clang -print-prog-name=llvm-strip]
+      if {[file-isexec $x]} {
+        define BIN_WASM_STRIP $x
+        msg-result "Using $x in place of wasm-strip."
+      }
+    }
+  }
+  if {"" ne $emsdkBin && [file-isexec $emsdkBin/wasm-opt]} {
+    define BIN_WASM_OPT $emsdkBin/wasm-opt
+  } else {
+    # Maybe there's a copy in the path?
+    proj-bin-define wasm-opt BIN_WASM_OPT
+  }
+  proj-dot-ins-append $extWasmConfig.in $extWasmConfig
 }
 
 ########################################################################

@@ -237,13 +237,14 @@
 # define SQLITE_MAX_DEFAULT_PAGE_SIZE SQLITE_DEFAULT_PAGE_SIZE
 #endif
 
-
 /*
 ** Maximum number of pages in one database file.
 **
 ** This is really just the default value for the max_page_count pragma.
 ** This value can be lowered (or raised) at run-time using the
 ** max_page_count macro.
+**
+** In practice, the hard limit for this value is 0xfffffffe.
 */
 #ifndef SQLITE_MAX_PAGE_COUNT
 # define SQLITE_MAX_PAGE_COUNT 0xfffffffe /* 4294967294 */
@@ -322,4 +323,21 @@
 */
 #ifndef SQLITE_MAX_CTES
 # define SQLITE_MAX_CTES 50000
+#endif
+
+/*
+** Maximum recursion depth.  The recursion depth is the number of
+** nested calls to sqlite3_prepare() (in any of its variants) and to
+** sqlite3_step() that are active on a single database connection.
+** Recursion happens when an application-defined function, virtual
+** table method, or other callback runs SQL of its own.  Limiting the
+** recursion depth prevents stack overflow caused by hostile SQL that
+** invokes such callbacks recursively.
+**
+** A value of 0 for this compile-time option causes all recursion
+** depth limiting code to be omitted.  Otherwise, the value must be
+** at least 5.
+*/
+#ifndef SQLITE_MAX_RECURSION
+# define SQLITE_MAX_RECURSION 1000
 #endif

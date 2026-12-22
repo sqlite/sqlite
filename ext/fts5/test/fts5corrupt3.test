@@ -5817,7 +5817,7 @@ do_catchsql_test 44.2 {
 
 do_catchsql_test 44.3 {
   SELECT snippet(t1, -1, '.', '..', '', 2 ) FROM t1('g h') ORDER BY rank; 
-} {0 {{.g.. .h..} {.g.. h} {.g.. .h..}}}
+} {0 {{.g.. .h..} {.g.. .h..} {.g.. h}}}
 
 #--------------------------------------------------------------------------
 reset_db
@@ -14592,7 +14592,7 @@ do_catchsql_test 74.0.5 {
 
 do_catchsql_test 74.1 {
   SELECT rowid, quote(matchinfo(t1,'pxyb<s')) FROM t1 WHERE t1 MATCH 'e*';
-} {1 {fts5: corruption in table "t1"}}
+} {1 {unrecognized matchinfo flag: <}}
 
 #-------------------------------------------------------------------------
 reset_db
@@ -15521,7 +15521,7 @@ do_test 80.0 {
 
 do_catchsql_test 80.1 {
 SELECT snippet(rowid, -1, '.', '..', '[', '(]'),snippet(rowid, -1, '.', '.', '', '(]'), highlight(t1, 29, 1 , '') FROM t1('g+ h') WHERE rank MATCH 'bm25(1.0, 10)' ORDER BY NOT (SELECT 1 FROM t1('g+ æ') WHERE rank MATCH 'bm25(1.0, 10)' ORDER BY rank);
-} {1 {database disk image is malformed}}
+} {1 {no such cursor}}
 
 #-------------------------------------------------------------------------
 reset_db
