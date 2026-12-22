@@ -1,5 +1,5 @@
-C Fix\svarious\stest\sscript\sproblems\scausing\serrors\sin\sreleasetest.
-D 2026-12-22T14:43:42.034
+C Fix\sa\stest\sscript\sproblem\scausing\scorruptN.test\sto\sfail\swith\sthe\sinmemory_journal\spermutation.
+D 2026-12-22T15:28:05.992
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1125,7 +1125,7 @@ F test/corruptJ.test 4d5ccc4bf959464229a836d60142831ef76a5aa4
 F test/corruptK.test ac13504593d89d69690d45479547616ed12644d42b5cb7eeb2e759a76fc23dcb
 F test/corruptL.test de43ef9e9c30c6d3614a56d9d38f407eedde7105b0d2756fbd32ba3b0f6cb3ac
 F test/corruptM.test 7d574320e08c1b36caa3e47262061f186367d593a7e305d35f15289cc2c3e067
-F test/corruptN.test a954735f10a06299cc11fa00843206ebb2bff6ada7fc141d1a9c5e7de4567adb
+F test/corruptN.test 0645cccdc868b638514d3a71d5ddb5c1965ee46cb4217945cf5bb276bd51f3de
 F test/cost.test 3786cd1cc6d1ab416004a1e39387fb0db0c8e259f46b0bce62cbdc328f2c55a0
 F test/count.test cd4bd531066e8d77ef8fe1e3fc8253d042072e117ccab214b290cf83f1602249
 F test/countofview.test 4088e461a10ee33e69803c177a69aa1d7bba81a9ffc2df66d76465a22ca7fdfc
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 67cfed4f0eb2d2ee58feed9acac597f9a42ce607ca5460d486c7b58654bd32d0
-R 1cc488b676659841867bfef2d964bdf6
+P d882c5485093f32f54f5e19194c8e8eac5ae16eca6716fc9914556f0abd8619a
+R cd9639b2c920c082390170a1e01b5685
 U dan
-Z b2a4017cee44753345e6419d0e36daae
+Z 647d7183ff2d69d966ff1902704d65ea
 # Remove this line to create a well-formed Fossil manifest.
