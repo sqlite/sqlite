@@ -90,8 +90,47 @@ foreach {tn K} {
   } {1 {vec1: K must be an integer value between 0 and 33554432}}
 }
 
+#-------------------------------------------------------------------------
+# Forum post https://sqlite.org/bugs/forumpost/a2d4f88028
+#
+# 3.1.*: An explicit K value of -9223372036854775808 must be rejected, just
+#        like any other negative K value, even if there is a LIMIT clause.
+#
+# 3.2.*: Real values too large to be stored as 64-bit integers must be
+#        rejected without invoking undefined behavior. A build of vec1 with
+#        -fsanitize=float-cast-overflow is required to see the problem.
+#
+reset_db
+vec1_load db
 
+do_execsql_test 3.0 {
+  CREATE VIRTUAL TABLE v0 USING vec1(v);
+  INSERT INTO v0(rowid, v) VALUES(1, vec1_from_json('[1,2]'));
+}
 
+foreach {tn K} {
+  1 -1
+  2 -9223372036854775807
+  3 -9223372036854775808
+  4 -9223372036854775808.0
+  5 '{K:-1}'
+  6 '{K:-9223372036854775808}'
+} {
+  do_catchsql_test 3.1.$tn "
+    SELECT rowid FROM v0( vec1_from_json('\[1,2\]'), $K ) LIMIT 1;
+  " {1 {vec1: K must be an integer value between 0 and 33554432}}
+}
+
+foreach {tn K} {
+  1 1e30
+  2 -1e30
+  3 9223372036854775808.0
+  4 '{K:3.5}'
+} {
+  do_catchsql_test 3.2.$tn "
+    SELECT rowid FROM v0( vec1_from_json('\[1,2\]'), $K );
+  " {1 {vec1: K must be an integer value between 0 and 33554432}}
+}
 
 finish_test
 

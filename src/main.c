@@ -1265,6 +1265,10 @@ static void disconnectAllVtab(sqlite3 *db){
     }
 #endif /* ifdef SQLITE_ENABLE_SHARED_SCHEMA */
   }
+  /* Call xDisconnect only now, after the walk, since it might change the
+  ** schema.  Do it before the eponymous tables are disconnected below,
+  ** since the xDisconnect SQL might use those tables. */
+  sqlite3VtabUnlockList(db);
   for(p=sqliteHashFirst(&db->aModule); p; p=sqliteHashNext(p)){
     Module *pMod = (Module *)sqliteHashData(p);
     if( pMod->pEpoTab ){
@@ -1560,6 +1564,10 @@ void sqlite3RollbackAll(sqlite3 *db, int tripCode){
   if( schemaChange ){
     sqlite3ExpirePreparedStatements(db, 0);
     sqlite3ResetAllSchemasOfConnection(db);
+  }else if( db->nVdbeExec>1 ){
+    /* Outer statements that are still running must not continue to
+    ** write using the transaction that was just rolled back. */
+    sqlite3ExpireRunningStatements(db);
   }
   sqlite3BtreeLeaveAll(db);
 
@@ -3014,6 +3022,7 @@ static const int aHardLimit[] = {
   SQLITE_MAX_SCHEMA,
   SQLITE_MAX_TRIGGER_STEPS,
   SQLITE_MAX_CTES,
+  SQLITE_MAX_RECURSION,
 };
 
 /*
@@ -3057,6 +3066,10 @@ static const int aHardLimit[] = {
 #endif
 #if SQLITE_MAX_TRIGGER_STEPS<0 || SQLITE_MAX_TRIGGER_STEPS>65535
 # error SQLITE_MAX_TRIGGER_STEPS must be between 0 and 65535
+#endif
+#if SQLITE_MAX_RECURSION<0 \
+ || (SQLITE_MAX_RECURSION>0 && SQLITE_MAX_RECURSION<5)
+# error SQLITE_MAX_RECURSION must be either 0 or at least 5
 #endif
 
 
@@ -3102,7 +3115,8 @@ int sqlite3_limit(sqlite3 *db, int limitId, int newLimit){
   assert( aHardLimit[SQLITE_LIMIT_SCHEMA]==SQLITE_MAX_SCHEMA );
   assert( aHardLimit[SQLITE_LIMIT_TRIGGER_STEPS]==SQLITE_MAX_TRIGGER_STEPS );
   assert( aHardLimit[SQLITE_LIMIT_CTES]==SQLITE_MAX_CTES );
-  assert( SQLITE_LIMIT_CTES==(SQLITE_N_LIMIT-1) );
+  assert( aHardLimit[SQLITE_LIMIT_RECURSION]==SQLITE_MAX_RECURSION );
+  assert( SQLITE_LIMIT_RECURSION==(SQLITE_N_LIMIT-1) );
 
 
   if( limitId<0 || limitId>=SQLITE_N_LIMIT ){
@@ -3116,6 +3130,16 @@ int sqlite3_limit(sqlite3 *db, int limitId, int newLimit){
     }else if( newLimit<SQLITE_MIN_LENGTH && limitId==SQLITE_LIMIT_LENGTH ){
       newLimit = SQLITE_MIN_LENGTH;
     }
+#if SQLITE_MAX_RECURSION>0
+    if( limitId==SQLITE_LIMIT_RECURSION ){
+      /* Do not let the limit fall below the current recursion depth,
+      ** and keep the highwater mark no greater than the limit. */
+      if( newLimit<db->nVdbeExec+db->nPrepare ){
+        newLimit = db->nVdbeExec+db->nPrepare;
+      }
+      if( db->mxRecursion>newLimit ) db->mxRecursion = newLimit;
+    }
+#endif
     db->aLimit[limitId] = newLimit;
   }
   sqlite3_mutex_leave(db->mutex);
@@ -4369,6 +4393,25 @@ int sqlite3_test_control(int op, ...){
       if( db && (y = db->aDb[0].pSchema->schema_cookie)!=0 ){ x = y; }
       sqlite3Config.iPrngSeed = x;
       sqlite3_randomness(0,0);
+      break;
+    }
+#endif
+
+    /*  sqlite3_test_control(SQLITE_TESTCTRL_MXHASH, unsigned int n);
+    **
+    ** Set the maximum number of entries that can be added to a symbol
+    ** hash table.  The default is 0xffffffff which is believed to be
+    ** unreachable due to other limitations.  (Reaching that value would
+    ** require, for example, over four billion CREATE TABLE statements
+    ** in the schema.)  Even though the limit is unreachable, the code
+    ** contains checks for reaching the limit, as having those checks in
+    ** place helps static analyzers prove the code correct.  This test-
+    ** control exists to reduce the limit to something small so that it
+    ** can be tested.
+    */
+#ifndef SQLITE_OMIT_WSD
+    case SQLITE_TESTCTRL_MXHASH: {
+      sqlite3Config.mxHash = va_arg(ap, unsigned int);
       break;
     }
 #endif

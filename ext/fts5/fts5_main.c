@@ -183,6 +183,12 @@ struct Fts5Sorter {
 #define SZ_FTS5SORTER(N) (offsetof(Fts5Sorter,nIdx)+((N+2)/2)*sizeof(i64))
 
 /*
+** Pointer type used with sqlite3_result_pointer() and sqlite3_value_pointer()
+** to pass FTS5 cursors to auxiliary functions.
+*/
+#define FTS5_CURSOR_PTR "fts5cursor"
+
+/*
 ** Virtual-table cursor object.
 **
 ** iSpecial:
@@ -646,6 +652,21 @@ static int fts5BestIndexMethod(sqlite3_vtab *pVTab, sqlite3_index_info *pInfo){
         "recursively defined fts5 content table"
     );
     return SQLITE_ERROR;
+  }
+
+  /* If this is an external content table, prepare the content statement now,
+  ** if it is not already prepared. This ensures that recursively defined
+  ** content tables are detected here, before any statement is cached.  */
+  if( pConfig->eContent==FTS5_CONTENT_EXTERNAL ){
+    Fts5Storage *pStorage = ((Fts5FullTable*)pTab)->pStorage;
+    char **pzSaved = pConfig->pzErrmsg;
+    sqlite3_stmt *pStmt = 0;
+    int rc;
+    pConfig->pzErrmsg = &pTab->base.zErrMsg;
+    rc = sqlite3Fts5StorageStmt(pStorage, FTS5_STMT_LOOKUP, &pStmt, 0);
+    pConfig->pzErrmsg = pzSaved;
+    if( rc!=SQLITE_OK ) return rc;
+    sqlite3Fts5StorageStmtRelease(pStorage, FTS5_STMT_LOOKUP, pStmt);
   }
 
   idxStr = (char*)sqlite3_malloc64((i64)pInfo->nConstraint * 8 + 1);
@@ -1495,7 +1516,12 @@ static int fts5FilterMethod(
   int iIdxStr = 0;
   Fts5Expr *pExpr = 0;
 
-  assert( pConfig->bLock==0 );
+  if( pConfig->bLock ){
+    pTab->p.base.zErrMsg = sqlite3_mprintf(
+        "recursively defined fts5 content table"
+    );
+    return SQLITE_ERROR;
+  }
   rc = fts5CheckTokenizeError(pTab);
   if( rc!=SQLITE_OK ) return rc;
   if( pCsr->ePlan ){
@@ -2988,17 +3014,33 @@ static void fts5ApiCallback(
 
   Fts5Auxiliary *pAux;
   Fts5Cursor *pCsr;
-  i64 iCsrId;
 
   assert( argc>=1 );
   pAux = (Fts5Auxiliary*)sqlite3_user_data(context);
-  iCsrId = sqlite3_value_int64(argv[0]);
+  pCsr = (Fts5Cursor*)sqlite3_value_pointer(argv[0], FTS5_CURSOR_PTR);
 
-  pCsr = fts5CursorFromCsrid(pAux->pGlobal, iCsrId);
-  if( pCsr==0 || (pCsr->ePlan==0 || pCsr->ePlan==FTS5_PLAN_SPECIAL) ){
-    fts5ResultError(context, "no such cursor: %lld", iCsrId);
+  /* The CsrFlagTest(pCsr, FTS5CSR_EOF) is required because if "glob"
+  ** (or any other infix function name) is overloaded, then when processing
+  ** an expression like (a GLOB b), if "a" is an FTS5 column, then the
+  ** overloaded FTS5 version will be used and eventually this function called.
+  ** However, in this function, argv[0] is actually "b" and argv[1] is "a". If
+  ** you work hard enough, you can craft an SQL statement that passes
+  ** a cursor pointer from another FTS5 scan as argument "b". If this cursor
+  ** is already at EOF, problems occur.  
+  **
+  ** This is not ideal - ideal would be being able to tell if this call
+  ** were as a result of an infix function call - but it is enough for 
+  ** memory safety, as virtual table cursors are always kept open until
+  ** the statement (or trigger program) is reset or finalized.  */
+  if( pCsr==0 
+   || pCsr->ePlan==0 
+   || pCsr->ePlan==FTS5_PLAN_SPECIAL 
+   || CsrFlagTest(pCsr, FTS5CSR_EOF)
+  ){
+    fts5ResultError(context, "no such cursor");
   }else{
     sqlite3_vtab *pTab = pCsr->base.pVtab;
+    assert( CsrFlagTest(pCsr, FTS5CSR_EOF)==0 );
     fts5ApiInvoke(pAux, pCsr, context, argc-1, &argv[1]);
     sqlite3_free(pTab->zErrMsg);
     pTab->zErrMsg = 0;
@@ -3119,10 +3161,12 @@ static int fts5ColumnMethod(
 
   if( iCol==pConfig->nCol ){
     /* User is requesting the value of the special column with the same name
-    ** as the table. Return the cursor integer id number. This value is only
-    ** useful in that it may be passed as the first argument to an FTS5
-    ** auxiliary function.  */
-    sqlite3_result_int64(pCtx, pCsr->iCsrId);
+    ** as the table. Return a pointer to the cursor, using the pointer-passing
+    ** interface. SQL sees this value as NULL. It is only useful in that it 
+    ** may be passed as the first argument to an FTS5 auxiliary function. A
+    ** pointer is used instead of an integer id so that SQL code cannot forge
+    ** a reference to some other cursor.  */
+    sqlite3_result_pointer(pCtx, (void*)pCsr, FTS5_CURSOR_PTR, 0);
   }else if( iCol==pConfig->nCol+1 ){
     /* The value of the "rank" column. */
 

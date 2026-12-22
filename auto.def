@@ -57,7 +57,7 @@ sqlite-configure canonical {
   define CFLAGS_ASAN_FSANITIZE [proj-check-fsanitize [split $fsan ", "]]
 
   sqlite-handle-tcl
-  sqlite-handle-emsdk
+  sqlite-handle-ext-wasm
 
   proj-if-opt-truthy static-shells {
     proj-opt-set static-tclsqlite3 1

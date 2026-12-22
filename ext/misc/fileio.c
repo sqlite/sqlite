@@ -493,7 +493,7 @@ static int writeFile(
           rc = 1;
         }
       }
-      fclose(out);
+      if( fclose(out) ) rc = 1;
       if( rc==0 && mode && chmod(zFile, mode & 0777) ){
         rc = 1;
       }

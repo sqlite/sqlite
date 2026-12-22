@@ -814,7 +814,9 @@ void sqlite3UnlinkAndDeleteTrigger(sqlite3 *db, int iDb, const char *zName){
   assert( sqlite3SchemaMutexHeld(db, iDb, 0) );
   pHash = &(db->aDb[iDb].pSchema->trigHash);
   pTrigger = sqlite3HashInsert(pHash, zName, 0);
-  if( ALWAYS(pTrigger) ){
+  /* The trigger might already be gone if SQL run by a virtual table
+  ** method dropped it while this statement was running. */
+  if( pTrigger ){
     if( pTrigger->pSchema==pTrigger->pTabSchema ){
       Table *pTab = tableOfTrigger(pTrigger);
       if( pTab ){
@@ -1100,6 +1102,110 @@ static void sqlite3ProcessReturningSubqueries(
   }
 }
 
+#ifndef SQLITE_OMIT_AUTHORIZATION
+/*
+** The code in this !SQLITE_OMIT_AUTHORIZATION block is to ensure that
+** SQLITE_IGNORE codes from the authorizer work correctly with RETURNING 
+** lists. For the list of expressions following a RETURNING clause, name
+** resolution is done twice, on two different copies of the list:
+**
+**   * Once via sqlite3SelectPrep(), pretending the RETURNING list is
+**     the result-set of a SELECT. This is convenient, because it gets
+**     the column names, types and origin values correct. But, it resolves
+**     references to TK_COLUMN, and handles aggregates in sub-queries
+**     differently to the way they should be handled.
+**
+**   * A second time via sqlite3ResolveExprListNames(). This correctly
+**     resolves the expressions to TK_REGISTER nodes, as required at runtime.
+**
+** The problem is that the authorizer is called only during the first pass.
+** If it returns SQLITE_IGNORE, then the name resolution code changes the
+** expression node to a NULL. The functions below work together to figure
+** out which columns were NULLed out in the first pass and apply similar
+** changes to the expressions in the ExprList processed by the second.
+*/
+
+/*
+** Walker expression callback used on the RETURNING list after it has been
+** resolved as if it were the result set of a SELECT on the table being
+** modified. It populates the Walker.u.aiCol[] array as follows:
+**
+**    aiCol[0]      Cursor number for the table being modified (input)
+**    aiCol[1]      Set to 1 if the rowid is ignored
+**    aiCol[i+2]    Set to 1 if column i is ignored
+**
+** Walker.eCode is set if there is at least one ignored value.
+*/
+static int returningFindIgnored(Walker *pWalker, Expr *pExpr){
+  if( pExpr->op==TK_NULL
+   && ALWAYS(!ExprHasProperty(pExpr, EP_TokenOnly|EP_Reduced))
+   && pExpr->iTable==pWalker->u.aiCol[0]
+   && ExprUseYTab(pExpr)
+   && pExpr->y.pTab!=0
+  ){
+    assert( pExpr->iColumn>=-1 && pExpr->iColumn<pExpr->y.pTab->nCol );
+    pWalker->u.aiCol[pExpr->iColumn+2] = 1;
+    pWalker->eCode = 1;
+  }
+  return WRC_Continue;
+}
+
+/*
+** Walker expression callback used on the RETURNING list after column
+** references have been resolved to registers.  Change each reference to a
+** column marked by returningFindIgnored() to a NULL.
+*/
+static int returningNullIgnored(Walker *pWalker, Expr *pExpr){
+  if( pExpr->op==TK_REGISTER && ALWAYS(pExpr->op2==TK_COLUMN) ){
+    assert( ExprUseYTab(pExpr) );
+    assert( pExpr->y.pTab!=0 );
+    assert( pExpr->iColumn>=-1 && pExpr->iColumn<pExpr->y.pTab->nCol );
+    if( pWalker->u.aiCol[pExpr->iColumn+2] ) pExpr->op = TK_NULL;
+  }
+  return WRC_Continue;
+}
+
+/*
+** Both pResolved and pNew are copies of the RETURNING list of a statement
+** that modifies table pTab. In pResolved, names have been resolved as if the
+** list were the result set of a SELECT on pTab, using cursor iCur, invoking
+** the authorizer for each column. In pNew, references to columns of pTab have
+** been resolved to registers, without invoking the authorizer.
+**
+** For each column of pTab for which the authorizer returned SQLITE_IGNORE,
+** change all references to that column within pNew to NULL.
+*/
+static void returningApplyIgnore(
+  Parse *pParse,       /* Parse context */
+  Table *pTab,         /* Table being modified */
+  ExprList *pResolved, /* RETURNING list resolved against cursor iCur */
+  int iCur,            /* Cursor used for pTab in pResolved */
+  ExprList *pNew       /* RETURNING list to modify */
+){
+  sqlite3 *db = pParse->db;
+  Walker w;
+  int *aiCol;
+
+  if( db->xAuth==0 ) return;
+  aiCol = sqlite3DbMallocZero(db, sizeof(int)*((i64)pTab->nCol+2));
+  if( aiCol==0 ) return;
+  aiCol[0] = iCur;
+  memset(&w, 0, sizeof(w));
+  w.pParse = pParse;
+  w.xExprCallback = returningFindIgnored;
+  w.xSelectCallback = sqlite3SelectWalkNoop;
+  w.u.aiCol = aiCol;
+  sqlite3WalkExprList(&w, pResolved);
+  if( w.eCode ){
+    w.xExprCallback = returningNullIgnored;
+    sqlite3WalkExprList(&w, pNew);
+  }
+  sqlite3DbFree(db, aiCol);
+}
+#else
+# define returningApplyIgnore(A,B,C,D,E)
+#endif /* SQLITE_OMIT_AUTHORIZATION */
+
 /*
 ** Generate code for the RETURNING trigger.  Unlike other triggers
 ** that invoke a subprogram in the bytecode, the code for RETURNING
@@ -1149,7 +1255,6 @@ static void codeReturningTrigger(
     assert( db->mallocFailed==0 );
     sqlite3GenerateColumnNames(pParse, &sSelect);
   }
-  sqlite3ExprListDelete(db, sSelect.pEList);
   pNew = sqlite3ExpandReturning(pParse, pReturning->pReturnEL, pTab);
   if( pParse->nErr==0 ){
     NameContext sNC;
@@ -1169,6 +1274,9 @@ static void codeReturningTrigger(
       int i;
       int nCol = pNew->nExpr;
       int reg = pParse->nMem+1;
+      returningApplyIgnore(
+          pParse, pTab, sSelect.pEList, pFrom->a[0].iCursor, pNew
+      );
       sqlite3ProcessReturningSubqueries(pNew, pTab);
       pParse->nMem += nCol+2;
       pReturning->iRetReg = reg;
@@ -1185,6 +1293,7 @@ static void codeReturningTrigger(
       sqlite3VdbeAddOp3(v, OP_Insert, pReturning->iRetCur, reg+i, reg+i+1);
     }
   }
+  sqlite3ExprListDelete(db, sSelect.pEList);
   sqlite3ExprListDelete(db, pNew);
   pParse->eTriggerOp = 0;
   pParse->pTriggerTab = 0;
@@ -1377,7 +1486,6 @@ static TriggerPrg *codeRowTrigger(
   sSubParse.nSelect = pTrigger->nSelect;
   sSubParse.zAuthContext = pTrigger->zName;
   sSubParse.eTriggerOp = pTrigger->op;
-  sSubParse.nQueryLoop = pParse->nQueryLoop;
   sSubParse.prepFlags = pParse->prepFlags;
   sSubParse.oldmask = 0;
   sSubParse.newmask = 0;

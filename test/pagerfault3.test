@@ -60,4 +60,44 @@ do_faultsim_test pagerfault3-1 -faults ioerr-transient -prep {
   faultsim_integrity_check
 }
 
+#-------------------------------------------------------------------------
+# Test that if an OOM or IO error occurs while rolling back a hot journal
+# with a page-size different from that of the database, the pager does not
+# continue to use the page-size of the journal.
+#
+do_test pagerfault3-2.0 {
+  faultsim_delete_and_reopen
+  execsql {
+    PRAGMA page_size = 65536;
+    CREATE TABLE t3(a);
+    INSERT INTO t3 VALUES(1),(2),(3);
+  }
+  faultsim_save_and_close
+  file size test.db
+} [expr 3*65536]
+
+do_faultsim_test pagerfault3-2 -prep {
+  faultsim_restore_and_reopen
+  execsql { SELECT count(*) FROM t3 }
+
+  # A hot journal containing 0 records, for a database of 6 32KiB pages.
+  # This is the current size of the database file - 3 64KiB pages, including
+  # the one containing the pending-byte, which tester.tcl moves to 0x10000.
+  set fd [open test.db-journal wb]
+  puts -nonewline $fd [binary format H*x484 \
+    d9d505f920a163d70000000000000000000000060000020000008000
+  ]
+  close $fd
+} -body {
+  execsql { SELECT count(*) FROM t3 }
+} -test {
+  faultsim_test_result {0 3}
+  set res [catchsql {
+    SELECT count(*) FROM t3;
+    CREATE TABLE t4(x);
+    PRAGMA integrity_check;
+  }]
+  if {$res!="0 {3 ok}"} { error "after fault: $res" }
+}
+
 finish_test

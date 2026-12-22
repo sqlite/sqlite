@@ -70,6 +70,10 @@ do_test sqllimits1-1.14 {
   sqlite3_limit db SQLITE_LIMIT_TRIGGER_STEPS 999999999
   sqlite3_limit db SQLITE_LIMIT_TRIGGER_STEPS -1
 } $SQLITE_MAX_TRIGGER_STEPS
+do_test sqllimits1-1.15 {
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 999999999
+  sqlite3_limit db SQLITE_LIMIT_RECURSION -1
+} $SQLITE_MAX_RECURSION
 
 # Limit parameters out of range.
 #
@@ -1017,6 +1021,117 @@ ifcapable utf16 {
     list [catch { sqlite3_bind_text16 $::stmt 1 $bigstr16 100002 } msg] $msg
   } {1 SQLITE_TOOBIG}
   sqlite3_finalize $::stmt
+}
+
+#-------------------------------------------------------------------------
+# Test the SQLITE_LIMIT_RECURSION limit and SQLITE_DBSTATUS_RECURSION.
+#
+if {$SQLITE_MAX_RECURSION>0} {
+  reset_db
+  do_execsql_test 20.0 {
+    CREATE TABLE t1(a);
+    INSERT INTO t1 VALUES(1), (2), (3);
+  }
+
+  # Function rec(N) runs SQL that calls itself N levels deep.
+  proc rec {n} {
+    if {$n<=0} {return 0}
+    expr {1+[db one {SELECT rec($n-1)}]}
+  }
+  db func rec rec
+  proc curdepth {} { lindex [sqlite3_db_status db RECURSION 0] 1 }
+  db func curdepth curdepth
+
+  do_execsql_test 20.1 { SELECT curdepth() } 1
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 10
+  sqlite3_db_status db RECURSION 1
+  do_execsql_test 20.2 { SELECT rec(9) } 9
+  do_test 20.3 { sqlite3_db_status db RECURSION 0 } {0 0 10}
+  do_catchsql_test 20.4 {
+    SELECT rec(10)
+  } {1 {recursion limit exceeded}}
+  do_catchsql_test 20.5 {
+    SELECT rec(500)
+  } {1 {recursion limit exceeded}}
+  do_test 20.6 { sqlite3_db_status db RECURSION 1 } {0 0 10}
+  do_test 20.7 { sqlite3_db_status db RECURSION 0 } {0 0 0}
+
+  # Lowering the limit below the highwater mark lowers the highwater
+  # mark too, so that recursion past the new limit is still caught.
+  do_execsql_test 20.8.1 { SELECT rec(9) } 9
+  do_test 20.8.2 {
+    sqlite3_limit db SQLITE_LIMIT_RECURSION 5
+    sqlite3_db_status db RECURSION 0
+  } {0 0 5}
+  do_execsql_test 20.8.3 { SELECT rec(4) } 4
+  do_catchsql_test 20.8.4 {
+    SELECT rec(5)
+  } {1 {recursion limit exceeded}}
+
+  # The limit cannot be set below the current recursion depth.
+  proc setlim {n} {
+    sqlite3_limit db SQLITE_LIMIT_RECURSION $n
+    sqlite3_limit db SQLITE_LIMIT_RECURSION -1
+  }
+  db func setlim setlim
+  proc nested_setlim {n} { db one {SELECT setlim($n)} }
+  db func nested_setlim nested_setlim
+  do_execsql_test 20.9.1 { SELECT setlim(0) } 1
+  do_test 20.9.2 { sqlite3_db_status db RECURSION 0 } {0 0 1}
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 10
+  do_execsql_test 20.9.3 { SELECT nested_setlim(1) } 2
+  do_test 20.9.4 { sqlite3_limit db SQLITE_LIMIT_RECURSION -1 } 2
+  do_test 20.9.5 { sqlite3_db_status db RECURSION 0 } {0 0 2}
+  do_catchsql_test 20.9.6 {
+    SELECT rec(2)
+  } {1 {recursion limit exceeded}}
+
+  # A statement prepared at depth 1 and run at depth 2 is refused
+  # when it starts.  If not already prepared, the prepare is refused.
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 1
+  proc ins {x} { db eval {INSERT INTO t1 VALUES(99)} }
+  db func ins ins
+  do_execsql_test 20.10 {
+    INSERT INTO t1 VALUES(99);
+    DELETE FROM t1 WHERE a=99;
+  }
+  do_catchsql_test 20.11 {
+    SELECT ins(a) FROM t1;
+  } {1 {recursion limit exceeded}}
+  db cache flush
+  do_catchsql_test 20.12 {
+    SELECT ins(a) FROM t1;
+  } {1 {recursion limit exceeded}}
+  do_execsql_test 20.13 {
+    BEGIN;
+    INSERT INTO t1 VALUES(4);
+  }
+  do_catchsql_test 20.14 {
+    SELECT ins(a) FROM t1;
+  } {1 {recursion limit exceeded}}
+  do_test 20.15 { sqlite3_get_autocommit db } 0
+  do_execsql_test 20.16 {
+    COMMIT;
+    SELECT group_concat(a) FROM t1;
+  } {1,2,3,4}
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 2
+  do_execsql_test 20.17 {
+    SELECT count(ins(a)) FROM t1 WHERE a<3;
+    SELECT count(*) FROM t1 WHERE a=99;
+  } {2 2}
+
+  # Loading the schema uses one level of recursion.  A failed load
+  # does not leave the schema marked as corrupt.
+  sqlite3 db2 test.db
+  sqlite3_limit db2 SQLITE_LIMIT_RECURSION 1
+  do_test 20.20 {
+    catchsql { SELECT count(*) FROM t1 } db2
+  } {1 {SQL logic error}}
+  sqlite3_limit db2 SQLITE_LIMIT_RECURSION 2
+  do_test 20.21 {
+    catchsql { SELECT count(*) FROM t1 } db2
+  } {0 6}
+  db2 close
 }
 
 finish_test

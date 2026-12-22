@@ -131,7 +131,7 @@ int main(int argc, char **argv){
       print_page(iOfst);
       iOfst += pageSize+8;
     }
-    iOfst = (iOfst/sectorSize + 1)*sectorSize;
+    if( sectorSize ) iOfst = (iOfst/sectorSize + 1)*sectorSize;
   }
   fclose(db);
   return 0;

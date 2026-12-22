@@ -657,7 +657,8 @@ void *sqlite3DbMallocRawNN(sqlite3 *db, u64 n){
   if( n>db->lookaside.sz ){
     if( !db->lookaside.bDisable ){
       db->lookaside.anStat[1]++;      
-    }else if( db->mallocFailed ){
+    }
+    if( db->mallocFailed ){
       return 0;
     }
     return dbMallocRawFinish(db, n);
@@ -844,7 +845,7 @@ void *sqlite3OomFault(sqlite3 *db){
       sqlite3ErrorMsg(db->pParse, "out of memory");
       db->pParse->rc = SQLITE_NOMEM_BKPT;
       for(pParse=db->pParse->pOuterParse; pParse; pParse = pParse->pOuterParse){
-        pParse->nErr++;
+        sqlite3ParseErrorIncr(pParse);
         pParse->rc = SQLITE_NOMEM;
       } 
     }

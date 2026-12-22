@@ -213,27 +213,27 @@
 #include <assert.h>
 
 /*
-** SQLITE_WASM_EXPORT is functionally identical to EMSCRIPTEN_KEEPALIVE
-** but is not Emscripten-specific. It explicitly marks functions for
-** export into the target wasm file without requiring explicit listing
-** of those functions in Emscripten's -sEXPORTED_FUNCTIONS=... list
-** (or equivalent in other build platforms). Any function with neither
-** this attribute nor which is listed as an explicit export will not
-** be exported from the wasm file (but may still be used internally
-** within the wasm file).
+** SQLITE_WASM_EXPORT2(RETTYPE,NAME,SIG) declares function NAME and
+** marks it for export from the wasm file under that same name,
+** without requiring explicit listing of the function in Emscripten's
+** -sEXPORTED_FUNCTIONS=... list (or equivalent in other build
+** platforms). Any function with neither this attribute nor which is
+** listed as an explicit export will not be exported from the wasm file
+** (but may still be used internally within the wasm file).
 **
 ** The functions in this file (sqlite3-wasm.c) which require exporting
-** are marked with this flag. They may also be added to any explicit
+** are declared with this macro. They may also be added to any explicit
 ** build-time export list but need not be. All of these APIs are
 ** intended for use only within the project's own JS/WASM code, and
 ** not by client code, so an argument can be made for reducing their
 ** visibility by not including them in any build-time export lists.
 **
-** 2025-12-01: for use in non-Emscripten builds, we need a more
-** invasive macro which explicitly names the export:
-** SQLITE_WASM_EXPORT2.
+** The export_name attribute is what makes this work with both
+** Emscripten and a plain clang/wasm-ld build. A function marked only
+** with visibility("default") (Emscripten's EMSCRIPTEN_KEEPALIVE) is
+** exported by Emscripten but not by wasm-ld, absent wasm-ld's
+** --export-dynamic flag.
 */
-#define SQLITE_WASM_EXPORT __attribute__((used,visibility("default")))
 #define SQLITE_WASM_EXPORT_NAMED(X) __attribute__((export_name(#X),used,visibility("default")))
 #define SQLITE_WASM_EXPORT2(RETTYPE,NAME,SIG) SQLITE_WASM_EXPORT_NAMED(NAME) RETTYPE NAME SIG
 
@@ -302,7 +302,7 @@ SQLITE_WASM_EXPORT2(sqlite3__wasm_disposal_notifier_f *,
 **
 ** The caveat here is that custom variants need to account for
 ** exporting any necessary symbols (e.g. sqlite3_activate_see()).  We
-** cannot export them from here using SQLITE_WASM_EXPORT because that
+** cannot export them from here using SQLITE_WASM_EXPORT2 because that
 ** attribute (apparently) has to be part of the function definition.
 ** The canonical build process specifically supports SEE, exporting
 ** its additional functions when building against an SEE copy of
@@ -323,6 +323,12 @@ SQLITE_WASM_EXPORT2(sqlite3__wasm_disposal_notifier_f *,
 #endif
 
 /*
+** In builds without os_unix.c, the "memfs" VFS is the default VFS
+** and provides sqlite3_os_init().
+*/
+#include "sqlite3-vfs-memfs.c"
+
+/*
 ** State for the "pseudo-stack" allocator implemented in
 ** sqlite3__wasm_pstack_xyz(). In order to avoid colliding with
 ** Emscripten-controlled stack space, it carves out a bit of stack
@@ -334,31 +340,35 @@ SQLITE_WASM_EXPORT2(sqlite3__wasm_disposal_notifier_f *,
 ** storage for output pointers. We cannot reasonably size it large
 ** enough for general-purpose string conversions because some of our
 ** tests use input files (strings) of 16MB+.
+**
+** PStack_mem is declared as an array of 64-bit integers, rather than
+** bytes, so that the JS API can rely on the pstack being 8-byte
+** aligned.
 */
-static unsigned char PStack_mem[
-  1024 * 4 /* API docs guaranty at least 2kb and it's been set at 4kb
-              since it was introduced. */
+static sqlite3_uint64 PStack_mem[
+  1024 * 4 / 8 /* API docs guaranty at least 2kb and it's been set at 4kb
+                  since it was introduced. */
 ] = {0};
 static struct {
   unsigned const char * const pBegin;/* Start (inclusive) of memory */
   unsigned const char * const pEnd;  /* One-after-the-end of memory */
   unsigned char * pPos;              /* Current stack pointer */
 } PStack = {
-  &PStack_mem[0],
-  &PStack_mem[0] + sizeof(PStack_mem),
-  &PStack_mem[0] + sizeof(PStack_mem)
+  (unsigned char*)&PStack_mem[0],
+  (unsigned char*)&PStack_mem[0] + sizeof(PStack_mem),
+  (unsigned char*)&PStack_mem[0] + sizeof(PStack_mem)
 };
 /*
 ** Returns the current pstack position.
 */
-SQLITE_WASM_EXPORT void * sqlite3__wasm_pstack_ptr(void){
+SQLITE_WASM_EXPORT2(void *,sqlite3__wasm_pstack_ptr,(void)){
   return PStack.pPos;
 }
 /*
 ** Sets the pstack position pointer to p. Results are undefined if the
 ** given value did not come from sqlite3__wasm_pstack_ptr().
 */
-SQLITE_WASM_EXPORT void sqlite3__wasm_pstack_restore(unsigned char * p){
+SQLITE_WASM_EXPORT2(void,sqlite3__wasm_pstack_restore,(unsigned char * p)){
   assert(p>=PStack.pBegin && p<=PStack.pEnd && p>=PStack.pPos);
   assert(0==((unsigned long long)p & 0x7) /* 8-byte aligned */);
   if(p>=PStack.pBegin && p<=PStack.pEnd){
@@ -434,8 +444,8 @@ SQLITE_WASM_EXPORT2(void,sqlite3__wasm_test_struct,(WasmTestStruct * s)){
 /*
 ** This function is NOT part of the sqlite3 public API. It is strictly
 ** for use by the sqlite project's own JS/WASM bindings. Unlike the
-** rest of the sqlite3 API, this part requires C99 for snprintf() and
-** variadic macros.
+** rest of the sqlite3 API, this part requires C99 for variadic
+** macros.
 **
 ** Returns a string containing a JSON-format "enum" of C-level
 ** constants and struct-related metadata intended to be imported into
@@ -469,7 +479,8 @@ SQLITE_WASM_EXPORT2(const char *,sqlite3__wasm_enum_json,(void)){
   && "sqlite3__wasm_enum_json() buffer is too small."); \
   if( zPos >= zEnd - 128 ) return 0
 #define outf(format,...) \
-  zPos += snprintf(zPos, ((size_t)(zEnd - zPos)), format, __VA_ARGS__); \
+  sqlite3_snprintf((int)(zEnd - zPos), zPos, format, __VA_ARGS__); \
+  zPos += strlen(zPos); \
   lenCheck
 #define out(TXT) outf("%s",TXT)
 #define CloseBrace(LEVEL) \
@@ -1381,9 +1392,9 @@ SQLITE_WASM_EXPORT2(int,sqlite3__wasm_db_reset,(sqlite3 *pDb)){
 ** sqlite3__wasm_db_serialize() is arguably the better way to achieve
 ** this.
 */
-SQLITE_WASM_EXPORT
-int sqlite3__wasm_db_export_chunked( sqlite3* pDb,
-                                    int (*xCallback)(unsigned const char *zOut, int n) ){
+SQLITE_WASM_EXPORT2(int,sqlite3__wasm_db_export_chunked,(
+  sqlite3* pDb, int (*xCallback)(unsigned const char *zOut, int n)
+)){
   sqlite3_int64 nSize = 0;
   sqlite3_int64 nPos = 0;
   sqlite3_file * pFile = 0;
@@ -1539,10 +1550,18 @@ SQLITE_WASM_EXPORT2(int,sqlite3__wasm_vfs_create_file,
     ** it in xUnlock(). If we don't do those here, we have to add code
     ** to the VFS to account check whether it was locked before
     ** xFileSize(), xTruncate(), and the like, and release the lock
-    ** only if it was unlocked when the op was started. */
-    rc = pIo->xLock(pFile, SQLITE_LOCK_EXCLUSIVE);
+    ** only if it was unlocked when the op was started.
+    **
+    ** Go through SHARED, as the core library does. Some VFSes, e.g.
+    ** memfs, keep count of their readers and writers, and those
+    ** counts go wrong if EXCLUSIVE is requested without SHARED. */
+    rc = pIo->xLock(pFile, SQLITE_LOCK_SHARED);
     RC;
     doUnlock = 0==rc;
+    if( 0==rc ){
+      rc = pIo->xLock(pFile, SQLITE_LOCK_EXCLUSIVE);
+      RC;
+    }
   }
   if( 0==rc ){
     rc = pIo->xTruncate(pFile, nData);
@@ -1583,10 +1602,18 @@ SQLITE_WASM_EXPORT2(int,sqlite3__wasm_vfs_create_file,
 ** i.e. Emscripten's virtual filesystem. Creates or truncates
 ** zFilename, appends pData bytes to it, and returns 0 on success or
 ** SQLITE_IOERR on error.
+**
+** In builds without os_unix.c, the file is instead created in the
+** "memfs" VFS, which stands in for the "unix" VFS family. That
+** variant returns SQLITE_BUSY if the file is open.
 */
 SQLITE_WASM_EXPORT2(int,sqlite3__wasm_posix_create_file,
                    (const char *zFilename, const unsigned char * pData,
                     int nData)){
+#if SQLITE_OS_OTHER
+  if( !zFilename || nData<0 || (pData==0 && nData>0) ) return SQLITE_MISUSE;
+  return memfsCreateFile(zFilename, pData, nData);
+#else
   int rc;
   FILE * pFile = 0;
   int fileExisted = 0;
@@ -1600,6 +1627,7 @@ SQLITE_WASM_EXPORT2(int,sqlite3__wasm_posix_create_file,
   }
   fclose(pFile);
   return 1==nWrote ? 0 : SQLITE_IOERR;
+#endif /* SQLITE_OS_OTHER */
 }
 
 /*
@@ -2015,7 +2043,8 @@ SQLITE_WASM_EXPORT2(int,sqlite3__wasm_SQLTester_strglob,
 
 #endif /* SQLITE_WASM_ENABLE_C_TESTS */
 
-#undef SQLITE_WASM_EXPORT
+#undef SQLITE_WASM_EXPORT2
+#undef SQLITE_WASM_EXPORT_NAMED
 #undef SQLITE_WASM_HAS_VTAB
 #undef SQLITE_WASM_BARE_BONES
 #undef SQLITE_WASM_ENABLE_C_TESTS

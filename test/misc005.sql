@@ -328,7 +328,7 @@ VALUES(0, 0, 0, 0, 0,
 .check ''
 .testcase 810
 SELECT rowid FROM ft WHERE ft MATCH 'a NEAR/5 b';
-.check 1
+.check --glob '*rror near line *: database disk image is malformed*'
 
 # 6B: Signed 64-bit integer overflow in fts3PoslistPhraseMerge().  The
 # position lists contain positions close to INT64_MAX, so that 
@@ -1302,3 +1302,249 @@ SELECT length(json_set('{"a":"'||printf('%.90c','x')||'"}','$.b',1));
 .testcase 3530
 SELECT length(json_set('{"a":"'||printf('%.90c','x')||'"}','$.b',1));
 .check 104
+
+#-----------------------------------------------------------------------------
+# Forum post sqlite.org/bugs/forumpost/3651acbe9a
+# A corrupt schema contains an explicit index named the same as an implicit
+# autoindex of a later table.  Loading the schema causes a use-after-free
+# (or an assertion fault p==pIndex in sqlite3CreateIndex()).  Should be
+# reported as a malformed schema instead.
+#
+.if capable('unsafe')
+.open :memory:
+.dbconfig defensive off
+.testcase 3540
+CREATE TABLE t0(x);
+CREATE INDEX i0 ON t0(x);
+CREATE TABLE comtax(c1 UNIQUE, c2 UNIQUE, c3 UNIQUE, c4 UNIQUE, c5 UNIQUE,
+                    c6 UNIQUE, c7 UNIQUE, c8 UNIQUE, c9 UNIQUE, c10 UNIQUE);
+PRAGMA writable_schema=ON;
+UPDATE sqlite_schema SET name='sqlite_autoindex_comtax_10',
+   sql='CREATE INDEX sqlite_autoindex_comtax_10 ON t0(x)' WHERE name='i0';
+PRAGMA writable_schema=RESET;
+.check
+.testcase 3550
+SELECT * FROM comtax;
+.check --glob '*malformed database schema*'
+.endif /* capable('unsafe') */
+
+#-----------------------------------------------------------------------------
+# Forum post sqlite.org/bugs/forumpost/e3ca58f316
+# In an UPDATE, a correlated scalar subquery in SET on a CTE that is also
+# used in a "WHERE ... IN (SELECT ...)" no longer gets an automatic index.
+# The materialized CTE is scanned once per updated row.  The equivalent
+# SELECT does use an automatic index.
+#
+.open :memory:
+.testcase 3560
+CREATE TABLE t(id INTEGER PRIMARY KEY, x INT);
+EXPLAIN QUERY PLAN
+WITH p(id, v) AS MATERIALIZED (SELECT id, x FROM t)
+SELECT (SELECT v FROM p WHERE p.id = t.id) FROM t
+WHERE id IN (SELECT id FROM p);
+.check -glob '*SEARCH p USING AUTOMATIC COVERING INDEX (id=?)*'
+.testcase 3570
+EXPLAIN QUERY PLAN
+WITH p(id, v) AS MATERIALIZED (SELECT id, x FROM t)
+UPDATE t SET x = (SELECT v FROM p WHERE p.id = t.id)
+WHERE id IN (SELECT id FROM p);
+.check -glob '*SEARCH p USING AUTOMATIC COVERING INDEX (id=?)*'
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-10T14:35:43Z sqlite.org/bugs/info/8536800dde723119
+#
+# Interrupt a DROP TABLE of an FTS5 table after a shadow table has been
+# destroyed but before the schema cookie changes.  Auto-vacuum has moved
+# the root page of table "last", but the schema reset that would undo
+# that change is deferred while the outer SELECT runs.  A statement
+# prepared inside that SELECT must not use the stale root page.
+#
+.if capable('fts5')
+.open :memory:
+.mode list
+PRAGMA auto_vacuum=INCREMENTAL;
+CREATE VIRTUAL TABLE f USING fts5(a);
+INSERT INTO f VALUES('one two');
+CREATE TABLE last(x);
+INSERT INTO last VALUES('last-row');
+.testcase 3600
+.progress 1 --limit 80 --once --quiet --reset
+SELECT quote(tryeval('DROP TABLE f', 'FAIL', 'SELECT x FROM last'));
+.check --glob "*'last-row'"
+.testcase 3630
+.progress 0
+SELECT x FROM last;
+PRAGMA integrity_check;
+.check "last-row\nok"
+.endif /* capable('fts5') */
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-10T14:35:43Z sqlite.org/bugs/info/8536800dde723119
+#
+# Fault 900 lets the first OP_Destroy of DROP TABLE s run even though
+# the outer SELECT is reading.  That OP_Destroy moves the root page of
+# table "last".  The second OP_Destroy then fails with SQLITE_LOCKED,
+# before the schema cookie changes.  The schema reset that would undo
+# the root page move is deferred while the outer SELECT runs, so the
+# SELECT of "last" must not be compiled against the stale schema.  Its
+# SQLITE_SCHEMA error makes the outer SELECT start over, and the second
+# DROP fails without moving anything.
+#
+.if capable('unsafe-testing')
+.open :memory:
+.mode list
+PRAGMA auto_vacuum=FULL;
+CREATE TABLE one(y);
+INSERT INTO one VALUES(1);
+CREATE TABLE a0(x);
+CREATE TABLE s(a, b);
+CREATE INDEX s_b ON s(b);
+INSERT INTO s VALUES('s-row', 1);
+DROP TABLE a0;
+CREATE TABLE last(x);
+INSERT INTO last VALUES('last-row');
+.testcase 3640
+SELECT name, rootpage FROM sqlite_schema ORDER BY rootpage;
+.check "one|3\ns_b|4\ns|5\nlast|6"
+.testcase 3650
+.testctrl fault_install -id 900 -repeat 1 on
+SELECT quote(tryeval('DROP TABLE s', 'FAIL', 'SELECT x FROM last')) FROM one;
+.testctrl fault_install off
+.check "'last-row'"
+.testcase 3660
+SELECT x FROM last;
+PRAGMA integrity_check;
+.check "last-row\nok"
+.endif /* capable('unsafe-testing') */
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-14 sqlite.org/bugs/forumpost/0fc476ef81
+#
+# A named window that inherits from an undefined base window
+# ("WINDOW w AS (w9)") is accepted instead of raising "no such window".
+#
+.open :memory:
+.mode list
+.testcase 3700
+SELECT a, count(*) OVER w FROM (SELECT 1 AS a UNION ALL SELECT 2)
+  WINDOW w AS (w9);
+.check -glob "*rror near line *: no such window: w9*"
+.testcase 3710
+SELECT a, count(*) OVER w FROM (SELECT 1 AS a UNION ALL SELECT 2)
+  WINDOW w AS (w9 ORDER BY a);
+.check -glob "*rror near line *: no such window: w9*"
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-14 sqlite.org/bugs/forumpost/afc4ab67b1
+#
+# Adding a window function to the result set causes the value returned
+# by json_group_array() to lose its JSON subtype, so that json_object()
+# embeds it as a quoted string instead of a nested array.
+#
+.open :memory:
+.mode list
+.testcase 3800
+SELECT json_object('items', json_group_array(1));
+.check '{"items":[1]}'
+.testcase 3810
+SELECT json_object('items', json_group_array(1)), count(*) OVER ();
+.check '{"items":[1]}|1'
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-15T09:20:44Z sqlite.org/bugs/info/8f6f03901afb049c
+#
+# EXPLAIN of a PRAGMA on the TEMP schema fails with "SQL logic error"
+# if the TEMP database has not yet been opened.
+#
+.open :memory:
+.mode list
+.testcase 3900
+EXPLAIN PRAGMA temp.integrity_check;
+.check --glob '*Halt*'
+.testcase 3910
+EXPLAIN PRAGMA temp.page_size;
+.check --glob '*Halt*'
+.testcase 3920
+PRAGMA temp.integrity_check;
+.check ok
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-15T07:15:02Z sqlite.org/bugs/info/dfd6518b362f45d6
+#
+# The USING column of a FULL JOIN might hold a value that does not have
+# the affinity of the column.  An IN operator with three or more values
+# on the right must still apply the comparison affinity to it.  Also,
+# a HAVING term on such a column, reached through a LEFT JOIN, must not
+# be moved into the WHERE clause.
+#
+.open :memory:
+.mode list
+CREATE TABLE t1(c TEXT);
+CREATE TABLE t2(c);
+INSERT INTO t2 VALUES(1);
+.testcase 4000
+SELECT c, count(*) FROM t1 FULL JOIN t2 USING(c) GROUP BY c
+HAVING c IN (1, 2, 3);
+.check 1|1
+.testcase 4010
+SELECT c, count(*) FROM t1 FULL JOIN t2 USING(c) GROUP BY c
+HAVING c IN ('1', '2', '3');
+.check 1|1
+.testcase 4020
+WITH cte AS MATERIALIZED (SELECT c FROM t1 FULL JOIN t2 USING(c))
+SELECT c, count(*) FROM cte GROUP BY c HAVING c IN (1, 2, 3);
+.check 1|1
+.testcase 4030
+SELECT c FROM t1 FULL JOIN t2 USING(c) WHERE c IN ('1', '2', '3');
+.check 1
+CREATE TABLE t4(c INT);
+CREATE TABLE t5(c TEXT);
+INSERT INTO t5 VALUES('1');
+.testcase 4040
+SELECT c, count(*) FROM t4 FULL JOIN t5 USING(c) GROUP BY c
+HAVING c IN ('1', '2', '3');
+.check 1|1
+.testcase 4050
+SELECT c FROM t4 FULL JOIN t5 USING(c) WHERE c IN (1, 2, 3);
+.check 1
+CREATE TABLE t6(c);
+CREATE TABLE t7(x);
+INSERT INTO t6 VALUES(1),(1.0);
+INSERT INTO t7 VALUES(1);
+.testcase 4060
+WITH cte AS MATERIALIZED (SELECT c FROM t1 FULL JOIN t6 USING(c))
+SELECT sub.c, count(*)
+  FROM t7 LEFT JOIN (SELECT c COLLATE BINARY AS c FROM cte) AS sub ON 1
+ GROUP BY sub.c
+HAVING sub.c='1';
+.check 1|2
+.testcase 4070
+WITH cte AS MATERIALIZED (SELECT c FROM t1 FULL JOIN t6 USING(c))
+SELECT sub.c, count(*)
+  FROM t7 LEFT JOIN (SELECT c AS c FROM cte) AS sub ON 1
+ GROUP BY sub.c
+HAVING sub.c='1';
+.check 1|2
+
+#-----------------------------------------------------------------------------
+# Window definitions that refer to each other in a cycle are an error.
+# 2026-12-15
+#
+.open :memory:
+.testcase 4100
+CREATE TEMP TABLE t1(a);
+INSERT INTO t1 VALUES(1),(2);
+.check
+.testcase 4101
+SELECT sum(a) OVER w1 FROM t1 WINDOW w1 AS (w2), w2 AS (w1);
+.check -glob "*rror near line *: recursive window chain*"
+.testcase 4110
+SELECT sum(a) OVER w1 FROM t1 WINDOW w1 AS (w1);
+.check -glob "*rror near line *: recursive window chain*"
+.testcase 4120
+SELECT sum(a) OVER (w1 ORDER BY a) FROM t1
+WINDOW w0 AS (), w1 AS (w2), w2 AS (w3), w3 AS (w1);
+.check -glob "*rror near line *: recursive window chain*"
+.testcase 4130
+SELECT sum(a) OVER w1 FROM t1 WINDOW w1 AS (w2), w2 AS (w3), w3 AS ();
+.check 3 3

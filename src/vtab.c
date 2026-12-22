@@ -284,10 +284,14 @@ static VTable *vtabDisconnectAll(sqlite3 *db, Table *p){
 /*
 ** Table *p is a virtual table. This function removes the VTable object
 ** for table *p associated with database connection db from the linked
-** list in p->pVTab. It also decrements the VTable ref count. This is
-** used when closing database connection db to free all of its VTable
-** objects without disturbing the rest of the Schema object (which may
-** be being used by other shared-cache connections).
+** list in p->pVTab and moves it to the db->pDisconnect list.  The caller
+** must later call sqlite3VtabUnlockList() to decrement the VTable ref
+** count.  This is used when closing database connection db to free all
+** of its VTable objects without disturbing the rest of the Schema object
+** (which may be being used by other shared-cache connections).
+**
+** The xDisconnect method is not called here because it might run SQL
+** that changes the schema while the caller is walking it.
 */
 void sqlite3VtabDisconnect(sqlite3 *db, Table *p){
   VTable **ppVTab;
@@ -300,7 +304,8 @@ void sqlite3VtabDisconnect(sqlite3 *db, Table *p){
     if( (*ppVTab)->db==db  ){
       VTable *pVTab = *ppVTab;
       *ppVTab = pVTab->pNext;
-      sqlite3VtabUnlock(pVTab);
+      pVTab->pNext = db->pDisconnect;
+      db->pDisconnect = pVTab;
       break;
     }
   }
@@ -775,6 +780,11 @@ int sqlite3VtabCallConnect(Parse *pParse, Table *pTab){
 static int growVTrans(sqlite3 *db){
   const int ARRAY_INCR = 5;
 
+  if( sqlite3FaultSim(901) ){  /* Simulate an OOM */
+    sqlite3OomFault(db);
+    return SQLITE_NOMEM_BKPT;
+  }
+
   /* Grow the sqlite3.aVTrans array if required */
   if( (db->nVTrans%ARRAY_INCR)==0 ){
     VTable **aVTrans;
@@ -924,6 +934,9 @@ int sqlite3_declare_vtab(sqlite3 *db, const char *zCreateTable){
       Table *pNew = sParse.pNewTable;
       Index *pIdx;
       pTab->aCol = pNew->aCol;
+#if SQLITE_TABLE_COLUMN_HASH_SZ
+      memcpy(pTab->aHx, pNew->aHx, sizeof(pTab->aHx));
+#endif
       assert( IsOrdinaryTable(pNew) );
       sqlite3ExprListDelete(db, pNew->u.tab.pDfltList);
       pTab->nNVCol = pTab->nCol = pNew->nCol;
@@ -981,8 +994,10 @@ int sqlite3VtabCallDestroy(sqlite3 *db, int iDb, const char *zTab){
   int rc = SQLITE_OK;
   Table *pTab;
 
+  /* The table might already be gone if SQL run by a virtual table
+  ** method dropped it while this DROP TABLE was running. */
   pTab = sqlite3FindTable(db, zTab, db->aDb[iDb].zDbSName);
-  if( ALWAYS(pTab!=0)
+  if( pTab!=0
    && ALWAYS(IsVirtual(pTab))
    && ALWAYS(pTab->u.vtab.p!=0)
   ){
@@ -999,7 +1014,13 @@ int sqlite3VtabCallDestroy(sqlite3 *db, int iDb, const char *zTab){
     if( xDestroy==0 ) xDestroy = p->pMod->pModule->xDisconnect;
     assert( xDestroy!=0 );
     pTab->nTabRef++;
+    /* Hold a reference so that a recursive DROP TABLE of the same table
+    ** from within xDestroy fails with SQLITE_LOCKED.  On success, the
+    ** xDestroy method frees the sqlite3_vtab, so the reference is only
+    ** released if xDestroy fails. */
+    p->pVtab->nRef++;
     rc = xDestroy(p->pVtab);
+    if( rc!=SQLITE_OK ) p->pVtab->nRef--;
     /* Remove the sqlite3_vtab* from the aVTrans[] array, if applicable */
     if( rc==SQLITE_OK ){
       assert( pTab->u.vtab.p==p && p->pNext==0 );
@@ -1121,17 +1142,26 @@ int sqlite3VtabBegin(sqlite3 *db, VTable *pVTab){
     }
 
     /* Invoke the xBegin method. If successful, add the vtab to the
-    ** sqlite3.aVTrans[] array. */
-    rc = growVTrans(db);
+    ** sqlite3.aVTrans[] array.  Grow that array only after xBegin
+    ** returns, since xBegin might run SQL that ends the transaction
+    ** and frees the array. */
+    pVTab->pVtab->nRef++;  /* Do not let xBegin drop the table */
+    rc = pModule->xBegin(pVTab->pVtab);
+    pVTab->pVtab->nRef--;
     if( rc==SQLITE_OK ){
-      rc = pModule->xBegin(pVTab->pVtab);
-      if( rc==SQLITE_OK ){
-        int iSvpt = db->nStatement + db->nSavepoint;
-        addToVTrans(db, pVTab);
-        if( iSvpt && pModule->xSavepoint ){
-          pVTab->iSavepoint = iSvpt;
-          rc = pModule->xSavepoint(pVTab->pVtab, iSvpt-1);
-        }
+      int iSvpt;
+      rc = growVTrans(db);
+      if( rc!=SQLITE_OK ){
+        if( pModule->xRollback ) pModule->xRollback(pVTab->pVtab);
+        return rc;
+      }
+      iSvpt = db->nStatement + db->nSavepoint;
+      addToVTrans(db, pVTab);
+      if( iSvpt && pModule->xSavepoint ){
+        pVTab->iSavepoint = iSvpt;
+        pVTab->pVtab->nRef++;  /* Do not let xSavepoint drop the table */
+        rc = pModule->xSavepoint(pVTab->pVtab, iSvpt-1);
+        pVTab->pVtab->nRef--;
       }
     }
   }
@@ -1181,7 +1211,9 @@ int sqlite3VtabSavepoint(sqlite3 *db, int op, int iSavepoint){
         if( xMethod && pVTab->iSavepoint>iSavepoint ){
           u64 savedFlags = (db->flags & SQLITE_Defensive);
           db->flags &= ~(u64)SQLITE_Defensive;
+          pVTab->pVtab->nRef++;  /* Do not let xMethod drop the table */
           rc = xMethod(pVTab->pVtab, iSavepoint);
+          pVTab->pVtab->nRef--;
           db->flags |= savedFlags;
         }
         sqlite3VtabUnlock(pVTab);

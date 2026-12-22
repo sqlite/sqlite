@@ -111,8 +111,9 @@ foreach {tn sql out1 out2} {
     catchcmd test.db ".shared-schema check test.db2"
   } [list 0 [string trim $out1]]
 
+  # The fix command writes to the schema, so defensive mode must be off.
   do_test 1.$tn.2 {
-    catchcmd test.db ".shared-schema fix test.db2"
+    catchcmd "--unsafe-testing test.db" ".shared-schema fix test.db2"
   } [list 0 [string trim $out2]]
 
   do_test 1.$tn.3 {

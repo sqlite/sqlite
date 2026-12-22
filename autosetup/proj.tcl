@@ -279,6 +279,7 @@ proc proj-cflags-without-werror {{var CFLAGS}} {
 proc proj-check-function-in-lib {function libs {otherlibs {}}} {
   set found 0
   define-push {LIBS CFLAGS} {
+    define LIBS ""; # https://sqlite.org/forum/forumpost/c4571dcde077
     #puts "CFLAGS before=[get-define CFLAGS]"
     define CFLAGS [proj-cflags-without-werror]
     #puts "CFLAGS after =[get-define CFLAGS]"

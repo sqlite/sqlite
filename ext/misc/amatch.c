@@ -1265,7 +1265,10 @@ static int amatchNext(sqlite3_vtab_cursor *cur){
                       zBuf, zNext);
       }
       if( p->rIns<0 && p->rSub<0 ) break;
-      zNext[i-1]++;  /* FIX ME */
+      /* A 0xff byte has no successor. Incrementing it would wrap to
+      ** 0x00, empty zNext, and restart the scan of this prefix. */
+      if( (unsigned char)zNext[i-1]==0xff ) break;
+      zNext[i-1]++;
     }
     sqlite3_reset(p->pVCheck);
 

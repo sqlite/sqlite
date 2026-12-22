@@ -134,4 +134,69 @@ do_test enc4-4.4.2 {
 
 db close
 
+#-------------------------------------------------------------------------
+# PRAGMA encoding must not change the text encoding of a connection while
+# a statement is running, as the statement might hold text in the old
+# encoding.  The loop below keeps a SELECT running while the PRAGMA runs.
+#
+# bugs:1316de359d3ee0e #22
+ifcapable {utf16} {
+  forcedelete test.db
+  sqlite3 db test.db
+  do_test enc4-5.1 {
+    set res [list]
+    db eval {
+      WITH c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c WHERE x<3)
+      SELECT 'hello' AS h, x FROM c
+    } {
+      if {$x==1} { db eval {PRAGMA encoding='UTF-16le'} }
+      lappend res $h
+    }
+    lappend res [db one {PRAGMA encoding}]
+  } {hello hello hello UTF-8}
+  do_execsql_test enc4-5.2 {
+    PRAGMA encoding='UTF-16le';
+    PRAGMA encoding;
+  } {UTF-16le}
+  db close
+}
+
+#-------------------------------------------------------------------------
+# The encoding of a connection can also change while a statement is
+# running if another connection turns an empty database into a UTF-16
+# database.  Connection db reads the empty schema, so its encoding is
+# not yet fixed, and the SELECT holds no lock because it reads no table.
+# The next statement on db loads the new schema and switches db to
+# UTF-16.  The running SELECT must keep using UTF-8 for its string
+# literal.
+#
+# bugs:1316de359d3ee0e #22
+ifcapable {utf16} {
+  forcedelete test.db
+  sqlite3 db test.db
+  sqlite3 db2 test.db
+  do_test enc4-6.1 {
+    set res [list]
+    db eval {
+      WITH c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c WHERE x<3)
+      SELECT 'hello' AS h, x FROM c
+    } {
+      if {$x==1} {
+        db2 eval {PRAGMA encoding='UTF-16le'; CREATE TABLE t1(a);}
+        lappend res [db eval {SELECT name FROM sqlite_schema}]
+        lappend res [db one {PRAGMA encoding}]
+      }
+      lappend res $h
+    }
+    set res
+  } {t1 UTF-16le hello hello hello}
+  do_execsql_test enc4-6.2 {
+    PRAGMA encoding;
+    INSERT INTO t1 VALUES('world');
+    SELECT a, length(a) FROM t1;
+  } {UTF-16le world 5}
+  db2 close
+  db close
+}
+
 finish_test

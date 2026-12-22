@@ -139,6 +139,7 @@ int sqlite3InitCallback(void *pInit, int argc, char **argv, char **NotUsed){
   assert( sqlite3_mutex_held(db->mutex) );
   db->mDbFlags |= DBFLAG_EncodingFixed;
   if( argv==0 ) return 0;   /* Might happen if EMPTY_RESULT_CALLBACKS are on */
+  if( NEVER(argc<5) ) return 1;
   pData->nInitRow++;
   if( db->mallocFailed ){
     corruptSchema(pData, argv, 0);
@@ -168,6 +169,17 @@ int sqlite3InitCallback(void *pInit, int argc, char **argv, char **NotUsed){
     const char *zEnd;
     TESTONLY(int rcp);            /* Return code from sqlite3_prepare() */
 
+    if( sqlite3_stricmp(argv[0],"trigger")==0
+     && sqlite3_strnicmp(argv[4],"CREATE TRIGGER ",15)==0
+     && ALWAYS(db->aDb[iDb].pBt!=0)
+     && sqlite3BtreeIsReadonly(db->aDb[iDb].pBt)
+    ){
+      /* Triggers never fire on a read-only database, so do not parse them.
+      ** But if the SQL text is something other than CREATE TRIGGER, fall
+      ** through so that the corruption is detected. */
+      return 0;
+    }
+
     assert( db->init.busy );
     db->init.iDb = iDb;
 
@@ -188,7 +200,15 @@ int sqlite3InitCallback(void *pInit, int argc, char **argv, char **NotUsed){
     db->init.azInit = (const char**)argv;
     pStmt = 0;
 #ifdef SQLITE_ENABLE_SHARED_SCHEMA
+    /* Do not count this nested prepare against the recursion limit, so
+    ** that the limit works the same as when sqlite3Prepare() is used. */
+#if SQLITE_MAX_RECURSION>0
+    db->nPrepare--;
+#endif
     TESTONLY(rcp = ) sqlite3LockAndPrepare(db, argv[4], -1, 0, 0, &pStmt,&zEnd);
+#if SQLITE_MAX_RECURSION>0
+    db->nPrepare++;
+#endif
 #else
     TESTONLY(rcp = ) sqlite3Prepare(db, argv[4], -1, 0, 0, &pStmt, &zEnd);
 #endif
@@ -458,9 +478,8 @@ int sqlite3InitOne(sqlite3 *db, int iDb, char **pzErrMsg, u32 mFlags){
   {
     char *zSql;
     zSql = sqlite3MPrintf(db, 
-        "SELECT*FROM\"%w\".%s %sORDER BY rowid",
-        db->aDb[iDb].zDbSName, zSchemaTabName,
-        sqlite3BtreeIsReadonly(db->aDb[iDb].pBt)?"WHERE type<>'trigger'":"");
+        "SELECT*FROM\"%w\".%s ORDER BY rowid",
+        db->aDb[iDb].zDbSName, zSchemaTabName);
 #ifndef SQLITE_OMIT_AUTHORIZATION
     {
       sqlite3_xauth xAuth;
@@ -614,7 +633,7 @@ int sqlite3ReadSchema(Parse *pParse){
     rc = sqlite3Init(db, &pParse->zErrMsg);
     if( rc!=SQLITE_OK ){
       pParse->rc = rc;
-      pParse->nErr++;
+      sqlite3ParseErrorIncr(pParse);
     }else if( db->noSharedCache && !IsSharedSchema(db) ){
       db->mDbFlags |= DBFLAG_SchemaKnownOk;
     }
@@ -727,6 +746,7 @@ void sqlite3ParseObjectReset(Parse *pParse){
     sqlite3DbNNFreeNN(db, pCleanup);
   }
   if( pParse->aLabel ) sqlite3DbNNFreeNN(db, pParse->aLabel);
+  if( pParse->aVarRep ) sqlite3DbNNFreeNN(db, pParse->aVarRep);
   if( pParse->pConstExpr ){
     sqlite3ExprListDelete(db, pParse->pConstExpr);
   }
@@ -904,6 +924,21 @@ static int sqlite3Prepare(
     }
   }
 
+  /* A schema reset might have been deferred because some other statement
+  ** was still using the schema.  The in-memory schema might then disagree
+  ** with the database file, perhaps without any change to the schema
+  ** cookie.  Retry the reset, and if it is still deferred, do not compile
+  ** against the stale schema.
+  */
+  if( db->bPendingSchemaReset && db->nSchemaLock==0 ){
+    sqlite3ResetOneSchema(db, -1, 0);
+    if( db->bPendingSchemaReset ){
+      rc = SQLITE_SCHEMA;
+      sqlite3ErrorWithMsg(db, rc, "database schema has changed");
+      goto end_prepare;
+    }
+  }
+
 #ifndef SQLITE_OMIT_VIRTUALTABLE
   if( db->pDisconnect ) sqlite3VtabUnlockList(db);
 #endif
@@ -952,7 +987,10 @@ static int sqlite3Prepare(
     assert( 0==(*ppStmt) );
     rc = sParse.rc;
     if( sParse.zErrMsg ){
-      sqlite3ErrorWithMsg(db, rc, "%s", sParse.zErrMsg);
+      char *zE = sParse.zErrMsg;
+      sParse.zErrMsg = 0;
+      sqlite3ErrorWithMsg(db, rc, "%s", zE);
+      sqlite3DbFree(db, zE);
       sqlite3DbFree(db, sParse.zErrMsg);
     }else{
       sqlite3Error(db, rc);
@@ -998,6 +1036,22 @@ static int sqlite3LockAndPrepare(
     return SQLITE_MISUSE_BKPT;
   }
   sqlite3_mutex_enter(db->mutex);
+#if SQLITE_MAX_RECURSION>0
+  /* Refuse to prepare if doing so would exceed the recursion limit.
+  ** The limit is never less than mxRecursion, so the limit only needs
+  ** to be checked when the highwater mark is about to increase. */
+  assert( db->mxRecursion<=db->aLimit[SQLITE_LIMIT_RECURSION] );
+  db->nPrepare++;
+  if( db->nVdbeExec+db->nPrepare>db->mxRecursion ){
+    if( db->nVdbeExec+db->nPrepare>db->aLimit[SQLITE_LIMIT_RECURSION] ){
+      db->nPrepare--;
+      sqlite3ErrorWithMsg(db, SQLITE_ERROR, "recursion limit exceeded");
+      sqlite3_mutex_leave(db->mutex);
+      return SQLITE_ERROR;
+    }
+    db->mxRecursion = db->nVdbeExec+db->nPrepare;
+  }
+#endif
   bReleaseSchema = sqlite3LockReusableSchema(db);
   sqlite3BtreeEnterAll(db);
   do{
@@ -1014,6 +1068,9 @@ static int sqlite3LockAndPrepare(
   sqlite3BtreeLeaveAll(db);
 
   sqlite3UnlockReusableSchema(db, bReleaseSchema);
+#if SQLITE_MAX_RECURSION>0
+  db->nPrepare--;
+#endif
 
   assert( rc!=SQLITE_ERROR_RETRY );
   rc = sqlite3ApiExit(db, rc);
@@ -1175,16 +1232,17 @@ static int sqlite3Prepare16(
   zSql8 = sqlite3Utf16to8(db, zSql, nBytes, SQLITE_UTF16NATIVE);
   if( zSql8 ){
     rc = sqlite3LockAndPrepare(db, zSql8, -1, prepFlags, 0, ppStmt, &zTail8);
+  }else if( !db->mallocFailed ){
+    sqlite3ErrorWithMsg(db, SQLITE_TOOBIG, "statement too long");
+    rc = SQLITE_TOOBIG;
   }
 
   if( zTail8 && pzTail ){
-    /* If sqlite3_prepare returns a tail pointer, we calculate the
-    ** equivalent pointer into the UTF-16 string by counting the unicode
-    ** characters between zSql8 and zTail8, and then returning a pointer
-    ** the same number of characters into the UTF-16 string.
+    /* If sqlite3_prepare returns a tail pointer, find the point in the
+    ** UTF-16 input that translates into the same place in zSql8.
     */
-    int chars_parsed = sqlite3Utf8CharLen(zSql8, (int)(zTail8-zSql8));
-    *pzTail = (u8 *)zSql + sqlite3Utf16ByteLen(zSql, nBytes, chars_parsed);
+    *pzTail = (u8 *)zSql + sqlite3Utf16ByteLen(zSql, nBytes,
+                                               (int)(zTail8-zSql8));
   }
   sqlite3DbFree(db, zSql8); 
   rc = sqlite3ApiExit(db, rc);

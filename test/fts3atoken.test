@@ -283,5 +283,29 @@ do_catchsql_test 6.2.3 {
   SELECT fts3_tokenizer(NULL, X'12345678');
 } {1 {argument type mismatch}}
 
+#-------------------------------------------------------------------------
+# A computed value stored in a register that previously held a bound
+# parameter must not be treated as a bound parameter.
+#
+sqlite3_db_config db SQLITE_DBCONFIG_ENABLE_FTS3_TOKENIZER 0
+do_execsql_test 7.1 {
+  SELECT typeof(fts3_tokenizer(v)) FROM (
+    SELECT CASE i WHEN 0 THEN ?1 ELSE 'simp'||substr('le',i) END AS v
+    FROM (SELECT 0 AS i UNION ALL SELECT 1) LIMIT -1 OFFSET 0
+  ) WHERE v IS NOT NULL;
+} {null}
+do_catchsql_test 7.2 {
+  SELECT fts3_tokenizer('tok72', v) FROM (
+    SELECT CASE i WHEN 0 THEN ?1 ELSE 'AAAAAAA'||substr('A',i) END AS v
+    FROM (SELECT 0 AS i UNION ALL SELECT 1) LIMIT -1 OFFSET 0
+  ) WHERE v IS NOT NULL;
+} {1 {fts3tokenize disabled}}
+do_catchsql_test 7.3 {
+  SELECT fts3_tokenizer('tok73', v) FROM (
+    SELECT CASE i WHEN 0 THEN ?1 ELSE 12345677+i END AS v
+    FROM (SELECT 0 AS i UNION ALL SELECT 1) LIMIT -1 OFFSET 0
+  ) WHERE v IS NOT NULL;
+} {1 {fts3tokenize disabled}}
+
 
 finish_test

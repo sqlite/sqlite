@@ -1392,6 +1392,28 @@ T.g('sqlite3_randomness()')
     T.assert(t0 === capi.sqlite3_randomness(t0),
              "0-length array is a special case");
   })
+  .t("Default VFS's xRandomness()", function(sqlite3){
+    /* SQLite seeds its PRNG from the default VFS's xRandomness().  If
+       that emits only zeroes, sqlite3_randomness() still returns
+       non-zero bytes but they are the same on every page load. */
+    const vfs = new capi.sqlite3_vfs(capi.sqlite3_vfs_find(0));
+    const stack = wasm.pstack.pointer;
+    try{
+      const n = 64;
+      const p = wasm.pstack.alloc(n);
+      const xRandomness = wasm.functionEntry(vfs.$xRandomness);
+      let heap = wasm.heap8u(), j, check = 0;
+      T.assert(xRandomness instanceof Function);
+      for(j = 0; j < n; ++j) heap[wasm.ptr.add(p, j)] = 0;
+      xRandomness(vfs.pointer, n, p);
+      heap = wasm.heap8u();
+      for(j = 0; j < n; ++j) check += heap[wasm.ptr.add(p, j)];
+      T.assert(check > 0, "Default VFS's xRandomness() emits only zeroes");
+    }finally{
+      wasm.pstack.restore(stack);
+      vfs.dispose();
+    }
+  })
 ;/*end sqlite3_randomness() checks*/
 
 ////////////////////////////////////////////////////////////////////////
@@ -1403,6 +1425,14 @@ T.g('sqlite3.oo1')
       const dbFile = '/tester1.db';
       sqlite3.util.sqlite3__wasm_vfs_unlink(0, dbFile);
       const db = this.db = new sqlite3.oo1.DB(dbFile, 0 ? 'ct' : 'c');
+      /* Report which VFS the default-VFS tests actually exercise. */
+      const pVfsDflt = capi.sqlite3_vfs_find(0);
+      T.assert(wasm.isPtr(pVfsDflt))
+        .assert(pVfsDflt === capi.sqlite3_js_db_vfs(db.pointer),
+                "Expecting db to use the default VFS");
+      /* Log to the console as well so that headless runs show it. */
+      console.log("Default VFS:", db.dbVfsName());
+      log("Default VFS:", db.dbVfsName());
       db.onclose = {
         disposeAfter: [],
         disposeBefore: [
@@ -3216,6 +3246,112 @@ T.g('sqlite3.oo1')
       .assert(!dw.pointer, "shared-handle wrapper should have been disconnected");
   })
 ;/* end of oo1 checks */
+
+////////////////////////////////////////////////////////////////////////
+T.g('"memfs" VFS',
+    ()=>!!capi.sqlite3_vfs_find('memfs')
+    || "requires a build without os_unix.c")
+  .t('Is the default and has aliases', function(sqlite3){
+    const pT = capi.sqlite3_vfs_find('memfs');
+    T.assert(pT === capi.sqlite3_vfs_find(0));
+    for(const n of ['unix', 'unix-none', 'unix-dotfile', 'unix-excl']){
+      const p = capi.sqlite3_vfs_find(n);
+      T.assert(wasm.isPtr(p) && p !== pT, "Missing alias "+n);
+    }
+  })
+  .t('Files persist until deleted', function(sqlite3){
+    const fn = '/memfs-1.db';
+    const unlink = (f)=>sqlite3.util.sqlite3__wasm_vfs_unlink(0, f);
+    unlink(fn);
+    let db = new sqlite3.oo1.DB(fn, 'c');
+    try{
+      db.exec("create table t(a); insert into t values(1),(2),(3)");
+      /* The journal must be gone after the implicit commit. */
+      T.assert(0 !== unlink(fn+'-journal'));
+      db.close();
+      /* Reopen it without 'c', via an alias and a relative name. */
+      db = new sqlite3.oo1.DB('memfs-1.db', 'r', 'unix-none');
+      T.assert(3 === db.selectValue("select count(*) from t"));
+      db.close();
+      db = null;
+      T.assert(0 === unlink(fn))
+        .assert(0 !== unlink(fn), "Expecting SQLITE_IOERR_DELETE_NOENT")
+        .mustThrowMatching(()=>new sqlite3.oo1.DB(fn, 'r'),
+                           /SQLITE_CANTOPEN/);
+    }finally{
+      if( db ) db.close();
+      unlink(fn);
+    }
+  })
+  .t('Locking and rollback', function(sqlite3){
+    const fn = '/memfs-2.db';
+    const unlink = (f)=>sqlite3.util.sqlite3__wasm_vfs_unlink(0, f);
+    unlink(fn);
+    const db1 = new sqlite3.oo1.DB(fn, 'c');
+    const db2 = new sqlite3.oo1.DB(fn, 'w');
+    try{
+      db1.exec("create table t(a); insert into t values(1)");
+      db1.exec("begin; insert into t values(2)");
+      T.mustThrowMatching(()=>db2.exec("insert into t values(3)"),
+                          /SQLITE_BUSY/);
+      db1.exec("rollback");
+      T.assert(1 === db2.selectValue("select count(*) from t"));
+      db2.exec("insert into t values(3)");
+      T.assert(2 === db1.selectValue("select count(*) from t"));
+      /* A file cannot be replaced while it is open. */
+      T.mustThrowMatching(
+        ()=>capi.sqlite3_js_posix_create_file(fn, new Uint8Array(512)),
+        /SQLITE_BUSY/
+      );
+    }finally{
+      db2.close();
+      db1.close();
+      unlink(fn);
+    }
+  })
+  .t('sqlite3_js_vfs_create_file() leaves locking intact',
+     function(sqlite3){
+    /* It used to request EXCLUSIVE without SHARED, which broke the
+       lock counts of memfs files. */
+    const fn = '/memfs-4.db';
+    const unlink = (f)=>sqlite3.util.sqlite3__wasm_vfs_unlink(0, f);
+    unlink(fn);
+    capi.sqlite3_js_vfs_create_file('memfs', fn, new Uint8Array(0));
+    const db1 = new sqlite3.oo1.DB(fn, 'w');
+    const db2 = new sqlite3.oo1.DB(fn, 'w');
+    try{
+      db1.exec("begin; select count(*) from sqlite_schema");
+      T.mustThrowMatching(()=>db2.exec("create table t(a)"),
+                          /SQLITE_BUSY/);
+      db1.exec("rollback");
+    }finally{
+      db2.close();
+      db1.close();
+      unlink(fn);
+    }
+  })
+  .t('Names are normalized', function(sqlite3){
+    const unlink = (f)=>sqlite3.util.sqlite3__wasm_vfs_unlink(0, f);
+    /* "/memfs-3" does not need to exist as a directory. */
+    const fn = '/memfs-3/x.db';
+    unlink(fn);
+    let db = new sqlite3.oo1.DB('memfs-3//./y/../x.db', 'c');
+    try{
+      db.exec("create table t(a); insert into t values(1)");
+      T.assert(fn === capi.sqlite3_db_filename(db, 'main'));
+      db.close();
+      db = new sqlite3.oo1.DB('/../memfs-3/x.db', 'r');
+      T.assert(1 === db.selectValue("select count(*) from t"));
+      db.close();
+      db = null;
+      T.assert(0 === unlink('./memfs-3/x.db'))
+        .assert(0 !== unlink(fn), "Expecting SQLITE_IOERR_DELETE_NOENT");
+    }finally{
+      if( db ) db.close();
+      unlink(fn);
+    }
+  })
+;/* end of memfs VFS checks */
 
 ////////////////////////////////////////////////////////////////////////
 T.g('kvvfs')

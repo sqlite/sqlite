@@ -68,4 +68,25 @@ do_execsql_test 1.6 {
 } {4 4 4 4}
 
 
+#-------------------------------------------------------------------------
+# An fts5 auxiliary function with the same name as an infix operator
+# (e.g. "glob") is resolved using its left-hand operand, but is passed
+# the cursor of its right-hand operand. If the right-hand operand is a
+# column of an outer aggregate query, that cursor is already at EOF
+# when the function is invoked.
+#
+reset_db
+proc myglob {cmd args} { return [$cmd xInstCount] }
+sqlite3_fts5_create_function db glob myglob
+do_execsql_test 2.0 {
+  CREATE VIRTUAL TABLE t1 USING fts5(x);
+  CREATE VIRTUAL TABLE t2 USING fts5(y);
+  INSERT INTO t1 VALUES('hello world'), ('hello there');
+  INSERT INTO t2 VALUES('a b c');
+}
+do_catchsql_test 2.1 {
+  SELECT count(*), (SELECT t2.y GLOB t1 FROM t2) FROM t1 
+  WHERE t1 MATCH 'hello'
+} {1 {no such cursor}}
+
 finish_test

@@ -868,8 +868,12 @@ lookupname_end:
         assert( pExpr->x.pList==pFJMatch );
         assert( pFJMatch->nExpr>0 );
         for(i=0; i<pFJMatch->nExpr; i++){
-          assert( pFJMatch->a[i].pExpr->op==TK_COLUMN );
-          sqlite3AuthRead(pParse,pFJMatch->a[i].pExpr,pSchema,pNC->pSrcList);
+          Expr *pE = pFJMatch->a[i].pExpr;
+          assert( pE->op==TK_COLUMN );
+          assert( pE->y.pTab!=0 );
+          /* Use the schema of the table that this term reads, which may
+          ** differ from pSchema, the schema of the last match. */
+          sqlite3AuthRead(pParse, pE, pE->y.pTab->pSchema, pNC->pSrcList);
         }
       }else if( pExpr->op==TK_COLUMN || pExpr->op==TK_TRIGGER ){
         sqlite3AuthRead(pParse, pExpr, pSchema, pNC->pSrcList);

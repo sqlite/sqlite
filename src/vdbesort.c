@@ -1956,17 +1956,21 @@ int sqlite3VdbeSorterWrite(
 
   assert( pCsr->eCurType==CURTYPE_SORTER );
   pSorter = pCsr->uc.pSorter;
-  getVarint32NR((const u8*)&pVal->z[1], t);
-  if( t>0 && t<10 ){
-    if( t==7 ){
-      pSorter->typeMask &= SORTER_TYPE_REAL;
-    }else{
-      pSorter->typeMask &= (SORTER_TYPE_INTEGER|SORTER_TYPE_REAL);
-    }
-  }else if( t>10 && (t & 0x01) ){
-    pSorter->typeMask &= SORTER_TYPE_TEXT;
-  }else{
+  if( pVal->z[0] & 0x80 ){
     pSorter->typeMask = 0;
+  }else{
+    getVarint32NR((const u8*)&pVal->z[1],t);
+    if( t>0 && t<10 ){
+      if( t==7 ){
+        pSorter->typeMask &= SORTER_TYPE_REAL;
+      }else{
+        pSorter->typeMask &= (SORTER_TYPE_INTEGER|SORTER_TYPE_REAL);
+      }
+    }else if( t>10 && (t & 0x01) ){
+      pSorter->typeMask &= SORTER_TYPE_TEXT;
+    }else{
+      pSorter->typeMask = 0;
+    }
   }
 
   assert( pSorter );

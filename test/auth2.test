@@ -187,4 +187,78 @@ do_execsql_test auth2-3.2 {
   SELECT * FROM t2;
 } {1 NULL 3 a NULL c}
 
+# OSS Scanner report bug 10 of anthropic-20261216.  VACUUM must keep the
+# content of columns for which the authorizer returns SQLITE_IGNORE or
+# SQLITE_DENY.  Test 4.1 uses the authorizer from test 3.2.  The
+# authorizer below affects only the main database, because a DENY for
+# the copy that VACUUM makes stops the CREATE INDEX statements.
+#
+do_test auth2-4.1 {
+  db auth {}
+  db eval {
+    DROP TABLE IF EXISTS t3;
+    DROP TABLE IF EXISTS t4;
+    CREATE TABLE t3(a INTEGER PRIMARY KEY, b NOT NULL);
+    INSERT INTO t3 VALUES(1,'alpha'),(2,'beta');
+    CREATE TABLE t4(a PRIMARY KEY, b) WITHOUT ROWID;
+    INSERT INTO t4 VALUES(1,'gamma');
+    CREATE INDEX t4b ON t4(b);
+  }
+  db auth auth
+  db eval VACUUM
+  db auth {}
+  db eval {
+    SELECT b FROM t1 UNION ALL SELECT b FROM t3 UNION ALL SELECT b FROM t4
+  }
+} {2 b alpha beta gamma}
+proc auth {op a0 a1 a2 a3} {
+  if {$op eq "SQLITE_READ" && $a1 eq "b" && $a2 eq "main"} {
+    return $::authres
+  }
+  return SQLITE_OK
+}
+do_test auth2-4.2 {
+  set ::authres SQLITE_IGNORE
+  db auth auth
+  db eval VACUUM
+  db auth {}
+  db eval {
+    SELECT b FROM t1 UNION ALL SELECT b FROM t3 UNION ALL SELECT b FROM t4
+  }
+} {2 b alpha beta gamma}
+do_test auth2-4.3 {
+  set ::authres SQLITE_DENY
+  db auth auth
+  db eval VACUUM
+  db auth {}
+  db eval {
+    SELECT b FROM t1 UNION ALL SELECT b FROM t3 UNION ALL SELECT b FROM t4
+  }
+} {2 b alpha beta gamma}
+do_test auth2-4.4 {
+  forcedelete test2.db
+  set ::authres SQLITE_IGNORE
+  db auth auth
+  db eval {VACUUM INTO 'test2.db'}
+  db auth {}
+  sqlite3 db2 test2.db
+  set res [db2 eval {
+    SELECT b FROM t1 UNION ALL SELECT b FROM t3 UNION ALL SELECT b FROM t4;
+    PRAGMA integrity_check;
+  }]
+  db2 close
+  set res
+} {2 b alpha beta gamma ok}
+do_test auth2-4.5 {
+  set ::authres SQLITE_IGNORE
+  db auth auth
+  db eval {
+    DELETE FROM t2;
+    INSERT INTO t2 SELECT * FROM t1;
+  }
+  db auth {}
+  db eval {SELECT * FROM t2}
+} {1 NULL 3 a NULL c}
+db auth {}
+
 finish_test
