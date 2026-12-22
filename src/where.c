@@ -8109,13 +8109,9 @@ void sqlite3WhereEnd(WhereInfo *pWInfo){
           if( !HasRowid(pTab) ){
             Index *pPk = sqlite3PrimaryKeyIndex(pTab);
             assert( pPk!=0 );
-            assert( x>=0 && x<pPk->nColumn );
-#if defined(SQLITE_EXTRA_BOUNDS_CHECKING)
-            if( ((u32)x)>=pPk->nColumn ){
-              x = 0; /* Not possible */
-            }else
-#endif
-            {
+            if( NEVER(((u32)x)>=pPk->nColumn) ){
+              x = 0;
+            }else{
               x = pPk->aiColumn[x];
             }
             assert( x>=0 );
