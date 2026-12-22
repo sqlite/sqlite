@@ -69,4 +69,52 @@ do_test 2.3 {
   catchsql { ALTER TABLE t2 ADD COLUMN e }
 } {1 {not authorized}}
 
+#-------------------------------------------------------------------------
+# Item 5 of https://sqlite.org/bugs/forumpost/4627439da5
+#
+# An authorizer that returns SQLITE_IGNORE for SQLITE_ALTER_TABLE turns
+# ALTER TABLE into a no-op.  This includes SET NOT NULL and DROP NOT NULL.
+#
+reset_db
+do_execsql_test 3.0 {
+  CREATE TABLE t1(a, b NOT NULL, c CHECK( c>0 ), CONSTRAINT cc CHECK(a<9));
+}
+set schema [db one {SELECT sql FROM sqlite_schema WHERE name='t1'}]
+
+proc xAuth {type args} {
+  if {$type == "SQLITE_ALTER_TABLE"} {
+    lappend ::auth [concat $type [lrange $args 0 2]]
+    return $::authrc
+  }
+  return SQLITE_OK
+}
+db auth xAuth
+
+# The authorizer runs only when a statement is prepared, so do not let
+# the second pass reuse statements prepared by the first.
+db cache size 0
+
+foreach {tn rc res} {
+  1 SQLITE_IGNORE {0 {}}
+  2 SQLITE_DENY   {1 {not authorized}}
+} {
+  set ::authrc $rc
+  foreach {tn2 sql zCol} {
+    1 "ALTER TABLE t1 ALTER a SET NOT NULL"  a
+    2 "ALTER TABLE t1 ALTER b DROP NOT NULL" b
+    3 "ALTER TABLE t1 DROP CONSTRAINT cc"    {}
+    4 "ALTER TABLE t1 RENAME a TO x"         {}
+  } {
+    set ::auth [list]
+    do_catchsql_test 3.$tn.$tn2.1 $sql $res
+    do_test 3.$tn.$tn2.2 {
+      set ::auth
+    } [list [list SQLITE_ALTER_TABLE main t1 $zCol]]
+    do_execsql_test 3.$tn.$tn2.3 {
+      SELECT sql FROM sqlite_schema WHERE name='t1'
+    } [list $schema]
+  }
+}
+db auth {}
+
 finish_test

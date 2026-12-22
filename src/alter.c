@@ -3006,7 +3006,8 @@ static int alterFindCol(Parse *pParse, Table *pTab, Token *pCol, int *piCol){
     const char *zDb = db->aDb[sqlite3SchemaToIndex(db, pTab->pSchema)].zDbSName;
     const char *zCol = pTab->aCol[iCol].zCnName;
     if( sqlite3AuthCheck(pParse, SQLITE_ALTER_TABLE, zDb, pTab->zName, zCol) ){
-      pTab = 0;
+      iCol = -1;
+      rc = SQLITE_AUTH;
     }
   }
 #endif

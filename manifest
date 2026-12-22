@@ -1,5 +1,5 @@
-C FTS4\shardening\sfor\scorrupt\sschemas:\sWhen\san\sfts4\stable\swith\sthe\scontent=\s\noption\sconnects,\sread\sthe\scolumn\snames\sof\sthe\scontent\stable\sunder\sthe\ssame\s\nrules\sas\sthe\sschema,\sas\sis\salready\sdone\sfor\severy\sother\squery\sagainst\sthe\s\ncontent\stable.\sItem\s4\sof\n[bugs:/info/2026-12-22T15:14:50Z|bug\s2026-12-22T15:14:50Z].
-D 2026-12-22T20:43:33.357
+C Fix\sALTER\sTABLE\sso\sthat\sif\sthe\sauthorizer\sreturns\sSQLITE_IGNORE\sfor\sthe\nSQLITE_ALTER_TABLE\saction,\sthe\sstatement\sis\salways\sa\sno-op.
+D 2026-12-22T20:55:55.837
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -769,7 +769,7 @@ F mptest/multiwrite01.test dab5c5f8f9534971efce679152c5146da265222d
 F sqlite.pc.in 42b7bf0d02e08b9e77734a47798d1a55a9e0716b
 F sqlite3.1 1b9c24374a85dfc7eb8fa7c4266ee0db4f9609cceecfc5481cd8307e5af04366
 F sqlite3.pc.in e6dee284fba59ef500092fdc1843df3be8433323a3733c91da96690a50a5b398
-F src/alter.c a7b3cba2fab68c927bf767bc889300f721cbd83e1403aacd57ca7e0f287f1afa
+F src/alter.c cd16aa9043a00db320ae2ae7606dfaf398311cd3ab18efa3c6fe60e1531f60bb
 F src/analyze.c 27f8d58fa06d87d3e631afe27760471d61de6009a8ea8eb2dcedf3d25fc59250
 F src/attach.c 9ab5e9cd826b16657679d0eb8b88656ff7d29dc856a0fa1007c1f5b25bbc9192
 F src/auth.c b5ece4e1edccad082c0332fa0087df225473bae0feea9269f824312201377185
@@ -936,7 +936,7 @@ F test/alter.test 3acf3819d2cb1f0524a1b64c42b50a6b0d395c4f890f24dde5ec9e0d2e2eac
 F test/alter2.test 7e3d26ab409df52df887b366a63902c3429b935c41cb962fd58ffc25784f2f19
 F test/alter3.test 85be70870c084576fed56d3be2d0b30fa2e39ed6fbc95731bd13ef8ac0503106
 F test/alter4.test f1b495928c12d818e96ef323162fc3a346b48b62f341764be61ad25fa017ecc0
-F test/alterauth.test 63442ba61ceb0c1eeb63aac1f4f5cebfa509d352276059d27106ae256bafc959
+F test/alterauth.test 0314e82399a087af54f0ecf85d98752d91a026a589a6bc3070bfab640a4a7b2c
 F test/alterauth2.test 4b74fa8f184f4736497317feb587b65759eb87d87acfe3a8ef433d4d18bb002b
 F test/altercol.test 693d5f1540bb2c6c21d924e0cae512877dd92af13e534425fd1a5a6206060c6f
 F test/altercons.test a53c31aadb67bb48b5e07d097f7deb2c64bb53d7ed9811711be22ca1b822a8b3
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P b4d8057199453fb940e0dc9340fee5a05e0fa7bc0d0c3bb4957acce58c113c74
-R 42149f505a9f797bd560f4c715e95f06
+P 499b11e315f1bf1d2e956fe1ce53409f651d4cc1ceaee59ad78871de87d6e6b3
+R a082f7c1f1cbe0d6c90ddb1666a9fb21
 U drh
-Z c8496929aa49cfcbae8d2f172cd0cb85
+Z 0d96d20033351da542526d693c810240
 # Remove this line to create a well-formed Fossil manifest.
