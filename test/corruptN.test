@@ -388,4 +388,77 @@ foreach {tn iPage nBlob nLocal bPast} {
   } {1}
 }
 
+#-------------------------------------------------------------------------
+# 2026-12-16 OSS Scanner report bug 17
+#
+# A database file that is 0xFFFFFFFF pages in size is corrupt, as that is
+# one page larger than the largest valid database.  It used to be that
+# committing a transaction on such a database discarded all pages from the
+# cache, including those in use by other statements.
+#
+# The test uses a 2TB sparse file, so only run it on Linux.  And skip it if
+# the file-system does not support files that large.
+#
+# Do not run this under the journaltest permutation, which allocates 4 bytes
+# for each page of the db file to use for checksums. With the 2TB file, this
+# is a 16GB allocation, which always fails with sqlite3_malloc().
+#
+if {[permutation]!="journaltest"} {
+
+if {$::tcl_platform(os)=="Linux"} {
+  foreach {tn nPg res} {
+    1 0xFFFFFFFE {0 {0 10}}
+    2 0xFFFFFFFF {1 {database disk image is malformed}}
+  } {
+    reset_db
+    do_execsql_test 9.$tn.0 {
+      PRAGMA page_size = 512;
+      PRAGMA auto_vacuum = 0;
+      CREATE TABLE u(a);
+      CREATE TABLE p(b);
+      CREATE TABLE t(b);
+      INSERT INTO u VALUES(1);
+      WITH s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<10)
+        INSERT INTO p SELECT 'p' || hex(zeroblob(50)) FROM s;
+      WITH s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<140)
+        INSERT INTO t SELECT 't' || hex(zeroblob(50)) FROM s;
+    }
+    db close
+
+    set bSparse [expr {![catch {
+      set fd [open test.db r+]
+      chan truncate $fd [expr {$nPg * wide(512)}]
+    }]}]
+    catch { close $fd }
+
+    # Scan table p.  At the second row, update u and then read all of t.
+    # Return the number of rows visited that do not belong to table p,
+    # followed by the total number of rows visited.
+    if {$bSparse} {
+      do_test 9.$tn.1 {
+        sqlite3 db test.db
+        set nBad 0
+        set nRow 0
+        set rc [catch {
+          db eval { SELECT substr(b,1,1) AS c FROM p } {
+            if {$c!="p"} { incr nBad }
+            if {[incr nRow]==2} {
+              db eval { UPDATE u SET a=a+1 }
+              db eval { SELECT count(*) FROM t }
+            }
+          }
+          list $nBad $nRow
+        } msg]
+        list $rc $msg
+      } $res
+    }
+
+    # Do not leave a 2TB file lying around.
+    catch { db close }
+    forcedelete test.db
+  }
+}
+
+} ;# [permutation]!="journaltest"
+
 finish_test

@@ -826,6 +826,7 @@ TESTSRC += \
   $(TOP)/ext/misc/totype.c \
   $(TOP)/ext/misc/tryeval.c \
   $(TOP)/ext/misc/unionvtab.c \
+  $(TOP)/ext/misc/vtablog.c \
   $(TOP)/ext/misc/wholenumber.c \
   $(TOP)/ext/misc/zipfile.c \
   $(TOP)/ext/rtree/test_rtreedoc.c
@@ -993,7 +994,8 @@ FUZZCHECK_OPT += \
   -DSQLITE_PRINTF_PRECISION_LIMIT=1000 \
   -DSQLITE_PRIVATE="" \
   -DSQLITE_STRICT_SUBTYPE=1 \
-  -DSQLITE_STATIC_RANDOMJSON
+  -DSQLITE_STATIC_RANDOMJSON \
+  -DVTABLOG_MAX_ROWS=25
 
 FUZZCHECK_SRC = sqlite3.c \
    $(TOP)/test/fuzzcheck.c \
@@ -1014,7 +1016,9 @@ FUZZCHECK_SRC = sqlite3.c \
    $(TOP)/ext/misc/shathree.c \
    $(TOP)/ext/misc/sha1.c \
    $(TOP)/ext/misc/stmtrand.c \
-   $(TOP)/ext/misc/strdup.c
+   $(TOP)/ext/misc/strdup.c \
+   $(TOP)/ext/misc/tryeval.c \
+   $(TOP)/ext/misc/vtablog.c
 
 FUZZCHECK_DEP = sqlite3.h
 DBFUZZ_OPT =
@@ -2282,6 +2286,7 @@ RSYNC_SRC = \
 
 RSYNC_OPT = \
   -DSQLITE_ENABLE_DBPAGE_VTAB \
+  -DSQLITE_ENABLE_SNAPSHOT \
   -USQLITE_THREADSAFE \
   -DSQLITE_THREADSAFE=0 \
   -DSQLITE_OMIT_LOAD_EXTENSION \

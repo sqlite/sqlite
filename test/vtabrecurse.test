@@ -1,0 +1,431 @@
+# 2026 December 12
+#
+# The author disclaims copyright to this source code.  In place of
+# a legal notice, here is a blessing:
+#
+#    May you do good and not evil.
+#    May you find forgiveness for yourself and forgive others.
+#    May you share freely, never taking more than you give.
+#
+#***********************************************************************
+#
+# Tests for SQL that is run recursively from inside virtual table
+# methods (using the vtablog extension) and from inside application-
+# defined SQL functions.  None of these may cause a memory error or a
+# corrupt database.
+#
+
+set testdir [file dirname $argv0]
+source $testdir/tester.tcl
+set testprefix vtabrecurse
+
+ifcapable !vtab {
+  finish_test
+  return
+}
+
+#-------------------------------------------------------------------------
+# The xDisconnect method runs SQL while VACUUM is resetting the schema.
+#
+reset_db
+load_static_extension db vtablog
+do_execsql_test 1.0 {
+  CREATE TABLE t1(x);
+  INSERT INTO t1 VALUES(1);
+  CREATE VIRTUAL TABLE v1 USING vtablog(xDisconnect='SELECT count(*) FROM t1');
+  VACUUM;
+  SELECT count(*) FROM t1;
+} {1}
+
+#-------------------------------------------------------------------------
+# The xCreate method runs ALTER TABLE, which would reload the schema while
+# the new virtual table is being constructed.
+#
+reset_db
+load_static_extension db vtablog
+do_execsql_test 2.0 {
+  CREATE TABLE t1(x);
+}
+do_catchsql_test 2.1 {
+  CREATE VIRTUAL TABLE v1 USING vtablog(
+    xCreate='ALTER TABLE t1 RENAME TO t1r', relay_errors=1
+  );
+} {1 {cannot change the schema while another statement is being prepared}}
+do_execsql_test 2.2 {
+  SELECT name FROM sqlite_schema;
+  PRAGMA integrity_check;
+} {t1 ok}
+
+#-------------------------------------------------------------------------
+# The xBestIndex method runs ATTACH, DETACH, or VACUUM while a statement
+# that uses the virtual table is being prepared.
+#
+reset_db
+forcedelete test.db2 test.db3
+load_static_extension db vtablog
+do_execsql_test 3.0 {
+  ATTACH 'test.db2' AS aux;
+  CREATE TABLE aux.ta(x);
+  CREATE VIRTUAL TABLE v1 USING vtablog(xBestIndex='DETACH aux',
+                                        relay_errors=1);
+  CREATE VIRTUAL TABLE v2 USING vtablog(
+    xBestIndex='ATTACH ''test.db3'' AS aux3', relay_errors=1
+  );
+  CREATE VIRTUAL TABLE v3 USING vtablog(xBestIndex='VACUUM',
+                                        relay_errors=1);
+}
+do_catchsql_test 3.1 {
+  SELECT * FROM v1, aux.ta;
+} {1 {cannot DETACH database while another statement is being prepared}}
+do_catchsql_test 3.2 {
+  SELECT count(*) FROM v2;
+} {1 {cannot ATTACH database while another statement is being prepared}}
+do_catchsql_test 3.3 {
+  SELECT count(*) FROM v3;
+} {1 {cannot change the schema while another statement is being prepared}}
+do_execsql_test 3.4 {
+  SELECT name FROM pragma_database_list;
+} {main aux}
+
+#-------------------------------------------------------------------------
+# A method of a virtual table tries to drop that same virtual table.
+#
+foreach {tn method sql} {
+  1 xOpen       {SELECT count(*) FROM v1}
+  2 xUpdate     {INSERT INTO v1 VALUES(1,2)}
+  3 xIntegrity  {PRAGMA integrity_check}
+  4 xBegin      {INSERT INTO v1 VALUES(1,2)}
+  5 xRename     {ALTER TABLE v1 RENAME TO v1r}
+} {
+  reset_db
+  load_static_extension db vtablog
+  execsql "CREATE VIRTUAL TABLE v1 USING vtablog(
+             $method='DROP TABLE v1', relay_errors=1)"
+  do_catchsql_test 4.$tn.1 $sql {1 {database table is locked}}
+  do_execsql_test 4.$tn.2 {SELECT name FROM sqlite_schema} {v1}
+}
+
+#-------------------------------------------------------------------------
+# The xSync and xCommit methods try to change the transaction state while
+# the transaction is ending.
+#
+reset_db
+load_static_extension db vtablog
+do_execsql_test 5.0 {
+  CREATE TABLE tu(u UNIQUE);
+  INSERT INTO tu VALUES(1);
+  CREATE VIRTUAL TABLE v1 USING vtablog(
+    xCommit='INSERT OR ROLLBACK INTO tu VALUES(1)'
+  );
+  CREATE VIRTUAL TABLE v2 USING vtablog(xCommit='RELEASE sp1');
+  CREATE VIRTUAL TABLE v3 USING vtablog(xSync='SAVEPOINT sp1');
+}
+do_execsql_test 5.1 {
+  SAVEPOINT a;
+  INSERT INTO v1 VALUES(1,2);
+  RELEASE a;
+  SELECT count(*) FROM tu;
+} {1}
+do_execsql_test 5.2 {
+  SAVEPOINT a;
+  INSERT INTO v2 VALUES(1,2);
+  SAVEPOINT b;
+  RELEASE a;
+} {}
+do_execsql_test 5.3 {
+  BEGIN;
+  INSERT INTO v3 VALUES(1,2);
+  COMMIT;
+} {}
+do_test 5.4 {
+  sqlite3_get_autocommit db
+} {1}
+
+#-------------------------------------------------------------------------
+# SQL run from inside a statement rolls back the transaction while that
+# statement is still writing.  The outer statements here gather their
+# rows before they open their write cursors, so a rollback underneath
+# them used to let them write outside of any transaction and corrupt the
+# database file.  Now the outer statement fails instead.
+#
+proc rb {x} {
+  if {$::rbsql!=""} {
+    catch {db eval $::rbsql} ::rbmsg
+    set ::rbsql ""
+  }
+  return $x
+}
+foreach {tn rbs} {
+  1 {ROLLBACK}
+  2 {INSERT OR ROLLBACK INTO tu VALUES(1)}
+} {
+  foreach {tn2 sql} {
+    1 {INSERT INTO t1(x,y) SELECT rowid*2+1, rb(a) FROM t2 RETURNING x}
+    2 {INSERT INTO t1(x,y) SELECT x+1, rb(y) FROM t1}
+    3 {DELETE FROM t1 WHERE rb(x)>0 RETURNING x}
+  } {
+    reset_db
+    db func rb rb
+    do_execsql_test 6.$tn.$tn2.0 {
+      PRAGMA cache_size=5;
+      CREATE TABLE tu(u UNIQUE);
+      INSERT INTO tu VALUES(1);
+      CREATE TABLE t1(x INTEGER PRIMARY KEY, y);
+      CREATE TABLE t2(a);
+      WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n<500)
+        INSERT INTO t2 SELECT randomblob(1000) FROM c;
+      WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n<500)
+        INSERT INTO t1(x,y) SELECT n*2, randomblob(300) FROM c;
+      DELETE FROM t2 WHERE rowid%2==0;
+    }
+    set ::rbsql $rbs
+    do_test 6.$tn.$tn2.1 {
+      execsql BEGIN
+      set res [catchsql $sql]
+      list $res [sqlite3_get_autocommit db] [db one {SELECT count(*) FROM t1}]
+    } {{1 {abort due to ROLLBACK}} 1 500}
+    do_test 6.$tn.$tn2.2 {
+      db close
+      sqlite3 db test.db
+      execsql {PRAGMA integrity_check}
+    } {ok}
+  }
+}
+do_test 6.3 {
+  set ::rbmsg
+} {UNIQUE constraint failed: tu.u}
+
+# The same, but the ROLLBACK is run by a virtual table xNext method.
+#
+reset_db
+load_static_extension db vtablog
+do_execsql_test 6.4 {
+  CREATE TABLE t1(x INTEGER PRIMARY KEY, y);
+  CREATE VIRTUAL TABLE v1 USING vtablog(rows=1, xNext='ROLLBACK',
+                                        relay_errors=1);
+}
+do_catchsql_test 6.5 {
+  BEGIN;
+  INSERT INTO t1(y) SELECT b FROM v1 RETURNING *;
+} {1 {abort due to ROLLBACK}}
+do_execsql_test 6.6 {
+  SELECT count(*) FROM t1;
+  PRAGMA integrity_check;
+} {0 ok}
+
+# A ROLLBACK nested under statements that do not write is still allowed.
+#
+reset_db
+db func rb rb
+do_execsql_test 6.7 {
+  CREATE TABLE t1(x INTEGER PRIMARY KEY, y);
+  INSERT INTO t1 VALUES(1,1),(2,2),(3,3);
+  BEGIN;
+  INSERT INTO t1 VALUES(4,4);
+}
+set ::rbsql ROLLBACK
+set ::rbmsg xyz
+do_test 6.8 {
+  catch {execsql {SELECT rb(x) FROM t1}}
+} {0}
+do_test 6.9 {
+  list $::rbmsg [sqlite3_get_autocommit db] [execsql {SELECT x FROM t1}]
+} {{} 1 {1 2 3}}
+
+# The same, but the ROLLBACK is run by a virtual table xNext method.
+#
+load_static_extension db vtablog
+do_execsql_test 6.10 {
+  CREATE VIRTUAL TABLE v1 USING vtablog(rows=1, xNext='ROLLBACK',
+                                        relay_errors=1);
+  BEGIN;
+  INSERT INTO t1 VALUES(5,5);
+  SELECT a FROM v1;
+} {a0}
+do_execsql_test 6.11 {
+  SELECT x FROM t1;
+  PRAGMA integrity_check;
+} {1 2 3 ok}
+do_test 6.12 {
+  sqlite3_get_autocommit db
+} {1}
+
+#-------------------------------------------------------------------------
+# Virtual table methods that recursively run DDL on the same object as
+# the statement that invoked them.  The recursion limit ends the
+# recursion, and each level then unwinds through code that must cope
+# with an object that a deeper level already changed or dropped.
+#
+if {$SQLITE_MAX_RECURSION>0} {
+  # xDestroy runs DROP TABLE on its own table.
+  reset_db
+  load_static_extension db vtablog
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 5
+  do_execsql_test 7.1 {
+    CREATE VIRTUAL TABLE v1 USING vtablog(xDestroy='DROP TABLE v1');
+    DROP TABLE v1;
+    SELECT name FROM sqlite_schema;
+  } {}
+
+  # xRename runs ALTER TABLE RENAME on its own table.
+  reset_db
+  load_static_extension db vtablog
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 5
+  do_execsql_test 7.2 {
+    CREATE VIRTUAL TABLE v1 USING vtablog(
+      xRename='ALTER TABLE v1 RENAME TO v1r'
+    );
+    ALTER TABLE v1 RENAME TO v1r;
+    SELECT name FROM sqlite_schema;
+    PRAGMA integrity_check;
+  } {v1r ok}
+
+  # xSavepoint runs DROP TABLE on its own table.
+  reset_db
+  load_static_extension db vtablog
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 5
+  do_execsql_test 7.3 {
+    CREATE TABLE t1(x);
+    CREATE VIRTUAL TABLE v1 USING vtablog(xSavepoint='DROP TABLE v1');
+    BEGIN;
+    INSERT INTO v1 VALUES(1,2);
+    SAVEPOINT s1;
+    INSERT INTO v1 VALUES(3,4);
+    ROLLBACK TO s1;
+    RELEASE s1;
+    COMMIT;
+    SELECT name FROM sqlite_schema;
+  } {t1 v1}
+
+  # xSavepoint runs DROP TABLE on an ordinary table that has a trigger.
+  reset_db
+  load_static_extension db vtablog
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 5
+  do_execsql_test 7.4 {
+    CREATE TABLE t1(x INTEGER PRIMARY KEY, y);
+    INSERT INTO t1 VALUES(1,'one'),(2,'two');
+    CREATE TRIGGER tr1 AFTER INSERT ON t1 BEGIN SELECT 1; END;
+    CREATE VIRTUAL TABLE v1 USING vtablog(xSavepoint='DROP TABLE t1');
+    BEGIN;
+    INSERT INTO v1 VALUES(1,2);
+    SAVEPOINT s1;
+    INSERT INTO v1 VALUES(3,4);
+    ROLLBACK TO s1;
+    RELEASE s1;
+    COMMIT;
+    SELECT name FROM sqlite_schema;
+    PRAGMA integrity_check;
+  } {t1 tr1 v1 ok}
+
+  # xSavepoint of one virtual table drops a different virtual table
+  # while a DROP TABLE of that other table is running.
+  reset_db
+  load_static_extension db vtablog
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 5
+  do_execsql_test 7.5 {
+    CREATE VIRTUAL TABLE v1 USING vtablog;
+    CREATE VIRTUAL TABLE v2 USING vtablog(xSavepoint='DROP TABLE v1');
+    BEGIN;
+    INSERT INTO v2 VALUES(1,2);
+    DROP TABLE v1;
+    COMMIT;
+    SELECT name FROM sqlite_schema;
+  } {v2}
+}
+
+#-------------------------------------------------------------------------
+# A statement fails and rolls back a transaction that created a virtual
+# table.  The xDisconnect method of that table writes to the database.
+# The write must not leave behind a transaction that nothing commits.
+#
+reset_db
+load_static_extension db vtablog
+do_execsql_test 8.1 {
+  CREATE TABLE t1(x);
+  CREATE TABLE t2(x UNIQUE);
+  INSERT INTO t2 VALUES(1);
+  BEGIN;
+  CREATE VIRTUAL TABLE v1 USING vtablog(
+    xDisconnect='INSERT INTO t1 VALUES(1)'
+  );
+}
+do_catchsql_test 8.2 {
+  INSERT OR ROLLBACK INTO t2 VALUES(1);
+} {1 {UNIQUE constraint failed: t2.x}}
+do_test 8.3 {
+  sqlite3 db2 test.db
+  set rc [catch {db2 eval {INSERT INTO t2 VALUES(2)}} msg]
+  db2 close
+  list $rc $msg
+} {0 {}}
+
+# As above, but xDisconnect writes to another virtual table.  That table
+# must see a complete transaction.
+reset_db
+load_static_extension db vtablog
+do_execsql_test 8.4 {
+  CREATE TEMP TABLE log(x);
+  CREATE VIRTUAL TABLE temp.v2 USING vtablog(
+    xBegin='INSERT INTO log VALUES($api)',
+    xSync='INSERT INTO log VALUES($api)',
+    xCommit='INSERT INTO log VALUES($api)'
+  );
+  CREATE TABLE t2(x UNIQUE);
+  INSERT INTO t2 VALUES(1);
+  DELETE FROM log;
+  BEGIN;
+  CREATE VIRTUAL TABLE v1 USING vtablog(
+    xDisconnect='INSERT INTO v2 VALUES(1,2)'
+  );
+}
+do_catchsql_test 8.5 {
+  INSERT OR ROLLBACK INTO t2 VALUES(1);
+} {1 {UNIQUE constraint failed: t2.x}}
+do_execsql_test 8.6 {
+  SELECT group_concat(x,',') FROM log;
+} {xBegin,xSync,xCommit}
+
+#-------------------------------------------------------------------------
+# While FTS5 runs one of its own SQLITE_PREPARE_NO_VTAB statements, a
+# trigger on a shadow table calls an application-defined function that
+# runs SQL.  That SQL may use ordinary tables, but not virtual tables.
+#
+ifcapable fts5 {
+  reset_db
+  proc dosql {sql} {
+    if {[catch {db eval $sql} msg]} { lappend ::log $msg }
+    return 0
+  }
+  db func dosql dosql
+  sqlite3_db_config db DEFENSIVE 0
+  do_execsql_test 9.1 {
+    CREATE TABLE t1(x);
+    CREATE VIRTUAL TABLE f USING fts5(a);
+    INSERT INTO f(f,rank) VALUES('pgsz',64);
+    CREATE TABLE sql(z);
+    CREATE TRIGGER f1 AFTER INSERT ON f_idx BEGIN
+      SELECT dosql(z) FROM sql;
+    END;
+  }
+  foreach {tn z res} {
+    2 {SELECT count(*) FROM f('w*')}      {{unsafe use of a virtual table}}
+    3 {INSERT INTO f VALUES('w1 w2 w3')}  {{unsafe use of a virtual table}}
+    4 {INSERT INTO t1 VALUES(1)}          {}
+  } {
+    set ::log [list]
+    do_test 9.$tn {
+      execsql { DELETE FROM sql; INSERT INTO sql VALUES($z) }
+      execsql {
+        INSERT INTO f VALUES('w00 w01 w02 w03 w04 w05 w06 w07 w08 w09');
+      }
+      lsort -unique $::log
+    } $res
+  }
+  do_execsql_test 9.5 {
+    INSERT INTO f(f) VALUES('integrity-check');
+    SELECT count(*) FROM f;
+    SELECT DISTINCT x FROM t1;
+  } {3 1}
+}
+
+finish_test

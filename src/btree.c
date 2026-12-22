@@ -1932,7 +1932,7 @@ static int defragmentPage(MemPage *pPage, int nMaxFrag){
           if( iFree2+sz2 > usableSize ) return SQLITE_CORRUPT_PAGE(pPage);
           memmove(&data[iFree+sz+sz2], &data[iFree+sz], iFree2-(iFree+sz));
           sz += sz2;
-        }else if( iFree+sz>usableSize ){
+        }else if( iFree+sz>usableSize ){  /* TH3: corrupt140 */
           return SQLITE_CORRUPT_PAGE(pPage);
         }
 
@@ -2113,10 +2113,10 @@ static SQLITE_INLINE int allocateSpace(MemPage *pPage, int nByte, int *pIdx){
     if( top==0 && pPage->pBt->usableSize==65536 ){
       top = 65536;
     }else{
-      return SQLITE_CORRUPT_PAGE(pPage);
+      return SQLITE_CORRUPT_PAGE(pPage); /* TH3: corrupt064 */
     }
   }else if( top>(int)pPage->pBt->usableSize ){
-    return SQLITE_CORRUPT_PAGE(pPage);
+    return SQLITE_CORRUPT_PAGE(pPage);  /* TH3: corrupt153 */
   }
 
   /* If there is enough space between gap and top for one more cell pointer,
@@ -2133,7 +2133,7 @@ static SQLITE_INLINE int allocateSpace(MemPage *pPage, int nByte, int *pIdx){
       assert( pSpace+nByte<=data+pPage->pBt->usableSize );
       *pIdx = g2 = (int)(pSpace-data);
       if( g2<=gap ){
-        return SQLITE_CORRUPT_PAGE(pPage);
+        return SQLITE_CORRUPT_PAGE(pPage); /* TH3: corrupt109 */
       }else{
         return SQLITE_OK;
       }
@@ -2212,7 +2212,7 @@ static int freeSpace(MemPage *pPage, int iStart, int iSize){
     while( (iFreeBlk = get2byte(&data[iPtr]))<iStart ){
       if( iFreeBlk<=iPtr ){
         if( iFreeBlk==0 ) break; /* TH3: corrupt082.100 */
-        return SQLITE_CORRUPT_PAGE(pPage);
+        return SQLITE_CORRUPT_PAGE(pPage); /* TH3: corrupt109, 140, 157 */
       }
       iPtr = iFreeBlk;
     }
@@ -2383,6 +2383,12 @@ static int btreeComputeFreeSpace(MemPage *pPage){
   top = get2byteNotZero(&data[hdr+5]);
   iCellFirst = hdr + 8 + pPage->childPtrSize + 2*pPage->nCell;
   iCellLast = usableSize - 4;
+  if( top<iCellFirst && !sqlite3FaultSim(422) /* 1st of 2 */ ){
+    /* Cell content area overlaps the header or cell pointer array.
+    ** Bypass the current corruption test if fault-sim 422 is enabled, to
+    ** aid in testing of corruption detection downstream. */
+    return SQLITE_CORRUPT_PAGE(pPage);
+  }
 
   /* Compute the total free space on the page
   ** EVIDENCE-OF: R-23588-34450 The two-byte integer at offset 1 gives the
@@ -2405,7 +2411,7 @@ static int btreeComputeFreeSpace(MemPage *pPage){
       }
       next = get2byte(&data[pc]);
       size = get2byte(&data[pc+2]);
-      if( size<4 && sqlite3FaultSim(422)==SQLITE_OK ){
+      if( size<4 && !sqlite3FaultSim(422) /* 2nd of 2 */ ){
         /* Minimum freeblock size is 4.  Enable fault-sim 422 to disable this
         ** check to reach interesting error states.  However, disabling this
         ** check can cause assertion faults due to min-heap overflow.  All
@@ -2434,6 +2440,7 @@ static int btreeComputeFreeSpace(MemPage *pPage){
   ** area, according to the page header, lies within the page.
   */
   if( nFree>usableSize || nFree<iCellFirst ){
+    /* TH3: btree71, corrupt003, 004, 011, 015, 016, 019, ... */
     return SQLITE_CORRUPT_PAGE(pPage);
   }
   pPage->nFree = (u16)(nFree - iCellFirst);
@@ -3686,6 +3693,10 @@ static int lockBtree(BtShared *pBt){
                                    pageSize-usableSize);
       return rc;
     }
+    if( nPageFile>SQLITE_MAX_PGNO ){
+      rc = SQLITE_CORRUPT_BKPT;
+      goto page1_init_failed;
+    }
     if( nPage>nPageFile ){
       if( sqlite3WritableSchema(pBt->db)==0 ){
         rc = SQLITE_CORRUPT_BKPT;
@@ -4509,15 +4520,13 @@ int sqlite3BtreeIncrVacuum(Btree *p){
 */
 static int autoVacuumCommit(Btree *p){
   int rc = SQLITE_OK;
-  Pager *pPager;
   BtShared *pBt;
   sqlite3 *db;
   VVA_ONLY( int nRef );
 
   assert( p!=0 );
   pBt = p->pBt; 
-  pPager = pBt->pPager;
-  VVA_ONLY( nRef = sqlite3PagerRefcount(pPager); )
+  VVA_ONLY( nRef = sqlite3PagerRefcount(pBt->pPager); )
 
   assert( sqlite3_mutex_held(pBt->mutex) );
   invalidateAllOverflowCache(pBt);
@@ -4579,12 +4588,9 @@ static int autoVacuumCommit(Btree *p){
       pBt->bDoTruncate = 1;
       pBt->nPage = nFin;
     }
-    if( rc!=SQLITE_OK ){
-      sqlite3PagerRollback(pPager);
-    }
   }
 
-  assert( nRef>=sqlite3PagerRefcount(pPager) );
+  assert( nRef>=sqlite3PagerRefcount(pBt->pPager) );
   return rc;
 }
 
@@ -5020,10 +5026,24 @@ int sqlite3BtreeTripAllCursors(Btree *pBtree, int errCode, int writeOnly){
 ** state of the database.  Assume pBt->pPage1 is valid.
 */
 static void btreeSetNPage(BtShared *pBt, MemPage *pPage1){
-  int nPage = get4byte(&pPage1->aData[28]);
+  u32 nPage = get4byte(&pPage1->aData[28]);
+  u32 nPageFile = 0;
+
+  /* Use the page count from the header only if it would also be used by
+  ** lockBtree().  Otherwise use the size of the database file.  If the
+  ** file is empty, page 1 was built by newDatabase() and the header is
+  ** correct even though it is larger than the file. */
+  sqlite3PagerPagecount(pBt->pPager, (int*)&nPageFile);
   testcase( nPage==0 );
-  if( nPage==0 ) sqlite3PagerPagecount(pBt->pPager, &nPage);
-  testcase( pBt->nPage!=(u32)nPage );
+  testcase( nPageFile==0 );
+  testcase( nPage>nPageFile );
+  if( nPage==0
+   || memcmp(&pPage1->aData[24], &pPage1->aData[92], 4)!=0
+   || (nPage>nPageFile && nPageFile>0)
+  ){
+    nPage = nPageFile;
+  }
+  testcase( pBt->nPage!=nPage );
   pBt->nPage = nPage;
 }
 
@@ -6651,7 +6671,8 @@ bypass_moveto_root:
   assert( pCur->curIntKey==0 );
   assert( pIdxKey!=0 );
   for(;;){
-    int lwr, upr, idx, c;
+    uptr lwr, upr, idx;  /* Binary search over cells lwr through upr-1 */
+    int c;
     Pgno chldPg;
     MemPage *pPage = pCur->pPage;
     u8 *pCell;                          /* Pointer to current cell in pPage */
@@ -6665,8 +6686,8 @@ bypass_moveto_root:
     assert( pPage->nCell>0 );
     assert( pPage->intKey==0 );
     lwr = 0;
-    upr = pPage->nCell-1;
-    idx = upr>>1; /* idx = (lwr+upr)/2; */
+    upr = pPage->nCell;
+    idx = (upr-1)>>1;  /* idx = (lwr+upr-1)/2 */
     for(;;){
       int nCell;  /* Size of the pCell cell in bytes */
       pCell = findCellPastPtr(pPage, idx);
@@ -6742,7 +6763,7 @@ bypass_moveto_root:
       if( c<0 ){
         lwr = idx+1;
       }else if( c>0 ){
-        upr = idx-1;
+        upr = idx;
       }else{
         assert( c==0 );
         *pRes = 0;
@@ -6751,11 +6772,10 @@ bypass_moveto_root:
         if( pIdxKey->errCode ) rc = SQLITE_CORRUPT_BKPT;
         goto moveto_index_finish;
       }
-      if( lwr>upr ) break;
-      assert( lwr+upr>=0 );
-      idx = (lwr+upr)>>1;  /* idx = (lwr+upr)/2 */
+      if( lwr>=upr ) break;
+      idx = (lwr+upr-1)>>1;  /* idx = (lwr+upr-1)/2 */
     }
-    assert( lwr==upr+1 || (pPage->intKey && !pPage->leaf) );
+    assert( lwr==upr || (pPage->intKey && !pPage->leaf) );
     assert( pPage->isInit );
     if( pPage->leaf ){
       assert( pCur->ix<pCur->pPage->nCell || CORRUPT_DB );
@@ -6828,7 +6848,7 @@ int sqlite3BtreeEof(BtCursor *pCur){
 ** available.
 */
 i64 sqlite3BtreeRowCountEst(BtCursor *pCur){
-  i64 n;
+  double n;
   u8 i;
 
   assert( cursorOwnsBtShared(pCur) );
@@ -6840,11 +6860,11 @@ i64 sqlite3BtreeRowCountEst(BtCursor *pCur){
   if( pCur->eState!=CURSOR_VALID ) return 0;
   if( NEVER(pCur->pPage->leaf==0) ) return -1;
 
-  n = pCur->pPage->nCell;
+  n = (double)pCur->pPage->nCell;
   for(i=0; i<pCur->iPage; i++){
     n *= pCur->apPage[i]->nCell+1;
   }
-  return n;
+  return sqlite3RealToI64(n);
 }
 
 /*
@@ -7679,7 +7699,7 @@ static int fillInCell(
     assert( nSrc<=nPayload );
     testcase( nSrc<nPayload );
     memcpy(pPayload, pSrc, nSrc);
-    memset(pPayload+nSrc, 0, nPayload-nSrc);
+    if( nSrc<nPayload ) memset(pPayload+nSrc, 0, nPayload-nSrc);
     return SQLITE_OK;
   }
 
@@ -7988,7 +8008,7 @@ static int insertCellFast(
   u8 *data;         /* The content of the whole page */
   u8 *pIns;         /* The point in pPage->aCellIdx[] where no cell inserted */
 
-  assert( i>=0 && i<=pPage->nCell+pPage->nOverflow );
+  assert( (i>=0 && i<=pPage->nCell+pPage->nOverflow) || CORRUPT_DB );
   assert( MX_CELL(pPage->pBt)<=10921 );
   assert( pPage->nCell<=MX_CELL(pPage->pBt) || CORRUPT_DB );
   assert( pPage->nOverflow<=ArraySize(pPage->apOvfl) );
@@ -8214,7 +8234,9 @@ static int rebuildPage(
   assert( nCell>0 );
   assert( i<iEnd );
   j = get2byte(&aData[hdr+5]);
-  if( j>(u32)usableSize ){ j = 0; }
+  if( j>(u32)usableSize ){
+    j = 0;  /* TH3: corrupt157 */
+  }
   memcpy(&pTmp[j], &aData[j], usableSize - j);
 
   assert( pCArray->ixNx[NB*2-1]>i );
@@ -8384,6 +8406,7 @@ static int pageFreeArray(
       sz = pCArray->szCell[i];  assert( sz>0 );
       iOfst = (u16)(pCell - aData);
       iAfter = iOfst+sz;
+      if( &aData[iAfter]>pEnd ) return 0;
       for(j=0; j<nFree; j++){
         if( aOfst[j]==iAfter ){
           aOfst[j] = iOfst;
@@ -8402,7 +8425,6 @@ static int pageFreeArray(
         }
         aOfst[nFree] = iOfst;
         aAfter[nFree] = iAfter;
-        if( &aData[iAfter]>pEnd ) return 0;
         nFree++;
       }
       nRet++;
@@ -8464,7 +8486,7 @@ static int editPage(
 
   pData = &aData[get2byteNotZero(&aData[hdr+5])];
   if( pData<pBegin ) goto editpage_fail;
-  if( NEVER(pData>pPg->aDataEnd) ) goto editpage_fail;
+  if( pData>pPg->aDataEnd ) goto editpage_fail;
 
   /* Add cells to the start of the page */
   if( iNew<iOld ){
@@ -8530,7 +8552,9 @@ static int editPage(
   return SQLITE_OK;
  editpage_fail:
   /* Unable to edit this page. Rebuild it from scratch instead. */
-  if( nNew<1 ) return SQLITE_CORRUPT_BKPT;
+  if( nNew<1 ){
+    return SQLITE_CORRUPT_BKPT;  /* TH3: corrupt158 */
+  }
   populateCellCache(pCArray, iNew, nNew);
   return rebuildPage(pCArray, iNew, nNew, pPg);
 }
@@ -8729,10 +8753,15 @@ static void copyNodeContent(MemPage *pFrom, MemPage *pTo, int *pRC){
  
     assert( pFrom->isInit );
     assert( pFrom->nFree>=iToHdr );
-    assert( get2byte(&aFrom[iFromHdr+5]) <= (int)pBt->usableSize );
- 
-    /* Copy the b-tree node content from page pFrom to page pTo. */
+
+    /* Copy the b-tree node content from page pFrom to page pTo.  A
+    ** corrupt header can put the start of the content area past the
+    ** end of the page, even after btreeComputeFreeSpace() checked it. */
     iData = get2byteNotZero(&aFrom[iFromHdr+5]);
+    if( iData>(int)pBt->usableSize ){
+      *pRC = SQLITE_CORRUPT_PAGE(pFrom); /* TH3: btree89.1xx and .2xx */
+      return;
+    }
     memcpy(&aTo[iData], &aFrom[iData], pBt->usableSize-iData);
     memcpy(&aTo[iToHdr], &aFrom[iFromHdr], pFrom->cellOffset + 2*pFrom->nCell);
  
@@ -8756,6 +8785,37 @@ static void copyNodeContent(MemPage *pFrom, MemPage *pTo, int *pRC){
       *pRC = setChildPtrmaps(pTo);
     }
   }
+}
+
+/*
+** Store in apCell[] pointers to the N cells whose 2-byte offsets are in
+** the cell pointer array that starts at piCell, on the page aData[].
+** Return a pointer to the first cell pointer not used.
+**
+** This is a hot spot in balance_nonroot(), so do four cells at a time.
+*/
+static u8 *balanceLoadCells(
+  u8 **apCell,          /* Write cell pointers here */
+  u8 *piCell,           /* First entry of the cell pointer array to read */
+  int N,                /* Number of cells */
+  u8 *aData,            /* The page */
+  u16 maskPage          /* Mask applied to each cell offset */
+){
+  while( N>=4 ){
+    apCell[0] = aData + (maskPage & get2byteAligned(piCell));
+    apCell[1] = aData + (maskPage & get2byteAligned(piCell+2));
+    apCell[2] = aData + (maskPage & get2byteAligned(piCell+4));
+    apCell[3] = aData + (maskPage & get2byteAligned(piCell+6));
+    apCell += 4;
+    piCell += 8;
+    N -= 4;
+  }
+  while( N>0 ){
+    *(apCell++) = aData + (maskPage & get2byteAligned(piCell));
+    piCell += 2;
+    N--;
+  }
+  return piCell;
 }
 
 /*
@@ -8787,12 +8847,13 @@ static void copyNodeContent(MemPage *pFrom, MemPage *pTo, int *pRC){
 ** be rolled back.
 **
 ** The third argument to this function, aOvflSpace, is a pointer to a
-** buffer big enough to hold one page. If while inserting cells into the parent
-** page (pParent) the parent page becomes overfull, this buffer is
-** used to store the parent's overflow cells. Because this function inserts
-** a maximum of four divider cells into the parent page, and the maximum
-** size of a cell stored within an internal node is always less than 1/4
-** of the page-size, the aOvflSpace[] buffer is guaranteed to be large
+** buffer big enough to hold one page plus 256 bytes. If while inserting
+** cells into the parent page (pParent) the parent page becomes overfull,
+** this buffer is used to store the parent's overflow cells. This function
+** inserts a maximum of four divider cells into the parent page, and the
+** maximum size of a cell stored within an internal node is maxLocal+23
+** bytes.  With large pages, four such cells can be up to 244 bytes larger
+** than a page, so the aOvflSpace[] buffer is guaranteed to be large
 ** enough for all overflow cells.
 **
 ** If aOvflSpace is set to a null pointer, this function returns
@@ -8801,7 +8862,7 @@ static void copyNodeContent(MemPage *pFrom, MemPage *pTo, int *pRC){
 static int balance_nonroot(
   MemPage *pParent,               /* Parent page of siblings being balanced */
   int iParentIdx,                 /* Index of "the page" in pParent */
-  u8 *aOvflSpace,                 /* page-size bytes of space for parent ovfl */
+  u8 *aOvflSpace,                 /* page-size+256 bytes for parent ovfl */
   int isRoot,                     /* True if pParent is a root-page */
   int bBulk,                      /* True if this call is part of a bulk load */
   Pgno pgnoRoot                   /* Root page of b-tree being balanced */
@@ -8885,6 +8946,11 @@ static int balance_nonroot(
   }else{
     pRight = findCell(pParent, i+nxDiv-pParent->nOverflow);
   }
+  if( pRight+4 > pParent->aData+pBt->usableSize ){ /* tag-20261217-01 */
+    rc = SQLITE_CORRUPT_PAGE(pParent);
+    memset(apOld, 0, nOld*sizeof(apOld[0]));
+    goto balance_cleanup;
+  }
   pgno = get4byte(pRight);
   while( 1 ){
     if( rc==SQLITE_OK ){
@@ -8912,6 +8978,11 @@ static int balance_nonroot(
       pParent->nOverflow = 0;
     }else{
       apDiv[i] = findCell(pParent, i+nxDiv-pParent->nOverflow);
+      if( apDiv[i]+4 > pParent->aData+pBt->usableSize ){ /* tag-20261217-02 */
+        rc = SQLITE_CORRUPT_PAGE(pParent);
+        memset(apOld, 0, (i+1)*sizeof(apOld[0]));
+        goto balance_cleanup;
+      }
       pgno = get4byte(apDiv[i]);
       szNew[i] = pParent->xCellSize(pParent, apDiv[i]);
 
@@ -8990,7 +9061,6 @@ static int balance_nonroot(
     u16 maskPage = pOld->maskPage;
     u8 *piCell = aData + pOld->cellOffset;
     u8 *piEnd;
-    u8 **ppCell;
     VVA_ONLY( int nCellAtStart = b.nCell; )
 
     /* Verify that all sibling pages are of the same "type" (table-leaf,
@@ -9025,10 +9095,9 @@ static int balance_nonroot(
         goto balance_cleanup;
       }
       limit = pOld->aiOvfl[0];
-      for(j=0; j<limit; j++){
-        b.apCell[b.nCell+j] = aData + (maskPage & get2byteAligned(piCell));
-        piCell += 2;
-      }
+      assert( b.nCell+limit<=nMaxCells );
+      piCell = balanceLoadCells(&b.apCell[b.nCell], piCell, limit,
+                                aData, maskPage);
       b.nCell += limit;
       for(k=0; k<pOld->nOverflow; k++){
         assert( k==0 || pOld->aiOvfl[k-1]+1==pOld->aiOvfl[k] );/* NOTE 1 */
@@ -9038,13 +9107,10 @@ static int balance_nonroot(
     }
     piEnd = aData + pOld->cellOffset + 2*pOld->nCell;
     /* Collect cell pointers before updating the cell count. */
-    ppCell = &b.apCell[b.nCell];
-    while( piCell<piEnd ){
-      assert( ppCell<&b.apCell[nMaxCells] );
-      *ppCell++ = aData + (maskPage & get2byteAligned(piCell));
-      piCell += 2;
-    }
-    b.nCell = (int)(ppCell - b.apCell);
+    j = (int)(piEnd - piCell)/2;
+    assert( b.nCell+j<=nMaxCells );
+    balanceLoadCells(&b.apCell[b.nCell], piCell, j, aData, maskPage);
+    b.nCell += j;
     assert( (b.nCell-nCellAtStart)==(pOld->nCell+pOld->nOverflow) );
 
     cntOld[i] = b.nCell;
@@ -9435,7 +9501,7 @@ static int balance_nonroot(
     }
     iOvflSpace += sz;
     assert( sz<=pBt->maxLocal+23 );
-    assert( iOvflSpace <= (int)pBt->pageSize );
+    assert( iOvflSpace <= (int)pBt->pageSize+256 );
     assert( b.ixNx[NB*2-1]>j );
     for(k=0; b.ixNx[k]<=j; k++){}
     pSrcEnd = b.apEnd[k];
@@ -9741,6 +9807,25 @@ static int balance(BtCursor *pCur){
       if( rc==SQLITE_OK && pParent->nFree<0 ){
         rc = btreeComputeFreeSpace(pParent);
       }
+      if( rc==SQLITE_OK && pParent->nOverflow==0 ){
+        /* Make sure cell iIdx of the parent still points to pPage.  It
+        ** might not if a corrupt database lets another b-tree share and
+        ** change the parent page. */
+        u8 *pChild;
+        if( iIdx>pParent->nCell ){
+          pChild = 0;
+        }else if( iIdx==pParent->nCell ){
+          pChild = &pParent->aData[pParent->hdrOffset+8];
+        }else{
+          pChild = findCell(pParent, iIdx);
+        }
+        if( pChild==0
+         || pChild+4 > pParent->aData+pCur->pBt->usableSize
+         || get4byte(pChild)!=pPage->pgno
+        ){
+          rc = SQLITE_CORRUPT_PAGE(pParent);
+        }
+      }
       if( rc==SQLITE_OK ){
 #ifndef SQLITE_OMIT_QUICKBALANCE
         if( pPage->intKeyLeaf
@@ -9785,7 +9870,7 @@ static int balance(BtCursor *pCur){
           ** copied either into the body of a database page or into the new
           ** pSpace buffer passed to the latter call to balance_nonroot().
           */
-          u8 *pSpace = sqlite3PageMalloc(pCur->pBt->pageSize);
+          u8 *pSpace = sqlite3PageMalloc(pCur->pBt->pageSize+256);
           rc = balance_nonroot(pParent, iIdx, pSpace, iPage==1,
                                pCur->hints&BTREE_BULKLOAD, pCur->pgnoRoot);
           if( pFree ){
@@ -9813,6 +9898,9 @@ static int balance(BtCursor *pCur){
     }
   }while( rc==SQLITE_OK );
 
+  if( rc!=SQLITE_OK ){
+    pCur->pPage->nOverflow = 0;
+  }
   if( pFree ){
     sqlite3PageFree(pFree);
   }
@@ -10338,7 +10426,10 @@ int sqlite3BtreeTransferRow(BtCursor *pDest, BtCursor *pSrc, i64 iKey){
     }
  
     if( nRem>nIn ){
-      if( aIn+nIn+4>pSrc->pPage->aDataEnd ){
+      assert( pSrc->pBt->usableSize>4 );
+      if( aIn+nIn+4>pSrc->pPage->aDataEnd
+       || (nRem-nIn)/(pSrc->pBt->usableSize-4)>=btreePagecount(pSrc->pBt)
+      ){
         return SQLITE_CORRUPT_PAGE(pSrc->pPage);
       }
       ovflIn = get4byte(&pSrc->info.pPayload[nIn]);
@@ -10454,7 +10545,7 @@ int sqlite3BtreeDelete(BtCursor *pCur, u8 flags){
     return SQLITE_CORRUPT_PAGE(pPage);
   }
   if( pCell<&pPage->aCellIdx[pPage->nCell] ){
-    return SQLITE_CORRUPT_PAGE(pPage);
+    return SQLITE_CORRUPT_PAGE(pPage);  /* TH3: corrupt151, 152 */
   }
 
   /* If the BTREE_SAVEPOSITION bit is on, then the cursor position must
@@ -10547,6 +10638,11 @@ int sqlite3BtreeDelete(BtCursor *pCur, u8 flags){
     pCell = findCell(pLeaf, pLeaf->nCell-1);
     if( pCell<&pLeaf->aData[4] ) return SQLITE_CORRUPT_PAGE(pLeaf);
     nCell = pLeaf->xCellSize(pLeaf, pCell);
+    testcase( pCell + nCell == pLeaf->aDataEnd );
+    if( pCell + nCell > pLeaf->aDataEnd ){
+      /* Cell extends past end of page */
+      return SQLITE_CORRUPT_PAGE(pLeaf);
+    }
     assert( MX_CELL_SIZE(pBt) >= nCell );
     pTmp = pBt->pTmpSpace;
     assert( pTmp!=0 );
@@ -10608,8 +10704,10 @@ int sqlite3BtreeDelete(BtCursor *pCur, u8 flags){
       ** of the cell that was just removed. But pCur->ix now points to a
       ** different cell in the b-tree. So zero info.nSize here so that if
       ** saveCursorPosition() is called on this cursor it does not trust
-      ** the contents of pCur->info.  */
+      ** the contents of pCur->info.  The overflow page cache also describes
+      ** the removed cell, so invalidate it too.  */
       pCur->info.nSize = 0;
+      pCur->curFlags &= ~(BTCF_ValidNKey|BTCF_ValidOvfl);
     }else{
       rc = moveToRoot(pCur);
       if( bPreserve ){

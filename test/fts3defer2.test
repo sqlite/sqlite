@@ -189,5 +189,55 @@ do_execsql_test 2.12 {
   WHERE t3 MATCH '(a NEAR b NEAR a NEAR b NEAR a)'
 } {1 68 3 68 11 68}
 
+#-----------------------------------------------------------------------------
+# This block of tests - fts3defer2-3.* - test that a phrase that has already
+# reached EOF is not mistaken for a match for the current row when there are
+# deferred tokens in the query.
+#
+# When a doclist is iterated in the opposite order to that in which it is
+# stored, reaching EOF leaves the iterator with a docid that does not belong
+# to any entry - 0 for an order=asc table, or twice the smallest docid in the
+# doclist for an order=desc table (2*5==10 in these tests). In each case below
+# there is a row with that docid that is visited because of the term "rare" on
+# the other side of the OR.
+#
+foreach {tn order dir res} {
+  1 asc  DESC {10 5 0}
+  2 desc ASC  {0 5 10}
+} {
+  do_execsql_test 3.$tn.0 "
+    DROP TABLE IF EXISTS t4;
+    CREATE VIRTUAL TABLE t4 USING fts4(a, order=$order);
+  "
+  do_test 3.$tn.1 {
+    set longdoc "rare[string repeat { longw} 300][string repeat { pad} 400]"
+    append longdoc " common single"
+    execsql {
+      BEGIN;
+        INSERT INTO t4(docid, a) VALUES(0, 'rare common zz');
+        INSERT INTO t4(docid, a) VALUES(5, $longdoc);
+        INSERT INTO t4(docid, a) VALUES(10, 'rare common zz');
+        WITH RECURSIVE c(i) AS (
+          SELECT 11 UNION ALL SELECT i+1 FROM c WHERE i<2000
+        )
+        INSERT INTO t4(docid, a) SELECT i, 'common xa xb xc' FROM c;
+      COMMIT;
+    }
+  } {}
+
+  # This was causing a buffer overwrite.
+  do_execsql_test 3.$tn.2 "
+    SELECT docid FROM t4 WHERE t4 MATCH 'longw NEAR/350 common OR rare'
+    ORDER BY docid $dir
+  " $res
+
+  # Only row 5 matches. Rows 0 and 10 contain neither "single" nor an instance
+  # of "rare" adjacent to "zz".
+  do_execsql_test 3.$tn.3 "
+    SELECT docid FROM t4 WHERE t4 MATCH 'single NEAR/5 common OR rare NEAR/0 zz'
+    ORDER BY docid $dir
+  " {5}
+}
+
 
 finish_test

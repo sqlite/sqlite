@@ -3552,7 +3552,7 @@ static void sessionDiscardData(SessionInput *pIn){
 **
 ** Return an SQLite error code if an error occurs, or SQLITE_OK otherwise.
 */
-static int sessionInputBuffer(SessionInput *pIn, int nByte){
+static int sessionInputBuffer(SessionInput *pIn, i64 nByte){
   int rc = SQLITE_OK;
   if( pIn->xInput ){
     while( !pIn->bEof && (pIn->iNext+nByte)>=pIn->nData && rc==SQLITE_OK ){
@@ -5788,7 +5788,6 @@ static int sessionChangesetApply(
   sqlite3_mutex_enter(sqlite3_db_mutex(db));
   if( flags & SQLITE_CHANGESETAPPLY_FKNOACTION ){
     db->flags |= ((u64)SQLITE_FkNoAction);
-    db->aDb[0].pSchema->schema_cookie -= 32;
   }
 
   pIter->in.bNoDiscard = 1;
@@ -5971,7 +5970,6 @@ static int sessionChangesetApply(
   if( (flags & SQLITE_CHANGESETAPPLY_FKNOACTION) && savedFlag==0 ){
     assert( db->flags & SQLITE_FkNoAction );
     db->flags &= ~((u64)SQLITE_FkNoAction);
-    db->aDb[0].pSchema->schema_cookie -= 32;
   }
 
   assert( rc!=SQLITE_OK || sApply.zErr==0 );

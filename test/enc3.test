@@ -104,4 +104,50 @@ ifcapable {utf16 && shared_cache} {
   sqlite3_enable_shared_cache $::enable_shared_cache
 }
 
+#-------------------------------------------------------------------------
+# Text of odd length in a UTF-16 database, which only a corrupt database
+# can hold, must still end with a zero 16-bit unit at an even offset.
+# The first row of t4 leaves non-zero bytes in the register that the
+# second row reuses.  The checks assume little-endian native UTF-16.
+#
+ifcapable {utf16 && vtab} {
+  reset_db
+  do_execsql_test enc3-4.0 {
+    PRAGMA encoding=utf16le;
+    CREATE TABLE t4(a);
+    INSERT INTO t4 VALUES(char(0x4e01,0x4e01,0x4e01,0x4e01)), ('abc');
+  }
+
+  # Change the serial type of 'abc' from 25 (6 bytes) to 23 (5 bytes).
+  # Add a NULL second field so that the record size is unchanged.
+  set pgno [db one {SELECT rootpage FROM sqlite_schema WHERE name='t4'}]
+  do_execsql_test enc3-4.1 {
+    UPDATE sqlite_dbpage SET data = unhex(
+      replace(hex(data), '0219610062006300', '0317006100620063')
+    ) WHERE pgno=$pgno;
+    SELECT hex(CAST(a AS BLOB)) FROM t4 WHERE rowid=2;
+  } {6100620063}
+
+  # Return sqlite3_column_text16() for each row of $sql in hex, up to
+  # and including the zero terminator.
+  proc text16_rows {sql} {
+    set stmt [sqlite3_prepare_v2 db $sql -1 dummy]
+    set res [list]
+    while {[sqlite3_step $stmt]=="SQLITE_ROW"} {
+      lappend res [binary encode hex [sqlite3_column_text16 $stmt 0]]
+    }
+    sqlite3_finalize $stmt
+    set res
+  }
+
+  if {$tcl_platform(byteOrder)=="littleEndian"} {
+    do_test enc3-4.2 {
+      text16_rows {SELECT a FROM t4}
+    } {014e014e014e014e0000 6100620063000000}
+    do_test enc3-4.3 {
+      text16_rows {SELECT CAST(a AS TEXT) FROM t4}
+    } {014e014e014e014e0000 610062000000}
+  }
+}
+
 finish_test

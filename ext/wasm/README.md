@@ -4,10 +4,30 @@ parts of the sqlite3 build.
 
 See also: [](./api/README.md)
 
-It requires [Emscripten][] and that the build environment be set up
-for emscripten. _Release_ builds also require [the wabt tools](#wabt)
-1.0.36 or higher, but dev builds do not. A mini-HOWTO for setting that
-up follows...
+It requires a copy of clang which can build WASM files. Both
+[Emscripten][] and the [WASI SDK][wasi-sdk] include one. Emscripten
+itself is needed only for building the fiddle application, which is
+skipped if Emscripten is not found. _Release_ builds also require a
+tool for stripping WASM files: either `wasm-strip`, from [the wabt
+tools](#wabt) 1.0.36 or higher, or the `llvm-strip` which both SDKs
+include.
+
+Sidebar: this directory does not support out-of-tree builds.
+
+To build without Emscripten, tell the configure script which clang to
+use:
+
+```
+$ ./configure --with-wasm-clang=/opt/wasi-sdk/bin/clang
+```
+
+That flag affects only this directory. Contrast with
+`--with-wasi-sdk=/opt/wasi-sdk`, which uses that SDK for this
+directory and for the top-level library, and disables the native
+`sqlite3` shell and fiddle. `--with-wasm-clang` may be combined with
+`--with-emsdk`, in which case Emscripten is used only for fiddle.
+
+A mini-HOWTO for setting up Emscripten follows...
 
 First, install the Emscripten SDK, as documented
 [here](https://emscripten.org/docs/getting_started/downloads.html) and summarized
@@ -80,11 +100,11 @@ Or:
 ```
 $ make sqlite3.c shell.c; # needed in advance of...
 $ cd ext/wasm
-$ make
+$ make; # or make -j4
 ```
 
-Those will generate the a number of files required for a handful of
-test and demo applications which can be accessed via
+That generates the library and a number of files required for a
+handful of test and demo applications which can be accessed via
 `index.html`. WASM content cannot, due to XMLHttpRequest security
 limitations, be loaded if the containing HTML file is opened directly
 in the browser (i.e. if it is opened using a `file://` URL), so it
@@ -109,7 +129,9 @@ When serving this app via [althttpd][], it must be a version from
 which causes althttpd to emit two HTTP response headers which are
 required to enable JavaScript's `SharedArrayBuffer` and `Atomics`
 APIs. Those APIs are required in order to enable the [OPFS][]-related
-features in the apps which use them.
+features in the apps which use them. They are _not_ required to use
+the library as a whole but this directory's test suite need them in
+order to test the OPFS features.
 
 
 <a id="targets"></a>
@@ -123,10 +145,17 @@ features in the apps which use them.
   the target name. A clean rebuild is necessary for all components to
   get the desired optimization level.
 - dist  
-  Creates an optimized build and distribution zip file.
+  Creates an optimized build and distribution zip file. These are the
+  files which end up on [the main download
+  page](https://sqlite.org/download.html).
 - snapshot  
   Similar to `dist` but the resulting archive is clearly marked as a
   snapshot/prerelease build.
+- test-alloc  
+  Runs the project's native test suite, which requires Tcl, using this
+  build's `malloc()` implementation. Takes optional
+  `test-alloc.args="..."` to pass on to `test/testrunner.tcl`, e.g.
+  `full` (which takes hours). See `libc/test-alloc.sh`.
 
 
 Targets intended only for use by the code maintainers:
@@ -157,25 +186,43 @@ Targets intended only for use by the code maintainers:
   *  Local:  `ssh -L 8180:localhost:8080 remote`
   *  Local:  Point your web-browser at http://localhost:8180/index.html
 
+The core test suite can be run headlessly if Chromium and althttpd are
+in the path: `cd ext/wasm; ./tester1-headless.html`. That launches
+many parallel instances of Chromium and takes typically 10-20 seconds
+to run, but it runs the full core test suite across (as of this
+writing) 8 combinations of builds.
+
 In order to enable [SharedArrayBuffer][], the web-browser requires
 that the two extra Cross-Origin lines be present in HTTP reply headers
 and that the request must come from "localhost" (_or_ over an SSL
 connection).  Since the web-server is on a different machine from the
 web-broser, the localhost requirement means that the connection must
-be tunneled using SSH.
+be tunneled using SSH. The SAB support is only required by two of
+the three OPFS VFSes, not the library as a whole.
 
+
+<a id="libc"></a>
+# Minimal libc Included
+
+The directory `./libc` holds a bare-minimum libc implementation and
+stubs in order to be able to build this package without Emscripten.
+If the C code ever requires libc APIs beyond those it uses today,
+`./libc` needs counterpart entries before non-Emscripten builds will
+work. (Interestingly, builds are smaller with this libc.)
 
 <a id="wabt"></a>
 # The wabt Tools
 
-_Release_ builds require the wabt tools:
+**`make dist` fails loudly if no binary-stripping option is found** so
+that we do not inadvertently release 2mb WASM files.
+
+_Release_ builds prefer the wabt tools, and fall back to `llvm-strip`
+if `wasm-strip` is not found by the configure script:
 
 <https://github.com/WebAssembly/wabt>
 
-Specifically, we need `wasm-strip` so that the resulting WASM file is not
-several megabytes.
-
-Pre-built binaries can be downloaded from:
+Specifically, we use `wasm-strip` so that the resulting WASM file is
+not several megabytes.  Pre-built binaries can be downloaded from:
 
 <https://github.com/WebAssembly/wabt/releases>
 
@@ -188,3 +235,4 @@ As of 2025-10-14, versions 1.36.0 or higher are known to work and
 [SharedArrayBuffer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer
 [OPFS]: https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system
 [www-wasm]: https://sqlite.org/wasm
+[wasi-sdk]: https://github.com/WebAssembly/wasi-sdk

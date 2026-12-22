@@ -112,6 +112,13 @@ static void attachFunc(
   if( zFile==0 ) zFile = "";
   if( zName==0 ) zName = "";
 
+  /* The statement being prepared might hold pointers into db->aDb[] */
+  if( db->pParse ){
+    zErrDyn = sqlite3MPrintf(db, "cannot ATTACH database while another "
+                                 "statement is being prepared");
+    goto attach_error;
+  }
+
 #ifndef SQLITE_OMIT_DESERIALIZE
 # define REOPEN_AS_MEMDB(db)  (db->init.reopenMemdb)
 #else
@@ -328,6 +335,11 @@ static void detachFunc(
   UNUSED_PARAMETER(NotUsed);
 
   if( zName==0 ) zName = "";
+  if( db->pParse ){
+    sqlite3_snprintf(sizeof(zErr),zErr, "cannot DETACH database while "
+                                        "another statement is being prepared");
+    goto detach_error;
+  }
   for(i=0; i<db->nDb; i++){
     pDb = &db->aDb[i];
     if( pDb->pBt==0 ) continue;

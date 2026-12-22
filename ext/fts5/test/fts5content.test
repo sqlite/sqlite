@@ -430,5 +430,222 @@ do_execsql_test 10.8.2 { SELECT b FROM ft3 WHERE rowid=1 } {{one two}}
 do_execsql_test 10.8.3 { SELECT rowid FROM ft3('two') ORDER BY rank } {1 2}
 do_execsql_test 10.8.4 { INSERT INTO ft3(ft3) VALUES('integrity-check') }
 
-finish_test
+#-------------------------------------------------------------------------
+# Forum post 6a5b417179. content_rowid= specified for a table that
+# stores its own content (no content= option, or contentless_unindexed=1)
+# used to be accepted, leaving a table that could be written but not
+# read, and that caused PRAGMA integrity_check to fail for the whole
+# database. It is now rejected by CREATE VIRTUAL TABLE.
+#
+reset_db
+do_catchsql_test 11.0 {
+  CREATE VIRTUAL TABLE t USING fts5(body, content_rowid=k);
+} {1 {content_rowid=... requires an external content table}}
+do_catchsql_test 11.1 {
+  CREATE VIRTUAL TABLE t USING fts5(
+    a, b UNINDEXED, content='', contentless_unindexed=1, content_rowid=k
+  );
+} {1 {content_rowid=... requires an external content table}}
+do_execsql_test 11.2 {
+  SELECT count(*) FROM sqlite_schema;
+  PRAGMA integrity_check;
+} {0 ok}
 
+# Even content_rowid=rowid is rejected if there is no content= option.
+do_catchsql_test 11.3.1 {
+  CREATE VIRTUAL TABLE t USING fts5(body, content_rowid=rowid);
+} {1 {content_rowid=... requires an external content table}}
+do_catchsql_test 11.3.2 {
+  CREATE VIRTUAL TABLE t USING fts5(body, content_rowid='');
+} {1 {content_rowid=... requires an external content table}}
+
+# content_rowid=rowid is NOT allowed for a contentless_unindexed=1 table.
+do_catchsql_test 11.3.3 {
+  CREATE VIRTUAL TABLE t USING fts5(
+    a, b UNINDEXED, content='', contentless_unindexed=1, content_rowid=rowid
+  );
+} {1 {content_rowid=... requires an external content table}}
+
+# content_rowid= is allowed on a contentless table.
+do_execsql_test 11.4 {
+  CREATE VIRTUAL TABLE t2 USING fts5(body, content='', content_rowid=k);
+  INSERT INTO t2(rowid, body) VALUES (5, 'hello');
+  SELECT rowid FROM t2('hello');
+  INSERT INTO t2(t2) VALUES ('integrity-check');
+  PRAGMA integrity_check;
+} {5 ok}
+
+# A table created by an earlier version is now rejected by xConnect as
+# well, so it can neither be read nor dropped.
+do_execsql_test 11.5 {
+  CREATE VIRTUAL TABLE t3 USING fts5(body);
+  PRAGMA writable_schema = 1;
+  UPDATE sqlite_schema SET sql = 
+    'CREATE VIRTUAL TABLE t3 USING fts5(body, content_rowid=k)'
+  WHERE name='t3';
+  PRAGMA writable_schema = 0;
+}
+db close
+sqlite3 db test.db
+do_catchsql_test 11.6 { 
+  SELECT * FROM t3 
+} {1 {content_rowid=... requires an external content table}}
+do_catchsql_test 11.7 { 
+  DROP TABLE t3;
+} {1 {content_rowid=... requires an external content table}}
+do_catchsql_test 11.8 { 
+  PRAGMA integrity_check;
+} {1 {content_rowid=... requires an external content table}}
+
+#---------------------------------------------------------------------------
+# Check that a recursively defined content table is detected when the 
+# query is prepared, even if the recursive part of the content view would 
+# not be evaluated.
+#
+# Table t1 uses view v1 for content, which queries t2. And t2 uses view v2,
+# which queries t1. But the recursion only occurs if stage.value=1.
+#
+foreach {tn orderby} {
+  1 "ORDER BY rank"
+  2 "ORDER BY +rank"
+} {
+  reset_db
+  do_execsql_test 12.$tn.1 {
+    CREATE TABLE stage(value);
+    INSERT INTO stage VALUES(0);
+
+    CREATE VIEW v2 AS
+      SELECT 10 AS id, CASE WHEN value=0 THEN 'beta' 
+                            ELSE (SELECT count(t1.rank) FROM t1) END AS body 
+      FROM stage;
+    CREATE VIEW v1 AS
+      SELECT column1 AS id, CASE WHEN value=1 AND column1=1 
+                                 THEN (SELECT t2.body FROM t2('beta')) 
+                                 ELSE 'alpha' END AS body
+      FROM (VALUES(1),(2),(3)), stage;
+
+    CREATE VIRTUAL TABLE t1 USING fts5(
+      body, content=v1, content_rowid=id, columnsize=0
+    );
+    CREATE VIRTUAL TABLE t2 USING fts5(body, content=v2, content_rowid=id);
+    INSERT INTO t1(rowid, body) VALUES(1, 'alpha'), (2, 'alpha'), (3, 'alpha');
+    INSERT INTO t2(rowid, body) VALUES(10, 'beta');
+  }
+
+  do_catchsql_test 12.$tn.2 {
+    SELECT body FROM t2('beta');
+  } {1 {recursively defined fts5 content table}}
+
+  do_execsql_test 12.$tn.3 {
+    UPDATE stage SET value=1;
+  }
+  do_catchsql_test 12.$tn.4 "
+    SELECT rowid FROM t1('alpha') $orderby
+  " {1 {recursively defined fts5 content table}}
+}
+
+#---------------------------------------------------------------------------
+# As above, but the content tables only become recursively defined after both
+# t1 and t2 have prepared and cached their content statements. In this case
+# the recursion is not detected until the query is run.
+#
+foreach {tn orderby err} {
+  1 "ORDER BY rank"  {SQL logic error}
+  2 "ORDER BY +rank" {recursively defined fts5 content table}
+} {
+  reset_db
+  do_execsql_test 13.$tn.1 {
+    CREATE TABLE stage(value);
+    INSERT INTO stage VALUES(0);
+
+    CREATE VIEW v2 AS SELECT 10 AS id, 'beta' AS body;
+    CREATE VIEW v1 AS
+      SELECT column1 AS id, CASE WHEN value=1 AND column1=1 
+                                 THEN (SELECT t2.body FROM t2('beta')) 
+                                 ELSE 'alpha' END AS body
+      FROM (VALUES(1),(2),(3)), stage;
+
+    CREATE VIRTUAL TABLE t1 USING fts5(
+      body, content=v1, content_rowid=id, columnsize=0
+    );
+    CREATE VIRTUAL TABLE t2 USING fts5(body, content=v2, content_rowid=id);
+    INSERT INTO t1(rowid, body) VALUES(1, 'alpha'), (2, 'alpha'), (3, 'alpha');
+    INSERT INTO t2(rowid, body) VALUES(10, 'beta');
+
+    SELECT body FROM t2('beta');
+    SELECT body FROM t1('alpha');
+  } {beta alpha alpha alpha}
+
+  do_execsql_test 13.$tn.2 {
+    DROP VIEW v2;
+    CREATE VIEW v2 AS
+      SELECT 10 AS id, CASE WHEN value=0 THEN 'beta' 
+                            ELSE (SELECT count(t1.rank) FROM t1) END AS body 
+      FROM stage;
+    SELECT body FROM t2('beta');
+    SELECT body FROM t1('alpha');
+    UPDATE stage SET value=1;
+  } {beta alpha alpha alpha}
+
+  do_catchsql_test 13.$tn.3 "
+    SELECT rowid FROM t1('alpha') $orderby
+  " [list 1 $err]
+
+  # The cached content statements of t1 and t2 now refer to each other. Drop 
+  # one of the tables so that the database handle can be closed.
+  do_execsql_test 13.$tn.4 {
+    DROP TABLE t1;
+  }
+}
+
+#---------------------------------------------------------------------------
+# Check that if the external content table is missing, an error is returned
+# even for queries that do not read from the content table.
+#
+reset_db
+do_execsql_test 14.1 {
+  CREATE VIRTUAL TABLE x1 USING fts5(a, content=nosuch);
+  INSERT INTO x1(rowid, a) VALUES(1, 'one');
+}
+do_catchsql_test 14.2 {
+  SELECT rowid FROM x1('one');
+} {1 {no such table: main.nosuch}}
+do_execsql_test 14.3 {
+  CREATE TABLE nosuch(a);
+  INSERT INTO nosuch VALUES('one');
+  SELECT rowid, a FROM x1('one');
+} {1 one}
+
+#---------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/84df900bc8
+#
+# The first argument passed to highlight() within view v1 is b1.x, not b1. 
+# Cursors used to be identified by integer ids, and since b1.x contains 1,
+# this identified the outer cursor on table a1 - the one that is currently
+# running the query on v1. This was causing highlight() to reset the statement
+# that was executing it, leading to a use-after-free.
+#
+# Function once() returns true the first time it is called, and false 
+# thereafter.
+#
+reset_db
+set ::nOnce 0
+proc once {} { expr {[incr ::nOnce]==1} }
+db func once once
+do_execsql_test 15.1 {
+  PRAGMA trusted_schema = on;
+  CREATE VIRTUAL TABLE b1 USING fts5(x);
+  INSERT INTO b1 VALUES(1);
+  CREATE VIEW v1 AS
+    SELECT 1 AS id, 
+           CASE WHEN once() THEN highlight(b1.x, 0, printf('%04100d', x), ']')
+                ELSE 'alpha' END AS body
+    FROM b1;
+  CREATE VIRTUAL TABLE a1 USING fts5(body, content=v1, content_rowid=id);
+  INSERT INTO a1(rowid, body) VALUES(1, 'alpha');
+}
+do_catchsql_test 15.2 {
+  SELECT body FROM a1('alpha');
+} {1 {no such cursor}}
+
+finish_test

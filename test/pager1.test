@@ -2953,4 +2953,51 @@ do_execsql_test 44.3 {
   PRAGMA max_page_count;
 } {31 31}
 
+#-------------------------------------------------------------------------
+# Make the SQLITE_FCNTL_COMMIT_PHASETWO file-control fail with an error
+# other than IOERR or FULL.  The pager has already ended its transaction
+# and returned to the READER state, but the b-tree layer still has a
+# write transaction open, so the rollback that follows is a no-op for
+# the pager.  The commit reports the error, yet the changes are already
+# in the database file.
+#
+db close
+testvfs tvfs
+tvfs filter xFileControl
+tvfs script pager1_45_cb
+set ::pager1_45_err 0
+proc pager1_45_cb {method file op args} {
+  if {$::pager1_45_err && $op=="COMMIT_PHASETWO"} { return SQLITE_ERROR }
+  return SQLITE_OK
+}
+forcedelete test.db
+sqlite3 db test.db -vfs tvfs
+do_execsql_test 45.1 {
+  CREATE TABLE t1(x);
+  INSERT INTO t1 VALUES(1);
+}
+do_test 45.2 {
+  set ::pager1_45_err 1
+  catchsql { INSERT INTO t1 VALUES(2) }
+} {1 {SQL logic error}}
+do_test 45.3 {
+  set ::pager1_45_err 0
+  execsql { SELECT x FROM t1 }
+} {1 2}
+do_test 45.4 {
+  set ::pager1_45_err 1
+  catchsql { BEGIN; INSERT INTO t1 VALUES(3); COMMIT; }
+} {1 {SQL logic error}}
+do_test 45.5 {
+  set ::pager1_45_err 0
+  list [sqlite3_get_autocommit db] [execsql { SELECT x FROM t1 }]
+} {1 {1 2 3}}
+do_test 45.6 {
+  db close
+  sqlite3 db test.db
+  execsql { SELECT x FROM t1; PRAGMA integrity_check }
+} {1 2 3 ok}
+db close
+tvfs delete
+
 finish_test

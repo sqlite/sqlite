@@ -281,9 +281,45 @@ do_test main-1.38 {
   db complete {hi [there}
 } {0}
 
+# Quotes, brackets and semicolons inside of a TCL-style variable name are
+# not special.
+#
+ifcapable {tclvar} {
+  do_test main-1.40 {
+    db complete {SELECT $a(');}
+  } {1}
+  do_test main-1.41 {
+    db complete {SELECT @a::b([);}
+  } {1}
+  do_test main-1.42 {
+    db complete {SELECT :a(;)}
+  } {0}
+  do_test main-1.43 {
+    db complete {SELECT #a(/*);}
+  } {1}
+  do_test main-1.44 {
+    db complete {SELECT $a( ';}
+  } {0}
+  do_test main-1.45 {
+    db complete {SELECT $(';}
+  } {0}
+  do_test main-1.46 {
+    db complete {SELECT $a(;}
+  } {0}
+}
+do_test main-1.47 {
+  db complete {SELECT $a:';}
+} {0}
+
 ifcapable {trigger} {
   # Characters less than \040 can never be part of an identifier.
   # Characters greater than \u177 are always identifier characters.
+  do_test main-1.90 {
+    db complete "create \vtrigger x; SELECT 1;"
+  } {0}
+  do_test main-1.91 {
+    db complete "create \uFEFFtrigger x; SELECT 1;"
+  } {0}
   do_test main-1.100 {
     db complete "create \037\036\035\034trigger\001\002;"
   } {1}

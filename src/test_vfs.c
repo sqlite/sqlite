@@ -555,6 +555,7 @@ static int tvfsFileControl(sqlite3_file *pFile, int op, void *pArg){
       { SQLITE_FCNTL_COMMIT_ATOMIC_WRITE, "COMMIT_ATOMIC_WRITE" },
       { SQLITE_FCNTL_ZIPVFS, "ZIPVFS" },
       { SQLITE_FCNTL_LOCK_TIMEOUT, "LOCK_TIMEOUT" },
+      { SQLITE_FCNTL_COMMIT_PHASETWO, "COMMIT_PHASETWO" },
     };
     int i;
     for(i=0; i<sizeof(aF)/sizeof(aF[0]); i++){

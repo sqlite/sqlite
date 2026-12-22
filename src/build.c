@@ -278,6 +278,16 @@ void sqlite3FinishCoding(Parse *pParse){
   assert( v!=0 || pParse->nErr );
   assert( db->mallocFailed==0 || pParse->nErr );
   if( pParse->nErr==0 ){
+#if defined(SQLITE_EXTRA_BOUNDS_CHECKING)
+    if( (u64)pParse->nMem+(u64)pParse->nTab+pParse->nMaxArg >= 0x7fffff00 ){
+      pParse->rc = SQLITE_ERROR;
+      return;
+    }
+    if( (u32)pParse->nVar >= (1u<<(sizeof(ynVar)*8-1)) ){
+      pParse->rc = SQLITE_ERROR;
+      return;
+    }
+#endif /* SQLITE_EXTRA_BOUNDS_CHECKING */
     /* A minimum of one cursor is required if autoincrement is used
     *  See ticket [a696379c1f08866] */
     assert( pParse->usesAinc==0 || pParse->nTab>0 );
@@ -319,7 +329,7 @@ void sqlite3NestedParse(Parse *pParse, const char *zFormat, ...){
     ** exceeds SQLITE_LIMIT_LENGTH.  In the latter case, we need to set
     ** an error */
     if( !db->mallocFailed ) pParse->rc = SQLITE_TOOBIG;
-    pParse->nErr++;
+    sqlite3ParseErrorIncr(pParse);
     return;
   }
   pParse->nested++;
@@ -680,16 +690,22 @@ void sqlite3ResetAllSchemasOfConnection(sqlite3 *db){
         sqlite3SchemaClear(pDb->pSchema);
       }else{
         DbSetProperty(db, i, DB_ResetWanted);
+        db->bPendingSchemaReset = 1;
       }
     }
   }
   sqlite3ExpirePreparedStatements(db, 0);
   db->mDbFlags &= ~(DBFLAG_SchemaChange|DBFLAG_SchemaKnownOk);
-  sqlite3VtabUnlockList(db);
-  sqlite3BtreeLeaveAll(db);
   if( db->nSchemaLock==0 ){
     sqlite3CollapseDatabaseArray(db);
   }
+  /* Run xDisconnect only after the aDb[] array is consistent again, as
+  ** xDisconnect might run SQL that reads the schema.  If a statement is
+  ** still running, perhaps halting after a rollback, leave the xDisconnect
+  ** calls for the next sqlite3_prepare(), since SQL run now could start a
+  ** new transaction that nothing would commit or roll back. */
+  if( db->nVdbeActive==0 ) sqlite3VtabUnlockList(db);
+  sqlite3BtreeLeaveAll(db);
 }
 
 /*
@@ -1394,7 +1410,7 @@ void sqlite3StartTable(
   if( pTable==0 ){
     assert( db->mallocFailed );
     pParse->rc = SQLITE_NOMEM_BKPT;
-    pParse->nErr++;
+    sqlite3ParseErrorIncr(pParse);
     goto begin_table_error;
   }
   pTable->zName = zName;
@@ -1682,10 +1698,12 @@ void sqlite3AddColumn(Parse *pParse, Token sName, Token sType){
     pCol->affinity = sqlite3AffinityType(zType, pCol);
     pCol->colFlags |= COLFLAG_HASTYPE;
   }
+#if SQLITE_TABLE_COLUMN_HASH_SZ
   if( p->nCol<=0xff ){
     u8 h = pCol->hName % sizeof(p->aHx);
     p->aHx[h] = p->nCol;
   }
+#endif
   p->nCol++;
   p->nNVCol++;
   assert( pParse->isCreate );
@@ -2978,7 +2996,7 @@ void sqlite3EndTable(
 
       if( IN_SPECIAL_PARSE ){
         pParse->rc = SQLITE_ERROR;
-        pParse->nErr++;
+        sqlite3ParseErrorIncr(pParse);
         return;
       }
       iCsr = pParse->nTab++;
@@ -3338,7 +3356,7 @@ static SQLITE_NOINLINE int viewGetColumnNames(Parse *pParse, Table *pTable){
     sqlite3DeleteColumnNames(db, pTable);
   }
 #endif /* SQLITE_OMIT_VIEW */
-  return nErr + pParse->nErr; 
+  return nErr>0 || pParse->nErr>0;
 }
 int sqlite3ViewGetColumnNames(Parse *pParse, Table *pTable){
   assert( pTable!=0 );
@@ -4186,6 +4204,10 @@ void sqlite3CreateIndex(
   pDb = &db->aDb[iDb];
 
   assert( pTab!=0 );
+  if( pTblName!=0 && sqlite3StrICmp(pTab->zName, SCHEMA_TABLE(iDb))==0 ){
+    sqlite3ErrorMsg(pParse, "table %s may not be indexed", pTab->zName);
+    goto exit_create_index;
+  }
   if( db->init.busy==0 ){
     if( (sqlite3StrNICmp(pTab->zName, "sqlite_", 7)==0 && pTblName!=0)
      || ((pTab->tabFlags & TF_Shadow)!=0 && sqlite3ReadOnlyShadowTables(db))
@@ -4236,17 +4258,6 @@ void sqlite3CreateIndex(
           goto exit_create_index;
         }
       }
-      if( sqlite3FindIndex(db, zName, pDb->zDbSName)!=0 ){
-        if( !ifNotExist ){
-          sqlite3ErrorMsg(pParse, "index %s already exists", zName);
-        }else if( db->init.busy ){
-          sqlite3ErrorMsg(pParse,"");  /* corruptSchema() will do the error */
-        }else{
-          sqlite3CodeVerifySchema(pParse, iDb);
-          sqlite3ForceNotReadOnly(pParse);
-        }
-        goto exit_create_index;
-      }
     }
   }else{
     int n;
@@ -4263,6 +4274,19 @@ void sqlite3CreateIndex(
     ** "sqlite3_butoindex..." in order to make the names distinct.
     ** The "vtab_err.test" test demonstrates the need of this statement. */
     if( IN_SPECIAL_PARSE ) zName[7]++;
+  }
+
+  /* Check that no index of this name exists already. */
+  if( !IN_RENAME_OBJECT && sqlite3FindIndex(db, zName, pDb->zDbSName)!=0 ){
+    if( !ifNotExist ){
+      sqlite3ErrorMsg(pParse, "index %s already exists", zName);
+    }else if( db->init.busy ){
+      sqlite3ErrorMsg(pParse,"");  /* corruptSchema() will do the error */
+    }else{
+      sqlite3CodeVerifySchema(pParse, iDb);
+      sqlite3ForceNotReadOnly(pParse);
+    }
+    goto exit_create_index;
   }
 
   /* Check for authorization to create an index.
@@ -5477,7 +5501,7 @@ void sqlite3Savepoint(Parse *pParse, int op, Token *pName){
 */
 int sqlite3OpenTempDatabase(Parse *pParse){
   sqlite3 *db = pParse->db;
-  if( db->aDb[1].pBt==0 && !pParse->explain ){
+  if( db->aDb[1].pBt==0 ){
     int rc;
     Btree *pBt;
     static const int flags =

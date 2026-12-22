@@ -402,6 +402,22 @@ int sqlite3_db_status64(
       break;
     }
 
+    /* Set *pCurrent to the current recursion depth and *pHighwtr to
+    ** the largest recursion depth seen since the last reset.
+    */
+    case SQLITE_DBSTATUS_RECURSION: {
+#if SQLITE_MAX_RECURSION>0
+      *pCurrent = db->nVdbeExec + db->nPrepare;
+      *pHighwtr = db->mxRecursion;
+      if( resetFlag ) db->mxRecursion = db->nVdbeExec + db->nPrepare;
+      assert( db->mxRecursion<=db->aLimit[SQLITE_LIMIT_RECURSION] );
+#else
+      *pCurrent = 0;
+      *pHighwtr = 0;
+#endif
+      break;
+    }
+
     /* Set *pCurrent to non-zero if there are unresolved deferred foreign
     ** key constraints.  Set *pCurrent to zero if all foreign key constraints
     ** have been satisfied.  The *pHighwtr is always set to zero.

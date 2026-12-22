@@ -517,7 +517,7 @@ static void pcache1FreePage(PgHdr1 *p){
 ** exists, this function falls back to sqlite3Malloc().
 */
 void *sqlite3PageMalloc(int sz){
-  assert( sz<=65536+8 ); /* These allocations are never very large */
+  assert( sz<=65536+256 ); /* These allocations are never very large */
   return pcache1Alloc(sz);
 }
 
@@ -1031,11 +1031,12 @@ static SQLITE_NOINLINE sqlite3_pcache_page *pcache1FetchStage2(
 **      as purgeable, and if one of the following is true:
 **
 **       (a) The number of pages allocated for the cache is already
-**           PCache1.nMax, or
+**           at least PCache1.nMax-1, or
 **
-**       (b) The number of pages allocated for all purgeable caches is
-**           already equal to or greater than the sum of nMax for all
-**           purgeable caches,
+**       (b) SQLITE_ENABLE_MEMORY_MANAGEMENT is defined and the number
+**           of pages allocated for all purgeable caches is already at
+**           least one less than the sum of nMax for all purgeable
+**           caches, or
 **
 **       (c) The system is under memory pressure and wants to avoid
 **           unnecessary pages cache entry allocations
@@ -1194,7 +1195,14 @@ static void pcache1Rekey(
   pPage->iKey = iNew;
   pPage->pNext = pCache->apHash[hNew];
   pCache->apHash[hNew] = pPage;
-  if( iNew>pCache->iMaxKey ){
+
+  /* If the new key is larger than any the cache has seen since the last
+  ** call to xTruncate, raise iMaxKey accordingly. Except, if the new key
+  ** is the pending-byte page, then the caller is only using iNew as
+  ** a temporary slot while swapping pages, and will call xRekey() to move
+  ** pPage again shortly. In this case do not adjust iMaxKey. Doing so might
+  ** slow down pcache1Truncate() unnecessarily.  */
+  if( iNew>pCache->iMaxKey && iNew!=(((u32)PENDING_BYTE/pCache->szPage) + 1) ){
     pCache->iMaxKey = iNew;
   }
 

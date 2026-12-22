@@ -70,10 +70,6 @@ void sqlite3VdbeError(Vdbe *p, const char *zFormat, ...){
 void sqlite3VdbeSetSql(Vdbe *p, const char *z, int n, u8 prepFlags){
   if( p==0 ) return;
   p->prepFlags = prepFlags;
-  if( (prepFlags & SQLITE_PREPARE_SAVESQL)==0 ){
-    p->expmask = 0;
-    p->smimask = 0;
-  }
   assert( p->zSql==0 );
   p->zSql = sqlite3DbStrNDup(p->db, z, n);
 }
@@ -614,6 +610,16 @@ void sqlite3VdbeEndCoroutine(Vdbe *v, int regYield){
 **                         the equivalent positive value.
 */
 int sqlite3VdbeMakeLabel(Parse *pParse){
+#if defined(SQLITE_EXTRA_BOUNDS_CHECKING)
+  /* This is probably unreachable, even with enlarged limits, but that is
+  ** difficult for static analyzers (or humans) to prove without this branch.
+  ** There is a measurable performance impact by incorporating this boundary
+  ** check, however, so it is off by default. */
+  if( pParse->nLabel <= -0x40000000 ){
+    sqlite3ErrorMsg(pParse, "too many labels");
+    return pParse->nLabel;
+  }
+#endif
   return --pParse->nLabel;
 }
 
@@ -629,7 +635,7 @@ static SQLITE_NOINLINE void resizeResolveLabel(Parse *p, Vdbe *v, int j){
   if( p->aLabel==0 ){
     p->nLabelAlloc = 0;
   }else{
-#ifdef SQLITE_DEBUG
+#if defined(SQLITE_EXTRA_BOUNDS_CHECKING)
     int i;
     for(i=p->nLabelAlloc; i<nNewSize; i++) p->aLabel[i] = -1;
 #endif
@@ -972,6 +978,14 @@ static void resolveP2Values(Vdbe *p, int *pMaxVtabArgs){
             assert( (sqlite3OpcodeProperty[pOp->opcode] & OPFLG_JUMP)!=0 );
             assert( ADDR(pOp->p2)<-pParse->nLabel );
             assert( aLabel!=0 );  /* True because of tag-20230419-1 */
+#if defined(SQLITE_EXTRA_BOUNDS_CHECKING)
+            /* This is not possible.  See the assert() a few lines back.  But
+            ** static analyzers are often unable or unwilling to prove it. */
+            if( ADDR(pOp->p2) >= pParse->nLabelAlloc ){
+              pOp->p2 = -1;
+              break;
+            }
+#endif
             pOp->p2 = aLabel[ADDR(pOp->p2)];
           }
 
@@ -991,7 +1005,10 @@ static void resolveP2Values(Vdbe *p, int *pMaxVtabArgs){
       ** have non-negative values for P2. */
       assert( (sqlite3OpcodeProperty[pOp->opcode]&OPFLG_JUMP)==0 || pOp->p2>=0);
     }
-    assert( pOp>p->aOp );   
+    assert( pOp>p->aOp );
+#if defined(SQLITE_EXTRA_BOUNDS_CHECKING)
+    if( pOp==p->aOp ) break; /* op 0 is OP_Init, and the loop ends there */
+#endif
     pOp--;
   }
 resolve_p2_values_loop_exit:
@@ -2018,8 +2035,9 @@ char *sqlite3VdbeDisplayP4(sqlite3 *db, Op *pOp){
     }
 #ifndef SQLITE_OMIT_VIRTUALTABLE
     case P4_VTAB: {
-      sqlite3_vtab *pVtab = pOp->p4.pVtab->pVtab;
-      sqlite3_str_appendf(&x, "vtab:%p", pVtab);
+      assert( pOp->p4.pVtab!=0 );
+      assert( pOp->p4.pVtab->pMod!=0 );
+      sqlite3_str_appendf(&x, "vtab:%s", pOp->p4.pVtab->pMod->zName);
       break;
     }
 #endif
@@ -2204,6 +2222,24 @@ static void initMemArray(Mem *p, int N, sqlite3 *db, u16 flags){
       p->pScopyFrom = 0;
       p->bScopy = 0;
 #endif
+      p++;
+    }while( (--N)>0 );
+  }
+}
+
+/*
+** Initialize the N bind parameters in p[] to NULL.  This is similar to
+** initMemArray(p,N,db,MEM_Null) except that the subset of fields that
+** needs to be initialized is slightly different.
+*/
+static void initVarArray(Mem *p, int N, sqlite3 *db){
+  assert( db!=0 );
+  if( N>0 ){
+    do{
+      p->flags = MEM_Null;
+      p->db = db;
+      p->szMalloc = 0;
+      p->uTemp = 0;
       p++;
     }while( (--N)>0 );
   }
@@ -2495,6 +2531,11 @@ int sqlite3VdbeList(
       p->rc = SQLITE_INTERRUPT;
       rc = SQLITE_ERROR;
       sqlite3VdbeError(p, sqlite3ErrStr(p->rc));
+    }else if( p->expired==1 ){
+      /* The schema was reset, so P4 might point to freed objects */
+      p->rc = SQLITE_SCHEMA;
+      rc = SQLITE_ERROR;
+      sqlite3VdbeError(p, sqlite3ErrStr(p->rc));
     }else{
       char *zP4 = sqlite3VdbeDisplayP4(db, pOp);
       if( p->explain==2 ){
@@ -2779,7 +2820,11 @@ void sqlite3VdbeMakeReady(
   }else{
     p->nCursor = nCursor;
     p->nVar = (ynVar)nVar;
-    initMemArray(p->aVar, nVar, db, MEM_Null);
+    initVarArray(p->aVar, nVar, db);
+    if( pParse->nVarRep>0 && (pParse->prepFlags & SQLITE_PREPARE_SAVESQL)!=0 ){
+      int nRep = pParse->nVarRep<nVar ? pParse->nVarRep : nVar;
+      for(n=0; n<nRep; n++) p->aVar[n].uTemp = pParse->aVarRep[n];
+    }
     p->nMem = nMem;
     initMemArray(p->aMem, nMem, db, MEM_Undefined);
     memset(p->apCsr, 0, nCursor*sizeof(VdbeCursor*));
@@ -3269,8 +3314,12 @@ static void checkActiveVdbeCnt(sqlite3 *db){
 #endif
 
 /*
-** Return a bitmask of all schemas referenced by active VDBEs, other
-** than pExcept.
+** Return a bitmask of all schemas referenced by VDBEs, other than
+** pExcept, that are currently running inside of sqlite3VdbeExec().
+**
+** A VDBE that has merely paused, such as after returning SQLITE_ROW,
+** does not count.  If its schema is reset, it is expired, and opcodes
+** that use schema objects check for expiry before doing so.
 */
 void sqlite3VdbeSchemaInUse(sqlite3 *db, Vdbe *pExcept, yDbMask *pM){
   Vdbe *p;
@@ -3278,7 +3327,7 @@ void sqlite3VdbeSchemaInUse(sqlite3 *db, Vdbe *pExcept, yDbMask *pM){
   DbMaskZero(m);
   for(p=db->pVdbe; p; p=p->pVNext){
     if( p==pExcept ) continue;
-    if( p->eVdbeState!=VDBE_RUN_STATE ) continue;
+    if( !p->bInExec ) continue;
     DbMaskUnion(m,p->btreeMask);
   }
   memcpy(pM, &m, sizeof(m));
@@ -3413,6 +3462,11 @@ int sqlite3VdbeHalt(Vdbe *p){
   ** occur after some changes have already been made by the statement, for
   ** example when the key for a second index is too big.  So roll back the
   ** statement transaction if there is one, or else the complete transaction.
+  **
+  ** SQLITE_CORRUPT is a special error for a statement that writes.  The
+  ** write might have stopped part way through changing a b-tree, leaving
+  ** pages that later writes cannot safely use.  SQLITE_CORRUPT_VTAB is
+  ** not special, as it is reported by a virtual table, not the b-tree.
   */
 
   assert( p->eVdbeState==VDBE_RUN_STATE );
@@ -3439,7 +3493,9 @@ int sqlite3VdbeHalt(Vdbe *p){
                     || mrc==SQLITE_IOERR
                     || mrc==SQLITE_INTERRUPT
                     || mrc==SQLITE_FULL
-                    || mrc==SQLITE_TOOBIG;
+                    || mrc==SQLITE_TOOBIG
+                    || (mrc==SQLITE_CORRUPT && !p->readOnly
+                        && p->rc!=SQLITE_CORRUPT_VTAB);
     }else{
       mrc = isSpecialError = 0;
     }
@@ -3457,7 +3513,8 @@ int sqlite3VdbeHalt(Vdbe *p){
       ** the pager to a consistent state.
       */
       if( !p->readOnly || (mrc!=SQLITE_INTERRUPT && mrc!=SQLITE_TOOBIG) ){
-        if( (mrc==SQLITE_NOMEM || mrc==SQLITE_FULL || mrc==SQLITE_TOOBIG)
+        if( (mrc==SQLITE_NOMEM || mrc==SQLITE_FULL || mrc==SQLITE_TOOBIG
+             || mrc==SQLITE_CORRUPT)
          && p->usesStmtJournal
         ){
           eStatementOp = SAVEPOINT_ROLLBACK;
@@ -3531,7 +3588,10 @@ int sqlite3VdbeHalt(Vdbe *p){
     }else if( eStatementOp==0 ){
       if( p->rc==SQLITE_OK || p->errorAction==OE_Fail ){
         eStatementOp = SAVEPOINT_RELEASE;
-      }else if( p->errorAction==OE_Abort ){
+      }else if( p->errorAction==OE_Abort || sqlite3VtabInSync(db) ){
+        /* Roll back only this statement if this is OR ABORT, or if the
+        ** transaction is already ending inside a virtual table xSync,
+        ** xCommit, or xRollback method. */
         eStatementOp = SAVEPOINT_ROLLBACK;
       }else{
         sqlite3RollbackAll(db, SQLITE_ABORT_ROLLBACK);
@@ -3599,13 +3659,6 @@ int sqlite3VdbeHalt(Vdbe *p){
   */
   if( db->autoCommit ){
     sqlite3ConnectionUnlocked(db);
-  }
-
-  /* Do any pending schema resets that were deferred because multiple
-  ** VDBEs where active at the same time.
-  */
-  if( db->bPendingSchemaReset && db->nVdbeActive==0 ){
-    sqlite3ResetOneSchema(db, -1, 0);
   }
 
   assert( db->nVdbeActive>0 || db->autoCommit==0 || db->nStatement==0 );
@@ -5113,14 +5166,18 @@ static int vdbeRecordCompareString(
   assert( pPKey2->aMem[0].z == pPKey2->u.z );
   vdbeAssertFieldCountWithinLimits(nKey1, pKey1, pPKey2->pKeyInfo);
   serial_type = (signed char)(aKey1[1]);
-
-vrcs_restart:
-  if( serial_type<12 ){
-    if( serial_type<0 ){
-      sqlite3GetVarint32(&aKey1[1], (u32*)&serial_type);
-      if( serial_type>=12 ) goto vrcs_restart;
-      assert( CORRUPT_DB );
+  if( serial_type<0 ){
+    /* Decode a two-byte serial type here.  Pass anything larger to the
+    ** general routine.  Not taking the address of serial_type keeps this
+    ** routine cheap to call. */
+    if( aKey1[2]>=0x80 ){
+      return sqlite3VdbeRecordCompareWithSkip(nKey1, pKey1, pPKey2, 0);
     }
+    serial_type = ((aKey1[1]&0x7f)<<7) | aKey1[2];
+    assert( serial_type>=12 || CORRUPT_DB );
+  }
+
+  if( serial_type<12 ){
     res = pPKey2->r1;      /* (pKey1/nKey1) is a number or a null */
   }else if( !(serial_type & 0x01) ){
     res = pPKey2->r2;      /* (pKey1/nKey1) is a blob */
@@ -5422,6 +5479,24 @@ void sqlite3ExpirePreparedStatements(sqlite3 *db, int iCode){
 }
 
 /*
+** Expire (urgently) every prepared statement that is currently running
+** inside sqlite3VdbeExec() and that might write.  This is called when
+** the transaction is rolled back by an SQL statement that is nested
+** inside another, for example one run by an SQL function or a virtual
+** table method.  The outer writers may not open new b-tree cursors after
+** that, since their write transaction is gone.  OP_OpenRead and
+** OP_OpenWrite check the expired flag and fail with SQLITE_ABORT_ROLLBACK.
+** Outer statements that only read are left alone, since the b-trees keep
+** a read transaction open for them.
+*/
+void sqlite3ExpireRunningStatements(sqlite3 *db){
+  Vdbe *p;
+  for(p = db->pVdbe; p; p=p->pVNext){
+    if( p->bInExec && p->readOnly==0 ) p->expired = 1;
+  }
+}
+
+/*
 ** Expire (urgently, with iCode 0) every prepared statement that is using
 ** a particular schema (iDb).
 */
@@ -5479,32 +5554,45 @@ sqlite3_value *sqlite3VdbeGetBoundValue(Vdbe *v, int iVar, u8 aff){
 }
 
 /*
-** Configure SQL variable iVar so that binding a new value to it signals
-** to sqlite3_reoptimize() that re-preparing the statement may result
-** in a better query plan. If parameter bSmallint is true, then the
-** statement is only re-prepared if the new value is integer value 0 or 1.
+** Configure SQL variable iVar so that binding a new value to it causes
+** the statement to be reprepared.
 **
-** The v->expmask bit is always set.  expmask means that a reprepare is
-** possible.  The v->smimask bit is only set if we want to restrict
-** reprepare when the value changes from (0,1) to something else, or from
-** something else to (0,1).
+** The flags are collected in pParse->aVarRep[] while the statement
+** is being coded, and sqlite3VdbeMakeReady() copies those flags into the
+** Mem.uTemp field of each entry in Vdbe.aVar[].
+**
+**   bSmallint == 0   ->  trigger a reprepare on any binding change
+**
+**   bSmallint == 1   ->  trigger a reprepare if the value of a binding
+**                        changes between small-integer (0 or 1) and
+**                        any other non-small-integer value.
+**
+**   bSmallint == 2   ->  only reprepare if the value of the variable
+**                        changed between small-integer and something else
+**                        relative to the previous reprepare.
 */
 void sqlite3VdbeReprepareOnBind(Vdbe *v, int iVar, int bSmallint){
-  u32 m;
+  Parse *pParse = v->pParse;
+  u8 m;
   assert( iVar>0 );
-  assert( (v->db->flags & SQLITE_EnableQPSG)==0 
+  assert( bSmallint>=0 && bSmallint<=2 );
+  assert( (v->db->flags & SQLITE_EnableQPSG)==0
        || (v->db->mDbFlags & DBFLAG_InternalFunc)!=0 );
-
-  m = (iVar>=32) ? 0x80000000 : ((u32)1 << (iVar-1));
-  if( bSmallint ){
-    if( (v->expmask & m)==0 ) v->smimask |= m;
-  }else{
-    v->smimask &= ~m;
+  if( iVar>pParse->nVarRep ){
+    int nNew = iVar<8 ? 8 : iVar*2;
+    u8 *aNew = sqlite3DbRealloc(v->db, pParse->aVarRep, nNew);
+    if( aNew==0 ) return;
+    memset(&aNew[pParse->nVarRep], 0, nNew - pParse->nVarRep);
+    pParse->aVarRep = aNew;
+    pParse->nVarRep = nNew;
   }
-  v->expmask |= m;
-
-  /* smimask is always a subset of expmask */
-  assert( (v->smimask & v->expmask) == v->smimask );
+  m = pParse->aVarRep[iVar-1];
+  if( bSmallint==0 ){
+    m = VAR_REPREP_ANY;
+  }else if( m==0 ){
+    m = VAR_REPREP_SMALL | (bSmallint==2 ? VAR_REPREP_WAS01 : 0);
+  }
+  pParse->aVarRep[iVar-1] = m;
 }
 
 /*

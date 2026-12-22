@@ -938,20 +938,23 @@ void Parse(
 
       /* Check that the stack is large enough to grow by a single entry
       ** if the RHS of the rule is empty.  This ensures that there is room
-      ** enough on the stack to push the LHS value */
-      if( yyRuleInfoNRhs[yyruleno]==0 ){
+      ** enough on the stack to push the LHS value.  Test the stack pointer
+      ** first, as it is rarely at the end of the stack. */
 #ifdef YYTRACKMAXSTACKDEPTH
-        if( (int)(yypParser->yytos - yypParser->yystack)>yypParser->yyhwm ){
-          yypParser->yyhwm++;
-          assert( yypParser->yyhwm ==
-                  (int)(yypParser->yytos - yypParser->yystack));
-        }
+      if( yyRuleInfoNRhs[yyruleno]==0
+       && (int)(yypParser->yytos - yypParser->yystack)>yypParser->yyhwm
+      ){
+        yypParser->yyhwm++;
+        assert( yypParser->yyhwm ==
+                (int)(yypParser->yytos - yypParser->yystack));
+      }
 #endif
-        if( yypParser->yytos>=yypParser->yystackEnd ){
-          if( yyGrowStack(yypParser) ){
-            yyStackOverflow(yypParser);
-            break;
-          }
+      if( yypParser->yytos>=yypParser->yystackEnd
+       && yyRuleInfoNRhs[yyruleno]==0
+      ){
+        if( yyGrowStack(yypParser) ){
+          yyStackOverflow(yypParser);
+          break;
         }
       }
       yyact = yy_reduce(yypParser,yyruleno,yymajor,yyminor ParseCTX_PARAM);

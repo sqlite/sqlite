@@ -63,4 +63,19 @@ do_execsql_test func9-300 {
   SELECT hex( unistr('\UFFFFFFFF') )
 } {F7BFBFBF}
 
+# concat() and concat_ws() of a BLOB in a UTF-16 database use the length
+# of the BLOB after it is converted to text, which may be shorter or longer.
+#
+reset_db
+do_execsql_test func9-400 {
+  PRAGMA encoding='UTF-16le';
+  CREATE TABLE t1(a);
+  INSERT INTO t1 VALUES(x'410042004300');
+  INSERT INTO t1 VALUES(x'ac20ac20');
+  SELECT concat(a), length(concat(a)), hex(concat(a)) FROM t1 ORDER BY rowid;
+} {ABC 3 410042004300 \u20ac\u20ac 2 AC20AC20}
+do_execsql_test func9-410 {
+  SELECT hex(concat_ws('-', a, a)) FROM t1 ORDER BY rowid;
+} {4100420043002D00410042004300 AC20AC202D00AC20AC20}
+
 finish_test

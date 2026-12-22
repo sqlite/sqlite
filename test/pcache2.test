@@ -100,4 +100,5 @@ sqlite3_initialize
 autoinstall_test_functions
 
 test_restore_config_pagecache
+
 finish_test

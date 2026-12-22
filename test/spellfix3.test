@@ -49,4 +49,14 @@ do_execsql_test 240 {
   SELECT spellfix1_scriptcode('וַיֹּ֥אמֶר +3.14159');
 } {125}
 
+# An over-long UTF-8 sequence must not overflow the decoder in
+# utf8Read().  It should transliterate as a single "?".
+#
+do_execsql_test 300 {
+  SELECT hex(spellfix1_translit(x'dfbfbfbfbfbf'));
+} {3F}
+do_execsql_test 310 {
+  SELECT hex(spellfix1_translit(x'61dfbfbfbfbfbf62'));
+} {613F62}
+
 finish_test

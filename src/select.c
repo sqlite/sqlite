@@ -319,32 +319,36 @@ int sqlite3ColumnIndex(Table *pTab, const char *zCol){
   int i;
   u8 h;
   const Column *aCol;
-  int nCol;
+  const Column *pCol;
+  const Column *pEnd;
 
   h = sqlite3StrIHash(zCol);
   aCol = pTab->aCol;
-  nCol = pTab->nCol;
 
+#if SQLITE_TABLE_COLUMN_HASH_SZ
   /* See if the aHx gives us a lucky match */
   i = pTab->aHx[h % sizeof(pTab->aHx)];
-  assert( i<nCol );
+  assert( i<pTab->nCol );
   if( aCol[i].hName==h
    && sqlite3StrICmp(aCol[i].zCnName, zCol)==0
   ){
     return i;
   }
+#endif
 
-  /* No lucky match from the hash table.  Do a full search. */
-  i = 0;
-  while( 1 /*exit-by-break*/ ){
-    if( aCol[i].hName==h
-     && sqlite3StrICmp(aCol[i].zCnName, zCol)==0
+  /* No lucky match from the hash table (or no hash table at all):
+  ** Do a full search.  Stepping a pointer, rather than an index,
+  ** makes this loop faster. */
+  pCol = aCol;
+  pEnd = &aCol[pTab->nCol];
+  do{
+    if( pCol->hName==h
+     && sqlite3StrICmp(pCol->zCnName, zCol)==0
     ){
-      return i;
+      return (int)(pCol - aCol);
     }
-    i++;
-    if( i>=nCol ) break;
-  }
+    pCol++;
+  }while( pCol<pEnd );
   return -1;
 }
 
@@ -524,6 +528,24 @@ static void clearOuterOnExpr(Expr *p, int iTable){
 }
 
 /*
+** Return a TK_COLUMN expression for column iCol of the iSrc-th entry of
+** pSrc, for use in the join constraint of a USING clause or NATURAL
+** join, and mark that column as used.  Check with the authorizer that the
+** column may be read, so that the join cannot be used to test the values
+** of a column that the authorizer denies.
+*/
+static Expr *joinColumnExpr(Parse *pParse, SrcList *pSrc, int iSrc, int iCol){
+  Expr *pE = sqlite3CreateColumnExpr(pParse->db, pSrc, iSrc, iCol);
+  sqlite3SrcItemColumnUsed(&pSrc->a[iSrc], iCol);
+#ifndef SQLITE_OMIT_AUTHORIZATION
+  if( pE && pParse->db->xAuth ){
+    sqlite3AuthRead(pParse, pE, pE->y.pTab->pSchema, pSrc);
+  }
+#endif
+  return pE;
+}
+
+/*
 ** This routine processes the join information for a SELECT statement.
 **
 **   *  A NATURAL join is converted into a USING join.  After that, we
@@ -603,7 +625,6 @@ static int sqlite3ProcessJoin(Parse *pParse, Select *p){
     */
     if( pRight->fg.isUsing ){
       IdList *pList = pRight->u3.pUsing;
-      sqlite3 *db = pParse->db;
       assert( pList!=0 );
       for(j=0; j<pList->nId; j++){
         char *zName;     /* Name of the term in the USING clause */
@@ -624,8 +645,7 @@ static int sqlite3ProcessJoin(Parse *pParse, Select *p){
             "not present in both tables", zName);
           return 1;
         }
-        pE1 = sqlite3CreateColumnExpr(db, pSrc, iLeft, iLeftCol);
-        sqlite3SrcItemColumnUsed(&pSrc->a[iLeft], iLeftCol);
+        pE1 = joinColumnExpr(pParse, pSrc, iLeft, iLeftCol);
         if( (pSrc->a[0].fg.jointype & JT_LTORJ)!=0 && pParse->nErr==0 ){
           /* This branch runs if the query contains one or more RIGHT or FULL
           ** JOINs.  If only a single table on the left side of this join
@@ -654,8 +674,7 @@ static int sqlite3ProcessJoin(Parse *pParse, Select *p){
               break;
             }
             pFuncArgs = sqlite3ExprListAppend(pParse, pFuncArgs, pE1);
-            pE1 = sqlite3CreateColumnExpr(db, pSrc, iLeft, iLeftCol);
-            sqlite3SrcItemColumnUsed(&pSrc->a[iLeft], iLeftCol);
+            pE1 = joinColumnExpr(pParse, pSrc, iLeft, iLeftCol);
           }
           if( pFuncArgs ){
             pFuncArgs = sqlite3ExprListAppend(pParse, pFuncArgs, pE1);
@@ -668,8 +687,7 @@ static int sqlite3ProcessJoin(Parse *pParse, Select *p){
           assert( pE1!=0 );
           ExprSetProperty(pE1, EP_CanBeNull);
         }
-        pE2 = sqlite3CreateColumnExpr(db, pSrc, i+1, iRightCol);
-        sqlite3SrcItemColumnUsed(pRight, iRightCol);
+        pE2 = joinColumnExpr(pParse, pSrc, i+1, iRightCol);
         pEq = sqlite3PExpr(pParse, TK_EQ, pE1, pE2);
         assert( pE2!=0 || pEq==0 );
         if( pEq ){
@@ -4093,14 +4111,30 @@ static Expr *substExpr(
           ExprSetProperty(pNew, EP_IntValue);
         }
 
-        /* Ensure that the expression now has an implicit collation sequence,
-        ** just as it did when it was a column of a view or sub-query. */
+        /* Add a soft-collate to the substituted expression if any of
+        ** the following are true:
+        **
+        **  a) The collation sequence is different following the substitution,
+        **
+        **  b) The top of the substituted expression is not TK_COLUMN or
+        **     TK_COLLATE. This means it does not have an implicit collation,
+        **     which it did when it was a column of a FROM clause sub-query,
+        **
+        **  c) The expression is a virtual column that might have a subtype,
+        **     and it is being used in a context where this matters. In
+        **     this case the soft-collate is not really about the collation
+        **     sequence - it is a signal to other code to clear the subtype. */
         {
           CollSeq *pNat = sqlite3ExprCollSeq(pSubst->pParse, pNew);
           CollSeq *pColl = sqlite3ExprCollSeq(pSubst->pParse,
                 pSubst->pCList->a[iColumn].pExpr
           );
-          if( pNat!=pColl || (pNew->op!=TK_COLUMN && pNew->op!=TK_COLLATE) ){
+          if( pNat!=pColl                                                /* a */
+           || (pNew->op!=TK_COLUMN && pNew->op!=TK_COLLATE)              /* b */
+           || (pNew->op==TK_COLUMN &&                                    /* c */
+               ExprHasProperty(pExpr, EP_SubtArg) &&
+               sqlite3ExprCanReturnSubtype(pSubst->pParse, pNew))
+          ){
             pNew = sqlite3ExprAddCollateString(pSubst->pParse, pNew,
                 (pColl ? pColl->zName : "BINARY")
             );
@@ -6099,6 +6133,7 @@ static int resolveFromTermToCte(
     Select *pRecTerm;             /* Left-most recursive term */
     int bMayRecursive;            /* True if compound joined by UNION [ALL] */
     With *pSavedWith;             /* Initial value of pParse->pWith */
+    const char *zSavedAuthContext;  /* Initial value of zAuthContext */
     int iRecTab = -1;             /* Cursor for recursive table */
     CteUse *pCteUse;
 
@@ -6193,6 +6228,8 @@ static int resolveFromTermToCte(
     pCte->zCteErr = "circular reference: %s";
     pSavedWith = pParse->pWith;
     pParse->pWith = pWith;
+    zSavedAuthContext = pParse->zAuthContext;
+    pParse->zAuthContext = pFrom->zName;
     if( pSel->selFlags & SF_Recursive ){
       int rc;
       assert( pRecTerm!=0 );
@@ -6216,11 +6253,13 @@ static int resolveFromTermToCte(
       pRecTerm->pWith = 0;
       if( rc ){
         pParse->pWith = pSavedWith;
+        pParse->zAuthContext = zSavedAuthContext;
         return 2;
       }
     }else{
       if( selectExpanderWalk(pWalker, pSel) ){
         pParse->pWith = pSavedWith;
+        pParse->zAuthContext = zSavedAuthContext;
         return 2;
       }
     }
@@ -6238,6 +6277,7 @@ static int resolveFromTermToCte(
             pCte->zName, pEList->nExpr, pCte->pCols->nExpr
         );
         pParse->pWith = pSavedWith;
+        pParse->zAuthContext = zSavedAuthContext;
         return 2;
       }
       pEList = pCte->pCols;
@@ -6254,6 +6294,7 @@ static int resolveFromTermToCte(
     }
     pCte->zCteErr = 0;
     pParse->pWith = pSavedWith;
+    pParse->zAuthContext = zSavedAuthContext;
     return 1;  /* Success */
   }
   return 0;  /* No match */
@@ -6461,6 +6502,7 @@ static int selectExpander(Walker *pWalker, Select *p){
       if( !IsOrdinaryTable(pTab) ){
         i16 nCol;
         u8 eCodeOrig = pWalker->eCode;
+        const char *zSavedAuthContext = pParse->zAuthContext;
         if( sqlite3ViewGetColumnNames(pParse, pTab) ) return WRC_Abort;
         assert( pFrom->fg.isSubquery==0 );
         if( IsView(pTab) ){
@@ -6489,7 +6531,9 @@ static int selectExpander(Walker *pWalker, Select *p){
         if( pFrom->fg.isSubquery ){
           bft hasCompound = pParse->hasCompound;
           pParse->hasCompound = 1;
+          pParse->zAuthContext = pTab->zName;
           selectExpanderWalk(pWalker, pFrom->u4.pSubq->pSelect);
+          pParse->zAuthContext = zSavedAuthContext;
           pParse->hasCompound = hasCompound;
         }
         pWalker->eCode = eCodeOrig;

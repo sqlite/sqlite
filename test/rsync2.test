@@ -1,0 +1,240 @@
+# 2026 December 7
+#
+# The author disclaims copyright to this source code.  In place of
+# a legal notice, here is a blessing:
+#
+#    May you do good and not evil.
+#    May you find forgiveness for yourself and forgive others.
+#    May you share freely, never taking more than you give.
+#
+#***********************************************************************
+#
+# Tests for the --continuous option of sqlite3_rsync.  With it, the
+# origin side keeps running after the first sync and sends each new
+# commit to the replica as one transaction.
+#
+# The tests are in four files, rsync2.test, rsync4.test, rsync5.test
+# and rsync6.test, so that testrunner.tcl can run them at the same
+# time.  The section numbers carry on from one file to the next.  This
+# file has sections 1 to 5.
+#
+# TESTRUNNER: rsync slow
+#
+set testdir [file dirname $argv0]
+source $testdir/tester.tcl
+source $testdir/rsync_common.tcl
+set testprefix rsync2
+
+set RSYNC [test_find_rsync]
+rsync_continuous_init rsync2
+db close
+
+#-------------------------------------------------------------------------
+# A commit made after the first sync reaches the replica, with both
+# spellings of the option.
+#
+foreach {tn opt} {1 -c 2 --continuous} {
+  do_test 1.$tn.1 {
+    rsync_make_origin $ODB 200
+    rsync_delete $RDB
+    set chan [rsync_start $ODB $RDB $opt]
+    rsync_wait_same $ODB $RDB
+  } {0}
+  do_test 1.$tn.2 {
+    add_row $ODB 100
+    rsync_wait_same $ODB $RDB
+  } {0}
+  do_test 1.$tn.3 { rsync_running $chan } {1}
+  do_test 1.$tn.4 { check_replica $RDB } {ok}
+  do_test 1.$tn.5 {
+    set rc [rsync_stop $chan]
+    expr {$UNIX ? $rc : 0}
+  } {0}
+}
+
+#-------------------------------------------------------------------------
+# Single commits, one at a time.  Each must reach the replica before
+# the next is made.
+#
+do_test 2.1 {
+  rsync_make_origin $ODB 10
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 2.2 {
+  set nLate 0
+  sqlite3 dbo $ODB
+  sqlite3 dbr $RDB -readonly 1
+  dbr timeout 5000
+  for {set i 1} {$i<=30} {incr i} {
+    dbo eval {
+      BEGIN;
+      INSERT INTO t(id,k,v) VALUES(1000+$i, $i, randomblob(50));
+      UPDATE meta SET n=(SELECT count(*) FROM t);
+      COMMIT;
+    }
+    set end [expr {[rsync_ms]+5000}]
+    while {[dbr one {SELECT max(id) FROM t}]!=1000+$i} {
+      if {[rsync_ms]>$end} { incr nLate ; break }
+      rsync_sleep 2
+    }
+  }
+  dbo close
+  dbr close
+  set nLate
+} {0}
+do_test 2.3 { rsync_differ $ODB $RDB } {0}
+do_test 2.4 {
+  set rc [rsync_stop $chan]
+  expr {$UNIX ? $rc : 0}
+} {0}
+
+#-------------------------------------------------------------------------
+# Two processes write to the origin and a third runs checkpoints of
+# every kind, while --continuous runs.  The replica is read four times
+# a second.  Every reader must see a whole transaction, never part of
+# one.  When the writers stop, the replica must become identical to the
+# origin.
+#
+# In 3.1 the writers pause for 0.9 seconds in every 3, which lets
+# --continuous run its own checkpoints.  In 3.2 they never pause.
+#
+foreach {tn pauses} {1 1 2 0} {
+  do_test 3.$tn.1 {
+    rsync_make_origin $ODB 500
+    rsync_delete $RDB
+    set chan [rsync_start $ODB $RDB -c]
+    rsync_wait_same $ODB $RDB
+  } {0}
+  do_test 3.$tn.2 {
+    rsync_spawn w1 rsync_writer $ODB $SECS [expr {$tn*10+1}] $pauses
+    rsync_spawn w2 rsync_writer $ODB $SECS [expr {$tn*10+2}] $pauses
+    rsync_spawn ck rsync_checkpointer $ODB $SECS [expr {$tn*10+3}]
+    set nCheck 0
+    set bad {}
+    while {[array size rsync_child]>0} {
+      rsync_sleep 250
+      set res [rsync_check $RDB]
+      if {$res=="ok"} {
+        incr nCheck
+      } elseif {$res!="busy"} {
+        lappend bad $res
+      }
+    }
+    rsync_spawn_wait
+    set bad
+  } {}
+  do_test 3.$tn.3 { expr {$nCheck>0} } {1}
+  do_test 3.$tn.4 {
+    list [expr {[lindex $rsync_result(w1) 0]>0}] \
+         [expr {[lindex $rsync_result(w2) 0]>0}]
+  } {1 1}
+  do_test 3.$tn.5 { rsync_running $chan } {1}
+  do_test 3.$tn.6 { rsync_wait_same $ODB $RDB } {0}
+  do_test 3.$tn.7 { check_replica $RDB } {ok}
+  do_test 3.$tn.8 {
+    set rc [rsync_stop $chan]
+    expr {$UNIX ? $rc : 0}
+  } {0}
+}
+
+#-------------------------------------------------------------------------
+# The origin becomes much smaller while --continuous runs.  Pages near
+# the end of the file are changed and then cut off by VACUUM, with no
+# pause in between.
+#
+do_test 4.1 {
+  rsync_make_origin $ODB 6000 800
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_wait_same $ODB $RDB 30000
+} {0}
+do_test 4.2 {
+  set before [file size $RDB]
+  dbdo $ODB {
+    BEGIN;
+    UPDATE t SET v=randomblob(800) WHERE id>5500;
+    DELETE FROM t WHERE id>300;
+    UPDATE meta SET n=(SELECT count(*) FROM t);
+    COMMIT;
+    VACUUM;
+  }
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 4.3 { check_replica $RDB } {ok}
+do_test 4.4 {
+  sqlite3 dbr $RDB -readonly 1
+  set n [dbr one {PRAGMA page_count}]
+  dbr close
+  expr {$n < $before/1024/10}
+} {1}
+do_test 4.5 {
+  set rc [rsync_stop $chan]
+  expr {$UNIX ? $rc : 0}
+} {0}
+
+#-------------------------------------------------------------------------
+# The origin side is killed while a writer is busy, so that it is
+# likely to die part way through sending a transaction.  The replica
+# must hold the last whole transaction, and the replica side must exit.
+# A new run of --continuous must then bring the replica level.
+#
+do_test 5.1 {
+  rsync_make_origin $ODB 3000 800
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_wait_same $ODB $RDB 30000
+} {0}
+do_test 5.2 {
+  rsync_spawn w1 rsync_writer $ODB 4 51 0
+  rsync_sleep 2000
+  rsync_signal [pid $chan] KILL
+  rsync_finish $chan
+  check_replica $RDB
+} {ok}
+if {$UNIX} {
+  # The replica side may be waiting out a lock (up to its 5 s busy
+  # timeout) when the connection goes, so allow it 10 s to exit.
+  do_test 5.3 {
+    for {set i 0} {$i<100} {incr i} {
+      catch {exec pgrep -f "sqlite3_rsync --replica .*$RDB"} res
+      if {![regexp {^[0-9]} $res]} break
+      rsync_sleep 100
+    }
+    regexp {^[0-9]} $res
+  } {0}
+}
+do_test 5.4 {
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_spawn_wait
+  rsync_wait_same $ODB $RDB 30000
+} {0}
+do_test 5.5 { check_replica $RDB } {ok}
+
+do_test 5.6 {
+  rsync_spawn w1 rsync_writer $ODB 4 56 0
+  rsync_sleep 2000
+  if {[catch {replica_pids $chan} pids]} {
+    # End the run anyway, so that the tests that follow do not wait on it
+    rsync_signal [pid $chan] KILL
+    rsync_finish $chan
+    error $pids
+  }
+  foreach p $pids { rsync_signal $p KILL }
+  set rc [rsync_finish $chan 10000]
+  expr {$rc!=0 && $rc!="killed"}
+} {1}
+do_test 5.7 { check_replica $RDB } {ok}
+do_test 5.8 {
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_spawn_wait
+  rsync_wait_same $ODB $RDB 30000
+} {0}
+do_test 5.9 {
+  set rc [rsync_stop $chan]
+  expr {$UNIX ? $rc : 0}
+} {0}
+
+rsync_delete $ODB $RDB
+rsync_finish_test

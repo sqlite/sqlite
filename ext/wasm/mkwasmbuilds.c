@@ -73,6 +73,8 @@ enum BuildDefFlags {
   F_NODEJS           = 1<<5,
   /* Indicates a wasmfs build (untested and unsupported). */
   F_WASMFS           = 1<<6,
+  /* Indicates a speedtest1 build, as opposed to a library build. */
+  F_SPEEDTEST1       = 1<<7,
 
   /*
   ** Which compiled files from $(dir.dout)/buildName/*.{js,mjs,wasm}
@@ -298,10 +300,10 @@ const BuildDefs oBuildDefs = {
     .zEmccExtra  = 0,
     .zEnv        = 0,
     .zDeps       =
-    "$(speedtest1.c.in)"
+    "$(speedtest1.c.in) $(sqlite3-wasm.c.deps)"
     " $(EXPORTED_FUNCTIONS.speedtest1)",
     .zIfCond     = 0,
-    .flags       = CP_ALL
+    .flags       = CP_ALL | F_SPEEDTEST1
   },
 
  /* speedtest1 64-bit */
@@ -327,10 +329,10 @@ const BuildDefs oBuildDefs = {
     .zEmccExtra  = 0,
     .zEnv        = 0,
     .zDeps       =
-    "$(speedtest1.c.in)"
+    "$(speedtest1.c.in) $(sqlite3-wasm.c.deps)"
     " $(EXPORTED_FUNCTIONS.speedtest1)",
     .zIfCond     = 0,
-    .flags       = CP_ALL | F_NOT_IN_ALL
+    .flags       = CP_ALL | F_SPEEDTEST1 | F_64BIT | F_NOT_IN_ALL
   },
 
   /*
@@ -465,7 +467,7 @@ static void mk_prologue(void){
   pf(zBanner
      "define b.do.emcc\n"
      /* $1 = build name */
-     "$(bin.emcc) -o $@ $(emcc_opt_full) $(emcc.flags)"
+     "$(bin.emcc) -o $@ $(emcc.opt.full) $(emcc.flags)"
      " $(emcc.jsflags) -sENVIRONMENT=$(emcc.environment.$(1))"
      " $(pre-post.$(1).flags)"
      " $(emcc.flags.$(1))"
@@ -656,11 +658,10 @@ static void mk_pre_post(char const *zBuildName, BuildDef const * pB){
        "%s,"
        "$(pre-js.in.js),"
        "$(pre-js.%s.js),"
-       "$(c-pp.D.%s) -Dsqlite3.wasm.base64=$(dir.dout)/%s.wasm"
+       "$(c-pp.D.%s)"
        C_PP_D_CUSTOM_INSTANTIATE
        ")\n",
-       zBuildName, zBuildName, zBuildName,
-       zDotWasm/*null is harmless here*/);
+       zBuildName, zBuildName, zBuildName);
   }
 
   ps("\n# --post-js=...");
@@ -707,18 +708,20 @@ static void mk_pre_post(char const *zBuildName, BuildDef const * pB){
   ps("\n# --pre/post misc...");
   /* Combined flags for use with emcc... */
   pf("pre-post.%s.flags = "
-     "--extern-pre-js=$(sqlite3-license-version.js) "
+     "--extern-pre-js=$(sqlite3-license-version%s.js) "
      "--pre-js=$(pre-js.%s.js) "
      "--post-js=$(post-js.%s.js) "
      "--extern-post-js=$(extern-post-js.%s.js)\n",
-     zBuildName, zBuildName, zBuildName, zBuildName);
+     zBuildName, pB ? "" : ".emcc",
+     zBuildName, zBuildName, zBuildName);
 
   /* Set up deps... */
   pf("pre-post.%s.deps = "
      "$(pre-post-jses.common.deps) "
      "$(post-js.%s.js) $(extern-post-js.%s.js) "
-     "$(dir.tmp)/pre-js.%s.js\n",
-     zBuildName, zBuildName, zBuildName, zBuildName);
+     "$(dir.tmp)/pre-js.%s.js%s\n",
+     zBuildName, zBuildName, zBuildName, zBuildName,
+     pB ? "" : " $(sqlite3-license-version.emcc.js)");
   pf("# End --pre/--post flags for %s%s", zBuildName, zBanner);
 }
 
@@ -761,6 +764,193 @@ static void emit_api_js(char const *zBuildName){
      " $(dir.api)/opfs-common-inline.c-pp.js"
      "\n",
      zBuildName);
+}
+
+/*
+** Emits the final recipe line for building $(out.BUILDNAME.js).
+*/
+static void emit_done(char const *zBuildName, BuildDef const *pB){
+  pf("\t@$(call b.echo,%s,$(emo.done) done!%s)\n",
+     zBuildName,
+     (F_UNSUPPORTED & pB->flags)
+     ? " $(label.unsupported-build)"
+     : "");
+}
+
+/*
+** Emits a recipe line which fails if the bug fixed by
+** 65798c09a00662a3 has re-appeared in $@.
+*/
+static void emit_importscripts_check(char const *zBuildName){
+  /* Avoid a 3rd occurrence of the bug fixed by 65798c09a00662a3,
+  ** which was (in two cases) caused by makefile refactoring and
+  ** not recognized until after a release was made with the broken
+  ** sqlite3-bundler-friendly.mjs (which is used by the npm
+  ** subproject but is otherwise untested/unsupported): */
+  pf("\t@if grep -e '^ *importScripts(' $@; "
+     "then echo '$(logtag.%s) $(emo.bug)$(emo.fire): "
+     "bug fixed in 65798c09a00662a3 has re-appeared'; "
+     "exit 1; fi;\n", zBuildName);
+}
+
+/*
+** Emits the rules which build the WASM files for toolchain=clang for
+** one bitness (32 or 64):
+**
+**   $(clang.lib.wasm.N) = the library, shared by all library builds
+**                         of that bitness.
+**   $(clang.speedtest1.wasm.N) = speedtest1.
+**
+** Unlike emcc, which creates a WASM file along with each JS file,
+** clang builds each WASM file once, and the JS files of all builds
+** are assembled around the loader in $(dir.api)/loader-*.js.
+*/
+static void mk_clang_wasm(int nBits){
+  char const * const azLibc[] = {"wasm-libc", "wasm-alloc", "wasm-stdio", 0};
+  char const * const zSuffix = 64==nBits ? "-64bit" : "";
+  char zName[16];
+  int i;
+
+  snprintf(zName, sizeof(zName), "clang%d", nBits);
+  pf("%s# Begin clang WASM files [%s]\n", zBanner, zName);
+  pf("emo.b.%s = %s\n", zName, 64==nBits ? "🔩" : "🔧");
+  emit_logtag(zName);
+  pf("clang.dir.%d = $(dir.tmp)/%s\n", nBits, zName);
+  pf("clang.cflags.%d = --target=wasm%d $(clang.cflags)\n", nBits, nBits);
+  pf("clang.ld.%d = $(bin.clang) --target=wasm%d"
+     " $(clang.ldflags) $(clang.ldflags.%d)\n", nBits, nBits, nBits);
+
+  ps("\n# C runtime objects...");
+  for( i = 0; azLibc[i]; ++i ){
+    pf("$(clang.dir.%d)/%s.o: $(dir.libc)/%s.c $(clang.libc.h)"
+       " $(sqlite3.h) $(MAKEFILE_LIST)\n"
+       "\t@$(call b.mkdir@); $(call b.echo,%s,$(emo.compile))\n"
+       "\t$(b.cmd@)$(bin.clang) $(clang.cflags.%d) $(clang.cflags.libc)"
+       " -c $< -o $@\n",
+       nBits, azLibc[i], azLibc[i], zName, nBits);
+  }
+
+  ps("\n# The library...");
+  pf("$(clang.dir.%d)/sqlite3-wasm.o: $(sqlite3-wasm.c)"
+     " $(sqlite3-wasm.c.deps) $(sqlite3.c) $(clang.libc.h) $(MAKEFILE_LIST)\n"
+     "\t@$(call b.mkdir@); $(call b.echo,%s,$(emo.compile))\n"
+     "\t$(b.cmd@)$(bin.clang) $(clang.cflags.%d) $(SQLITE_OPT)"
+     " $(cflags.wasm_extra_init) -c $(sqlite3-wasm.c) -o $@\n",
+     nBits, zName, nBits);
+  ps("ifneq (,$(sqlite3_wasm_extra_init.c))");
+  pf("clang.extra-init.o.%d = $(clang.dir.%d)/wasm-extra-init.o\n"
+     "$(clang.extra-init.o.%d): $(sqlite3_wasm_extra_init.c)"
+     " $(clang.libc.h) $(MAKEFILE_LIST)\n"
+     "\t@$(call b.mkdir@); $(call b.echo,%s,$(emo.compile))\n"
+     "\t$(b.cmd@)$(bin.clang) $(clang.cflags.%d) $(SQLITE_OPT)"
+     " -c $< -o $@\n",
+     nBits, nBits, nBits, zName, nBits);
+  ps("endif");
+  /* Only SQLITE_DEBUG builds use wasm-stdio.o.  The linker drops it
+  ** from other builds. */
+  pf("clang.lib.o.%d = $(clang.dir.%d)/sqlite3-wasm.o"
+     " $(clang.extra-init.o.%d)"
+     " $(clang.dir.%d)/wasm-libc.o $(clang.dir.%d)/wasm-alloc.o"
+     " $(clang.dir.%d)/wasm-stdio.o\n",
+     nBits, nBits, nBits, nBits, nBits, nBits);
+  pf("clang.lib.wasm.%d = $(clang.dir.%d)/sqlite3%s.wasm\n",
+     nBits, nBits, zSuffix);
+  pf("$(clang.lib.wasm.%d): $(clang.lib.o.%d)"
+     " $(EXPORTED_FUNCTIONS.api.ld)\n"
+     "\t@$(call b.echo,%s,$(emo.compile) linking)\n"
+     "\t$(b.cmd@)$(clang.ld.%d)"
+     " -Wl,--initial-memory=$(wasm.INITIAL_MEMORY.$(wasm.INITIAL_MEMORY))"
+     " -Wl,@$(EXPORTED_FUNCTIONS.api.ld) $(clang.lib.o.%d) -o $@\n"
+     "\t@$(call b.clang.post-link,%s)\n",
+     nBits, nBits, zName, nBits, nBits, zName);
+
+  ps("\n# speedtest1...");
+  pf("clang.cflags.speedtest1.%d = $(clang.cflags.%d)"
+     " -DSQLITE_SPEEDTEST1_WASM $(SQLITE_OPT) -USQLITE_WASM_BARE_BONES\n",
+     nBits, nBits);
+  pf("$(clang.dir.%d)/speedtest1.o: $(speedtest1.c) $(sqlite3.h)"
+     " $(clang.libc.h) $(MAKEFILE_LIST)\n"
+     "\t@$(call b.mkdir@); $(call b.echo,%s,$(emo.compile))\n"
+     "\t$(b.cmd@)$(bin.clang) $(clang.cflags.speedtest1.%d)"
+     " -c $(speedtest1.c) -o $@\n",
+     nBits, zName, nBits);
+  pf("$(clang.dir.%d)/sqlite3-wasm-speedtest1.o: $(sqlite3-wasm.c)"
+     " $(sqlite3-wasm.c.deps) $(sqlite3.c) $(clang.libc.h) $(MAKEFILE_LIST)\n"
+     "\t@$(call b.mkdir@); $(call b.echo,%s,$(emo.compile))\n"
+     "\t$(b.cmd@)$(bin.clang) $(clang.cflags.speedtest1.%d)"
+     " -c $(sqlite3-wasm.c) -o $@\n",
+     nBits, zName, nBits);
+  pf("clang.speedtest1.o.%d = $(clang.dir.%d)/speedtest1.o"
+     " $(clang.dir.%d)/sqlite3-wasm-speedtest1.o"
+     " $(clang.dir.%d)/wasm-libc.o $(clang.dir.%d)/wasm-alloc.o"
+     " $(clang.dir.%d)/wasm-stdio.o\n",
+     nBits, nBits, nBits, nBits, nBits, nBits);
+  pf("clang.speedtest1.wasm.%d = $(clang.dir.%d)/speedtest1%s.wasm\n",
+     nBits, nBits, zSuffix);
+  pf("$(clang.speedtest1.wasm.%d): $(clang.speedtest1.o.%d)"
+     " $(EXPORTED_FUNCTIONS.speedtest1).ld\n"
+     "\t@$(call b.echo,%s,$(emo.compile) linking)\n"
+     "\t$(b.cmd@)$(clang.ld.%d)"
+     " -Wl,--initial-memory=$(wasm.INITIAL_MEMORY.32)"
+     " -Wl,@$(EXPORTED_FUNCTIONS.speedtest1).ld"
+     " $(clang.speedtest1.o.%d) -o $@\n"
+     "\t@$(call b.clang.post-link,%s)\n",
+     nBits, nBits, zName, nBits, nBits, zName);
+  pf("# End clang WASM files [%s]%s", zName, zBanner);
+}
+
+/*
+** Emits the rules which assemble $(out.BUILDNAME.js) for
+** toolchain=clang.  It is the concatenation of the license header,
+** the loader from $(dir.api)/loader-*.js, and the same pre-js,
+** post-js, and extern-post-js files which the emcc builds use.
+*/
+static void emit_clang_build(char const *zBuildName, BuildDef const *pB,
+                             char const *zBaseName){
+  int const nBits = (F_64BIT & pB->flags) ? 64 : 32;
+  char const * const zDotWasm = pB->zDotWasm ? pB->zDotWasm : zBaseName;
+  int i;
+
+  pf("out.%s.wasm = $(clang.%s.wasm.%d)\n", zBuildName,
+     (F_SPEEDTEST1 & pB->flags) ? "speedtest1" : "lib", nBits);
+  for( i = 0; i < 3; ++i ){
+    char const * const zPart = (i ? (i==1 ? "body" : "tail") : "head");
+    pf("loader-%s.%s.js = $(dir.tmp)/loader-%s.%s.js\n",
+       zPart, zBuildName, zPart, zBuildName);
+    pf("$(eval $(call b.c-pp.target,%s,"
+       "$(dir.api)/loader-%s.c-pp.js,"
+       "$(loader-%s.%s.js),"
+       "$(c-pp.D.%s) -Dsqlite3.wasm=%s.wasm"
+       "))\n",
+       zBuildName, zPart, zPart, zBuildName, zBuildName, zDotWasm);
+  }
+  if( CP_WASM & pB->flags ){
+    /* Builds which share this WASM file depend on this rule. */
+    pf("$(dir.dout)/%s.wasm: $(out.%s.wasm)\n"
+       "\t@$(call b.cp,%s,$<,$(dir.dout))\n",
+       zBaseName, zBuildName, zBuildName);
+  }
+  pf("$(out.%s.js): $(MAKEFILE_LIST) $(bin.mkwb) $(dir.dout)/%s.wasm"
+     " $(pre-post.%s.deps) $(loader-head.%s.js) $(loader-body.%s.js)"
+     " $(loader-tail.%s.js)\n",
+     zBuildName, zDotWasm, zBuildName, zBuildName, zBuildName,
+     zBuildName);
+  emit_compile_start(zBuildName);
+  if( F_UNSUPPORTED & pB->flags ){
+    pf("\t@echo '$(logtag.%s) $(label.unsupported-build)'\n",
+       zBuildName);
+  }
+  pf("\t$(b.cmd@)cat $(sqlite3-license-version.js)"
+     " $(loader-head.%s.js) $(pre-js.%s.js) $(loader-body.%s.js)"
+     " $(post-js.%s.js) $(loader-tail.%s.js)"
+     " $(extern-post-js.%s.js) > $@ || exit\n",
+     zBuildName, zBuildName, zBuildName, zBuildName, zBuildName,
+     zBuildName);
+  emit_importscripts_check(zBuildName);
+  if( CP_JS & pB->flags ){
+    pf("\t@$(call b.cp,%s,$@,$(dir.dout))\n", zBuildName);
+  }
+  emit_done(zBuildName, pB);
 }
 
 /*
@@ -824,9 +1014,16 @@ static void mk_lib_mode(const char *zBuildName, const BuildDef * pB){
   emit_api_js(zBuildName);
   mk_pre_post(zBuildName, pB);
 
-  { /* build it... */
+  if( 0==(F_WASMFS & pB->flags) ){
+    /* wasmfs needs Emscripten regardless of $(toolchain). */
+    ps(zBanner "ifeq (clang,$(toolchain))");
+    emit_clang_build(zBuildName, pB, zBaseName);
+    ps("else # toolchain");
+  }
+  { /* build it with emcc... */
     pf(zBanner
        "$(out.%s.js): $(MAKEFILE_LIST) $(sqlite3-wasm.c.in)"
+       " $(sqlite3-wasm.c.deps)"
        " $(EXPORTED_FUNCTIONS.api) $(deps.%s)"
        " $(bin.mkwb) $(pre-post.%s.deps)"
        "\n",
@@ -846,7 +1043,7 @@ static void mk_lib_mode(const char *zBuildName, const BuildDef * pB){
         pf("%s $(emcc.flags.%s)\n",
            pB->zEmcc, zBuildName);
       }else{
-        pf("$(emcc_opt_full) $(emcc.flags)"
+        pf("$(emcc.opt.full) $(emcc.flags)"
            " $(emcc.jsflags)"
            " -sENVIRONMENT=$(emcc.environment.%s)"
            " $(pre-post.%s.flags)"
@@ -863,15 +1060,7 @@ static void mk_lib_mode(const char *zBuildName, const BuildDef * pB){
     { /* Post-compilation transformations and copying to
          $(dir.dout)... */
 
-      /* Avoid a 3rd occurrence of the bug fixed by 65798c09a00662a3,
-      ** which was (in two cases) caused by makefile refactoring and
-      ** not recognized until after a release was made with the broken
-      ** sqlite3-bundler-friendly.mjs (which is used by the npm
-      ** subproject but is otherwise untested/unsupported): */
-      pf("\t@if grep -e '^ *importScripts(' $@; "
-         "then echo '$(logtag.%s) $(emo.bug)$(emo.fire): "
-         "bug fixed in 65798c09a00662a3 has re-appeared'; "
-         "exit 1; fi;\n", zBuildName);
+      emit_importscripts_check(zBuildName);
 
       if( (F_ESM & pB->flags) || (F_NODEJS & pB->flags) ){
         pf("\t@$(call b.call.patch-export-default,1,%d,$(logtag.%s))\n",
@@ -887,23 +1076,6 @@ static void mk_lib_mode(const char *zBuildName, const BuildDef * pB){
       pf("\t@$(call b.do.wasm-opt,%s)\n", zBuildName);
       pf("\t@$(call b.call.wasm-strip,%s)\n", zBuildName);
       pf("\t@$(call b.strip-js-emcc-bindings,$(logtag.%s))\n", zBuildName);
-
-      pf("\t@if [ x1 = 'x$(base64.wasm)' ]; then \\\n"
-         "\techo '$(logtag.%s) $(emo.magic) Embedding $(out.%s.wasm) into $@ ...'; \\\n"
-         "\telse \\\n"
-         "\techo '$(logtag.%s) $(emo.megaphone) Not embedding WASM in JS. Pass base64.wasm=1 to do that.'; \\\n"
-         "\tfi\n",
-         zBuildName, zBuildName, zBuildName);
-      pf("\t@mv $@ $@.in; \\\n"
-         "\t$(call b.c-pp.shcmd,%s,$@.in,$@,"
-         " \"--delimiter=//%%\" -Dbase64.wasm=$(base64.wasm)"
-         " \"-Dsqlite3.wasm.base64=$(out.%s.wasm)\""
-         "); \\\n"
-         "\tchmod u+w $@;\\\n"
-         /* ^^^ the build makes generated files read-only, which then breaks
-            rebuild. */
-         "\trm -f $@.in\n",
-         zBuildName, zBuildName);
 
       if( CP_JS & pB->flags ){
         /*
@@ -947,18 +1119,17 @@ static void mk_lib_mode(const char *zBuildName, const BuildDef * pB){
       }
 
     }
+    emit_done(zBuildName, pB);
+    pf("$(out.%s.wasm): $(out.%s.js)\n", zBuildName, zBuildName);
   }
-  pf("\t@$(call b.echo,%s,$(emo.done) done!%s)\n",
-     zBuildName,
-     (F_UNSUPPORTED & pB->flags)
-     ? " $(label.unsupported-build)"
-     : "");
+  if( 0==(F_WASMFS & pB->flags) ){
+    ps("endif # toolchain");
+  }
 
   pf("\n%dbit: $(out.%s.js)\n"
-     "$(out.%s.wasm): $(out.%s.js)\n"
-     "b-%s: $(out.%s.wasm)\n",
+     "b-%s: $(out.%s.js) $(out.%s.wasm)\n",
      (F_64BIT & pB->flags) ? 64 : 32, zBuildName,
-     zBuildName, zBuildName, zBuildName, zBuildName);
+     zBuildName, zBuildName, zBuildName);
 
   if( CP_JS & pB->flags ){
     pf("$(dir.dout)/%s%s: $(out.%s.js)\n",
@@ -967,6 +1138,8 @@ static void mk_lib_mode(const char *zBuildName, const BuildDef * pB){
   }
 
   if( CP_WASM & pB->flags ){
+    /* With toolchain=emcc this file is created as a side effect of
+    ** building $(out.BUILDNAME.js). */
     pf("$(dir.dout)/%s.wasm: $(out.%s.wasm)\n",
        zBaseName, zBuildName
     );
@@ -1013,11 +1186,11 @@ static void mk_fiddle(void){
     }
     emit_logtag(zBuildName);
 
-    pf("dir.%s = %s\n"
-       "out.%s.js = $(dir.%s)/fiddle-module.js\n"
+    /* $(dir.fiddle) and $(dir.fiddle.debug) come from the main
+    ** makefile, which also uses them for cleaning up. */
+    pf("out.%s.js = $(dir.%s)/fiddle-module.js\n"
        "out.%s.wasm = $(dir.%s)/fiddle-module.wasm\n"
        "$(out.%s.wasm): $(out.%s.js)\n",
-       zBuildName, zBuildName,
        zBuildName, zBuildName,
        zBuildName, zBuildName,
        zBuildName, zBuildName);
@@ -1066,7 +1239,9 @@ static void mk_fiddle(void){
       pf("\t@$(call b.echo,%s,$(emo.done) done!)\n", zBuildName);
     }
 
-    pf("\n%s: $(out.%s.wasm)\n", isDebug ? "more" : "all", zBuildName);
+    /* Without emcc, build fiddle only if it is explicitly requested. */
+    pf("\nifeq (1,$(have.emcc))\n%s: $(out.%s.wasm)\nendif\n",
+       isDebug ? "more" : "all", zBuildName);
 
     /* Compress fiddle files. We handle each file separately, rather
        than compressing them in a loop in the previous target, to help
@@ -1083,7 +1258,7 @@ static void mk_fiddle(void){
     if( isDebug ){
       ps("fiddle-debug: fiddle.debug"); /* older name */
     }else{
-      ps("all: b-fiddle");
+      ps("ifeq (1,$(have.emcc))\nall: b-fiddle\nendif");
     }
     pf("# End %s" zBanner, zBuildName);
   }
@@ -1117,6 +1292,10 @@ int main(int argc, char const ** argv){
     ** Emit the whole shebang...
     */
     mk_prologue();
+    ps(zBanner "ifeq (clang,$(toolchain))");
+    mk_clang_wasm(32);
+    mk_clang_wasm(64);
+    ps("endif # toolchain");
 #define E(N) mk_lib_mode(# N, &oBuildDefs.N);
     BuildDefs_map(E)
 #undef E
