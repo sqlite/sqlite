@@ -1305,6 +1305,9 @@ static void sqlite3ForceNotReadOnly(Parse *pParse){
 ** when the "TEMP" or "TEMPORARY" keyword occurs in between
 ** CREATE and TABLE.
 **
+** pModule is the name of the module for a CREATE VIRTUAL TABLE statement,
+** or NULL for any other kind of table.
+**
 ** The new table record is initialized and put in pParse->pNewTable.
 ** As more of the CREATE TABLE statement is parsed, additional action
 ** routines will be called to add more information to this record.
@@ -1317,9 +1320,10 @@ void sqlite3StartTable(
   Token *pName2,   /* Second part of the name of the table or view */
   int isTemp,      /* True if this is a TEMP table */
   int isView,      /* True if this is a VIEW */
-  int isVirtual,   /* True if this is a VIRTUAL table */
+  Token *pModule,  /* Module name if this is a VIRTUAL table, or NULL */
   int noErr        /* Do nothing if table already exists */
 ){
+  int isVirtual = pModule!=0;  /* True if this is a VIRTUAL table */
   Table *pTable;
   char *zName = 0; /* The name of the new table */
   sqlite3 *db = pParse->db;
@@ -1372,7 +1376,13 @@ void sqlite3StartTable(
     if( sqlite3AuthCheck(pParse, SQLITE_INSERT, SCHEMA_TABLE(isTemp), 0, zDb) ){
       goto begin_table_error;
     }
-    if( !isVirtual && sqlite3AuthCheck(pParse, (int)aCode[isTemp+2*isView],
+    if( isVirtual ){
+      /* A virtual table also needs permission for its module */
+      char *zMod = sqlite3NameFromToken(db, pModule);
+      int rc = sqlite3AuthCheck(pParse, SQLITE_CREATE_VTABLE, zName, zMod, zDb);
+      sqlite3DbFree(db, zMod);
+      if( rc ) goto begin_table_error;
+    }else if( sqlite3AuthCheck(pParse, (int)aCode[isTemp+2*isView],
                                        zName, 0, zDb) ){
       goto begin_table_error;
     }
