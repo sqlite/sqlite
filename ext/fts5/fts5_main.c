@@ -1665,8 +1665,13 @@ static int fts5FilterMethod(
     rc = fts5CursorParseRank(pConfig, pCsr, pRank);
     if( rc==SQLITE_OK ){
       if( bOrderByRank ){
+        /* The sorter statement invokes the rank function directly, so
+        ** make sure it is an auxiliary function first.  */
         pCsr->ePlan = FTS5_PLAN_SORTED_MATCH;
-        rc = fts5CursorFirstSorted(pTab, pCsr, bDesc);
+        rc = fts5FindRankFunction(pCsr);
+        if( rc==SQLITE_OK ){
+          rc = fts5CursorFirstSorted(pTab, pCsr, bDesc);
+        }
       }else{
         pCsr->ePlan = FTS5_PLAN_MATCH;
         rc = fts5CursorFirst(pTab, pCsr, bDesc);

@@ -381,6 +381,20 @@ static int fts5VocabOpenMethod(
     );
     return SQLITE_ERROR;
   }
+  /* The table name comes from the schema, so first check that the schema
+  ** is allowed to use the table.  The MATCH query below cannot be prepared
+  ** with SQLITE_PREPARE_FROM_DDL, as MATCH is unsafe in the schema when
+  ** trusted_schema is off.  */
+  zSql = sqlite3Fts5Mprintf(&rc, "SELECT 1 FROM %Q.%Q",
+      pTab->zFts5Db, pTab->zFts5Tbl
+  );
+  if( zSql ){
+    rc = sqlite3_prepare_v3(pTab->db, zSql, -1, SQLITE_PREPARE_FROM_DDL,
+                            &pStmt, 0);
+    sqlite3_finalize(pStmt);
+    pStmt = 0;
+    sqlite3_free(zSql);
+  }
   zSql = sqlite3Fts5Mprintf(&rc,
       "SELECT t.%Q FROM %Q.%Q AS t WHERE t.%Q MATCH '*id'",
       pTab->zFts5Tbl, pTab->zFts5Db, pTab->zFts5Tbl, pTab->zFts5Tbl

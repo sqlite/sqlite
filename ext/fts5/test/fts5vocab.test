@@ -620,4 +620,52 @@ do_execsql_test 3.5 {
   SELECT term FROM v2 WHERE term > 123 ORDER BY term;
 } {alpha beta gamma}
 
+#-------------------------------------------------------------------------
+# Item 3 of https://sqlite.org/bugs/forumpost/4627439da5
+#
+# The table that an fts5vocab table reads is named by the schema, so it
+# must obey the same rules as a table named by a view.  With
+# trusted_schema=off it may not be a virtual table that is not
+# SQLITE_VTAB_INNOCUOUS.  It may never be an SQLITE_VTAB_DIRECTONLY table.
+#
+reset_db
+load_static_extension db vtablog
+proc logit {api} { lappend ::LOG $api ; return {} }
+db func logit logit
+do_execsql_test 14.0 {
+  CREATE VIRTUAL TABLE vt USING vtablog(
+    schema='CREATE TABLE x(vt)', rows=1, command='SELECT logit($api)'
+  );
+  CREATE VIRTUAL TABLE voc1 USING fts5vocab(vt, row);
+  CREATE VIRTUAL TABLE name USING dbstat;
+  CREATE VIRTUAL TABLE voc2 USING fts5vocab(name, row);
+  CREATE VIRTUAL TABLE ft USING fts5(x);
+  INSERT INTO ft VALUES('hello world');
+  CREATE VIRTUAL TABLE voc3 USING fts5vocab(ft, row);
+}
+
+do_execsql_test 14.1 { PRAGMA trusted_schema = off }
+set ::LOG [list]
+do_catchsql_test 14.2 {
+  SELECT * FROM voc1;
+} {1 {no such fts5 table: main.vt}}
+do_test 14.3 { set ::LOG } {}
+do_catchsql_test 14.4 {
+  SELECT * FROM voc2;
+} {1 {no such fts5 table: main.name}}
+do_execsql_test 14.5 { SELECT term FROM voc3 } {hello world}
+
+# With trusted_schema=on, the vtablog table may be read, but the
+# dbstat table still may not.
+do_execsql_test 14.6 { PRAGMA trusted_schema = on }
+set ::LOG [list]
+do_test 14.7 {
+  catchsql { SELECT * FROM voc1 }
+  expr {[lsearch $::LOG xFilter]>=0}
+} {1}
+do_catchsql_test 14.8 {
+  SELECT * FROM voc2;
+} {1 {no such fts5 table: main.name}}
+do_execsql_test 14.9 { SELECT term FROM voc3 } {hello world}
+
 finish_test
