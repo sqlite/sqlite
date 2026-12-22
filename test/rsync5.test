@@ -45,6 +45,7 @@ do_test 14.2 {
   list [rsync_wait_same $ODB $RDB 30000] [rsync_running $chan]
 } {0 1}
 do_test 14.3 {
+  rsync_wait_ckpt $ODB
   rsync_sleep 1500
   add_row $ODB 500
   list [rsync_wait_same $ODB $RDB] [rsync_running $chan] \
@@ -67,6 +68,7 @@ do_test 14.5 {
 } {0 1}
 do_test 14.6 {
   dbh close
+  rsync_wait_ckpt $ODB
   rsync_sleep 1500
   add_row $ODB 500
   list [rsync_wait_same $ODB $RDB] [rsync_running $chan] \

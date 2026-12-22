@@ -1,5 +1,5 @@
-C Fix\sa\stest\sscript\sproblem\scausing\scorruptN.test\sto\sfail\swith\sthe\sinmemory_journal\spermutation.
-D 2026-12-22T15:28:05.992
+C Fix\srace\sconditions\sin\srsync5.test\scausing\stests\sto\sfail\son\sa\sbusy\smachine.
+D 2026-12-22T15:39:58.299
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1715,9 +1715,9 @@ F test/rsync1.test b16be0c7bbe9826fc2b3cff5a93ef286555c7b0f3712dd63987f94f34ea04
 F test/rsync2.test b8632952872c86c890ec256e3450a23e5005bf303c9645a49da06c1c6ff5e0c3
 F test/rsync3.test fecac2751e8a3c89ddd1d32c79b3f26c801d63b4df425616f9c02c0f0586e8c5
 F test/rsync4.test 3a8b9ebab628920961cd727c5d1df8518433344a4353b5549243a4e5d5874140
-F test/rsync5.test 9b62a7cb5dfe359bfbc078927153b2a56c6d522a2e1df1dea4c7da0e50b4bdf7
+F test/rsync5.test 04756ca2344c312aef3e9078546744c97a659b715ed608c1dd3f93aaa8a2d267
 F test/rsync6.test d9246b4a8b6bfff33484a472e5c282ca5926581188620e6e7044bd7a961e24a2
-F test/rsync_common.tcl d56ab7c82467a029798472a48c133263b26f476b59662f9da64bbcb7ed8e64e7
+F test/rsync_common.tcl c1431bf117a39f80e6702f5cca3d6e9c28113088bed451ead31c2ecd42ba8bbb
 F test/rtree.test 0c8d9dd458d6824e59683c19ab2ffa9ef946f798
 F test/run-wordcount.sh 891e89c4c2d16e629cd45951d4ed899ad12afc09
 F test/safemode.clitest 8373efb03c49a9ceae81fa6d9216c69d7e8573351b273b3f82ae2c5ad9305f99
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P d882c5485093f32f54f5e19194c8e8eac5ae16eca6716fc9914556f0abd8619a
-R cd9639b2c920c082390170a1e01b5685
+P 1a4c19ef9d04734b10beb9e0d1e6b1e9e3f80704bca2040b151f1db1dace2730
+R 758e218f0baf8b6b855bcb4baff91342
 U dan
-Z 647d7183ff2d69d966ff1902704d65ea
+Z aff659d5f05c55b0707d0e67159cbe04
 # Remove this line to create a well-formed Fossil manifest.

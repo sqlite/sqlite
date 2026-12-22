@@ -513,3 +513,18 @@ proc make_ssh {file map} {
 proc wal_frames {f} {
   lindex [dbdo $f {PRAGMA wal_checkpoint}] 1
 }
+
+# Wait up to $ms milliseconds for every frame in the WAL of database $f
+# to be checkpointed by some other process.  This uses a NOOP checkpoint,
+# so it does not checkpoint anything itself.  Return 0 if successful, or
+# 1 if the time runs out.
+#
+proc rsync_wait_ckpt {f {ms 30000}} {
+  set end [expr {[rsync_ms]+$ms}]
+  while {1} {
+    lassign [dbdo $f {PRAGMA wal_checkpoint(NOOP)}] busy nLog nCkpt
+    if {$busy==0 && $nLog==$nCkpt} { return 0 }
+    if {[rsync_ms]>$end} { return 1 }
+    rsync_sleep 50
+  }
+}
