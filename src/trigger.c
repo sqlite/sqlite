@@ -1107,7 +1107,7 @@ static void sqlite3ProcessReturningSubqueries(
 */
 static int returningFindIgnored(Walker *pWalker, Expr *pExpr){
   if( pExpr->op==TK_NULL
-   && !ExprHasProperty(pExpr, EP_TokenOnly|EP_Reduced)
+   && ALWAYS(!ExprHasProperty(pExpr, EP_TokenOnly|EP_Reduced))
    && pExpr->iTable==pWalker->u.aiCol[0]
    && ExprUseYTab(pExpr)
    && pExpr->y.pTab!=0
@@ -1125,7 +1125,7 @@ static int returningFindIgnored(Walker *pWalker, Expr *pExpr){
 ** column marked by returningFindIgnored() to a NULL.
 */
 static int returningNullIgnored(Walker *pWalker, Expr *pExpr){
-  if( pExpr->op==TK_REGISTER && pExpr->op2==TK_COLUMN ){
+  if( pExpr->op==TK_REGISTER && ALWAYS(pExpr->op2==TK_COLUMN) ){
     assert( ExprUseYTab(pExpr) );
     assert( pExpr->y.pTab!=0 );
     assert( pExpr->iColumn>=-1 && pExpr->iColumn<pExpr->y.pTab->nCol );
