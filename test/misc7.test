@@ -61,17 +61,26 @@ if {[atomic_batch_write test.db]==0} {
 # file-descriptors before running sqlite. This probably only works
 # on unix.
 #
-
+# $::fdLimit is the maximum number of file descriptors to attempt to
+# consume. Historically this test consumed as many as the OS would
+# give it, but some modern (2026) systems set that limit to 520k,
+# which can cause this test to run for hours.
+set ::fdLimit 5000
 proc use_up_files {} {
   set ret [list]
   catch {
-    while 1 { lappend ret [open test.db] }
+    while {[llength $ret]<$::fdLimit} { lappend ret [open test.db] }
   }
   return $ret
 }
 
 proc do_fileopen_test {prefix sql} {
   set fd_list [use_up_files]
+  if {[llength $fd_list]>=$::fdLimit} {
+    # The file descriptor limit is too high to reach cheaply, so skip it
+    foreach fd $fd_list { close $fd }
+    return
+  }
   set ::go 1
   set ::n 1
   set ::sql $sql
@@ -83,7 +92,7 @@ proc do_fileopen_test {prefix sql} {
         db eval $::sql
       } msg]
       if {$rc == 0} {set ::go 0}
-  
+
       expr {$rc == 0 || ($rc == 1 && [string first unable $msg]==0)}
     } 1
   

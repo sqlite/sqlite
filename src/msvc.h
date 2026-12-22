@@ -31,6 +31,7 @@
 #pragma warning(disable : 4306)
 #pragma warning(disable : 4702)
 #pragma warning(disable : 4706)
+#pragma warning(disable : 4815)
 #endif /* defined(_MSC_VER) */
 
 #if defined(_MSC_VER) && !defined(_WIN64)

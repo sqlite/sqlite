@@ -45,10 +45,17 @@ static int execSql(sqlite3 *db, char **pzErrMsg, const char *zSql){
     ** corrupt the sqlite_schema.sql field with other kinds of statements
     ** then run VACUUM to get those statements to execute at inappropriate
     ** times.  Only rows from a SELECT are run, so that rows returned by
-    ** a corrupt INSERT...RETURNING cannot cause unbounded recursion. */
+    ** a corrupt INSERT...RETURNING cannot cause unbounded recursion.
+    ** SQLite always writes the schema text of tables and indexes with
+    ** exactly these prefixes, so anything else, such as a CREATE TRIGGER
+    ** or a CREATE VIRTUAL TABLE, comes from a corrupt schema. */
     if( bSelect
      && zSubSql
-     && (strncmp(zSubSql,"CRE",3)==0 || strncmp(zSubSql,"INS",3)==0)
+     && (strncmp(zSubSql,"CREATE TABLE ",13)==0
+         || strncmp(zSubSql,"CREATE INDEX ",13)==0
+         || strncmp(zSubSql,"CREATE UNIQUE INDEX ",20)==0
+         || strncmp(zSubSql,"INSERT INTO ",12)==0
+         || sqlite3FaultSim(601))
     ){
       rc = execSql(db, pzErrMsg, zSubSql);
       if( rc!=SQLITE_OK ) break;
@@ -419,6 +426,7 @@ end_of_vacuum:
   db->autoCommit = 1;
 
   if( pDb ){
+    sqlite3VtabRollback(db);
     sqlite3BtreeClose(pDb->pBt);
     pDb->pBt = 0;
     pDb->pSchema = 0;

@@ -567,4 +567,109 @@ do_execsql_test 10.2 {
   INSERT INTO ft(ft) VALUES('integrity-check');
 }
 
+#-------------------------------------------------------------------------
+# Bug sqlite.org/bugs/forumpost/ea229da1bf
+#
+# Within a single INSERT statement on a secure-delete table, delete and then 
+# reinsert rowid 3 while an fts5vocab scan of the same table is underway. The 
+# scan finalizes the pending position list for the delete (by advancing from 
+# term 'a0' to 'aa') before the reinsert is processed.
+#
+# In test 11.1.* the result is an incorrect rowid in the index. In 11.2.*
+# a buffer overread when the transaction is committed.
+#
+foreach {tn body} {
+  1 {aa aa}
+  2 {aa [string repeat "x " 253]aa}
+} {
+  reset_db
+  set body [subst $body]
+  do_execsql_test 11.$tn.0 {
+    CREATE VIRTUAL TABLE ft USING fts5(body, content='');
+    INSERT INTO ft(ft, rank) VALUES('secure-delete', 1);
+    INSERT INTO ft(rowid, body) VALUES(3, 'aa'), (4, 'zz');
+    CREATE VIRTUAL TABLE vv USING fts5vocab(ft, instance);
+    CREATE TABLE dr(i INTEGER PRIMARY KEY, lo);
+    INSERT INTO dr VALUES(1, 'zz'), (2, 'a');
+  }
+
+  # The SELECT returns 3 rows:
+  #
+  #     (2, 'a0 aa', NULL)         -- insert rowid 2
+  #     (3, 'aa',    'delete')     -- delete rowid 3 
+  #     (3, $body,   NULL)         -- reinsert rowid 3 
+  #
+  do_execsql_test 11.$tn.1 {
+    BEGIN;
+      INSERT INTO ft(rowid, body, ft)
+      SELECT CASE WHEN dr.i=1 THEN 2 ELSE 3 END,
+             CASE WHEN dr.i=1 THEN 'a0 aa' 
+                  WHEN vv.term='a0' THEN 'aa' 
+                  ELSE $body END,
+             CASE WHEN dr.i=2 AND vv.term='a0' THEN 'delete' END
+      FROM dr CROSS JOIN vv WHERE vv.term>=dr.lo LIMIT 3;
+    COMMIT;
+  }
+
+  do_execsql_test 11.$tn.2 {
+    SELECT rowid FROM ft('aa') ORDER BY rowid;
+  } {2 3}
+}
+
+#-------------------------------------------------------------------------
+# Bug sqlite.org/bugs/forumpost/3004005afe
+#
+# This is a second symptom of the same scan-finalizes-a-pending-delete
+# problem tested by 11.* above. Here secure-delete is off. The delete and
+# reinsert of rowid 3 during the fts5vocab scan leaves many position lists
+# that end in a column marker (0x01). When a prefix query ('a*') later merges
+# those lists in fts5MergePrefixLists(), the decoder runs past the end of each
+# list, and the cumulative growth overflows the merge output buffer.
+#
+reset_db
+set n 216
+set cols [list]
+set rows [list]
+set extra [list]
+for {set i 0} {$i<$n} {incr i} {
+  lappend cols "c$i"
+  lappend rows "([expr {5+$i*($i+1)/2}],'ab')"
+  if {$i>=1} {
+    lappend extra "CASE WHEN dr.i=2 AND vv.term='aa' THEN
+             replace(hex(zeroblob(126)),'00','x ')||
+             replace(hex(zeroblob([expr {64+($i==$n-1)}])),'00','aa ') END"
+  }
+}
+set cols [join $cols ,]
+set rows [join $rows ,]
+set extra [join $extra ,]
+
+do_execsql_test 12.0 "
+  CREATE VIRTUAL TABLE ft USING fts5($cols,pad,last,content='');
+  INSERT INTO ft(rowid,c0) VALUES(3,'aa'),(4,'zz');
+  INSERT INTO ft(rowid,last) VALUES $rows;
+  INSERT INTO ft(rowid,c0)
+      VALUES(1000000,replace(hex(zeroblob(270)),'00','ab '));
+  CREATE VIRTUAL TABLE vv USING fts5vocab(ft,instance);
+  CREATE TABLE dr(i INTEGER PRIMARY KEY,low TEXT);
+  INSERT INTO dr VALUES(1,'zz'),(2,'a');
+"
+
+do_execsql_test 12.1 "
+  BEGIN;
+    INSERT INTO ft(rowid,ft,$cols)
+    SELECT CASE WHEN dr.i=1 THEN 2 ELSE 3 END,
+           CASE WHEN dr.i=2 AND vv.term='a0' THEN 'delete' END,
+           CASE WHEN dr.i=1 THEN 'a0 aa' WHEN vv.term='a0' THEN 'aa'
+                ELSE 'aa '||replace(hex(zeroblob(125)),'00','x ')||
+                     'aa '||replace(hex(zeroblob(63)),'00','aa ') END,
+           $extra
+    FROM dr CROSS JOIN vv WHERE vv.term>=dr.low LIMIT 3;
+  COMMIT;
+"
+
+do_execsql_test 12.2 {
+  SELECT count(*) FROM ft('a*');
+} {219}
+
 finish_test

@@ -1,0 +1,58 @@
+# 2026-12-19
+#
+# Tests for VACUUM on a database with a corrupt schema.  Specifically,
+# this script tests the efficacy of the sqlite3VtabRollback(db) call
+# near the bottom of the sqlite3RunVacuum() function, to make sure that
+# call clears out any pending BLOB cursors that virtual tables might
+# have been tricked into creating due to schema corruption.
+#
+.open :memory:
+.mode -reset list
+
+# 2026-12-16 OSS Scanner report bug 28
+#
+# A schema row of type 'index' that holds a CREATE TRIGGER makes VACUUM
+# create the trigger in the vacuum database.  The R-Tree table has a
+# non-zero rootpage, so VACUUM creates it there too.  Copying t fires the
+# trigger, which leaves the R-Tree in a transaction with an open blob
+# handle on the vacuum database.  VACUUM must end that transaction before
+# it closes the vacuum database.
+#
+.if capable('rtree')
+.dbconfig defensive off
+.testcase 100
+CREATE TABLE t(a);
+INSERT INTO t VALUES(1);
+CREATE VIRTUAL TABLE r USING rtree(id, x0, x1);
+PRAGMA writable_schema=ON;
+UPDATE sqlite_schema SET rootpage=2 WHERE name='r';
+DELETE FROM sqlite_schema WHERE name GLOB 'r_*';
+INSERT INTO sqlite_schema VALUES('index', 'tr', 't', 0,
+  'CREATE TRIGGER tr AFTER INSERT ON t BEGIN INSERT INTO r VALUES(1,0,1); END'
+);
+PRAGMA writable_schema=RESET;
+.check ''
+
+# Fault-sim 601 makes VACUUM run every statement it reads from the schema,
+# not only CREATE TABLE and CREATE INDEX.  That lets the tests below reach
+# code that a corrupt schema can no longer reach.
+#
+# With the fault-sim, VACUUM creates the trigger and the R-Tree, and then
+# fails on the copy of r_rowid, because the shadow tables are gone from
+# the main schema.
+#
+.testcase 110
+.testctrl fault_install on --id 601
+VACUUM;
+.testctrl fault_install off
+.check --glob '*rror near line *: no such table: main.r_rowid*'
+
+# The database is unchanged, apart from its corrupt schema.
+#
+.testcase 120
+PRAGMA writable_schema=ON;
+SELECT a FROM t;
+PRAGMA integrity_check(t);
+PRAGMA writable_schema=OFF;
+.check 1 ok
+.endif /* capable('rtree') */

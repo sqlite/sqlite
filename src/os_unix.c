@@ -2356,14 +2356,22 @@ static int unixClose(sqlite3_file *id){
   */
   assert( pFile->pInode->nLock>0 || pFile->pInode->bProcessLock==0 );
   sqlite3_mutex_enter(pInode->pLockMutex);
-  if( pInode->nLock && pFile->h>=0 ){
-    /* If there are outstanding locks, do not actually close the file just
-    ** yet because that would clear those locks.  Instead, add the file
-    ** descriptor to pInode->pUnused list.  It will be automatically closed
-    ** when the last lock is cleared.  Skip this if the file descriptor
-    ** was already closed by SQLITE_FCNTL_NULL_IO.
-    */
-    setPendingFd(pFile);
+  if( pFile->h>=0 ){       /* h<0 if already closed by SQLITE_FCNTL_NULL_IO */
+    if( pInode->nLock ){
+      /* If there are outstanding locks, do not actually close the file just
+      ** yet because that would clear those locks.  Instead, add the file
+      ** descriptor to pInode->pUnused list.  It will be automatically closed
+      ** when the last lock is cleared.
+      */
+      setPendingFd(pFile);
+    }else{
+      /* Close the file while still holding pLockMutex.  Otherwise another
+      ** connection in this process might take a lock on the same file
+      ** before the close(), and the close() would silently release it.
+      */
+      robust_close(pFile, pFile->h, __LINE__);
+      pFile->h = -1;
+    }
   }
   sqlite3_mutex_leave(pInode->pLockMutex);
   releaseInodeInfo(pFile);
@@ -3395,13 +3403,22 @@ static int afpClose(sqlite3_file *id) {
   if( pFile->pInode ){
     unixInodeInfo *pInode = pFile->pInode;
     sqlite3_mutex_enter(pInode->pLockMutex);
-    if( pInode->nLock ){
-      /* If there are outstanding locks, do not actually close the file just
-      ** yet because that would clear those locks.  Instead, add the file
-      ** descriptor to pInode->aPending.  It will be automatically closed when
-      ** the last lock is cleared.
-      */
-      setPendingFd(pFile);
+    if( pFile->h>=0 ){     /* h<0 if already closed by SQLITE_FCNTL_NULL_IO */
+      if( pInode->nLock ){
+        /* If there are outstanding locks, do not actually close the file
+        ** just yet because that would clear those locks.  Instead, add the
+        ** file descriptor to pInode->pUnused.  It will be automatically
+        ** closed when the last lock is cleared.
+        */
+        setPendingFd(pFile);
+      }else{
+        /* Close the file while still holding pLockMutex.  Otherwise another
+        ** connection in this process might take a lock on the same file
+        ** before the close(), and the close() would silently release it.
+        */
+        robust_close(pFile, pFile->h, __LINE__);
+        pFile->h = -1;
+      }
     }
     sqlite3_mutex_leave(pInode->pLockMutex);
   }

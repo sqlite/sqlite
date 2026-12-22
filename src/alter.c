@@ -209,7 +209,7 @@ void sqlite3AlterRenameTable(
 
   /* figure out how many UTF-8 characters are in zName */
   zTabName = pTab->zName;
-  nTabName = sqlite3Utf8CharLen(zTabName, -1);
+  nTabName = sqlite3Utf8CharLen(zTabName);
 
   /* Rewrite all CREATE TABLE, INDEX, TRIGGER or VIEW statements in
   ** the schema to use the new table name, and update the tbl_name and

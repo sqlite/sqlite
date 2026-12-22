@@ -18,13 +18,16 @@
 /*
 ** Include the primary Windows SDK header file.
 */
+#ifndef _WIN32_WINNT
+# define _WIN32_WINNT _WIN32_WINNT_VISTA
+#endif
 #include "windows.h"
+#include <errno.h> /* amalgamator: dontcache */
 
 #ifdef __CYGWIN__
 # include <sys/cygwin.h>
 # include <sys/stat.h> /* amalgamator: dontcache */
 # include <unistd.h> /* amalgamator: dontcache */
-# include <errno.h> /* amalgamator: dontcache */
 #endif
 
 /*

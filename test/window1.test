@@ -824,6 +824,118 @@ foreach {tn sql error} {
   do_catchsql_test 18.2.$tn $sql [list 1 $error]
 }
 
+# The restrictions on window chaining also apply to properties that the
+# base window itself inherited from another window, and to frame
+# specifications that are explicit but identical to the default.
+#
+foreach {tn sql error} {
+  1 {
+    SELECT c, sum(d) OVER win3 FROM t1
+      WINDOW win1 AS (ORDER BY b),
+             win2 AS (win1),
+             win3 AS (win2 ORDER BY d)
+  } {cannot override ORDER BY clause of window: win2}
+
+  2 {
+    SELECT c, sum(d) OVER (win2 ORDER BY d) FROM t1
+      WINDOW win1 AS (ORDER BY b),
+             win2 AS (win1)
+  } {cannot override ORDER BY clause of window: win2}
+
+  3 {
+    SELECT c, sum(d) OVER win3 FROM t1
+      WINDOW win1 AS (ORDER BY b),
+             win2 AS (win1 ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING),
+             win3 AS (win2)
+  } {cannot override frame specification of window: win2}
+
+  4 {
+    SELECT c, sum(d) OVER (win2) FROM t1
+      WINDOW win1 AS (ORDER BY b),
+             win2 AS (win1 ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING)
+  } {cannot override frame specification of window: win2}
+
+  5 {
+    SELECT c, sum(d) OVER win2 FROM t1
+      WINDOW win1 AS (RANGE UNBOUNDED PRECEDING),
+             win2 AS (win1)
+  } {cannot override frame specification of window: win1}
+
+  6 {
+    SELECT c, sum(d) OVER (win1) FROM t1
+      WINDOW win1 AS (
+        RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW EXCLUDE NO OTHERS
+      )
+  } {cannot override frame specification of window: win1}
+} {
+  do_catchsql_test 18.2b.$tn $sql [list 1 $error]
+}
+
+do_execsql_test 18.2b.7 {
+  SELECT a, sum(d) OVER win3 FROM t1
+    WINDOW win1 AS (PARTITION BY b),
+           win2 AS (win1 ORDER BY a),
+           win3 AS (win2 ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)
+    ORDER BY a
+} {1 1 2 2 3 4 4 6 5 8 6 10}
+
+# The same restrictions apply if the base window is declared after the
+# window that uses it. Report sqlite.org/bugs/forumpost/40f9324f54.
+#
+foreach {tn sql error} {
+  1 {
+    SELECT c, sum(d) OVER win2 FROM t1
+      WINDOW win2 AS (win1 PARTITION BY d),
+             win1 AS ()
+  } {cannot override PARTITION clause of window: win1}
+
+  2 {
+    SELECT c, sum(d) OVER win2 FROM t1
+      WINDOW win2 AS (win1 ORDER BY d),
+             win1 AS (ORDER BY b)
+  } {cannot override ORDER BY clause of window: win1}
+
+  3 {
+    SELECT c, sum(d) OVER win2 FROM t1
+      WINDOW win2 AS (win1 ORDER BY b),
+             win1 AS (ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING)
+  } {cannot override frame specification of window: win1}
+
+  4 {
+    SELECT c, sum(d) OVER win2 FROM t1
+      WINDOW win2 AS (win1 ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING),
+             win1 AS (ROWS BETWEEN 2 PRECEDING AND 2 FOLLOWING)
+  } {cannot override frame specification of window: win1}
+
+  5 {
+    SELECT c, sum(d) OVER (win2 PARTITION BY d) FROM t1
+      WINDOW win2 AS (win1),
+             win1 AS ()
+  } {cannot override PARTITION clause of window: win2}
+
+  6 {
+    SELECT c, sum(d) OVER (win2 ORDER BY d) FROM t1
+      WINDOW win2 AS (win1),
+             win1 AS (ORDER BY b)
+  } {cannot override ORDER BY clause of window: win2}
+
+  7 {
+    SELECT c, sum(d) OVER (win2) FROM t1
+      WINDOW win2 AS (win1 ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING),
+             win1 AS (ORDER BY b)
+  } {cannot override frame specification of window: win2}
+} {
+  do_catchsql_test 18.2c.$tn $sql [list 1 $error]
+}
+
+do_execsql_test 18.2c.8 {
+  SELECT a, sum(d) OVER win3 FROM t1
+    WINDOW win3 AS (win2 ROWS BETWEEN 1 PRECEDING AND CURRENT ROW),
+           win2 AS (win1 ORDER BY a),
+           win1 AS (PARTITION BY b)
+    ORDER BY a
+} {1 1 2 2 3 4 4 6 5 8 6 10}
+
 do_execsql_test 18.3.1 {
   SELECT string_agg(c, '.') OVER (PARTITION BY b ORDER BY c)
   FROM t1
@@ -2471,6 +2583,168 @@ do_execsql_test 81.1 {
   OVER ( ORDER BY d RANGE BETWEEN CURRENT ROW AND CURRENT ROW ) AS d 
   FROM t1 NATURAL FULL JOIN t1 a;
 } {"{}"}
+
+#-------------------------------------------------------------------------
+# Bug sqlite.org/bugs/forumpost/0fc476ef81: a named window that inherits
+# from an undefined base window must raise "no such window", whether it
+# is the first or a later definition in the WINDOW clause.
+#
+reset_db
+do_execsql_test 82.0 {
+  CREATE TABLE t1(a, b);
+  INSERT INTO t1 VALUES(1, 'x'), (2, 'y');
+}
+
+do_catchsql_test 82.1 {
+  SELECT a, count(*) OVER w FROM t1 WINDOW w AS (w9);
+} {1 {no such window: w9}}
+
+do_catchsql_test 82.2 {
+  SELECT a, count(*) OVER w FROM t1 WINDOW w AS (w9 ORDER BY a);
+} {1 {no such window: w9}}
+
+do_catchsql_test 82.3 {
+  SELECT a, count(*) OVER w2 FROM t1
+    WINDOW w1 AS (ORDER BY a), w2 AS (w9);
+} {1 {no such window: w9}}
+
+do_catchsql_test 82.4 {
+  SELECT a, count(*) OVER w1 FROM t1
+    WINDOW w1 AS (ORDER BY a), w2 AS (w9);
+} {0 {1 1 2 2}}
+
+do_catchsql_test 82.5 {
+  SELECT a, count(*) OVER w3 FROM t1
+    WINDOW w1 AS (ORDER BY a), w2 AS (w1), w3 AS (w9 PARTITION BY b);
+} {1 {no such window: w9}}
+
+do_catchsql_test 82.6 {
+  SELECT a, count(*) OVER w1 FROM t1
+    WINDOW w1 AS (ORDER BY a), w2 AS (w3), w3 AS (w1);
+} {0 {1 1 2 2}}
+
+do_execsql_test 82.7 {
+  SELECT a, count(*) OVER w2 FROM t1
+    WINDOW w1 AS (ORDER BY a), w2 AS (w1);
+} {1 1 2 2}
+
+#-------------------------------------------------------------------------
+# Bug sqlite.org/bugs/forumpost/afc4ab67b1: when a query uses window
+# functions, aggregate (and other) results are buffered through a
+# sub-select and an ephemeral table, which do not preserve subtypes.
+# A JSON value passed to a JSON function such as json_object() must
+# still be treated as JSON, not as a string.
+#
+reset_db
+do_execsql_test 83.0 {
+  CREATE TABLE t1(a, b);
+  INSERT INTO t1 VALUES(1, 'x'), (1, 'y'), (2, 'z');
+}
+
+# The case from the bug report.
+do_execsql_test 83.1 {
+  SELECT json_object('k', json_group_array(1)), count(*) OVER ();
+} {{{"k":[1]}} 1}
+
+# GROUP BY queries with various window definitions.
+do_execsql_test 83.2 {
+  SELECT a, json_object('k', json_group_array(b)), count(*) OVER ()
+  FROM t1 GROUP BY a ORDER BY a;
+} {1 {{"k":["x","y"]}} 2 2 {{"k":["z"]}} 2}
+
+do_execsql_test 83.3 {
+  SELECT a, json_array(json_group_array(b), sum(a)),
+         row_number() OVER (ORDER BY a DESC)
+  FROM t1 GROUP BY a ORDER BY a;
+} {1 {[["x","y"],2]} 2 2 {[["z"],2]} 1}
+
+do_execsql_test 83.4 {
+  SELECT a, json_object('k', json_group_object(b, a)),
+         rank() OVER (PARTITION BY a % 2 ORDER BY a)
+  FROM t1 GROUP BY a ORDER BY a;
+} {1 {{"k":{"x":1,"y":1}}} 1 2 {{"k":{"z":2}}} 1}
+
+# A JSON window function belonging to a different window, and to the
+# same window. These worked before the fix.
+do_execsql_test 83.5 {
+  SELECT json_object('k', json_group_array(b) OVER (ORDER BY b)),
+         count(*) OVER ()
+  FROM t1;
+} {
+  {{"k":["x"]}} 3 {{"k":["x","y"]}} 3 {{"k":["x","y","z"]}} 3
+}
+do_execsql_test 83.6 {
+  SELECT json_object('k', json_group_array(b) OVER ()),
+         count(*) OVER (ORDER BY b)
+  FROM t1;
+} {
+  {{"k":["x","y","z"]}} 1 {{"k":["x","y","z"]}} 2 {{"k":["x","y","z"]}} 3
+}
+
+# The aggregate is an operand of a CASE expression.
+do_execsql_test 83.7 {
+  SELECT json_object('k', CASE WHEN count(*)>0 THEN json_group_array(b) END),
+         count(*) OVER ()
+  FROM t1;
+} {{{"k":["x","y","z"]}} 1}
+
+# Some rows return a value with a subtype and some without.
+do_execsql_test 83.8 {
+  SELECT a,
+     json_object('k', CASE WHEN a=1 THEN json_group_array(b) ELSE '[9]' END),
+     count(*) OVER ()
+  FROM t1 GROUP BY a ORDER BY a;
+} {1 {{"k":["x","y"]}} 2 2 {{"k":"[9]"}} 2}
+
+# The same aggregate used both as an argument to a JSON function and
+# directly.
+do_execsql_test 83.9 {
+  SELECT json_object('k', json_group_array(b)), json_group_array(b),
+         count(*) OVER ()
+  FROM t1;
+} {{{"k":["x","y","z"]}} {["x","y","z"]} 1}
+
+# The aggregate in the ORDER BY clause.
+do_execsql_test 83.10 {
+  SELECT json_object('k', json_group_array(b)), count(*) OVER ()
+  FROM t1 GROUP BY a ORDER BY json_object('k', json_group_array(b)) DESC;
+} {{{"k":["z"]}} 2 {{"k":["x","y"]}} 2}
+
+# The aggregate in the HAVING clause.
+do_execsql_test 83.11 {
+  SELECT json_object('k', json_group_array(b)), sum(count(*)) OVER ()
+  FROM t1 GROUP BY a
+  HAVING json_object('k', json_group_array(b)) LIKE '%x%';
+} {{{"k":["x","y"]}} 2}
+
+# An aggregate of the outer query within a scalar sub-query.
+do_execsql_test 83.12 {
+  SELECT (SELECT json_object('k', json_group_array(t1.b))), count(*) OVER ()
+  FROM t1;
+} {{{"k":["x","y","z"]}} 1}
+
+# An aggregate that returns no rows' worth of values.
+do_execsql_test 83.13 {
+  SELECT json_object('k', json_group_array(b) FILTER (WHERE a>5)),
+         count(*) OVER ()
+  FROM t1;
+} {{{"k":[]}} 1}
+
+# Values without a subtype must not acquire one. And JSON functions
+# evaluated by the outer query on buffered values work as before.
+do_execsql_test 83.14 {
+  SELECT json_object('k', max('[1]')), count(*) OVER () FROM t1;
+} {{{"k":"[1]"}} 1}
+do_execsql_test 83.15 {
+  SELECT json_object('k', json_extract('[' || a || ']', '$')),
+         count(*) OVER ()
+  FROM t1;
+} {{{"k":[1]}} 3 {{"k":[1]}} 3 {{"k":[2]}} 3}
+do_execsql_test 83.16 {
+  SELECT json_object('k', json('[' || group_concat(a) || ']')),
+         count(*) OVER ()
+  FROM t1;
+} {{{"k":[1,1,2]}} 1}
 
 
 finish_test

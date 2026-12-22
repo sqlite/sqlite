@@ -432,7 +432,7 @@ static int autoIncBegin(
      || NEVER(IsVirtual(pSeqTab))
      || pSeqTab->nCol!=2
     ){
-      pParse->nErr++;
+      sqlite3ParseErrorIncr(pParse);
       pParse->rc = SQLITE_CORRUPT_SEQUENCE;
       return 0;
     }
@@ -3033,6 +3033,9 @@ static int xferCompatibleIndex(Index *pDest, Index *pSrc){
   if( pDest->onError!=pSrc->onError ){
     return 0;   /* Different conflict resolution strategies */
   }
+  if( IsPrimaryKeyIndex(pDest)!=IsPrimaryKeyIndex(pSrc) ){
+    return 0;
+  }
   for(i=0; i<pSrc->nColumn; i++){
     if( pSrc->aiColumn[i]!=pDest->aiColumn[i] ){
       return 0;   /* Different columns indexed */
@@ -3356,7 +3359,11 @@ static int xferOptimization(
     return 0;  /* xfer opt does not play well with PRAGMA count_changes */
   }
 #ifndef SQLITE_OMIT_AUTHORIZATION
-  if( db->xAuth ){
+  /* Verify that the source table may be read.  Skip this for VACUUM,
+  ** which copies the content of every table unchanged, and which would
+  ** otherwise fall back to a copy that sets IGNOREd columns to NULL.
+  */
+  if( db->xAuth && (db->mDbFlags & DBFLAG_Vacuum)==0 ){
     int iDb = sqlite3SchemaToIndex(db, pSrc->pSchema);
     if( sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0) ) return 0;
     for(i=0; i<pSrc->nCol; i++){

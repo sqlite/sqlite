@@ -351,6 +351,8 @@ void sqlite3Update(
   int bFinishSeek = 1;   /* The OP_FinishSeek opcode is needed */
   int nChangeFrom = 0;   /* If there is a FROM, pChanges->nExpr, else 0 */
 
+  LogEst savedNQueryLoop = pParse->nQueryLoop; /* Restored before return */
+
   /* Register Allocations */
   int regRowCount = 0;   /* A count of rows changed */
   int regOldRowid = 0;   /* The old rowid */
@@ -817,7 +819,14 @@ void sqlite3Update(
 
   if( pUpsert==0 ){
     if( nChangeFrom==0 && eOnePass!=ONEPASS_MULTI ){
+      /* In ONEPASS_OFF mode, the code below runs once for each row
+      ** found by the loop ended here by sqlite3WhereEnd(). So preserve
+      ** the value of Parse.nQueryLoop so that any sub-queries coded below
+      ** may be planned accordingly. The original value is restored at the
+      ** end of this function.  */
+      LogEst nLoop = pParse->nQueryLoop;
       sqlite3WhereEnd(pWInfo);
+      pParse->nQueryLoop = nLoop;
     }
 
     if( !isView ){
@@ -1181,6 +1190,7 @@ void sqlite3Update(
   }
 
 update_cleanup:
+  pParse->nQueryLoop = savedNQueryLoop;
   sqlite3AuthContextPop(&sContext);
   sqlite3DbFree(db, aXRef); /* Also frees aRegIdx[] and aToOpen[] */
   sqlite3SrcListDelete(db, pTabList);

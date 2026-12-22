@@ -1463,7 +1463,8 @@ do_catchsql_test 10.1 {
 # fts5IndexExtractColset() reads the column number from past the end of
 # the poslist and then copies bytes past the end of the input into the
 # (unpadded) output buffer.  (Assert fails in debug builds, ASAN
-# heap-buffer-overflow otherwise.)
+# heap-buffer-overflow otherwise.)  The column number running past the
+# end of the poslist is now reported as corruption.
 #
 reset_db
 do_execsql_test 11.0 {
@@ -1478,7 +1479,7 @@ sqlite3 db test.db
 do_catchsql_test 11.1 {
   SELECT highlight(ft, 0, '[', ']') IS NULL 
   FROM ft WHERE ft MATCH '{c0 c1}: ^a';
-} {0 0}
+} {1 {fts5: corruption in table "ft"}}
 
 # Forum post fde4dc22e6, issue 3.  A column-filtered query on a poslist
 # that spans many leaf pages.  Each overflow page ends with varint
@@ -1579,6 +1580,31 @@ sqlite3 db test.db
 do_catchsql_test 15.1 {
   SELECT rowid FROM t WHERE t MATCH 'c0 : a';
 } {1 {fts5: corruption in table "t"}}
+
+# Terms that are out of order within a segment. Segment 1 contains the single
+# term "0"+64*"q". Segment 2 is modified to contain "0z" (with no position
+# list, so that it is omitted by the merge) followed by "0"+63*"q". The second
+# of these is a prefix of the last term written to the output segment, so
+# fts5WriteAppendTerm() used a separator key one byte larger than the term
+# itself, reading 1 byte past the end of the buffer (ASAN heap-buffer-overflow
+# READ of size 65 in memcpy) and writing that byte to the %_idx table.
+#
+reset_db
+do_execsql_test 16.0 {
+  CREATE VIRTUAL TABLE ft USING fts5(a);
+  INSERT INTO ft(ft, rank) VALUES('pgsz', 32);
+  INSERT INTO ft(rowid, a) VALUES(1, printf('%.*c', 64, 'q'));
+  INSERT INTO ft(rowid, a) VALUES(2, 'z');
+  UPDATE ft_data SET block = CAST(
+    x'0007004D02307A0100013F' || printf('%.*c', 63, 'q') || x'0102020405'
+  AS BLOB) WHERE id=274877906945;
+}
+# It does not matter whether or not this reports corruption. But no separator
+# key may be larger than the 64 byte term it is derived from.
+do_test 16.1 {
+  catchsql { INSERT INTO ft(ft) VALUES('optimize') }
+  execsql { SELECT count(*) FROM ft_idx WHERE length(term)>64 }
+} {0}
 
 sqlite3_fts5_may_be_corrupt 0
 finish_test

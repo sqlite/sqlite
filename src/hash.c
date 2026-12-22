@@ -258,6 +258,13 @@ void *sqlite3HashInsert(Hash *pH, const char *pKey, void *data){
     return old_data;
   }
   if( data==0 ) return 0;
+
+  /* Overflowing a symbol hash table is unreachable in practice, as the
+  ** mxHash value defaults to 0xffffffff.  We only check the boundary to
+  ** help out static analyzers.  Lower the boundary to make it reachable
+  ** using SQLITE_TESTCTRL_MXHASH. */
+  if( pH->count>=sqlite3Config.mxHash ) return data;
+
   new_elem = (HashElem*)sqlite3Malloc( sizeof(HashElem) );
   if( new_elem==0 ) return data;
   new_elem->pKey = pKey;

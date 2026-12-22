@@ -208,9 +208,12 @@ static unsigned int deltaGetInt(const char **pz, int *pLen){
 ** Return the number digits in the base-64 representation of a positive integer
 */
 static int digit_count(int v){
-  unsigned int i, x;
-  for(i=1, x=64; v>=x; i++, x <<= 6){}
-  return i;
+  unsigned int i = 1;
+  unsigned int u;
+  if( v<=0 ) return 1;
+  u = (unsigned int)v;
+  while( (u >>= 6)!=0 ){ i++; }
+  return (int)i;
 }
 
 #ifdef __GNUC__
@@ -588,7 +591,7 @@ static int delta_apply(
       case '@': {
         zDelta++; lenDelta--;
         ofst = deltaGetInt(&zDelta, &lenDelta);
-        if( lenDelta>0 && zDelta[0]!=',' ){
+        if( lenDelta<=0 || zDelta[0]!=',' ){
           /* ERROR: copy command not terminated by ',' */
           return -1;
         }

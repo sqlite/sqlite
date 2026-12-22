@@ -748,7 +748,7 @@ proc do_test {name cmd expected} {
             set ok [string match $re $result]
           } else {
             set re [string map {# {[-0-9.]+}} $re]
-            set ok [regexp $re $result]
+            set ok [regexp -- $re $result]
           }
           set ok [expr {!$ok}]
         } elseif {[string index $expected 0]=="#"} {
@@ -773,7 +773,7 @@ proc do_test {name cmd expected} {
             set ok [string match $re $result]
           } else {
             set re [string map {# {[-0-9.]+}} $re]
-            set ok [regexp $re $result]
+            set ok [regexp -- $re $result]
           }
         }
       } elseif {[regexp {^~?\*.*\*$} $expected]} {

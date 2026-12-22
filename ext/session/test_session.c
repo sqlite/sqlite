@@ -6,13 +6,7 @@
 #include <assert.h>
 #include <string.h>
 #include "tclsqlite.h"
-
 #include <stdlib.h>
-
-#ifndef SQLITE_AMALGAMATION
-  typedef unsigned char u8;
-#endif
-
 #include "sqliteInt.h"
 
 extern const char *sqlite3ErrName(int);

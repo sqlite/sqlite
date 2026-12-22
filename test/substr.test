@@ -182,4 +182,29 @@ do_execsql_test substr-7.4 {
   SELECT quote(substr(x'00',2)), typeof(substr(x'00',2));
 } {X'' blob}
 
+# The length argument of substr() is processed eight bytes at a time
+# when the text is ASCII.  Check the edge cases.
+#
+do_execsql_test substr-8.1 {
+  SELECT substr('abcdefghijklmnopqrstuvwxyz',3,8);
+} {cdefghij}
+do_execsql_test substr-8.2 {
+  SELECT substr('abcdefghijklmnopqrstuvwxyz',2,13);
+} {bcdefghijklmn}
+do_execsql_test substr-8.3 {
+  SELECT substr('abcdefghijklmnopqrstuvwxyz',20);
+} {tuvwxyz}
+do_execsql_test substr-8.4 {
+  SELECT substr('abcdefghijé€klmnopqrstuvwxyz',2,14);
+} {bcdefghijé€klm}
+do_execsql_test substr-8.5 {
+  SELECT length(substr('abcdefghij'||char(0)||'klmnopqrstuvwxyz',2,20));
+} {9}
+do_execsql_test substr-8.6 {
+  SELECT substr('abcdefghijklmnop',9,8), substr('abcdefghijklmnop',9,9);
+} {ijklmnop ijklmnop}
+do_execsql_test substr-8.7 {
+  SELECT substr('abcdefg',2,5);
+} {bcdef}
+
 finish_test

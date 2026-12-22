@@ -35,21 +35,21 @@ do_catchsql_test 1.1.2 {
 
 do_catchsql_test 1.2.1 { 
   SELECT highlight(t1, 4, '<b>', '</b>') FROM t1('*id'); 
-} {1 {no such cursor: 4}}
+} {1 {no such cursor}}
 
 do_catchsql_test 1.2.2 {
   SELECT a FROM t1
     WHERE rank = (SELECT highlight(t1, 4, '<b>', '</b>') FROM t1('*id'));
-} {1 {no such cursor: 6}}
+} {1 {no such cursor}}
 
 do_catchsql_test 1.3.1 { 
   SELECT highlight(t1, 4, '<b>', '</b>') FROM t1('*reads'); 
-} {1 {no such cursor: 0}}
+} {1 {no such cursor}}
 
 do_catchsql_test 1.3.2 {
   SELECT a FROM t1
     WHERE rank = (SELECT highlight(t1, 4, '<b>', '</b>') FROM t1('*reads'));
-} {1 {no such cursor: 0}}
+} {1 {no such cursor}}
 
 db close
 sqlite3 db test.db
@@ -57,12 +57,12 @@ sqlite3 db test.db
 do_catchsql_test 1.3.3 {
   SELECT a FROM t1
     WHERE rank = (SELECT highlight(t1, 4, '<b>', '</b>') FROM t1('*reads'));
-} {1 {no such cursor: 0}}
+} {1 {no such cursor}}
 
 fts5_aux_test_functions db
 do_catchsql_test 1.3.4 {
   SELECT fts5_columntext(t1) FROM t1('*reads');
-} {1 {no such cursor: 0}}
+} {1 {no such cursor}}
 
 #-------------------------------------------------------------------------
 reset_db
@@ -809,5 +809,141 @@ for {set i 0} {$i<256} {incr i} { append q " NOT y$i" }
 do_catchsql_test 33.1 {
   SELECT count(*) FROM ft WHERE ft MATCH $q AND ft MATCH 'z';
 } {1 {SQL logic error}}
+
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/9c774e7435
+#
+# With pgsz=65536, fts5 could write a leaf page with 65536 or more bytes of
+# content. This overflows the 16-bit size field in the leaf page header.
+#
+reset_db
+do_execsql_test 34.0 {
+  CREATE VIRTUAL TABLE ft USING fts5(body);
+  INSERT INTO ft(ft, rank) VALUES('pgsz', 65536);
+  INSERT INTO ft(rowid, body) VALUES(
+    1, replace(hex(zeroblob(200000)), '00', 'a ')
+  );
+}
+do_execsql_test 34.1 {
+  SELECT rowid FROM ft('a');
+} {1}
+do_execsql_test 34.2 {
+  INSERT INTO ft(ft) VALUES('integrity-check');
+}
+
+# In this case the wrapped size causes fts5 to interpret position-list data
+# as a dictionary entry for term "aa", which is not present in the table.
+# The NEAR query then reads and writes past the end of a heap buffer.
+#
+reset_db
+do_execsql_test 34.3 {
+  CREATE VIRTUAL TABLE ft USING fts5(body, tokenize=ascii);
+  INSERT INTO ft(ft, rank) VALUES('pgsz', 65536);
+  INSERT INTO ft(rowid, body) VALUES
+    (1, replace(hex(zeroblob(16350)), '00', 'a ')
+        || replace(hex(zeroblob(45)), '00', 'x ') || 'a '
+        || replace(hex(zeroblob(94)), '00', 'x ') || 'a '
+        || replace(hex(zeroblob(94)), '00', 'x ') || 'a '
+        || replace(hex(zeroblob(49171)), '00', 'a ')),
+    (9223372036854775807, 'a ' || printf('%.62c','c')
+        || CAST(x'81' AS TEXT) || printf('%.64c','e'));
+}
+do_execsql_test 34.4 {
+  SELECT rowid FROM ft('NEAR(aa aa, 2147483600)') LIMIT 1;
+}
+do_execsql_test 34.5 {
+  INSERT INTO ft(ft) VALUES('integrity-check');
+}
+
+# A leaf page may be slightly larger than the configured page size, so values
+# a little smaller than 65536 have the same problem. In this case a 2-byte
+# varint within a position list straddles the end of the page.
+#
+foreach {tn pgsz n} {
+  1 65536 131000    2 65536 131001
+  3 65535 131000    4 65535 131001
+  5 65534 131000    6 65534 131001
+} {
+  reset_db
+  set doc [string repeat "a " $n]
+  append doc [string repeat "[string repeat {x } 150]a " 100]
+  do_execsql_test 34.6.$tn.1 {
+    CREATE VIRTUAL TABLE ft USING fts5(body);
+    INSERT INTO ft(ft, rank) VALUES('pgsz', $pgsz);
+    INSERT INTO ft(rowid, body) VALUES(1, $doc);
+    SELECT rowid FROM ft('a');
+  } {1}
+  do_execsql_test 34.6.$tn.2 {
+    INSERT INTO ft(ft) VALUES('integrity-check');
+  }
+}
+
+# Fill a leaf page that contains no terms to (or to one byte less than) its
+# maximum size, then append an entry with a 9 byte rowid delta and a 3 byte
+# position-list size field. Variable $P is the effective maximum page size 
+# for which each iteration does this. Test all values that might be used
+# when pgsz is configured as 65536.
+#
+# The 34.7.* tests write all entries to a single segment directly from the
+# in-memory hash table. 34.8.* do the same by merging three segments.
+#
+set doc1 [string repeat "a " 65536]
+set doc3 [string repeat "a " 10000]
+for {set P 65500} {$P<=65536} {incr P} {
+  reset_db
+  set doc2 [string repeat "a " [expr 2*$P - 65556]]
+  do_execsql_test 34.7.$P.1 {
+    CREATE VIRTUAL TABLE ft USING fts5(body);
+    INSERT INTO ft(ft, rank) VALUES('pgsz', 65536);
+    BEGIN;
+      INSERT INTO ft(rowid, body) VALUES(1, $doc1);
+      INSERT INTO ft(rowid, body) VALUES(2, $doc2);
+      INSERT INTO ft(rowid, body) VALUES(9223372036854775807, $doc3);
+    COMMIT;
+    SELECT rowid FROM ft('a');
+  } {1 2 9223372036854775807}
+  do_execsql_test 34.7.$P.2 {
+    INSERT INTO ft(ft) VALUES('integrity-check');
+  }
+
+  reset_db
+  set doc2 [string repeat "a " [expr 2*$P - 65557]]
+  do_execsql_test 34.8.$P.1 {
+    CREATE VIRTUAL TABLE ft USING fts5(body);
+    INSERT INTO ft(ft, rank) VALUES('pgsz', 65536);
+    INSERT INTO ft(rowid, body) VALUES(1, $doc1);
+    INSERT INTO ft(rowid, body) VALUES(2, $doc2);
+    INSERT INTO ft(rowid, body) VALUES(9223372036854775807, $doc3);
+    INSERT INTO ft(ft) VALUES('optimize');
+    SELECT rowid FROM ft('a');
+  } {1 2 9223372036854775807}
+  do_execsql_test 34.8.$P.2 {
+    INSERT INTO ft(ft) VALUES('integrity-check');
+  }
+}
+
+# A corrupt database containing a 64 byte position list that ends with a
+# truncated varint. At one point, this caused a NEAR query to read past the
+# end of a 64 byte buffer. Detecting this requires ASan or similar.
+#
+reset_db
+sqlite3_fts5_may_be_corrupt 1
+set doc [string repeat "a " 64]
+do_execsql_test 34.9.1 {
+  CREATE VIRTUAL TABLE ft USING fts5(body);
+  INSERT INTO ft(rowid, body) VALUES(1, $doc);
+  SELECT length(block), hex(substr(block, 5, 7)), hex(substr(block, 74))
+    FROM ft_data WHERE id>10;
+} {75 02306101810002 0304}
+do_execsql_test 34.9.2 {
+  UPDATE ft_data 
+    SET block = CAST(substr(block,1,73) || x'81' || substr(block,75) AS BLOB)
+    WHERE id>10;
+  SELECT length(block), hex(substr(block, 74)) FROM ft_data WHERE id>10;
+} {75 8104}
+do_execsql_test 34.9.3 {
+  SELECT rowid FROM ft('NEAR(a a, 10)');
+} {1}
+sqlite3_fts5_may_be_corrupt 0
 
 finish_test

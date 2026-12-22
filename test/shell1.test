@@ -662,6 +662,24 @@ CREATE VIEW v7("a*/;SELECT 12345;/*") AS SELECT 234;
 /* v7("a**;SELECT 12345;/*") */}}
 forcedelete test7.db
 
+# Ticket 1a15ea1851: A .schema pattern that includes a schema name
+# must match objects in that schema.
+forcedelete test8.db test8b.db
+do_test shell1-3.21.8 {
+  catchcmd "test8.db" {
+CREATE TABLE t8(x);
+ATTACH 'test8b.db' AS aux;
+CREATE TABLE aux.t9(y);
+.schema main.t8
+.schema MAIN.T8
+.schema aux.*
+.schema aux.t8
+  }
+} {0 {CREATE TABLE t8(x);
+CREATE TABLE t8(x);
+CREATE TABLE aux.t9(y);}}
+forcedelete test8.db test8b.db
+
 # .separator STRING  Change column separator used by output and .import
 do_test shell1-3.22.1 {
   catchcmd "test.db" ".separator"
@@ -1467,5 +1485,86 @@ do_test shell1-13.1 {
   catchcmd {-deserialize empty.db} {SELECT 'ok';}
 } {0 ok}
 forcedelete empty.db
+
+#----------------------------------------------------------------------------
+# https://sqlite.org/bugs/info/e7981a8497c2b336
+# A successful .parameter command must not report an error.  With -bail,
+# an error would stop the script before the final SELECT.
+#
+do_test shell1-14.1 {
+  catchcmd {-bail :memory:} {.parameter init
+.parameter set :x 5
+SELECT :x;
+.parameter list
+.parameter unset :x
+.parameter clear
+SELECT 'ok';}
+} {0 {5
+:x 5
+ok}}
+do_test shell1-14.2 {
+  lindex [catchcmd {-bail :memory:} {.parameter bogus
+SELECT 'ok';}] 0
+} {1}
+
+#----------------------------------------------------------------------------
+# Forum post a1eae92b0d, 2026-12-18.
+# A database filename that begins with "." is not a dot-command unless
+# its first word looks like a dot-command name.
+#
+forcedelete .shell1dir .x.db
+file mkdir .shell1dir
+do_test shell1-15.1 {
+  catchcmd .shell1dir/db {CREATE TABLE t1(x); SELECT 'ok';}
+} {0 ok}
+do_test shell1-15.2 {
+  file exists .shell1dir/db
+} {1}
+do_test shell1-15.3 {
+  catchcmd .x.db {CREATE TABLE t1(x); SELECT 'ok';}
+} {0 ok}
+do_test shell1-15.4 {
+  file exists .x.db
+} {1}
+do_test shell1-15.5 {
+  forcedelete {.print ok}
+  list [catchcmd {{.print ok}} {}] [file exists {.print ok}]
+} {{0 ok} 0}
+do_test shell1-15.6 {
+  list [catchcmd {{.tables;}} {}] [file exists {.tables;}]
+} {{0 {}} 0}
+
+# A name that looks like a dot-command but is not the name of a
+# command is a filename.
+#
+forcedelete .tup {.tup;} .tab
+do_test shell1-15.7 {
+  list [catchcmd .tup {CREATE TABLE t1(x); SELECT 'ok';}] [file exists .tup]
+} {{0 ok} 1}
+do_test shell1-15.8 {
+  set res [catchcmd {{.tup;}} {CREATE TABLE t1(x); SELECT 'ok';}]
+  list $res [file exists {.tup;}]
+} {{0 ok} 1}
+do_test shell1-15.9 {
+  list [catchcmd .tables {}] [file exists .tables]
+} {{0 {}} 0}
+
+# Undocumented commands, which begin with "," in azHelp[], are
+# still dot-commands.
+#
+do_test shell1-15.10 {
+  forcedelete .show
+  set res [catchcmd .show {}]
+  list [lindex $res 0] [regexp {echo: off} [lindex $res 1]] [file exists .show]
+} {0 1 0}
+
+# Abbreviations of command names are dot-commands.  The testrunner.tcl
+# script depends on this when it runs "sqlite3 X.sql .q".
+#
+do_test shell1-15.11 {
+  forcedelete .tab .q
+  list [catchcmd .tab {}] [file exists .tab] [catchcmd .q {}] [file exists .q]
+} {{0 {}} 0 {0 {}} 0}
+forcedelete .shell1dir .x.db .tup {.tup;} .tab .q
 
 finish_test

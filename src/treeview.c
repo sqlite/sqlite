@@ -859,6 +859,17 @@ void sqlite3TreeViewExpr(TreeView *pView, const Expr *pExpr, u8 moreToFollow){
       sqlite3TreeViewSelect(pView, pExpr->pLeft->x.pSelect, 0);
       break;
     }
+    case TK_SUBTYPE: {
+      if( pExpr->pRight ){
+        sqlite3TreeViewLine(pView, "SET-SUBTYPE");
+        sqlite3TreeViewExpr(pView, pExpr->pLeft, 1);
+        sqlite3TreeViewExpr(pView, pExpr->pRight, 0);
+      }else{
+        sqlite3TreeViewLine(pView, "GET-SUBTYPE");
+        sqlite3TreeViewExpr(pView, pExpr->pLeft, 0);
+      }
+      break;
+    }
     case TK_IF_NULL_ROW: {
       sqlite3TreeViewLine(pView, "IF-NULL-ROW %d", pExpr->iTable);
       sqlite3TreeViewExpr(pView, pExpr->pLeft, 0);

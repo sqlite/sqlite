@@ -61,4 +61,24 @@ do_catchsql_test jsonb01-3.1 {
   SELECT json(strdup(x'6B37616263162d'));
 } {1 {malformed JSON}}
 
+# Bug 2026-12-15T13:39:54Z
+# A \x escape in a TEXT5 string must be followed by two hex digits.
+#
+do_execsql_test jsonb01-4.0 {
+  SELECT json_valid(x'495c785a5a',8), json_valid(x'495c78415a',8),
+         json_valid(x'495c785a41',8), json_error_position(x'495c785a5a');
+} {0 0 0 2}
+do_execsql_test jsonb01-4.1 {
+  SELECT json_valid(x'8c495c785a5a233432',8);
+} {0}
+do_catchsql_test jsonb01-4.2 {
+  SELECT json(x'495c785a5a');
+} {1 {malformed JSON}}
+do_catchsql_test jsonb01-4.3 {
+  SELECT json(x'8c495c785a5a233432');
+} {1 {malformed JSON}}
+do_execsql_test jsonb01-4.4 {
+  SELECT json_valid(x'595c78346141',8), json_extract(x'595c78346141','$');
+} {1 JA}
+
 finish_test

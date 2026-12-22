@@ -256,6 +256,27 @@ static const char jsonIsOk[256] = {
 #endif
 };
 
+#ifdef SQLITE_ASCII
+/*
+** Return true if all eight bytes of w are characters for which jsonIsOk[]
+** is true.  In other words, return false if any byte is a control
+** character (less than 0x20) or one of '"', '\'', or '\\'.
+*/
+static SQLITE_INLINE int jsonWordIsOk(u64 w){
+  const u64 ones = UINT64_C(0x0101010101010101);
+  const u64 hi = UINT64_C(0x8080808080808080);
+  u64 x;
+  /* A byte that is zero after the subtraction or XOR borrows into its
+  ** high bit.  Bytes of 0x80 or more are never special, so mask them out
+  ** using the high bits of w itself. */
+  x = (w - 0x20*ones)
+    | ((w ^ ('"'*ones)) - ones)
+    | ((w ^ ('\''*ones)) - ones)
+    | ((w ^ ('\\'*ones)) - ones);
+  return (x & ~w & hi)==0;
+}
+#endif
+
 /* Objects */
 typedef struct JsonCache JsonCache;
 typedef struct JsonString JsonString;
@@ -1210,7 +1231,7 @@ static int jsonBlobMakeEditable(JsonParse *pParse, u32 nExtra){
   if( pParse->oom ) return 0;
   if( pParse->nBlobAlloc>0 ) return 1;
   aOld = pParse->aBlob;
-  nSize = pParse->nBlob + nExtra;
+  nSize = (u64)pParse->nBlob + (u64)nExtra;
   pParse->aBlob = 0;
   if( jsonBlobExpand(pParse, nSize) ){
     return 0;
@@ -1527,7 +1548,7 @@ static u32 jsonbValidityCheck(
             if( x==JSONB_TEXTJ ) return j+1;
           }else if( NEVER(z[j]!='\\') || j+1>=k ){
             return j+1;
-          }else if( strchr("\"\\/bfnrt",z[j+1])!=0 ){
+          }else if( z[j+1]!=0 && strchr("\"\\/bfnrt",z[j+1])!=0 ){
             j++;
           }else if( z[j+1]=='u' ){
             if( j+5>=k ) return j+1;
@@ -1801,6 +1822,16 @@ json_parse_restart:
           j += 2;
         }else{
           j += 3;
+#ifdef SQLITE_ASCII
+          /* The string is not short, so try to skip eight ordinary
+          ** characters at a time. */
+          while( j+8<=(u32)pParse->nJson ){
+            u64 w;
+            memcpy(&w, &z[j], 8);
+            if( !jsonWordIsOk(w) ) break;
+            j += 8;
+          }
+#endif
           continue;
         }
       }
@@ -2485,6 +2516,51 @@ static SQLITE_NOINLINE u32 jsonTranslateBlobInt5ToText(
   return i+n+sz;
 }
 
+/*
+** Render the JSONB element at pParse->aBlob[i] as text, followed by the
+** single character cSep, and return the index of the next element.
+** Small strings and numbers are rendered here directly, as they are the
+** most common elements.  Everything else goes to jsonTranslateBlobToText().
+*/
+static SQLITE_INLINE u32 jsonTranslateElementToText(
+  JsonParse *pParse,             /* the complete parse of the JSON */
+  u32 i,                         /* Start rendering at this index */
+  JsonString *pOut,              /* Write JSON here */
+  char cSep                      /* Append this character afterwards */
+){
+  u8 c;
+  u32 sz;
+  assert( pParse->delta==0 );
+  if( ALWAYS(i<pParse->nBlob)    /* Already checked by caller */
+   && (sz = (c = pParse->aBlob[i])>>4)<=11
+   && i+1+sz<=pParse->nBlob
+   && pOut->nUsed+sz+3<=pOut->nAlloc
+  ){
+    char *z = pOut->zBuf + pOut->nUsed;
+    switch( c & 0x0f ){
+      case JSONB_TEXT:
+      case JSONB_TEXTJ: {
+        z[0] = '"';
+        memcpy(z+1, &pParse->aBlob[i+1], sz);
+        z[sz+1] = '"';
+        z[sz+2] = cSep;
+        pOut->nUsed += sz+3;
+        return i+1+sz;
+      }
+      case JSONB_INT:
+      case JSONB_FLOAT: {
+        if( sz==0 ) break;
+        memcpy(z, &pParse->aBlob[i+1], sz);
+        z[sz] = cSep;
+        pOut->nUsed += sz+1;
+        return i+1+sz;
+      }
+    }
+  }
+  i = jsonTranslateBlobToText(pParse, i, pOut);
+  jsonAppendChar(pOut, cSep);
+  return i;
+}
 
 /*
 ** Translate the binary JSONB representation of JSON beginning at
@@ -2606,7 +2682,7 @@ static u32 jsonTranslateBlobToText(
             jsonAppendRawNZ(pOut, "\\u000b", 6);
             break;
           case 'x':
-            if( sz2<4 ){
+            if( sz2<4 || !jsonIs2Hex(&zIn[2]) ){
               pOut->eErr |= JSTRING_MALFORMED;
               sz2 = 2;
               break;
@@ -2665,8 +2741,7 @@ static u32 jsonTranslateBlobToText(
         jsonStringTooDeep(pOut);
       }
       while( j<iEnd && pOut->eErr==0 ){
-        j = jsonTranslateBlobToText(pParse, j, pOut);
-        jsonAppendChar(pOut, ',');
+        j = jsonTranslateElementToText(pParse, j, pOut, ',');
       }
       pParse->iDepth--;
       if( j>iEnd ) pOut->eErr |= JSTRING_MALFORMED;
@@ -2683,11 +2758,16 @@ static u32 jsonTranslateBlobToText(
         jsonStringTooDeep(pOut);
       }
       while( j<iEnd && pOut->eErr==0 ){
-        j = jsonTranslateBlobToText(pParse, j, pOut);
-        jsonAppendChar(pOut, (x++ & 1) ? ',' : ':');
+        /* Render one label and its value */
+        j = jsonTranslateElementToText(pParse, j, pOut, ':');
+        if( j>=iEnd || pOut->eErr ){
+          x = 1;  /* The label has no value */
+          break;
+        }
+        j = jsonTranslateElementToText(pParse, j, pOut, ',');
       }
       pParse->iDepth--;
-      if( (x & 1)!=0 || j>iEnd ) pOut->eErr |= JSTRING_MALFORMED;
+      if( x || j>iEnd ) pOut->eErr |= JSTRING_MALFORMED;
       if( sz>0 ) jsonStringTrimOneChar(pOut);
       jsonAppendChar(pOut, '}');
       break;
@@ -3029,11 +3109,16 @@ static u32 jsonUnescapeOneChar(const char *z, u32 n, u32 *piOut){
         *piOut = JSON_INVALID_CHAR;
         return n;
       }
+      if( !jsonIs4Hex(&z[2]) ){
+        *piOut = JSON_INVALID_CHAR;
+        return 6;
+      }
       v = jsonHexToInt4(&z[2]);
       if( (v & 0xfc00)==0xd800
        && n>=12
        && z[6]=='\\'
        && z[7]=='u'
+       && jsonIs4Hex(&z[8])
        && ((vlo = jsonHexToInt4(&z[8]))&0xfc00)==0xdc00
       ){
         *piOut = ((v&0x3ff)<<10) + (vlo&0x3ff) + 0x10000;
@@ -3072,6 +3157,10 @@ static u32 jsonUnescapeOneChar(const char *z, u32 n, u32 *piOut){
       if( n<4 ){
         *piOut = JSON_INVALID_CHAR;
         return n;
+      }
+      if( !jsonIs2Hex(&z[2]) ){
+        *piOut = JSON_INVALID_CHAR;
+        return 4;
       }
       *piOut = (jsonHexToInt(z[2])<<4) | jsonHexToInt(z[3]);
       return 4;
@@ -3923,6 +4012,34 @@ static int jsonArgIsJsonb(sqlite3_value *pArg, JsonParse *p){
 }
 
 /*
+** When this function is called, JsonParse.zJson points to the results
+** of an sqlite3_value_text() call on parameter pArg. If pArg is itself
+** an RC string, then increment the refcount on JsonParse.zJson. Otherwise,
+** create a new RC string, populate it with a copy of JsonParse.zJson, then
+** set JsonParse.zJson to point to the new RC string.
+**
+** Return SQLITE_OK if successful, or SQLITE_NOMEM if an OOM error occurs.
+** In this case, also set the JsonParse.oom flag.
+*/
+static int jsonParseMakeRCString(JsonParse *pParse, sqlite3_value *pArg){
+  int isRCStr = sqlite3ValueIsOfClass(pArg, sqlite3RCStrUnref);
+  if( !isRCStr ){
+    char *zNew = sqlite3RCStrNew(pParse->nJson);
+    if( zNew==0 ){
+      pParse->oom = 1;
+      return SQLITE_NOMEM;
+    }
+    memcpy(zNew, pParse->zJson, pParse->nJson);
+    pParse->zJson = zNew;
+    pParse->zJson[pParse->nJson] = 0;
+  }else{
+    sqlite3RCStrRef(pParse->zJson);
+  }
+  pParse->bJsonIsRCStr = 1;
+  return SQLITE_OK;
+}
+
+/*
 ** Generate a JsonParse object, containing valid JSONB in aBlob and nBlob,
 ** from the SQL function argument pArg.  Return a pointer to the new
 ** JsonParse object.
@@ -4013,18 +4130,8 @@ rebuild_from_cache:
       return 0;
     }
   }else{
-    int isRCStr = sqlite3ValueIsOfClass(pArg, sqlite3RCStrUnref);
     int rc;
-    if( !isRCStr ){
-      char *zNew = sqlite3RCStrNew( p->nJson );
-      if( zNew==0 ) goto json_pfa_oom;
-      memcpy(zNew, p->zJson, p->nJson);
-      p->zJson = zNew;
-      p->zJson[p->nJson] = 0;
-    }else{
-      sqlite3RCStrRef(p->zJson);
-    }
-    p->bJsonIsRCStr = 1;
+    if( jsonParseMakeRCString(p, pArg) ) goto json_pfa_oom;
     rc = jsonCacheInsert(ctx, p);
     if( rc==SQLITE_NOMEM ) goto json_pfa_oom;
     if( flgs & JSON_EDITABLE ){
@@ -4561,9 +4668,11 @@ static int jsonMergePatch(
     u32 szPatch;        /* Total size of the patch, header+payload */
     u32 szTarget;       /* Total size of the target, header+payload */
     n = jsonbPayloadSize(pPatch, iPatch, &sz);
+    if( NEVER(n==0) ) return JSON_MERGE_BADPATCH;
     szPatch = n+sz;
     sz = 0;
     n = jsonbPayloadSize(pTarget, iTarget, &sz);
+    if( NEVER(n==0) ) return JSON_MERGE_BADTARGET;
     szTarget = n+sz;
     jsonBlobEdit(pTarget, iTarget, szTarget, pPatch->aBlob+iPatch, szPatch);
     return pTarget->oom ? JSON_MERGE_OOM : JSON_MERGE_OK;  /* Line 03 */
@@ -5851,6 +5960,9 @@ static int jsonEachFilter(
   p->sParse.db = p->db;
   if( jsonArgIsJsonb(argv[0], &p->sParse) ){
     /* We have JSONB */
+    if( jsonBlobMakeEditable(&p->sParse, 0)==0 ){
+      return SQLITE_NOMEM;
+    }
   }else{
     p->sParse.zJson = (char*)sqlite3_value_text(argv[0]);
     p->sParse.nJson = sqlite3_value_bytes(argv[0]);
@@ -5858,7 +5970,9 @@ static int jsonEachFilter(
       p->i = p->iEnd = 0;
       return SQLITE_OK;
     }      
-    if( jsonConvertTextToBlob(&p->sParse, 0) ){
+    if( jsonParseMakeRCString(&p->sParse, argv[0])
+     || jsonConvertTextToBlob(&p->sParse, 0) 
+    ){
       if( p->sParse.oom ){
         return SQLITE_NOMEM;
       }

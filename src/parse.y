@@ -1996,10 +1996,11 @@ wqlist(A) ::= wqlist(A) COMMA wqitem(X). {
 %ifndef SQLITE_OMIT_WINDOWFUNC
 %type windowdefn_list {Window*}
 %destructor windowdefn_list {sqlite3WindowListDelete(pParse->db, $$);}
-windowdefn_list(A) ::= windowdefn(A).
+windowdefn_list(A) ::= windowdefn(Z). {
+  A = Z;
+}
 windowdefn_list(A) ::= windowdefn_list(Y) COMMA windowdefn(Z). {
   assert( Z!=0 );
-  sqlite3WindowChain(pParse, Z, Y);
   Z->pNextWin = Y;
   A = Z;
 }
@@ -2149,6 +2150,7 @@ filter_clause(A) ::= FILTER LP WHERE expr(X) RP.  { A = X; }
   ASTERISK        /* The "*" in count(*) and similar */
   SPAN            /* The span operator */
   ERROR           /* An expression containing an error */
+  SUBTYPE         /* Get (pRight==0) or set (pRight!=0) a value subtype */
 .
 
 term(A) ::= QNUMBER(X). {

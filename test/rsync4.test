@@ -1,0 +1,393 @@
+# 2026 December 7
+#
+# The author disclaims copyright to this source code.  In place of
+# a legal notice, here is a blessing:
+#
+#    May you do good and not evil.
+#    May you find forgiveness for yourself and forgive others.
+#    May you share freely, never taking more than you give.
+#
+#***********************************************************************
+#
+# Tests for the --continuous option of sqlite3_rsync.  With it, the
+# origin side keeps running after the first sync and sends each new
+# commit to the replica as one transaction.
+#
+# The tests are in four files, rsync2.test, rsync4.test, rsync5.test
+# and rsync6.test, so that testrunner.tcl can run them at the same
+# time.  The section numbers carry on from one file to the next.  This
+# file has sections 6 to 13.
+#
+# TESTRUNNER: rsync slow
+#
+set testdir [file dirname $argv0]
+source $testdir/tester.tcl
+source $testdir/rsync_common.tcl
+set testprefix rsync4
+
+set RSYNC [test_find_rsync]
+rsync_continuous_init rsync4
+db close
+
+#-------------------------------------------------------------------------
+# Origins that --continuous cannot work with.
+#
+do_test 6.1 {
+  rsync_make_origin $ODB 100 400 0
+  rsync_delete $RDB
+  rsync_run $ODB $RDB -c
+} {1 {Origin database is not in WAL mode
+Databases were not synced due to errors}}
+
+# Protocol 2 does not support --continuous.
+do_test 6.2 {
+  rsync_delete $RDB
+  rsync_run $ODB $RDB -c --protocol 2
+} {1 {--continuous requires protocol 3 or later}}
+
+#-------------------------------------------------------------------------
+# Stopping --continuous.  At a terminal, Ctrl-C sends SIGINT to the
+# replica side too, which must stay alive until the origin side has
+# ended the conversation.
+#
+if {$UNIX} {
+  foreach {tn who} {1 origin 2 both} {
+    do_test 7.$tn.1 {
+      rsync_make_origin $ODB 100
+      rsync_delete $RDB
+      set chan [rsync_start $ODB $RDB -c]
+      rsync_wait_same $ODB $RDB
+    } {0}
+    do_test 7.$tn.2 {
+      add_row $ODB 5000
+      rsync_wait_same $ODB $RDB
+    } {0}
+    do_test 7.$tn.3 {
+      set pids [pid $chan]
+      if {$who=="both"} {
+        lappend pids {*}[exec pgrep -f "sqlite3_rsync --replica .*$RDB"]
+      }
+      foreach p $pids { rsync_signal $p INT }
+      list [rsync_finish $chan] $rsync_lastout
+    } {0 {}}
+    do_test 7.$tn.4 { check_replica $RDB } {ok}
+  }
+}
+
+#-------------------------------------------------------------------------
+# The WAL of the origin must not grow without bound while the writer
+# pauses now and then, even though --continuous always holds a read
+# transaction open.  The writer commits about 300 frames at a time and
+# pauses for 0.3 seconds after each commit.  Without --continuous's own
+# checkpoints the WAL would grow to over 6000 frames.
+#
+do_test 8.1 {
+  rsync_make_origin $ODB 2000 800
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_wait_same $ODB $RDB 30000
+} {0}
+do_test 8.2 {
+  set mx 0
+  sqlite3 dbo $ODB
+  for {set i 0} {$i<20} {incr i} {
+    set lo [expr {($i*300)%2000}]
+    dbo eval {
+      UPDATE t SET v=randomblob(800) WHERE id>$lo AND id<=$lo+300;
+      UPDATE meta SET ts=$i;
+    }
+    rsync_sleep 300
+    set sz [file size $ODB-wal]
+    if {$sz>$mx} { set mx $sz }
+  }
+  dbo close
+  set nFrame [expr {$mx/(1024+24)}]
+  expr {$nFrame<2500 ? "ok" : "WAL grew to $nFrame frames"}
+} {ok}
+do_test 8.3 { rsync_wait_same $ODB $RDB 60000 } {0}
+do_test 8.4 {
+  set rc [rsync_stop $chan]
+  expr {$UNIX ? $rc : 0}
+} {0}
+
+#-------------------------------------------------------------------------
+# The same over a connection to another machine, in both directions.  A
+# stand-in for ssh runs the remote command on this machine.  In 9.3 it
+# also adds "--protocol 2" to the remote replica's command line, so that
+# the replica behaves like one built before --continuous existed.  In 9.4
+# it turns a remote origin's --continuous into an option that does not
+# exist, as an origin built before --continuous would see it.  The
+# stand-in is a Tcl script, so this is not run on Windows.
+#
+if {$UNIX} {
+  set SSH [rsync_path $testprefix-ssh]
+  set OLDSSH [rsync_path $testprefix-oldssh]
+  set OLDOSSH [rsync_path $testprefix-oldossh]
+  make_ssh $SSH {}
+  make_ssh $OLDSSH {" --replica " " --replica --protocol 2 "}
+  make_ssh $OLDOSSH {" --continuous " " --no-such-option "}
+
+  foreach {tn src dst} [list 1 $ODB host:$RDB 2 host:$ODB $RDB] {
+    do_test 9.$tn.1 {
+      rsync_make_origin $ODB 300
+      rsync_delete $RDB
+      set chan [rsync_start $src $dst -c --ssh $SSH --exe $RSYNC]
+      rsync_wait_same $ODB $RDB
+    } {0}
+    do_test 9.$tn.2 {
+      add_row $ODB 3000
+      rsync_wait_same $ODB $RDB
+    } {0}
+    do_test 9.$tn.3 { rsync_running $chan } {1}
+
+    # With a remote origin, the local process is the replica side.  It
+    # has no signal handler, and is simply terminated.  That is safe,
+    # since the replica is only ever changed by whole transactions.
+    do_test 9.$tn.4 {
+      set rc [rsync_stop $chan]
+      if {$tn==2 && $rc=="SIGTERM"} { set rc 0 }
+      list $rc [check_replica $RDB]
+    } {0 ok}
+  }
+
+  do_test 9.3.1 {
+    rsync_make_origin $ODB 100
+    rsync_delete $RDB
+    rsync_run $ODB host:$RDB -c --ssh $OLDSSH --exe $RSYNC
+  } {1 {the replica does not support --continuous
+Databases were not synced due to errors}}
+  do_test 9.3.2 {
+    set res [rsync_run $ODB host:$RDB --ssh $OLDSSH --exe $RSYNC]
+    list $res [rsync_differ $ODB $RDB]
+  } {{0 {}} 0}
+  do_test 9.4.1 {
+    rsync_delete $RDB
+    set res [rsync_run host:$ODB $RDB -c --ssh $OLDOSSH --exe $RSYNC]
+    list [lindex $res 0] \
+         [string match "*ORIGIN host sent nothing;*too old for --continuous*" \
+             [lindex $res 1]] \
+         [file exists $RDB]
+  } {1 1 0}
+  do_test 9.4.2 {
+    set res [rsync_run host:$ODB $RDB --ssh $OLDOSSH --exe $RSYNC]
+    list $res [rsync_differ $ODB $RDB]
+  } {{0 {}} 0}
+
+  # With a remote origin, the local replica side reports the end of -c.
+  # A write to the replica by another connection stops it.
+  do_test 9.5.1 {
+    rsync_make_origin $ODB 100
+    rsync_delete $RDB
+    set chan [rsync_start host:$ODB $RDB -c --ssh $SSH --exe $RSYNC]
+    rsync_wait_same $ODB $RDB
+  } {0}
+  do_test 9.5.2 {
+    dbdo $RDB {UPDATE meta SET ts=-1}
+    add_row $ODB 500
+    set rc [rsync_finish $chan 10000]
+    list [expr {$rc!=0 && $rc!="killed"}] \
+         [string match "*Replication stopped due to errors; the replica*" \
+              $::rsync_lastout]
+  } {1 1}
+  forcedelete $SSH $OLDSSH $OLDOSSH
+}
+
+#-------------------------------------------------------------------------
+# The replica side stops reading while a transaction is being sent, as
+# if the network had gone away without closing the connection (here it
+# is stopped with SIGSTOP).  With --write-timeout 2, the origin side
+# must give up within a few seconds, so that its read transactions no
+# longer prevent a WAL reset on the origin.  The replica keeps its last
+# complete transaction.  This uses SIGSTOP, so it is Unix only.
+#
+if {$UNIX} {
+  do_test 10.1 {
+    rsync_make_origin $ODB 200
+    rsync_delete $RDB
+    set chan [rsync_start $ODB $RDB -c --write-timeout 2]
+    rsync_wait_same $ODB $RDB
+  } {0}
+  do_test 10.2 {
+    set before [dbdo $RDB {SELECT n FROM meta}]
+    set pids [exec pgrep -f "sqlite3_rsync --replica .*$RDB"]
+    foreach p $pids { exec kill -STOP $p }
+    # About 2 MB, far more than a pipe holds, so the origin side blocks
+    dbdo $ODB {
+      BEGIN;
+      WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c
+                              WHERE x<1000)
+        INSERT INTO t(k,v) SELECT -1, randomblob(2000) FROM c;
+      UPDATE meta SET n=(SELECT count(*) FROM t);
+      COMMIT;
+    }
+    # The stopped replica side still holds the output pipe of the origin
+    # side open, so wait for the origin side to exit by its process id,
+    # then let the replica side go on, and collect the exit status.
+    set end [expr {[rsync_ms]+15000}]
+    while {[rsync_ms]<$end} {
+      # An exited process stays a zombie (state Z) until it is collected
+      if {[catch {exec ps -o stat= -p [pid $chan]} st]} break
+      if {[string match Z* [string trim $st]]} break
+      rsync_sleep 100
+    }
+    foreach p $pids { exec kill -CONT $p }
+    set rc [rsync_finish $chan 5000]
+    expr {$rc!=0 && $rc!="killed"}
+  } {1}
+  do_test 10.3 {
+    string match "*replica took too long to accept data*" $::rsync_lastout
+  } {1}
+  do_test 10.4 {
+    list [check_replica $RDB] [expr {[dbdo $RDB {SELECT n FROM meta}]==$before}]
+  } {ok 1}
+}
+
+#-------------------------------------------------------------------------
+# Writers that never pause make the WAL of the origin grow, since
+# --continuous always holds a read transaction and never finds a quiet
+# moment for its own checkpoint, and checkpoints anyway only past 1000
+# frames (section 21, in rsync6.test).  With --max-wal 1000000, it must
+# stop once the WAL passes 1000000 bytes.  The replica keeps its last
+# complete transaction, and a later run brings it up to date.
+#
+do_test 11.1 {
+  rsync_make_origin $ODB 500
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c --max-wal 1000000]
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 11.2 {
+  rsync_spawn w1 rsync_writer $ODB 8 111 0
+  rsync_spawn w2 rsync_writer $ODB 8 112 0
+  rsync_spawn_wait
+  set rc [rsync_finish $chan 5000]
+  expr {$rc!=0 && $rc!="killed"}
+} {1}
+do_test 11.3 {
+  list [string match "*WAL of the origin has grown past 1000000 bytes*" \
+            $::rsync_lastout] \
+       [string match "*Replication stopped due to errors; the replica holds*" \
+            $::rsync_lastout]
+} {1 1}
+do_test 11.4 { check_replica $RDB } {ok}
+do_test 11.5 {
+  rsync_run $ODB $RDB
+  rsync_differ $ODB $RDB
+} {0}
+
+#-------------------------------------------------------------------------
+# Another connection writes the replica while --continuous is running.
+# The pages of the next transaction from the origin were chosen to fit
+# the replica as it was, so they must not be applied.  The replica side
+# must refuse them and stop with an error, leaving the replica as the
+# other connection left it.  Reading the replica, or checkpointing it,
+# is not writing it, and must not stop --continuous.
+#
+do_test 12.1 {
+  rsync_make_origin $ODB 300
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c]
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 12.2 {
+  dbdo $RDB {SELECT count(*) FROM t}
+  dbdo $RDB {PRAGMA wal_checkpoint(FULL)}
+  add_row $ODB 500
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 12.3 {
+  dbdo $RDB {UPDATE meta SET ts=-1}
+  add_row $ODB 500
+  set rc [rsync_finish $chan 10000]
+  expr {$rc!=0 && $rc!="killed"}
+} {1}
+do_test 12.4 {
+  list [string match "*replica was written by another connection*" \
+            $::rsync_lastout] \
+       [string match "*Replication stopped due to errors; the replica holds*" \
+            $::rsync_lastout]
+} {1 1}
+do_test 12.5 {
+  list [check_replica $RDB] [dbdo $RDB {SELECT ts FROM meta}]
+} {ok -1}
+do_test 12.6 {
+  rsync_run $ODB $RDB
+  rsync_differ $ODB $RDB
+} {0}
+
+# The same with an idle origin: the replica side checks at each
+# keep-alive, so -c stops within a few seconds (--write-timeout 3 sends
+# one every 300 ms) and does not wait for the next transaction.
+do_test 12.7 {
+  rsync_make_origin $ODB 300
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c --write-timeout 3]
+  rsync_wait_same $ODB $RDB
+} {0}
+do_test 12.8 {
+  dbdo $RDB {UPDATE meta SET ts=-2}
+  set rc [rsync_finish $chan 5000]
+  expr {$rc!=0 && $rc!="killed"}
+} {1}
+do_test 12.9 {
+  list [string match "*replica was written by another connection*" \
+            $::rsync_lastout] \
+       [string match "*Replication stopped due to errors; the replica holds*" \
+            $::rsync_lastout]
+} {1 1}
+do_test 12.10 {
+  list [check_replica $RDB] [dbdo $RDB {SELECT ts FROM meta}]
+} {ok -2}
+
+#-------------------------------------------------------------------------
+# The origin is on another machine, and the connection is lost without
+# being closed (here the remote origin side is stopped with SIGSTOP).
+# The local replica side must notice that nothing arrives and exit with
+# an error, instead of waiting for ever.  An idle origin sends keep-alives
+# so -c must keep running through a quiet spell longer than the timeout.
+# This uses SIGSTOP, and the stand-in for ssh is a Tcl script, so it is
+# Unix only.
+#
+if {$UNIX} {
+  set SSH [rsync_path $testprefix-ssh]
+  make_ssh $SSH {}
+  do_test 13.1 {
+    rsync_make_origin $ODB 200
+    rsync_delete $RDB
+    set chan [rsync_start host:$ODB $RDB -c --write-timeout 3 \
+                  --ssh $SSH --exe $RSYNC]
+    rsync_wait_same $ODB $RDB
+  } {0}
+  do_test 13.2 {
+    rsync_sleep 8000
+    add_row $ODB 500
+    list [rsync_wait_same $ODB $RDB] [rsync_running $chan]
+  } {0 1}
+  do_test 13.3 {
+    set before [dbdo $RDB {SELECT n FROM meta}]
+    set pids [exec pgrep -f "sqlite3_rsync --origin .*$ODB"]
+    foreach p $pids { exec kill -STOP $p }
+    # The stopped origin side holds the output of the replica side open,
+    # so wait for the replica side to exit by its process id, then let
+    # the origin side go on, and collect the exit status.
+    set end [expr {[rsync_ms]+15000}]
+    while {[rsync_ms]<$end} {
+      if {[catch {exec ps -o stat= -p [pid $chan]} st]} break
+      if {[string match Z* [string trim $st]]} break
+      rsync_sleep 100
+    }
+    foreach p $pids { catch {exec kill -CONT $p} }
+    set rc [rsync_finish $chan 5000]
+    expr {$rc!=0 && $rc!="killed"}
+  } {1}
+  do_test 13.4 {
+    string match "*origin sent no data for too long*" $::rsync_lastout
+  } {1}
+  do_test 13.5 {
+    list [check_replica $RDB] [expr {[dbdo $RDB {SELECT n FROM meta}]==$before}]
+  } {ok 1}
+  forcedelete $SSH
+}
+
+rsync_delete $ODB $RDB
+rsync_finish_test
