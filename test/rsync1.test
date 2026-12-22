@@ -342,6 +342,92 @@ if {$tcl_platform(platform)=="unix"} {
          [regexp -all -- {--origin} $out] \
          [regexp -all {cannot open origin} $out]
   } {1 1 1 1}
+  forcedelete $SSH
+}
+
+#-------------------------------------------------------------------------
+# Without -c, the copy has the same deadlines as the first copy of -c
+# when both sides speak protocol 3, so that neither side waits for ever
+# on a connection lost without being closed.  Each case starts from a
+# replica of 10 rows, which must be left as it was.
+#
+#   11.1: the replica side sends no hashes (--stall-hashes).
+#   11.2: the replica side reads the pages of a copy of about 3 MB too
+#         slowly (--slow-replica 10, about 8 seconds in all).
+#   11.3: the origin side stops once it has started (--stall-origin).
+#
+foreach {tn opts msg} {
+  1 {--write-timeout 2 --stall-hashes}
+    {*replica took too long to send its hashes*}
+  2 {--write-timeout 3 --slow-replica 10}
+    {*replica took too long to accept data*}
+  3 {--write-timeout 2 --stall-origin}
+    {*origin sent no data for too long*}
+} {
+  do_test 11.$tn.1 {
+    rsync_make_origin $ODB 200
+    if {$tn==2} {
+      dbdo $ODB {
+        WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c
+                                WHERE x<1500)
+          INSERT INTO t(k,v) SELECT -1, randomblob(2000) FROM c;
+        UPDATE meta SET n=(SELECT count(*) FROM t);
+      }
+    }
+    rsync_make_origin $RDB 10
+    set chan [rsync_start {*}$opts $ODB $RDB]
+    set rc [rsync_finish $chan 20000]
+    list [expr {$rc!=0 && $rc!="killed"}] \
+         [string match $msg $::rsync_lastout]
+  } {1 1}
+  do_test 11.$tn.2 {
+    list [check_replica $RDB] [dbdo $RDB {SELECT n FROM meta}]
+  } {ok 10}
+}
+
+# A 3.55.0 replica speaks protocol 2 and reports the empty ORIGIN_MSG
+# sent as a keep-alive as an error, so with protocol 2 there are no
+# keep-alives and no deadlines, as before: a stalled replica side is
+# still waiting after three times the timeout, and is killed.  In 11.4
+# the origin offers protocol 2 (--protocol 2).  In 11.5 the replica side
+# is given --protocol 2 by the stand-in for ssh, so it asks the origin
+# for protocol 2 after the origin has offered 3 (Unix only).
+#
+do_test 11.4.1 {
+  rsync_make_origin $ODB 200
+  rsync_make_origin $RDB 10
+  set chan [rsync_start --protocol 2 --write-timeout 2 --stall-hashes \
+                        $ODB $RDB]
+  rsync_finish $chan 6000
+} {killed}
+do_test 11.4.2 {
+  list [check_replica $RDB] [dbdo $RDB {SELECT n FROM meta}]
+} {ok 10}
+if {$tcl_platform(platform)=="unix"} {
+  set SSH [rsync_path rsync1-ssh2]
+  make_ssh $SSH {--replica {--replica --protocol 2}}
+  do_test 11.5.1 {
+    set chan [rsync_start --ssh $SSH --exe $RSYNC --write-timeout 2 \
+                          --stall-hashes $ODB host:$RDB]
+    rsync_finish $chan 6000
+  } {killed}
+  do_test 11.5.2 {
+    list [check_replica $RDB] [dbdo $RDB {SELECT n FROM meta}]
+  } {ok 10}
+  do_test 11.5.3 {
+    # Without a stall, the sync works, and protocol 2 was agreed
+    set dbg [rsync_path rsync1-debug.txt]
+    forcedelete $dbg
+    set res [rsync_run --ssh $SSH --exe $RSYNC --write-timeout 2 \
+                       --debugfile $dbg $ODB host:$RDB]
+    set fd [open $dbg]
+    set log [read $fd]
+    close $fd
+    forcedelete $dbg
+    lappend res [regexp {<- REPLICA_BEGIN 2\n-> ORIGIN_BEGIN 2 } $log]
+  } {0 {} 1}
+  do_test 11.5.4 { rsync_differ $ODB $RDB } {0}
+  forcedelete $SSH
 }
 
 rsync_delete $ODB $RDB

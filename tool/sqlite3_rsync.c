@@ -69,7 +69,7 @@ struct SQLiteRsync {
   u8 bWalOnly;             /* Require WAL mode */
   u8 bWatch;               /* Keep running and send changes as they occur */
   u8 bSynced;              /* A whole copy was sent, or committed */
-  u8 bFirstCopy;           /* Replica: -c deadlines during the first copy */
+  u8 bFirstCopy;           /* Replica: deadlines during the first copy */
   sqlite3_uint64 nOut;     /* Bytes transmitted */
   sqlite3_uint64 nIn;      /* Bytes received */
   unsigned int nPage;      /* Total number of pages in the database */
@@ -1588,10 +1588,14 @@ static void watchSignal(int sig){
 ** replica side waits this long at most for each message from the origin,
 ** which sends an empty ORIGIN_MSG every tenth of this time while it
 ** checks hashes, the first one at once.  The replica does not answer
-** these, as it does not yet hold a copy, but the first one tells it that
-** the origin runs --continuous: the replica side is not given the
-** option, so that an older replica can still refuse it with a clear
-** message.
+** these, as it does not yet hold a copy, but the first one tells it to
+** start its own deadline: the replica side is not given --continuous,
+** so that an older replica can still refuse it with a clear message.
+**
+** A sync without --continuous has the same first-copy deadlines, when
+** both sides speak protocol 3.  A protocol 2 replica (3.55.0 and
+** earlier) reports an empty ORIGIN_MSG as an error, so with one there
+** are no keep-alives and no deadlines.
 **
 ** A deadline ends the process with a message, as a blocked read or write
 ** cannot be ended any other way.  On Unix it is alarm() and SIGALRM.  On
@@ -1657,7 +1661,7 @@ static unsigned int watchSendTimeout(SQLiteRsync *p, unsigned int nNew){
 }
 
 /*
-** On the replica side, with --continuous, start (bOn true) or cancel
+** On the replica side, once deadlines apply, start (bOn true) or cancel
 ** (bOn false) the deadline for the next data from the origin.  It is
 ** cancelled while the replica side is busy with work of its own that
 ** might take a while, such as hashing or a large COMMIT.
@@ -2243,7 +2247,7 @@ static void originSide(SQLiteRsync *p){
   sqlite3_stmt *pCkHash = 0;            /* Verify hash on a single page */
   sqlite3_stmt *pCkHashN = 0;           /* Verify a multi-page hash */
   sqlite3_stmt *pInsHash = 0;           /* Record a bad hash */
-  int bTimed = 0;                       /* 1: -c first copy, 2: after END */
+  int bTimed = 0;                       /* 1: first copy, 2: after END */
   unsigned int nTimeout = 0;            /* Seconds for -c deadlines */
   sqlite3_int64 msBeat = 0;             /* Milliseconds between keep-alives */
   sqlite3_int64 tmWrote = 0;            /* When a keep-alive was last sent */
@@ -2299,9 +2303,11 @@ static void originSide(SQLiteRsync *p){
       p->szPage = szPg;
       lockBytePage = (1<<30)/szPg + 1;
     }
-    if( p->bWatch && p->nErr==0 ){
-      /* The read transaction prevents a WAL reset, so do not wait for
-      ** ever on a replica that stops during the first copy */
+    if( (p->bWatch || p->iProtocol>=3) && p->nErr==0 ){
+      /* Do not wait for ever on a replica that stops during the copy
+      ** (with -c, the read transaction also prevents a WAL reset).
+      ** A protocol 2 replica knows no keep-alives, so a plain sync with
+      ** one has no deadlines, as before. */
       nTimeout = watchTimeout(p);
       msBeat = (nTimeout>=10 ? 100 : 250)*(sqlite3_int64)nTimeout;
       tmWrote = currentTime() - msBeat;   /* The first one at once */
@@ -2317,15 +2323,14 @@ static void originSide(SQLiteRsync *p){
   
   /* Respond to message from the replica */
   while( p->nErr<=p->nWrErr && (c = readByte(p))!=EOF && c!=REPLICA_END ){
-    if( bTimed==1 && p->nErr==0
+    if( bTimed==1 && p->nErr==0 && p->iProtocol>=3
      && (c==REPLICA_HASH || c==REPLICA_CONFIG || c==REPLICA_READY)
      && currentTime()-tmWrote>=msBeat
     ){
       /* While the replica waits for this side to check its hashes, send
       ** it an empty ORIGIN_MSG now and then, so that it does not give up.
       ** The first one, sent once the replica has accepted the protocol
-      ** and before any page, tells it that this side runs --continuous,
-      ** so that it starts its own deadlines. */
+      ** and before any page, tells it to start its own deadlines. */
       writeByte(p, ORIGIN_MSG);
       writeUint32(p, 0);
       fflush(p->pOut);
@@ -2351,6 +2356,11 @@ static void originSide(SQLiteRsync *p){
           reportError(p, "the replica does not support --continuous");
         }else if( newProtocol < p->iProtocol ){
           p->iProtocol = newProtocol;
+          if( newProtocol<3 && bTimed ){
+            /* An older replica: no keep-alives and no deadlines */
+            watchDeadline(0);
+            bTimed = 0;
+          }
           writeByte(p, ORIGIN_BEGIN);
           writeByte(p, p->iProtocol);
           writePow2(p, p->szPage);
@@ -2855,8 +2865,9 @@ static void replicaSide(SQLiteRsync *p){
           writeUint32(p, 0);
           fflush(p->pOut);
         }else if( p->db && !p->bFirstCopy ){
-          /* Only an origin running --continuous sends keep-alives during
-          ** the first copy.  From now on, do not wait for ever on it. */
+          /* Only an origin with deadlines of its own sends keep-alives
+          ** during the first copy.  From now on, do not wait for ever on
+          ** it. */
           watchAlarmText("the origin sent no data for too long; stopping\n");
 #ifndef _WIN32
           signal(SIGALRM, watchAlarm);
