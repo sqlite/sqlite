@@ -1122,7 +1122,7 @@ static int fts3ContentColumns(
   if( !zSql ){
     rc = SQLITE_NOMEM;
   }else{
-    rc = sqlite3_prepare(db, zSql, -1, &pStmt, 0);
+    rc = sqlite3_prepare_v3(db, zSql, -1, SQLITE_PREPARE_FROM_DDL, &pStmt, 0);
     if( rc!=SQLITE_OK ){
       sqlite3Fts3ErrMsg(pzErr, "%s", sqlite3_errmsg(db));
     }

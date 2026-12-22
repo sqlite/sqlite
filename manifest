@@ -1,5 +1,5 @@
-C R-Tree\shardening\sfor\scorrupt\sschemas:\sDo\snot\sallow\sthe\sshadow\stables\sof\san\nrtree\sor\sgeopoly\stable\sto\sbe\svirtual\stables\sin\sany\sstatement,\sincluding\sthe\s\nnode-size\squery\srun\sby\sxConnect\sand\sthe\squeries\srun\sby\srtreecheck().\sRead\s\nsqlite_stat1\sunder\sthe\ssame\srules\sas\sthe\sschema,\sso\sthat\sit\scannot\sbe\sa\s\nvirtual\stable\sthe\sschema\sis\snot\sallowed\sto\suse.\sItem\s2\sof\s\n[bugs:/info/2026-12-22T15:14:50Z|bug\s2026-12-22T15:14:50Z].
-D 2026-12-22T16:59:28.978
+C FTS4\shardening\sfor\scorrupt\sschemas:\sWhen\san\sfts4\stable\swith\sthe\scontent=\s\noption\sconnects,\sread\sthe\scolumn\snames\sof\sthe\scontent\stable\sunder\sthe\ssame\s\nrules\sas\sthe\sschema,\sas\sis\salready\sdone\sfor\severy\sother\squery\sagainst\sthe\s\ncontent\stable.\sItem\s4\sof\n[bugs:/info/2026-12-22T15:14:50Z|bug\s2026-12-22T15:14:50Z].
+D 2026-12-22T20:43:33.357
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -81,7 +81,7 @@ F ext/fts3/README.content b9078d0843a094d86af0d48dffbff13c906702b4c3558012e67b9c
 F ext/fts3/README.syntax b72477722e9b4fe43f8403227d790a1c94221bfad15c27863a4b36d1052e892b
 F ext/fts3/README.tokenizers b92bdeb8b46503f0dd301d364efc5ef59ef9fa8e2758b8e742f39fa93a2e422d
 F ext/fts3/README.txt 8c18f41574404623b76917b9da66fcb0ab38328d
-F ext/fts3/fts3.c 4765e08dc02b55cfaa466da96111f8205deaa2fccf414f8a9ff7d58485aacc21
+F ext/fts3/fts3.c 3bd3882c3a6a0406813b976af5f85943621bceff49b875849348d9825815183c
 F ext/fts3/fts3.h 3a10a0af180d502cecc50df77b1b22df142817fe
 F ext/fts3/fts3Int.h 27e3851211037ecf1fd3ff1c3419bf996a5540c98d1067c2f87ac40f51ddc479
 F ext/fts3/fts3_aux.c 16c6144485eb37afd96c6207a54b8070dab5f102d16ece5b189662413ca23b44
@@ -1333,7 +1333,7 @@ F test/fts3tok_err.test 52273cd193b9036282f7bacb43da78c6be87418d
 F test/fts3varint.test 0b84a3fd4eba8a39f3687523804d18f3b322e6d4539a55bf342079c3614f2ada
 F test/fts4aa.test 0e6bfd6a81695a39b23e448dda25d864e63dda75bde6949c45ddc95426c6c3f5
 F test/fts4check.test f0ea5e5581951d8ef7a341eea14486daf6c5f516a2f3273b0d5e8cb8a6cd3bd2
-F test/fts4content.test 1bd518b1fed857d875ff2bda2c55971080878a29c18171eb43258d5758502d3a
+F test/fts4content.test 46a978e53278092ed549e8a55c0f737b4a2f55e2be1537b3e223e0d26fe1b9d6
 F test/fts4docid.test efc84f703c34bd4f9af401a7efe3ff4ae21f7ff6e91f005724a28281aa56f1ac
 F test/fts4growth.test 289833c34ad45a5e6e6133b53b6a71647231fb89d36ddcb8d9c87211b6721d7f
 F test/fts4growth2.test 13ad4e76451af6e6906c95cdc725d01b00044269
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 5ee1c78d5b98ae1f08625217fc3bf380fdedb367b73324b508a569f2f6594cb2
-R a4737b921bc2b2abcf6d4f5b14e8126a
+P b4d8057199453fb940e0dc9340fee5a05e0fa7bc0d0c3bb4957acce58c113c74
+R 42149f505a9f797bd560f4c715e95f06
 U drh
-Z 051f5abe08b16e89aa6b6841f3feda64
+Z c8496929aa49cfcbae8d2f172cd0cb85
 # Remove this line to create a well-formed Fossil manifest.
