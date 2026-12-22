@@ -110,7 +110,7 @@ ifcapable {utf16 && shared_cache} {
 # The first row of t4 leaves non-zero bytes in the register that the
 # second row reuses.  The checks assume little-endian native UTF-16.
 #
-ifcapable {utf16} {
+ifcapable {utf16 && vtab} {
   reset_db
   do_execsql_test enc3-4.0 {
     PRAGMA encoding=utf16le;
@@ -120,10 +120,11 @@ ifcapable {utf16} {
 
   # Change the serial type of 'abc' from 25 (6 bytes) to 23 (5 bytes).
   # Add a NULL second field so that the record size is unchanged.
+  set pgno [db one {SELECT rootpage FROM sqlite_schema WHERE name='t4'}]
   do_execsql_test enc3-4.1 {
     UPDATE sqlite_dbpage SET data = unhex(
       replace(hex(data), '0219610062006300', '0317006100620063')
-    ) WHERE pgno=2;
+    ) WHERE pgno=$pgno;
     SELECT hex(CAST(a AS BLOB)) FROM t4 WHERE rowid=2;
   } {6100620063}
 
