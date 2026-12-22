@@ -1,5 +1,5 @@
-C Promote\san\sSQLITE_EXTRA_BOUNDS_CHECKING\scheck\sinto\sa\sNEVER().
-D 2026-12-22T12:28:02.495
+C Fix\sa\snew\sreference\sto\san\suninitialized\svariable\sfollowing\sOOM\sin\sthe\nprior\sbug\sfix\sat\s[01486d95f067a291].
+D 2026-12-22T14:10:30.822
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -909,7 +909,7 @@ F src/vdbeInt.h f516e82acc5ba56d7e1fe74bd20c26e7191023f9d096d552329ee4da1885d41d
 F src/vdbeapi.c 285d733dda43296293f402fe13706ef27d4d2366ffebac88a9bb7453b40b3066
 F src/vdbeaux.c 37b866430df8da00451f851aa7b161ad92c98bcc2f835db6c0f9823f5634ed9b
 F src/vdbeblob.c b657db5cf143ea4a29b83bf05cf4eabf7574b044ac891c8b9e351ea6dcca83bb
-F src/vdbemem.c a04a1d19c3ab1d2e05d7c1de5698562cb4fd2048ba298974184af04d9782022c
+F src/vdbemem.c 500a3e263613d86db320d61801e5884f2c960a21d2ac4213524a5f16a8adcf9e
 F src/vdbesort.c a1aa8def11f263ad3dde357b3dc3127f89374b26c1278f508adf09c3168614cd
 F src/vdbetrace.c 49e689f751505839742f4a243a1a566e57d5c9eaf0d33bbaa26e2de3febf7b41
 F src/vdbevtab.c 63ef7d94e83ddc90adee99a3fc57b55d13757481afc7ed8ec0b1e3b80dfeebe9
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 4b305eec56221a389c35797a1fd0f41e6b2702f500517d432a637fbff4a5f075
-R d93956f0ccffb0b95e0cdc228f70b12c
+P a628916a41b71e4f4ce6c43e68145818ca972f7a42f28bdff28979d4f696e2dd
+R b583bf50d05c9142d7686a6dea0ca453
 U drh
-Z 3d3950f67abec9b14cc10c9d9316ba82
+Z 9676e037051972558a76a773200aa14d
 # Remove this line to create a well-formed Fossil manifest.
