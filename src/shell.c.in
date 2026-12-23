@@ -12228,7 +12228,10 @@ static int do_meta_command(const char *zLine, ShellState *p){
     int openMode = SHELL_OPEN_UNSPEC;
     int openFlags = SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE;
 
+#ifndef SQLITE_SHELL_FIDDLE
+    /* Fiddle's databases are sandboxed, so they may be writable. */
     if( p->bSafeMode ) openFlags = SQLITE_OPEN_READONLY;
+#endif
 
     /* Check for command-line arguments */
     for(iName=1; iName<nArg; iName++){
