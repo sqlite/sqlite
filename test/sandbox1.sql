@@ -41,6 +41,9 @@ SELECT sandbox(?,1,1);
 .testcase 181
 SELECT sandbox(1,1,?);
 .check --glob 'sandbox violation'
+.testcase 190
+SELECT a FROM t1 WHERE a IS NOT NULL AND sandbox(5, b=8, 5);
+.check 9
 
 .testcase 200
 .eqp on

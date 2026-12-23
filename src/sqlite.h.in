@@ -4489,6 +4489,9 @@ int sqlite3_limit(sqlite3*, int id, int newVal);
 ** nested joins of CTEs.  The limit is an absolute upper bound, and
 ** SQLite may refuse to compile a statement if the number of CTEs simply
 ** approaches this limit.  Set this limit to 0 to disable the restriction.
+** The default value for this limit is set by the [SQLITE_DEFAULT_CTES]
+** compile-time option, and the limit can be raised up to the value of
+** the SQLITE_MAX_CTES compile-time option.
 ** </dd>)^
 **
 ** [[SQLITE_LIMIT_RECURSION]] ^(<dt>SQLITE_LIMIT_RECURSION</dt>

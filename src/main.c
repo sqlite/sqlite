@@ -3055,6 +3055,9 @@ static const int aHardLimit[] = {
 #if SQLITE_MAX_TRIGGER_STEPS<0 || SQLITE_MAX_TRIGGER_STEPS>65535
 # error SQLITE_MAX_TRIGGER_STEPS must be between 0 and 65535
 #endif
+#if SQLITE_MAX_CTES<0 || SQLITE_DEFAULT_CTES<0
+# error SQLITE_MAX_CTES and SQLITE_DEFAULT_CTES must not be negative
+#endif
 #if SQLITE_MAX_RECURSION<0 \
  || (SQLITE_MAX_RECURSION>0 && SQLITE_MAX_RECURSION<5)
 # error SQLITE_MAX_RECURSION must be either 0 or at least 5
@@ -3506,6 +3509,7 @@ static int openDatabase(
   assert( sizeof(db->aLimit)==sizeof(aHardLimit) );
   memcpy(db->aLimit, aHardLimit, sizeof(db->aLimit));
   db->aLimit[SQLITE_LIMIT_WORKER_THREADS] = SQLITE_DEFAULT_WORKER_THREADS;
+  db->aLimit[SQLITE_LIMIT_CTES] = SQLITE_DEFAULT_CTES;
   db->autoCommit = 1;
   db->nextAutovac = -1;
   db->szMmap = sqlite3GlobalConfig.szMmap;

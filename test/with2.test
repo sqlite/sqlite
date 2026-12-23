@@ -690,4 +690,32 @@ do_catchsql_test 14.5 {
   SELECT * FROM vcte;
 } {1 {at most 64 tables in a join}}
 
+#-------------------------------------------------------------------------
+# The default for SQLITE_LIMIT_CTES is SQLITE_DEFAULT_CTES, but the
+# limit can be raised as high as SQLITE_MAX_CTES.
+#
+reset_db
+do_test 15.1 {
+  sqlite3_limit db SQLITE_LIMIT_CTES -1
+} $SQLITE_DEFAULT_CTES
+do_test 15.2 {
+  sqlite3_limit db SQLITE_LIMIT_CTES [expr {$SQLITE_MAX_CTES+1}]
+  sqlite3_limit db SQLITE_LIMIT_CTES -1
+} $SQLITE_MAX_CTES
+
+# A diamond of 15 levels of CTEs uses more than 50000 cursors.
+#
+set sql "WITH c0(x) AS MATERIALIZED (SELECT 1)"
+for {set i 1} {$i<=15} {incr i} {
+  set p [expr {$i-1}]
+  append sql ",\n c$i\(x) AS MATERIALIZED (SELECT a.x FROM c$p a, c$p b)"
+}
+append sql "\nSELECT count(*) FROM c15 WHERE 0"
+if {$SQLITE_DEFAULT_CTES==50000 && $SQLITE_MAX_CTES>=100000} {
+  sqlite3_limit db SQLITE_LIMIT_CTES $SQLITE_DEFAULT_CTES
+  do_catchsql_test 15.3 $sql {1 {too many CTEs}}
+  sqlite3_limit db SQLITE_LIMIT_CTES 100000
+  do_catchsql_test 15.4 $sql {0 0}
+}
+
 finish_test

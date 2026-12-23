@@ -1,5 +1,5 @@
-C Minor\sfix\sto\sthe\ssandbox()\sfunction.\s\sChanges\sto\stesting\sinfrastructure\sso\nthat\sthe\ssandbox()\sfunction\sis\salways\stested.
-D 2026-12-23T18:17:37.146
+C Add\sthe\sSQLITE_DEFAULT_CTES\scompile-time\soption,\swhich\ssets\sthe\sinitial\s\nvalue\sof\sSQLITE_LIMIT_CTES\s(default\s50000),\sand\sraise\sthe\sdefault\shard\supper\nbound\sSQLITE_MAX_CTES\sto\s1000000,\sso\sthat\sapplications\scan\sraise\sthe\slimit\s\nat\srun-time\susing\ssqlite3_limit()\swithout\shaving\sto\srecompile.\s\sFor\s\ncompatibility,\sif\sonly\sSQLITE_MAX_CTES\sis\sdefined,\sthen\sit\sis\salso\sthe\s\ndefault.
+D 2026-12-23T20:05:50.563
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -801,7 +801,7 @@ F src/insert.c 33f918c499c9bebba08aac48fedb2897854f21b02143953dc03799e82dc5d368
 F src/json.c ce9c083af5536fa911d31782ea05bea3c8c27c69e8e16e32b35fa9edaf438bc5
 F src/legacy.c d7874bc885906868cd51e6c2156698f2754f02d9eee1bae2d687323c3ca8e5aa
 F src/loadext.c d18bc3502dd6ae009766d177ca7c1fc90fe48225640011aaee282ee02bc9f03b
-F src/main.c e426bcd31b9b70f5bf965d6494268abfc8c24e6fbe6b35a93629063cf892a7f6
+F src/main.c 83006a9a008f75fbe4b89a1d964675e1a5c9abce4d7d8f3cc0f9b50774605e42
 F src/malloc.c f352a12d475daa9be547d14a9e2797d9d97387bccc1db31d3f223eeb0aea0faf
 F src/mem0.c 6a55ebe57c46ca1a7d98da93aaa07f99f1059645
 F src/mem1.c 3bb59158c38e05f6270e761a9f435bf19827a264c13d1631c58b84bdc96d73b2
@@ -839,11 +839,11 @@ F src/resolve.c 1fa5926a468a57209e62b42df8fa17e1759266687a6b65e722e2e6cd95398167
 F src/rowset.c 8432130e6c344b3401a8874c3cb49fefe6873fec593294de077afea2dce5ec97
 F src/select.c 4d02e4f61e25b186c67c3548db3c10649095a3323f7a399c1384d6e62b4641d6
 F src/shell.c.in 9852666bcf8d1f92e42fce04aa6e49447da18e0639422b645a1216025d825793
-F src/sqlite.h.in c530ba6923412e24b6e3fd68f5b9ba9f3c90686fafa9d5165431a4842cb7f9aa
+F src/sqlite.h.in 530f2262152c1c1d386ca8d598120ddb0f1fe0c95ec30e2de2761063bf1e3e25
 F src/sqlite3.rc 015537e6ac1eec6c7050e17b616c2ffe6f70fca241835a84a4f0d5937383c479
 F src/sqlite3ext.h 5e113c4c0442f2f1b3345d44cbe4b82fad45f2fc0c35f0ed4eef27fb8f1cb394
 F src/sqliteInt.h d860706e1b02567e7b22458a83cbc6e1babafa9e76e966a59870b140cf1d34aa
-F src/sqliteLimit.h e01e9e76339dcedf4b1bee956d1f1b038d54edce69a7f1677a8f95eae6a2d4c9
+F src/sqliteLimit.h ddec7b7872dba5126c34b568ce2ab0cae3eb228dbbb97824492eb55371a23d6d
 F src/status.c 0b1de6b7bd3a1804a24fec96242d20a22aa14632f0440dd6bfdc605601b7f6c5
 F src/table.c 0f141b58a16de7e2fbe81c308379e7279f4c6b50eb08efeec5892794a0ba30d1
 F src/tclsqlite.c ef6b69d919800d1b2d3e1b57a1a0e78872c3bddd413a4bc639a865226cf91b16
@@ -861,7 +861,7 @@ F src/test_backup.c a2bfd90d2ff2511b8635507bdb30fa9b605ade19c16b533066cae3077f5b
 F src/test_bestindex.c d75fad21369d80910238032bcf8d9ca1f2bffda13c1ceec63bfbb7f704448b15
 F src/test_blob.c 3a946319c1b062a58d249c67be099c3bc1ec52f2e6ba23b1867699f0b8189ac2
 F src/test_btree.c 28283787d32b8fa953eb77412ad0de2c9895260e4e5bd5a94b3c7411664f90d5
-F src/test_config.c c0543fad8d8df4064d9c8ca0bb64d967c80d2106082cd961c0f51e55df97040b
+F src/test_config.c d6efe4b0263180c160ead8618f9f3ce99cc45d1366b051232cfe0fd3b97e49d9
 F src/test_delete.c c854f15e8a23e35257d853a6af353134eea3bcb2967495b8c3fe1b4dcea809f3
 F src/test_demovfs.c 3efa2adf4f21e10d95521721687d5ca047aea91fa62dd8cc22ac9e5a9c942383
 F src/test_devsym.c 649434ed34d0b03fbd5a6b42df80f0f9a7e53f94dd1710aad5dd8831e91c4e86
@@ -1722,7 +1722,7 @@ F test/rsync_common.tcl c1431bf117a39f80e6702f5cca3d6e9c28113088bed451ead31c2ecd
 F test/rtree.test 0c8d9dd458d6824e59683c19ab2ffa9ef946f798
 F test/run-wordcount.sh 891e89c4c2d16e629cd45951d4ed899ad12afc09
 F test/safemode.clitest 8373efb03c49a9ceae81fa6d9216c69d7e8573351b273b3f82ae2c5ad9305f99
-F test/sandbox1.sql f0d93b0df084c4bcaf6c9e7b839e27da41116efa45648a48ee0c173718ddb157
+F test/sandbox1.sql 70682cad83ca62cc7b38d6fdf8083e69dec058b351eb69d46fc29079d62b2c7a
 F test/savepoint.test 6e9804a17767f08432c7a5e738b9a8f4b891d243110b63d3a41d270d3d1378ec
 F test/savepoint2.test 9b8543940572a2f01a18298c3135ad0c9f4f67d7
 F test/savepoint4.test c8f8159ade6d2acd9128be61e1230f1c1edc6cc0
@@ -2250,7 +2250,7 @@ F test/windowfault.test c59d788402f44c43ccbc555cb7c6e3a97f0f178524cb934c0a9a08c1
 F test/windowpushd.test c420e2265f0e09a0e798d0513a660d71b51602088d81b3dbd038918ee1339dcc
 F test/winrange.test 940fe1e3e16b3495f6f76027d00cf44067e6fe2296942f1753d01b419a48f751
 F test/with1.test e3fe2cbda3e5b0a8a666e596048313ea5895bfafc34dcdcfbd320470879cc68d
-F test/with2.test 9fc63a2676b41dd990960cd122e27cfcc7b36679620e3c0e4b825e82e5b6749f
+F test/with2.test 55ac2b432b127b7354ffd2cdcff61fd6820d244bd793089789e383605320060c
 F test/with3.test e30369ea27aa27eb1bda4c5e510c8a9f782c8afd2ab99d1a02b8a7f25a5d3e65
 F test/with4.test 257be66c0c67fee1defbbac0f685c3465e2cad037f21ce65f23f86084f198205
 F test/with5.test 262a604e001938428da3d06ca90df9a478eff34ada737e2c023a99954418e8cf
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 16adaaf42955317d6f8296ef4562708fd0fbc729be1ed916a2380fe444c2fe39
-R b2720b5e427418969a7f77f4b59d2aa2
+P 5a675c7f9f4d5303b185de1b5bf436689b09e0b81a858b91eecda21d459ab8f8
+R 52c82677ef027961e9e95f7254a7682f
 U drh
-Z e0a24c0092ed27eaa10f69849a46d208
+Z f9e5c68c7b91fdac8f74c6a128184c80
 # Remove this line to create a well-formed Fossil manifest.
