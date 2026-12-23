@@ -1444,7 +1444,7 @@ T.g('sqlite3.oo1')
         before: function(db){
           while(this.disposeBefore.length){
             const v = this.disposeBefore.shift();
-            console.debug("db.onclose.before cleaning up:",v);
+            //console.debug("db.onclose.before cleaning up:",v);
             if(wasm.isPtr(v)) wasm.dealloc(v);
             else if(v instanceof sqlite3.StructBinder.StructType){
               v.dispose();
@@ -1458,7 +1458,7 @@ T.g('sqlite3.oo1')
         after: function(){
           while(this.disposeAfter.length){
             const v = this.disposeAfter.shift();
-            console.debug("db.onclose.after cleaning up:",v);
+            //console.debug("db.onclose.after cleaning up:",v);
             if(wasm.isPtr(v)) wasm.dealloc(v);
             else if(v instanceof sqlite3.StructBinder.StructType){
               v.dispose();
@@ -5083,6 +5083,25 @@ T.g('Bug Reports')
       T.assert(2==nAuxSet)
         .assert(6===nAuxReused)
         .assert(pAuxDestructed===nAuxSet);
+    }
+  })
+  .t({
+    name: 'oo1 onclose.after() handler',
+    test: async function(sqlite3){
+      /* https://sqlite.org/bugs/forumpost/05ad665869
+
+         DB.onclose.after() did not triggered because it was called
+         via a deleted member instead of via the local symbol name
+         which that member was moved into. */
+      const db = new sqlite3.oo1.DB();
+      const counts = {before: 0, after: 0};
+      db.onclose = {
+        before: ()=>{ ++counts.before },
+        after: ()=>{ ++counts.after }
+      };
+      db.close();
+      T.assert( 1===counts.before )
+        .assert( 1===counts.after );
     }
   })
 ;/*end of Bug Reports group*/;

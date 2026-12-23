@@ -922,6 +922,9 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
        callbacks regardless of how the handle is closed simply need to
        bind the onclose handlers to the underlying db pointer using
        sqlite3_js_on_pointer_dispose().
+
+       A bug in versions prior to 3.56.0 kept the after() handler
+       from triggering.
     */
     close: function(){
       const pDb = this.pointer;
@@ -936,7 +939,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
         __oo1NativeDisposerDB(pDb, this);
         if( owns ) capi.sqlite3_close_v2(pDb);
         if(onclose?.after instanceof Function){
-          try{this.onclose.after(this)}
+          try{onclose.after(this)}
           catch(e){/*ignore*/}
         }
         delete this.filename;
