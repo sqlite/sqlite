@@ -1192,9 +1192,9 @@ static SQLITE_NOINLINE Expr *exprSandbox(Parse *pParse, Expr *pOrig){
   if( pOrig->x.pList==0 ) goto sandbox_violation;
   a = pOrig->x.pList->a;
   if( pOrig->x.pList->nExpr!=3
-   || sqlite3ExprCompare(pParse, a[0].pExpr, a[2].pExpr, 0)!=0
    || sqlite3ExprIsConstant(pParse, a[0].pExpr)==0
    || sqlite3ExprIsConstantOrFunction(a[0].pExpr, 0)==0
+   || sqlite3ExprCompare(pParse, a[0].pExpr, a[2].pExpr, 0)!=0
    || sqlite3ExprContainsSubquery(pMid = a[1].pExpr)
   ){
     goto sandbox_violation;
