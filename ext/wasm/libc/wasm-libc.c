@@ -17,7 +17,7 @@
 ** loader in api/loader-body.c-pp.js provides.
 **
 ** The memory allocator is in wasm-alloc.c.  Test programs such as
-** speedtest1 also need wasm-stdio.c.
+** speedtest1, and the fiddle application, also need wasm-stdio.c.
 **
 ** This file must be compiled with the bulk-memory feature enabled, so
 ** that memcpy(), memmove() and memset() become memory.copy and
@@ -158,9 +158,20 @@ char *strstr(const char *z, const char *zFind){
   return n==0 ? (char*)z : 0;
 }
 
+char *strdup(const char *z){
+  size_t n = strlen(z) + 1;
+  char *zNew = malloc(n);
+  if( zNew ) memcpy(zNew, z, n);
+  return zNew;
+}
+
 /* Character classes, for the "C" locale only. */
 int isdigit(int c){ return c>='0' && c<='9'; }
 int isspace(int c){ return c==' ' || (c>='\t' && c<='\r'); }
+int isalpha(int c){ return (c>='a' && c<='z') || (c>='A' && c<='Z'); }
+int isalnum(int c){ return isalpha(c) || isdigit(c); }
+int isprint(int c){ return c>=0x20 && c<0x7f; }
+int tolower(int c){ return c>='A' && c<='Z' ? c + ('a'-'A') : c; }
 
 /*
 ** Convert the leading part of z to a long long, as strtoll() does.
@@ -213,6 +224,52 @@ long long strtoll(const char *z, char **pzEnd, int base){
 }
 int atoi(const char *z){
   return (int)strtoll(z, 0, 10);
+}
+/*
+** Unlike the standard strtol(), this truncates values which do not fit
+** in a long, rather than saturating them.
+*/
+long strtol(const char *z, char **pzEnd, int base){
+  return (long)strtoll(z, pzEnd, base);
+}
+
+/*
+** qsort() is implemented as a heapsort, so it needs neither recursion
+** nor extra memory.  Only FTS3/4 uses it.
+*/
+static void qsortSwap(char *a, char *b, size_t sz){
+  for(; sz>0; sz--, a++, b++){
+    char t = *a;
+    *a = *b;
+    *b = t;
+  }
+}
+void qsort(
+  void *p,                                  /* Array to sort */
+  size_t n,                                 /* Number of elements in p */
+  size_t sz,                                /* Size of each element */
+  int (*xCmp)(const void*, const void*)     /* Comparison function */
+){
+  char *a = (char*)p;
+  size_t iStart = n/2;    /* Elements before this are not yet in the heap */
+  size_t iEnd = n;        /* Elements at or after this are fully sorted */
+  while( iEnd>1 ){
+    size_t i, iChild;
+    if( iStart>0 ){
+      iStart--;
+    }else{
+      iEnd--;
+      qsortSwap(a, &a[iEnd*sz], sz);
+    }
+    /* Move element iStart down to its proper place in the heap. */
+    for(i=iStart; (iChild = i*2 + 1)<iEnd; i=iChild){
+      if( iChild+1<iEnd && xCmp(&a[iChild*sz], &a[(iChild+1)*sz])<0 ){
+        iChild++;
+      }
+      if( xCmp(&a[i*sz], &a[iChild*sz])>=0 ) break;
+      qsortSwap(&a[i*sz], &a[iChild*sz], sz);
+    }
+  }
 }
 
 /* Time. */

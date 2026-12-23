@@ -300,17 +300,15 @@ sqlite_cfg.h: $(AS_AUTO_DEF)
 #
 # Fiddle app
 #
-# EMCC_WRAPPER must refer to the genuine emcc binary, or a
-# call-compatible wrapper, e.g. $(TOP)/tool/emcc.sh. If it's empty,
-# build components requiring Emscripten will not build.
+# This requires that the configure script found a copy of clang which
+# can build WASM files. See ext/wasm/README.md.
 #
 # Achtung: though _this_ makefile is POSIX-make compatible, the fiddle
 # build requires GNU make.
 #
-EMCC_WRAPPER = @EMCC_WRAPPER@
 fiddle: sqlite3.c shell.c
-	@if [ x = "x$(EMCC_WRAPPER)" ]; then \
-		echo "Emscripten SDK not found by configure. Cannot build fiddle." 1>&2; \
+	@if [ ! -f ext/wasm/config.make ]; then \
+		echo "configure did not find a clang for WASM. Cannot build fiddle." 1>&2; \
 		exit 1; \
 	fi
 	$(MAKE) -C ext/wasm fiddle wasm.opt=-Os
