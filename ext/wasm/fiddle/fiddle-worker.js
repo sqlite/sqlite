@@ -102,7 +102,6 @@
   const toss = (...args)=>{
     throw new Error(args.join(' '));
   };
-  const fixmeOPFS = "(FIXME: won't work with OPFS-over-sqlite3_vfs.)";
   let sqlite3 /* gets assigned when the wasm module is loaded */;
 
   self.onerror = function(/*message, source, lineno, colno, error*/) {
@@ -280,7 +279,6 @@
         */
         const opt = ev.data;
         let buffer = opt.buffer;
-        stderr('open():',fixmeOPFS);
         if(buffer instanceof ArrayBuffer){
           buffer = new Uint8Array(buffer);
         }else if(!(buffer instanceof Uint8Array)){

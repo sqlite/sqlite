@@ -1,5 +1,5 @@
-C Fiddle:\sdo\snot\sauto-apply\sread-only\sto\sfiles\sin\s.safe\smode\sbecause\sOPFS\scan't\swork\swith\sthat.
-D 2026-12-23T12:45:29.809
+C Remove\sa\sstale\sFIXME\snotice\sfrom\sfiddle's\sstartup\smessages.
+D 2026-12-23T12:52:39.136
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -706,7 +706,7 @@ F ext/wasm/demo-worker1-promiser.c-pp.js dd6df620772d12cb5489d669eb4a8d1eb22355b
 F ext/wasm/demo-worker1.html 2c178c1890a2beb5a5fecb1453e796d067a4b8d3d2a04d65ca2eb1ab2c68ef5d
 F ext/wasm/demo-worker1.js fdfa90aa9d6b402bfed802cf1595fe4da6cc834ac38c8ff854bf1ee01f5ff9bb
 F ext/wasm/example_extra_init.c 2347cd69d19d839ef4e5e77b7855103a7fe3ef2af86f2e8c95839afd8b05862f
-F ext/wasm/fiddle/fiddle-worker.js 8695555a82d17dda05c61d3cf34315d357f761c3dad6e1e98bfdfe4b2be3ace1
+F ext/wasm/fiddle/fiddle-worker.js 2d3d41600ededeb6d624741e93bfbbd1811ae7c746177e6d23433b5bf3883057
 F ext/wasm/fiddle/fiddle.js 90b4027c80d7c5f94a1a53b989a34cd928cc14ac1302699321b206038eb15c61
 F ext/wasm/fiddle/index.c-pp.html 5fd1f462864710d1b00d27fc4bc6190cb846cc865d7cc93b99644423f2c4cc84
 F ext/wasm/index-dist.html db23748044e286773f2768eec287669501703b5d5f72755e8db73607dc54d290
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 367a142b6972b49c3b90494f5017d023c0c01590d51c981ac564fce4bd9ca330
-R 39de42135895423449f26c8a4df70b84
+P c1de191d02d5ec6a1befde2fa985394be601e44a1b5c78891c5e649d713fe9f4
+R 5487414f980a422a2414b99d2d38caaf
 U stephan
-Z 27e96d0976a3ca47aab5607867d847f3
+Z dd9b30a89c792d8ccad36edbd7eb65e8
 # Remove this line to create a well-formed Fossil manifest.
