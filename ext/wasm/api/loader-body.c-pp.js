@@ -75,9 +75,13 @@
             b.s = '';
           }
         },
-        /* exit(): only test programs import this. */
+        /* exit(): only test programs and fiddle import this. The name
+           and status properties match Emscripten's equivalent. */
         wasm_exit: (rc)=>{
-          throw new Error("WASM program called exit("+rc+")");
+          const e = new Error("WASM program called exit("+rc+")");
+          e.name = 'ExitStatus';
+          e.status = rc;
+          throw e;
         }
       };
       const outBuf = [];

@@ -35,8 +35,7 @@
 #   To use any other, pass --with-wasm-clang=/path/to/clang to the
 #   configure script.
 #
-# - Emscripten itself is needed only for fiddle, which is skipped if
-#   Emscripten is not found, and for building with toolchain=emcc.
+# - Emscripten itself is needed only for building with toolchain=emcc.
 #
 # - The bash shell
 #
@@ -129,12 +128,10 @@ else
   endif
   ifeq (,$(bin.emcc))
     # have.emcc = 1 if emcc is available, else empty. Without it,
-    # fiddle is not part of the "all" and "more" targets, and building
-    # anything which needs emcc fails with an explanation.
+    # building anything which needs emcc fails with an explanation.
     have.emcc =
     bin.emcc = echo 'ERROR: $@ requires emcc, which the configure script did not find.' 1>&2; false
     emcc.version = unknown
-    $(info emcc was not found. Skipping fiddle.)
   else
     have.emcc = 1
     emcc.version = $(shell $(bin.emcc) --version | sed -n 1p | sed -e 's/^.* \([3-9][^ ]*\) .*$$/\1/;')
@@ -543,7 +540,7 @@ endif
 # Emscripten's in-memory filesystem, as was previously done. By
 # default it is built with SQLITE_OS_OTHER instead, and the "memfs"
 # VFS from api/sqlite3-vfs-memfs.c replaces the "unix" VFS family.
-# This does not affect fiddle, which needs the filesystem.
+# This does not affect fiddle, which always uses "memfs".
 #
 wasm.os-unix ?= 0
 ifeq (0,$(wasm.os-unix))
@@ -800,9 +797,9 @@ emcc.opt.full = $(wasm.opt) -g3
 #
 #  emcc = Emscripten.
 #
-# fiddle and the (unsupported) wasmfs build always use Emscripten
-# because they need its virtual filesystem.  Changing the toolchain
-# requires a clean rebuild.
+# The (unsupported) wasmfs build always uses Emscripten because it needs
+# its virtual filesystem.  fiddle can be built only with clang.  Changing
+# the toolchain requires a clean rebuild.
 #
 toolchain ?= clang
 ifeq (,$(filter clang emcc,$(toolchain)))
@@ -841,8 +838,10 @@ clang.cflags = -std=c99 -nostdlibinc -I$(dir.libc)/include
 clang.cflags += -I. -I$(dir $(sqlite3.c))
 clang.cflags += -mbulk-memory
 clang.cflags += $(wasm.opt)
-# clang.cflags.libc = extra flags for $(dir.libc)/*.c.
-clang.cflags.libc = -DNDEBUG
+# clang.cflags.libc = extra flags for $(dir.libc)/*.c. -fno-builtin
+# keeps clang from replacing the bodies of these functions with calls
+# to equivalent libc functions, up to and including themselves.
+clang.cflags.libc = -DNDEBUG -fno-builtin
 # clang.libc.h = the headers of $(dir.libc).
 clang.libc.h = $(wildcard $(dir.libc)/include/*.h $(dir.libc)/include/sys/*.h)
 
@@ -1044,7 +1043,7 @@ emcc.jsflags += -sEXPORT_NAME=$(sqlite3.js.init-func)
 emcc.jsflags += -sGLOBAL_BASE=4096 # HYPOTHETICALLY keep func table indexes from overlapping w/ heap addr.
 #emcc.jsflags += -sSTRICT # fails due to missing __syscall_...()
 #emcc.jsflags += -sALLOW_UNIMPLEMENTED_SYSCALLS
-#emcc.jsflags += -sFILESYSTEM=0 # only for experimentation. fiddle needs the FS API
+#emcc.jsflags += -sFILESYSTEM=0 # only for experimentation
 #emcc.jsflags += -sABORTING_MALLOC # only for experimentation
 emcc.jsflags += -sALLOW_TABLE_GROWTH
 # ^^^^ -sALLOW_TABLE_GROWTH is required for installing new SQL UDFs
@@ -1121,9 +1120,6 @@ endef
 # Maintenance reminder: there are awk binaries out there which do not
 # support -e SCRIPT.
 #
-# $(sqlite3-license-version.emcc.js) is the same for builds which use
-# Emscripten regardless of $(toolchain), namely fiddle.
-#
 # $(call b.license-version,c-pp-flags,toolchain-label)
 #
 define b.license-version
@@ -1140,13 +1136,10 @@ define b.license-version
 } > $@
 endef
 sqlite3-license-version.js = $(dir.tmp)/sqlite3-license-version.js
-sqlite3-license-version.emcc.js = $(dir.tmp)/sqlite3-license-version-emcc.js
 sqlite3-license-version.deps = $(bin.version-info) $(bin.c-pp) \
   $(dir.api)/sqlite3-license-version-header.c-pp.js $(MAKEFILE)
 $(sqlite3-license-version.js): $(sqlite3-license-version.deps)
 	$(call b.license-version,$(toolchain.D),$(toolchain.label))
-$(sqlite3-license-version.emcc.js): $(sqlite3-license-version.deps)
-	$(call b.license-version,-Demscripten,Emscripten SDK: $(emcc.version))
 
 #
 # $(sqlite3-api-build-version.js) injects the build version info into
@@ -1271,8 +1264,6 @@ endif
 # Fiddle-related decls we need before .wasmbuilds is included
 #
 
-fiddle.c.in = $(dir.top)/shell.c $(sqlite3-wasm.c)
-
 EXPORTED_FUNCTIONS.fiddle = $(dir.tmp)/EXPORTED_FUNCTIONS.fiddle
 $(EXPORTED_FUNCTIONS.fiddle): $(EXPORTED_FUNCTIONS.api.in) \
  $(MAKEFILE_LIST) $(bin.c-pp)
@@ -1281,32 +1272,26 @@ $(EXPORTED_FUNCTIONS.fiddle): $(EXPORTED_FUNCTIONS.api.in) \
       $@,$(EXPORTED_FUNCTIONS.c-pp.flags) -Dfiddle)
 	@echo $(logtag.@) $(emo.disk)
 
+# wasm-ld version of $(EXPORTED_FUNCTIONS.fiddle). See
+# $(EXPORTED_FUNCTIONS.api.ld).
+EXPORTED_FUNCTIONS.fiddle.ld = $(EXPORTED_FUNCTIONS.fiddle).ld
+$(EXPORTED_FUNCTIONS.fiddle.ld): $(EXPORTED_FUNCTIONS.fiddle)
+	@$(call b.echo,@,$(emo.disk)); \
+	sed -e 's/^_//' -e 's/^/--export=/' $< > $@
 
-emcc.flags.fiddle = \
-  $(emcc.cflags) $(emcc.opt.full) \
-  --minify 0 \
-  -sALLOW_TABLE_GROWTH \
-  -sALLOW_MEMORY_GROWTH \
-  -sASSERTIONS=$(emcc.assert) \
-  -sINITIAL_MEMORY=$(wasm.INITIAL_MEMORY.8) \
-  -sABORTING_MALLOC \
-  -sSTRICT_JS=0 \
-  -sENVIRONMENT=web,worker \
-  -sMODULARIZE \
-  -sDYNAMIC_EXECUTION=0 \
-  -sEXPORT_NAME=$(sqlite3.js.init-func) \
-  -Wno-limited-postlink-optimizations \
-  $(emcc.exportedRuntimeMethods),FS \
-  -sEXPORTED_FUNCTIONS=@$(abspath $(EXPORTED_FUNCTIONS.fiddle)) \
+# cflags.fiddle = flags for compiling fiddle, in addition to
+# $(clang.cflags).
+cflags.fiddle = \
   $(SQLITE_OPT.full-featured) \
   $(SQLITE_OPT.common) \
   $(SHELL_OPT) \
+  -DSQLITE_OS_OTHER=1 \
   -UHAVE_READLINE -UHAVE_EDITLINE -UHAVE_LINENOISE \
   -USQLITE_HAVE_ZLIB \
   -USQLITE_WASM_BARE_BONES \
   -DSQLITE_SHELL_FIDDLE
 
-emcc.flags.fiddle.debug = $(emcc.flags.fiddle) \
+cflags.fiddle.debug = $(cflags.fiddle) \
   -DSQLITE_DEBUG \
   -DSQLITE_ENABLE_SELECTTRACE \
   -DSQLITE_ENABLE_WHERETRACE
@@ -1314,11 +1299,12 @@ emcc.flags.fiddle.debug = $(emcc.flags.fiddle) \
 clean: clean-fiddle
 clean-fiddle:
 	rm -f $(dir.fiddle)/fiddle-module.js \
+  $(dir.fiddle)/sqlite3.js \
   $(dir.fiddle)/*.wasm \
   $(dir.fiddle)/sqlite3-opfs-*.js \
   $(dir.fiddle)/*.gz \
   $(dir.fiddle)/index.html \
-  $(EXPORTED_FUNCTIONS.fiddle)
+  $(EXPORTED_FUNCTIONS.fiddle) $(EXPORTED_FUNCTIONS.fiddle.ld)
 	rm -fr $(dir.fiddle.debug)
 distclean: distclean-fiddle
 distclean-fiddle:

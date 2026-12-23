@@ -606,25 +606,19 @@ static char const * BuildDef_basename(const BuildDef * pB){
 ** populating those files. This is necessary for any builds which
 ** embed the library's JS parts of this build (as opposed to parts
 ** which do not use the library-level code).
-**
-** pB may be NULL.
 */
 static void mk_pre_post(char const *zBuildName, BuildDef const * pB){
-  char const * const zBaseName = pB
-    ? BuildDef_basename(pB) : 0;
-    char const * const zDotWasm = pB
-      ? (pB->zDotWasm ? pB->zDotWasm : zBaseName)
-      : 0;
+  char const * const zBaseName = BuildDef_basename(pB);
+  char const * const zDotWasm = pB->zDotWasm ? pB->zDotWasm : zBaseName;
 
-  assert( zBuildName
-          && "This function has not supported a null pB in a long time" );
+  assert( zBuildName );
   pf("%s# Begin --pre/--post flags for %s\n", zBanner, zBuildName);
 
   ps("# --pre-js=...");
   pf("pre-js.%s.js = $(dir.tmp)/pre-js.%s.js\n",
      zBuildName, zBuildName);
 
-  if( 0==WASM_CUSTOM_INSTANTIATE || !pB ){
+  if( 0==WASM_CUSTOM_INSTANTIATE ){
     pf("$(eval $(call b.c-pp.target,"
        "%s,"
        "$(pre-js.in.js),"
@@ -708,20 +702,18 @@ static void mk_pre_post(char const *zBuildName, BuildDef const * pB){
   ps("\n# --pre/post misc...");
   /* Combined flags for use with emcc... */
   pf("pre-post.%s.flags = "
-     "--extern-pre-js=$(sqlite3-license-version%s.js) "
+     "--extern-pre-js=$(sqlite3-license-version.js) "
      "--pre-js=$(pre-js.%s.js) "
      "--post-js=$(post-js.%s.js) "
      "--extern-post-js=$(extern-post-js.%s.js)\n",
-     zBuildName, pB ? "" : ".emcc",
-     zBuildName, zBuildName, zBuildName);
+     zBuildName, zBuildName, zBuildName, zBuildName);
 
   /* Set up deps... */
   pf("pre-post.%s.deps = "
      "$(pre-post-jses.common.deps) "
      "$(post-js.%s.js) $(extern-post-js.%s.js) "
-     "$(dir.tmp)/pre-js.%s.js%s\n",
-     zBuildName, zBuildName, zBuildName, zBuildName,
-     pB ? "" : " $(sqlite3-license-version.emcc.js)");
+     "$(dir.tmp)/pre-js.%s.js\n",
+     zBuildName, zBuildName, zBuildName, zBuildName);
   pf("# End --pre/--post flags for %s%s", zBuildName, zBanner);
 }
 
@@ -1171,9 +1163,27 @@ static void emit_gz(char const *zBuildName,
 
 /*
 ** Emits rules for the fiddle builds.
+**
+** Fiddle has no JS module of its own.  Its WASM file exports everything
+** which sqlite3.wasm does, plus the shell, so fiddle-worker.js loads a
+** copy of the canonical sqlite3.js and tells it to use fiddle's WASM
+** file.  Changes to the JS code therefore do not require rebuilding the
+** WASM file.
+**
+** These builds require toolchain=clang because the sqlite3.js from
+** Emscripten builds works only with its own WASM file.
 */
 static void mk_fiddle(void){
-  for(int i = 0; i < 2; ++i ){
+  static char const * const azObj[][2] = {
+    /* {base name of object file, source file} */
+    {"shell", "$(dir.top)/shell.c"},
+    {"sqlite3-wasm", "$(sqlite3-wasm.c)"},
+    {0, 0}
+  };
+  int i, j;
+
+  ps(zBanner "ifeq (clang,$(toolchain))");
+  for( i = 0; i < 2; ++i ){
     /* 0==normal, 1==debug */
     int const isDebug = i>0;
     const char * const zBuildName = i ? "fiddle.debug" : "fiddle";
@@ -1188,60 +1198,47 @@ static void mk_fiddle(void){
 
     /* $(dir.fiddle) and $(dir.fiddle.debug) come from the main
     ** makefile, which also uses them for cleaning up. */
-    pf("out.%s.js = $(dir.%s)/fiddle-module.js\n"
-       "out.%s.wasm = $(dir.%s)/fiddle-module.wasm\n"
-       "$(out.%s.wasm): $(out.%s.js)\n",
-       zBuildName, zBuildName,
+    pf("out.%s.js = $(dir.%s)/sqlite3.js\n"
+       "out.%s.wasm = $(dir.%s)/fiddle-module.wasm\n",
        zBuildName, zBuildName,
        zBuildName, zBuildName);
 
-    emit_api_js(zBuildName);
-    mk_pre_post(zBuildName, 0);
-
-    {/* emcc */
-      pf("$(out.%s.js): $(MAKEFILE_LIST) "
-         "$(EXPORTED_FUNCTIONS.fiddle) "
-         "$(fiddle.c.in) "
-         "$(pre-post.%s.deps) "
-         "$(dir.dout)/sqlite3-opfs-async-proxy.js",
-         zBuildName, zBuildName);
-      if( isDebug ){
-        pf(" $(dir.fiddle)/fiddle-worker.js"
-           " $(dir.fiddle)/fiddle.js"
-           " $(dir.fiddle)/index.html");
-      }
-      ps("");
+    ps("\n# WASM file...");
+    for( j = 0; azObj[j][0]; ++j ){
+      pf("$(dir.tmp)/%s/%s.o: %s $(sqlite3-wasm.c.deps) $(sqlite3.c)"
+         " $(clang.libc.h) $(MAKEFILE_LIST)\n",
+         zBuildName, azObj[j][0], azObj[j][1]);
       emit_compile_start(zBuildName);
-      pf("\t@$(call b.mkdir@)\n"
-         "\t$(b.cmd@)$(bin.emcc) -o $@"
-         " $(emcc.flags.%s)" /* set in GNUmakefile */
-         " $(pre-post.%s.flags)"
-         " $(fiddle.c.in)"
-         "\n",
-         zBuildName, zBuildName);
-      pf("\t@chmod -x $(out.%s.wasm)\n", zBuildName);
-      pf("\t@$(call b.call.wasm-strip,%s)\n", zBuildName);
-      pf("\t@$(call b.strip-js-emcc-bindings,$(logtag.%s))\n",
-         zBuildName);
-      pf("\t@$(call b.cp,%s,$(dir.dout)/sqlite3-opfs-async-proxy.js,"
-         "$(dir $@)"
-         ")\n", zBuildName);
-      if( isDebug ){
-        pf("\t@$(call b.cp,%s,"
-           "$(dir.fiddle)/index.html "
-           "$(dir.fiddle)/fiddle.js "
-           "$(dir.fiddle)/fiddle-worker.js "
-           "$(dir.fiddle)/sqlite3-opfs-async-proxy.js,"
-           "$(dir $@)"
-           ")\n",
-           zBuildName);
-      }
-      pf("\t@$(call b.echo,%s,$(emo.done) done!)\n", zBuildName);
+      pf("\t$(b.cmd@)$(bin.clang) $(clang.cflags.32) $(cflags.%s)"
+         " -c %s -o $@\n",
+         zBuildName, azObj[j][1]);
     }
+    pf("fiddle.o.%s = $(dir.tmp)/%s/shell.o $(dir.tmp)/%s/sqlite3-wasm.o"
+       " $(clang.dir.32)/wasm-libc.o $(clang.dir.32)/wasm-alloc.o"
+       " $(clang.dir.32)/wasm-stdio.o\n",
+       zBuildName, zBuildName, zBuildName);
+    pf("$(out.%s.wasm): $(fiddle.o.%s) $(EXPORTED_FUNCTIONS.fiddle.ld)\n"
+       "\t@$(call b.mkdir@); $(call b.echo,%s,$(emo.compile) linking)\n"
+       "\t$(b.cmd@)$(clang.ld.32)"
+       " -Wl,--initial-memory=$(wasm.INITIAL_MEMORY.8)"
+       " -Wl,@$(EXPORTED_FUNCTIONS.fiddle.ld) $(fiddle.o.%s) -o $@\n"
+       "\t@$(call b.clang.post-link,%s)\n",
+       zBuildName, zBuildName, zBuildName, zBuildName, zBuildName);
 
-    /* Without emcc, build fiddle only if it is explicitly requested. */
-    pf("\nifeq (1,$(have.emcc))\n%s: $(out.%s.wasm)\nendif\n",
-       isDebug ? "more" : "all", zBuildName);
+    ps("\n# JS files...");
+    pf("$(out.%s.js): $(out.vanilla.js)"
+       " $(dir.dout)/sqlite3-opfs-async-proxy.js",
+       zBuildName);
+    if( isDebug ){
+      pf(" $(dir.fiddle)/fiddle-worker.js"
+         " $(dir.fiddle)/fiddle.js"
+         " $(dir.fiddle)/index.html");
+    }
+    pf("\n\t@$(call b.cp,%s,$^,$(dir $@))\n", zBuildName);
+
+    pf("\n%s: $(out.%s.wasm) $(out.%s.js)\n",
+       isDebug ? "more" : "all",
+       zBuildName, zBuildName);
 
     /* Compress fiddle files. We handle each file separately, rather
        than compressing them in a loop in the previous target, to help
@@ -1258,10 +1255,15 @@ static void mk_fiddle(void){
     if( isDebug ){
       ps("fiddle-debug: fiddle.debug"); /* older name */
     }else{
-      ps("ifeq (1,$(have.emcc))\nall: b-fiddle\nendif");
+      ps("all: b-fiddle");
     }
     pf("# End %s" zBanner, zBuildName);
   }
+  ps("else # toolchain");
+  ps(".PHONY: fiddle fiddle.debug");
+  ps("fiddle fiddle.debug fiddle-debug b-fiddle b-fiddle.debug:\n"
+     "\t@echo 'ERROR: $@ requires toolchain=clang.' 1>&2; exit 1");
+  ps("endif # toolchain");
 }
 
 int main(int argc, char const ** argv){

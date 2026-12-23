@@ -99,14 +99,6 @@ typedef unsigned short int u16;
 # define _LARGEFILE_SOURCE 1
 #endif
 
-#if defined(SQLITE_SHELL_FIDDLE) && !defined(_POSIX_SOURCE)
-/*
-** emcc requires _POSIX_SOURCE (or one of several similar defines)
-** to expose strdup().
-*/
-# define _POSIX_SOURCE
-#endif
-
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -122,16 +114,40 @@ typedef unsigned char u8;
 #include <stdarg.h>
 #ifndef _WIN32
 # include <sys/time.h>
-# include <sys/ioctl.h>
+# ifndef SQLITE_SHELL_FIDDLE
+#  include <sys/ioctl.h>
+# endif
 #endif
 
-#if !defined(_WIN32) && !defined(WIN32)
+#if defined(SQLITE_SHELL_FIDDLE)
+/*
+** Fiddle is built with the minimal C library in ext/wasm/libc.  It has
+** no environment variables, terminal, filesystem, or subprocesses, so
+** replace the functions which need those with no-ops or failures.
+*/
+# include <unistd.h>
+# undef SQLITE_NOHAVE_SYSTEM
+# define SQLITE_NOHAVE_SYSTEM 1
+# undef SQLITE_OMIT_POPEN
+# define SQLITE_OMIT_POPEN 1
+# define GETPID() 0
+# define getenv(X) ((char*)0)
+# define setenv(X,Y,Z)
+# define unsetenv(X)
+# define access(X,Y) (-1)
+# define atexit(X)
+# define isatty(X) 0
+# define gethostname(X,Y) (-1)
+# define setvbuf(A,B,C,D)
+#elif !defined(_WIN32) && !defined(WIN32)
 # include <signal.h>
 # if !defined(__RTP__) && !defined(_WRS_KERNEL) && !defined(SQLITE_WASI)
 #  include <pwd.h>
 # endif
 #endif
-#if (!defined(_WIN32) && !defined(WIN32)) || defined(__MINGW32__)
+#if defined(SQLITE_SHELL_FIDDLE)
+/* No other headers are needed.  See above. */
+#elif (!defined(_WIN32) && !defined(WIN32)) || defined(__MINGW32__)
 # include <unistd.h>
 # include <dirent.h>
 # define GETPID getpid
@@ -217,7 +233,7 @@ static int shellCmdLineEdit = SHELL_CMDLINE_EDIT_AVAILABLE;
 #  endif
 #  undef pclose
 #  define pclose _pclose
-#else
+#elif !defined(SQLITE_SHELL_FIDDLE)
  /* Make sure isatty() has a prototype. */
  extern int isatty(int);
 
@@ -917,7 +933,10 @@ static int strlen30(const char *z){
 ** Otherwise return 0.
 */
 static FILE * openChrSource(const char *zFile){
-#if defined(_WIN32) || defined(WIN32)
+#if defined(SQLITE_SHELL_FIDDLE)
+  (void)zFile;
+  return 0;
+#elif defined(_WIN32) || defined(WIN32)
   struct __stat64 x = {0};
 # define STAT_CHR_SRC(mode) ((mode & (_S_IFCHR|_S_IFIFO|_S_IFREG))!=0)
   /* On Windows, open first, then check the stream nature. This order
@@ -1625,8 +1644,10 @@ static char *expand_prompt(
           char zBuf[200];
           zBuf[0] = 0;
           time(&now);
+#ifndef SQLITE_SHELL_FIDDLE
           strftime(zBuf, sizeof(zBuf)-1, sqlite3_str_value(pOut)+iDate, 
                    localtime(&now));
+#endif
           zBuf[199] = 0;
           sqlite3_str_truncate(pOut, iDate);
           sqlite3_str_appendall(pOut, zBuf);
@@ -2084,6 +2105,7 @@ capable_finished:
 }
 
 
+#ifndef SQLITE_SHELL_FIDDLE
 /*
 ** SQL function:  strtod(X)
 **
@@ -2135,6 +2157,7 @@ static void shellDtostr(
   snprintf(z, sizeof(z)-1, "%#+.*e", n, r);
   sqlite3_result_text(pCtx, z, -1, SQLITE_TRANSIENT);
 }
+#endif /* SQLITE_SHELL_FIDDLE */
 
 /*
 ** SQL function:  shell_add_schema(S,X,N)
@@ -2295,9 +2318,11 @@ static void shellExpandPrompt(
 /************************* BEGIN PERFORMANCE TIMER *****************************/
 #if !defined(_WIN32) && !defined(WIN32) && !defined(__minux)
 #include <sys/time.h>
-#include <sys/resource.h>
+#ifndef SQLITE_SHELL_FIDDLE
+# include <sys/resource.h>
+#endif
 /* VxWorks does not support getrusage() as far as we can determine */
-#if defined(_WRS_KERNEL) || defined(__RTP__)
+#if defined(_WRS_KERNEL) || defined(__RTP__) || defined(SQLITE_SHELL_FIDDLE)
 struct rusage {
   struct timeval ru_utime; /* user CPU time used */
   struct timeval ru_stime; /* system CPU time used */
@@ -2590,12 +2615,20 @@ static int modeSetLimit(ShellState *p, const char *zArg){
     p->mode.spec.nCharLimit = 0;
     p->mode.spec.nTitleLimit = 0;
   }else{
-    int L, C, T = 0;
-    int nNum = sscanf(zArg, "%d,%d,%d", &L, &C, &T);
-    if( nNum<2 || L<0 || C<0 || T<0) return 1;
-    p->mode.spec.nLineLimit = modeClamp16(L);
-    p->mode.spec.nCharLimit = C;
-    if( nNum==3 ) p->mode.spec.nTitleLimit = modeClamp16(T);
+    int a[3] = {0, 0, 0};    /* Line, character, and title limits */
+    int nNum = 0;            /* Number of entries of a[] found in zArg */
+    while( nNum<3 ){
+      char *zEnd = 0;
+      a[nNum] = (int)strtol(zArg, &zEnd, 10);
+      if( zEnd==zArg ) break;
+      nNum++;
+      if( zEnd[0]!=',' ) break;
+      zArg = zEnd+1;
+    }
+    if( nNum<2 || a[0]<0 || a[1]<0 || a[2]<0 ) return 1;
+    p->mode.spec.nLineLimit = modeClamp16(a[0]);
+    p->mode.spec.nCharLimit = a[1];
+    if( nNum==3 ) p->mode.spec.nTitleLimit = modeClamp16(a[2]);
   }
   return 0;
 }
@@ -5343,6 +5376,10 @@ static int session_filter(void *pCtx, const char *zTab){
 ** number if the file does not exist.
 */
 static sqlite3_int64 fileSize(const char *zFile){
+#ifdef SQLITE_SHELL_FIDDLE
+  (void)zFile;
+  return -1;
+#else
 #if defined(_WIN32) || defined(WIN32)
   struct _stat64 x;
   if( _stat64(zFile, &x)!=0 ) return -1;
@@ -5351,6 +5388,7 @@ static sqlite3_int64 fileSize(const char *zFile){
   struct stat x;
   if( stat(zFile, &x)!=0 ) return -1;
   return (sqlite3_int64)x.st_size;
+#endif
 #endif
 }
 
@@ -5499,7 +5537,7 @@ static int isDotCommandArg(const char *z){
   return 0;
 }
 
-#ifndef SQLITE_OMIT_DESERIALIZE
+#if !defined(SQLITE_OMIT_DESERIALIZE) && !defined(SQLITE_SHELL_FIDDLE)
 /*
 ** Reconstruct an in-memory database using the output from the "dbtotxt"
 ** program.  Read content from the file in p->aAuxDb[].zDbFilename.
@@ -5836,12 +5874,14 @@ static void open_db(ShellState *p, int openFlags){
 
     sqlite3_create_function(p->db, "capable", 1, SQLITE_UTF8, p,
                             shellCapable, 0, 0);
+#ifndef SQLITE_SHELL_FIDDLE
     sqlite3_create_function(p->db, "strtod", 1, SQLITE_UTF8, 0,
                             shellStrtod, 0, 0);
     sqlite3_create_function(p->db, "dtostr", 1, SQLITE_UTF8, 0,
                             shellDtostr, 0, 0);
     sqlite3_create_function(p->db, "dtostr", 2, SQLITE_UTF8, 0,
                             shellDtostr, 0, 0);
+#endif
     sqlite3_create_function(p->db, "shell_add_schema", 3, SQLITE_UTF8, p,
                             shellAddSchemaName, 0, 0);
     sqlite3_create_function(p->db, "shell_module_schema", 1, SQLITE_UTF8, p,
@@ -5881,7 +5921,7 @@ static void open_db(ShellState *p, int openFlags){
       sqlite3_exec(p->db, zSql, 0, 0, 0);
       sqlite3_free(zSql);
     }
-#ifndef SQLITE_OMIT_DESERIALIZE
+#if !defined(SQLITE_OMIT_DESERIALIZE) && !defined(SQLITE_SHELL_FIDDLE)
     else
     if( p->openMode==SHELL_OPEN_DESERIALIZE || p->openMode==SHELL_OPEN_HEXDB ){
       int rc;
@@ -12188,7 +12228,10 @@ static int do_meta_command(const char *zLine, ShellState *p){
     int openMode = SHELL_OPEN_UNSPEC;
     int openFlags = SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE;
 
+#ifndef SQLITE_SHELL_FIDDLE
+    /* Fiddle's databases are sandboxed, so they may be writable. */
     if( p->bSafeMode ) openFlags = SQLITE_OPEN_READONLY;
+#endif
 
     /* Check for command-line arguments */
     for(iName=1; iName<nArg; iName++){
@@ -12451,7 +12494,12 @@ static int do_meta_command(const char *zLine, ShellState *p){
             goto meta_command_exit;
           }
           i++;
+#ifdef SQLITE_SHELL_FIDDLE
+          /* Fiddle has no atof(), so it supports only whole seconds. */
+          p->tmProgress = (double)integerValue(azArg[i]);
+#else
           p->tmProgress = atof(azArg[i]);
+#endif
           if( p->tmProgress>0.0 ){
             p->flgProgress = SHELL_PROGRESS_QUIET|SHELL_PROGRESS_TMOUT;
             if( nn==0 ) nn = 100;
@@ -14769,7 +14817,8 @@ static char *find_home_dir(int clearFlag){
   if( home_dir ) return home_dir;
 
 #if !defined(_WIN32) && !defined(WIN32) && !defined(_WIN32_WCE) \
-     && !defined(__RTP__) && !defined(_WRS_KERNEL) && !defined(SQLITE_WASI)
+     && !defined(__RTP__) && !defined(_WRS_KERNEL) && !defined(SQLITE_WASI) \
+     && !defined(SQLITE_SHELL_FIDDLE)
   {
     struct passwd *pwent;
     uid_t uid = getuid();
@@ -15023,6 +15072,7 @@ static void verify_uninitialized(void){
   }
 }
 
+#ifndef SQLITE_SHELL_FIDDLE
 /*
 ** Run a copy of this program as a subprocess
 */
@@ -15099,6 +15149,7 @@ static void runShellSubprocess(
   fflush(stdout);
   (*pNErr)++;
 }
+#endif /* SQLITE_SHELL_FIDDLE */
 
 #ifdef _WIN32
 /*
@@ -16145,7 +16196,7 @@ int SQLITE_CDECL main(int argc, char **argv){
 
 
 #ifdef SQLITE_SHELL_FIDDLE
-/* Only for emcc experimentation purposes. */
+/* Only for WASM experimentation purposes. */
 int fiddle_experiment(int a,int b){
   return a + b;
 }
@@ -16171,7 +16222,7 @@ sqlite3_vfs * fiddle_db_vfs(const char *zDbName){
   return pVfs;
 }
 
-/* Only for emcc experimentation purposes. */
+/* Only for WASM experimentation purposes. */
 sqlite3 * fiddle_db_arg(sqlite3 *arg){
     cli_printf(stdout, "fiddle_db_arg(%p)\n", (const void*)arg);
     return arg;
@@ -16264,7 +16315,7 @@ int fiddle_export_db( int (*xCallback)(unsigned const char *zOut, int n) ){
 }
 
 /*
-** Trivial exportable function for emscripten. It processes zSql as if
+** Trivial exportable function for WASM. It processes zSql as if
 ** it were input to the sqlite3 shell and redirects all output to the
 ** wasm binding. fiddle_main() must have been called before this
 ** is called, or results are undefined.

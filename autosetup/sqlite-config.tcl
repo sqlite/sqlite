@@ -1035,8 +1035,7 @@ proc sqlite-wasm-clang-works {clang} {
 #    user explicitly asked for them. ext/wasm/config.make is generated
 #    only if clang or the Emscripten SDK is found.
 #
-# 2) Only fiddle, and builds which explicitly ask for it, require
-#    Emscripten.
+# 2) Only builds which explicitly ask for Emscripten require it.
 #
 # 3) ext/wasm requires a strip tool for production-mode builds but not
 #    dev builds. wasm-strip is part of the wabt package:
