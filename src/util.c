@@ -1461,7 +1461,22 @@ void sqlite3FpDecode(FpDecode *p, double r, int iRound, int mxRound){
     v = (v<<11) | U64_BIT(63);
     e -= 1086;
   }
-  sqlite3Fp2Convert10(v, e, (iRound<=0||iRound>=16)?18:iRound+3, &v, &exp);  
+  /* Request a few more digits than will be kept, for accurate rounding.
+  ** sqlite3Fp2Convert10() truncates when asked for fewer than 18 digits
+  ** but rounds when asked for 18.  Ask for 18 only when more than 16
+  ** digits might be kept, which requires the "!" flag.  Otherwise the
+  ** value would be rounded twice. */
+  n = iRound>mxRound ? mxRound : iRound;
+  if( n<=0 ){
+    n = mxRound>16 ? 18 : 17;
+  }else if( n>16 ){
+    n = 18;
+  }else if( n>=14 ){
+    n = 17;
+  }else{
+    n += 3;
+  }
+  sqlite3Fp2Convert10(v, e, n, &v, &exp);
 
   /* Extract significant digits, start at the right-most slot in p->zBuf
   ** and working back to the right.  "i" keeps track of the next slot in

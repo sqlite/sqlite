@@ -1,5 +1,5 @@
-C Add\sthe\sSQLITE_DEFAULT_CTES\scompile-time\soption,\swhich\ssets\sthe\sinitial\s\nvalue\sof\sSQLITE_LIMIT_CTES\s(default\s50000),\sand\sraise\sthe\sdefault\shard\supper\nbound\sSQLITE_MAX_CTES\sto\s1000000,\sso\sthat\sapplications\scan\sraise\sthe\slimit\s\nat\srun-time\susing\ssqlite3_limit()\swithout\shaving\sto\srecompile.\s\sFor\s\ncompatibility,\sif\sonly\sSQLITE_MAX_CTES\sis\sdefined,\sthen\sit\sis\salso\sthe\s\ndefault.
-D 2026-12-23T20:05:50.563
+C Improved\srounding\saccuracy\sfor\sfloating-point\sto\stext\sconversions\swith\s16\sor\nmore\ssignificant\sdigits.
+D 2026-12-23T20:54:27.714
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -902,7 +902,7 @@ F src/trigger.c 84a4935c16909b9e923156b6aaa1a20cd3ceddb748129ae6fd31ecc08a250d04
 F src/update.c fec3336da349f086a8d850da4198fc7ff855bc251084bf21c9502d7aca71a4ae
 F src/upsert.c fd8bc5649c9b4159d7103f36095da5fd03d39765dd6d0c32dc5cf1b53bbebee9
 F src/utf.c cf892460fa926fb02cc1fa8bd43b6f0821de952daec866676642b2e5d76a8973
-F src/util.c 82c5e5d4f9faa43c1ecf0baff463530ecc66c0bb0bdc9c81b42b38754f157a09
+F src/util.c 85612f3a0fe2e44e242172e275795b20b6dedf789dc83aaa444f9933eabdcb0e
 F src/vacuum.c 08db0f6eb3722cc2f96d93ef8f9e8ae4ec6702fa3564c53b59a9152d2a290c4c
 F src/vdbe.c 6abde9b12e1e076971c013cfdf47401d1f5e0371e74467e6d634bd2306110840
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
@@ -1257,7 +1257,7 @@ F test/fp-speed-1.c afdf257311d8add771feb68aee42b0d92ac03c1cb6341d23403d87b0342f
 F test/fp-speed-2.c 96da2e89a6a1ccb1e5274646508829f627d64f0d8994fcf6e7eb6abaabb72522
 F test/fpconv1.test 400d7f7525839592290d643726baf199d8df1b4eb05716674eeea28268582ec2
 F test/fpdigits.clitest a2e06eec3690af9ef889a8efe18ba1b6c79d9901a819e9c28b509ff6c9847d4a
-F test/fptest01.sql 4d4f5ffee0183b6ded89ffc515e21d319ddbc0821874bec27d5e209f4c907fb0
+F test/fptest01.sql 56539008cbb9ec4b01824b779e3a08a262364d3ffe1100c8d68156066e4b43a1
 F test/fts-9fd058691.test 78b887e30ae6816df0e1fed6259de4b5a64ad33c
 F test/fts3.test 672a040ea57036fb4b6fdc09027c18d7d24ab654
 F test/fts3_common.tcl dffad248f9ce090800e272017d2898005c28ee6314fc1dd5550643a02666907a
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 5a675c7f9f4d5303b185de1b5bf436689b09e0b81a858b91eecda21d459ab8f8
-R 52c82677ef027961e9e95f7254a7682f
+P c7c5b97de6b5c059051bfe20d099d194f811d269d7e4769cd6f178c4d9822b64
+R b88bbf12dd38173f26b7f3ea793dcb50
 U drh
-Z f9e5c68c7b91fdac8f74c6a128184c80
+Z 2e4727b551a829b0bdd35c3192a534b2
 # Remove this line to create a well-formed Fossil manifest.
