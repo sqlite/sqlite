@@ -330,4 +330,49 @@ do_catchsql_test 9.2 {
 
 }
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-24 https://sqlite.org/bugs/info/58457979e9249776
+#
+# VACUUM must not run the SELECT of a CREATE TABLE AS SELECT found in a
+# corrupt sqlite_schema.  The IF NOT EXISTS clause causes the entry to be
+# skipped when the schema is loaded, and the upper-case name is not
+# excluded by the VACUUM query that skips sqlite_sequence.
+#
+reset_db
+database_may_be_corrupt
+sqlite3_db_config db DEFENSIVE 0
+proc vacuum2_secret {} { set ::vacuum2_called 1; return 1 }
+do_execsql_test 10.0 {
+  CREATE TABLE t1(a INTEGER PRIMARY KEY AUTOINCREMENT, b);
+  DROP TABLE t1;
+  PRAGMA writable_schema=ON;
+  INSERT INTO sqlite_schema
+    SELECT 'table','SQLITE_SEQUENCE','SQLITE_SEQUENCE',rootpage,
+      'CREATE TABLE IF NOT EXISTS sqlite_sequence AS '
+      || 'SELECT c AS name, secret() AS seq FROM temp.t3'
+    FROM sqlite_schema WHERE name='sqlite_sequence';
+}
+db close
+sqlite3 db test.db
+db func secret -directonly vacuum2_secret
+set ::vacuum2_called 0
+do_execsql_test 10.1 {
+  CREATE TEMP TABLE t3(c);
+  INSERT INTO t3 VALUES('private');
+}
+do_catchsql_test 10.2 {
+  VACUUM;
+} {1 {database disk image is malformed}}
+do_catchsql_test 10.3 {
+  VACUUM INTO 'test2.db';
+} {1 {database disk image is malformed}}
+do_test 10.4 {
+  set ::vacuum2_called
+} {0}
+do_execsql_test 10.5 {
+  SELECT count(*) FROM main.sqlite_sequence;
+} {0}
+forcedelete test2.db
+database_never_corrupt
+
 finish_test

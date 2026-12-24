@@ -2817,6 +2817,14 @@ void sqlite3EndTable(
     p->tabFlags |= TF_Shadow;
   }
 
+  /* VACUUM never generates CREATE TABLE AS SELECT.  This statement must
+  ** come from a corrupt sqlite_schema entry. */
+  if( pSelect && (db->mDbFlags & DBFLAG_Vacuum)!=0 ){
+    pParse->nErr++;
+    pParse->rc = SQLITE_CORRUPT_BKPT;
+    return;
+  }
+
   /* If the db->init.busy is 1 it means we are reading the SQL off the
   ** "sqlite_schema" or "sqlite_temp_schema" table on the disk.
   ** So do not write to the disk again.  Extract the root page number
