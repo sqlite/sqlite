@@ -673,6 +673,26 @@ SELECT a,b,c FROM t WHERE (a,b,c) IN (SELECT DISTINCT p,q,r FROM s ORDER BY r, p
 SELECT a,b,c FROM t NOT INDEXED WHERE (a,b,c) IN (SELECT DISTINCT p,q,r FROM s ORDER BY r, p LIMIT 2 OFFSET 1) ORDER BY a;
 .check "1,2,3\n2,1,3"
 
+# Bug 2026-12-24T12:23:04Z
+# The same for a DISTINCT subquery without LIMIT, if the collating
+# sequence of DISTINCT is looser than that of the IN comparison.
+#
+CREATE TABLE allowed(name TEXT COLLATE NOCASE, role TEXT);
+INSERT INTO allowed VALUES('Ann','admin'),('ann','guest');
+CREATE TABLE login(name TEXT, role TEXT);
+INSERT INTO login VALUES('ann','guest'),('Ann','admin');
+CREATE INDEX byname ON login(name);
+.testcase 1320
+SELECT rowid FROM login
+ WHERE (name, role) IN (SELECT DISTINCT name, role FROM allowed) ORDER BY 1;
+.check "1\n2"
+.testcase 1330
+UPDATE allowed SET role='admin';
+UPDATE login SET role='admin';
+SELECT rowid FROM login
+ WHERE (name, role) IN (SELECT DISTINCT name, role FROM allowed);
+.check 2
+
 # An empty IN () list on the RHS of IS must evaluate to integer 0/1,
 # not be treated as IS FALSE / IS TRUE.
 #

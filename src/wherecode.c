@@ -620,6 +620,7 @@ static Expr *removeUnindexableInClauseTerms(
       }
       if( nRhs<pOrigRhs->nExpr ){
         ExprClearProperty(pNew, EP_Subrtn); /* See bug 2026-10-16T22:07:15Z */
+        pSelect->selFlags &= ~SF_Distinct;  /* See bug 2026-12-24T12:23:04Z */
       }
       sqlite3ExprListDelete(db, pOrigRhs);
       if( pOrigLhs ){
