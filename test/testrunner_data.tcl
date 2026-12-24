@@ -98,6 +98,7 @@ namespace eval trd {
     --with-debug --enable-all
     -DSQLITE_ENABLE_ORDERED_SET_AGGREGATES
     -DSQLITE_ENABLE_NORMALIZE
+    -DSQLITE_ENABLE_SANDBOX_FUNCTION
   }
   set build(All-O0) {
     -O0 --enable-all
@@ -269,6 +270,7 @@ namespace eval trd {
     -DBIONIC_IOCTL_NO_SIGNEDNESS_OVERLOAD
     -DSQLITE_ALLOW_ROWID_IN_VIEW
     -DSQLITE_ENABLE_BYTECODE_VTAB
+    -DSQLITE_ENABLE_SANDBOX_FUNCTION
     -Wno-unused-parameter
     -Werror
     -DUSE_PREAD64

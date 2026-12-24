@@ -1,5 +1,5 @@
-C Fix\sthread-race\sdating\sback\sto\s2018-07-26,\sfirst\sreleased\nin\sversion\s3.25.0,\sthat\scan\scause\sa\sPOSIX\sadvisory\slock\sto\sgo\smissing\non\sa\sdatabase\sand\shence\slead\sto\sdatabase\scorruption\sif\sthe\sdatabase\sis\nused\saccessed\sby\smore\sthan\sone\sprocess\sin\saddition\sto\smore\sthan\sone\sthread.
-D 2026-12-09T12:35:48.866
+C Minor\sfix\sto\sthe\ssandbox()\sfunction.\s\sChanges\sto\stesting\sinfrastructure\sso\nthat\sthe\ssandbox()\sfunction\sis\salways\stested.
+D 2026-12-24T10:54:15.609
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -765,7 +765,7 @@ F src/date.c 5f8f229831ac3f3977db5edd970bd2dd8a00da9a0003f8950a373d0284836b50
 F src/dbpage.c c2916c0acf065dfb12a98ef6ea2750ddbab40df2e772756b94c87b5697b2f306
 F src/dbstat.c 87865b1d8493d1d39d537d55e32e0a5a81ab3aee753c0fa4a787e779341a4b7e
 F src/delete.c f3f07c1fb6ac87fac2425d48fd40ecb2f24a4495a9966f5a939668d3576916c8
-F src/expr.c 34e2bb44409e9fe686eaf548a17e315fbb319622df95f4cf11b9a684c91d497f
+F src/expr.c 1c093df8656b2d7d474123d5604389db991faa057036aea5e8abb57cd293704b
 F src/fault.c 460f3e55994363812d9d60844b2a6de88826e007
 F src/fkey.c da7d812abc5e5f2988679f968d4a7ef30a6f03e164238b666dbae5f86b5deef1
 F src/func.c cf6649143f562909d2c8f91aa3a90faf47f4617022a7b58967cb8b5a6ab6f21a
@@ -1686,7 +1686,7 @@ F test/rowvaluevtab.test cd9747bb3f308086944c07968f547ad6b05022e698d80b9ffbdfe09
 F test/rtree.test 0c8d9dd458d6824e59683c19ab2ffa9ef946f798
 F test/run-wordcount.sh 891e89c4c2d16e629cd45951d4ed899ad12afc09
 F test/safemode.clitest 8373efb03c49a9ceae81fa6d9216c69d7e8573351b273b3f82ae2c5ad9305f99
-F test/sandbox1.sql 6f0474388cc7f36563538f8fb469382292397ac08700c370c1297c2767007cc4
+F test/sandbox1.sql f7b90c9a5055049fd17ff26ed79fd8ddfec82e3bdac57c5180500b328bec325b
 F test/savepoint.test 6e9804a17767f08432c7a5e738b9a8f4b891d243110b63d3a41d270d3d1378ec
 F test/savepoint2.test 9b8543940572a2f01a18298c3135ad0c9f4f67d7
 F test/savepoint4.test c8f8159ade6d2acd9128be61e1230f1c1edc6cc0
@@ -1840,7 +1840,7 @@ F test/temptrigger.test a00f258ed8d21a0e8fd4f322f15e8cfb5cef2e43655670e07a753e3f
 F test/tester.tcl dfd8dd05b54bc493a8db6cc1263ee364c36e3c27fab258dad7305cd79b948f3f
 F test/testloadext.c 862b848783eaed9985fbce46c65cd214664376b549fae252b364d5d1ef350a27
 F test/testrunner.tcl 1b6aabb1cc05daea5e45f9f68e5714e0f515e6f7e36fa6801e080483c447cd05 x
-F test/testrunner_data.tcl 0432a09767947c19fbf39ba567cdfeac442441b27bfa8285c72647d05e0bcf27
+F test/testrunner_data.tcl ba3baa3ad9faf0c74b6ac05fdf8154321b89914a23c7f8b92384c55d51e89934
 F test/testrunner_estwork.tcl 81e2ae10238f50540f42fbf2d94913052a99bfb494b69e546506323f195dcff9
 F test/thread001.test a0985c117eab62c0c65526e9fa5d1360dd1cac5b03bde223902763274ce21899
 F test/thread002.test c24c83408e35ba5a952a3638b7ac03ccdf1ce4409289c54a050ac4c5f1de7502
@@ -2330,9 +2330,9 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P a55c155c441339544b90333c6f565eac9d5c98421a956ad7660e4f7d8359c4a2
-Q +332c520993112f1bf9a22a1542f4004b86bfdd37da2e5aa219709a7ea0cb0520
-R e89160e2efba336597b2ed810635b200
+P 33febc36423b0a00020f2758d6189736c30a823561ec9e72509c4e9d939f5a1c
+Q +5a675c7f9f4d5303b185de1b5bf436689b09e0b81a858b91eecda21d459ab8f8
+R ec27ccf5ffc29a8420c9d6f2fa178016
 U drh
-Z 0b625ca5bed45bd544f82293775ae543
+Z 60c2ced13f9610d955b0647c7ed0f742
 # Remove this line to create a well-formed Fossil manifest.
