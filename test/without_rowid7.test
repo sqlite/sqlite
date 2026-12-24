@@ -120,4 +120,57 @@ do_catchsql_test 3.6 {
   SELECT * FROM t1 WHERE a=1;
 } {1 {no such collation sequence: mysort}}
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-24T07:15:03Z  https://sqlite.org/bugs/info/41aff4779087d91c
+# A search on a table or index whose records overflow onto other pages
+# does not read the overflow pages if the fields to be compared are all
+# on the b-tree page.
+#
+reset_db
+do_execsql_test 4.0 {
+  PRAGMA page_size = 1024;
+  PRAGMA mmap_size = 0;
+  CREATE TABLE m(a INTEGER, b INTEGER, c BLOB, PRIMARY KEY(a,b)) WITHOUT ROWID;
+  WITH s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<5)
+  INSERT INTO m SELECT x.i, y.i, zeroblob(100000)
+    FROM s AS x, s AS y WHERE x.i<=3 AND y.i<=4;
+  CREATE TABLE r(a, c);
+  CREATE INDEX r1 ON r(a, c);
+  WITH s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<5)
+  INSERT INTO r SELECT i, zeroblob(100000) FROM s;
+} {0}
+db close
+
+testvfs tvfs
+tvfs script without_rowid7_xRead
+tvfs filter xRead
+proc without_rowid7_xRead {method file args} {
+  if {[file tail $file]=="test.db"} { incr ::nRead }
+}
+sqlite3 db test.db -vfs tvfs
+db eval {PRAGMA mmap_size=0; SELECT count(*) FROM sqlite_schema}
+
+foreach {tn sql res} {
+  1 {SELECT EXISTS(SELECT 1 FROM m WHERE a=4)}           0
+  2 {SELECT count(*) FROM m WHERE a=2}                   4
+  3 {SELECT b FROM m WHERE a=2 AND b BETWEEN 2 AND 3}    {2 3}
+  4 {SELECT b FROM m WHERE a=3 ORDER BY b DESC}          {4 3 2 1}
+  5 {SELECT count(*) FROM r WHERE a=3}                   1
+  6 {SELECT count(*) FROM r WHERE a>2 AND a<5}           2
+} {
+  set ::nRead 0
+  do_execsql_test 4.$tn.1 $sql $res
+  do_test 4.$tn.2 { expr {$::nRead<20} } 1
+}
+
+# The complete record must still be read if a compared field overflows.
+#
+do_test 4.7 {
+  set ::nRead 0
+  db eval {SELECT count(*) FROM r WHERE a=3 AND c=zeroblob(100000)}
+} 1
+do_test 4.8 { expr {$::nRead>50} } 1
+
+db close
+tvfs delete
 finish_test

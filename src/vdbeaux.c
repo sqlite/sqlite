@@ -4802,6 +4802,36 @@ static i64 vdbeRecordDecodeInt(u32 serial_type, const u8 *aKey){
 }
 
 /*
+** The first nAvail bytes of a record are in aKey[].  If those bytes
+** contain the complete record header and the complete content of the
+** first nField fields, then return the number of bytes that hold them.
+** Otherwise return 0.
+**
+** Comparing that prefix against an UnpackedRecord with nField or fewer
+** fields gives the same answer as comparing the complete record, since
+** the comparison routines look at no more than nField fields.  This is
+** used to avoid loading the overflow pages of a large index record.
+*/
+int sqlite3VdbeRecordPrefixSize(const u8 *aKey, int nAvail, int nField){
+  u32 szHdr;          /* Size of the record header */
+  u32 idx;            /* Offset of the next serial type in the header */
+  u32 d;              /* Offset of the end of field content so far */
+  u32 t;              /* A serial type */
+  int i;
+  if( nAvail<9 ) return 0;
+  idx = getVarint32(aKey, szHdr);
+  if( szHdr>(u32)nAvail ) return 0;
+  d = szHdr;
+  for(i=0; i<nField; i++){
+    if( idx>=szHdr || idx+9>(u32)nAvail ) return 0;
+    idx += getVarint32(&aKey[idx], t);
+    d += sqlite3VdbeSerialTypeLen(t);
+    if( d>(u32)nAvail ) return 0;
+  }
+  return (int)d;
+}
+
+/*
 ** This function compares the two table rows or index records
 ** specified by {nKey1, pKey1} and pPKey2.  It returns a negative, zero
 ** or positive integer if key1 is less than, equal to or
@@ -5280,7 +5310,7 @@ int sqlite3VdbeIdxRowid(sqlite3 *db, BtCursor *pCur, i64 *rowid){
 
   /* Read in the complete content of the index entry */
   sqlite3VdbeMemInit(&m, db, 0);
-  rc = sqlite3VdbeMemFromBtreeZeroOffset(pCur, (u32)nCellKey, &m);
+  rc = sqlite3VdbeMemFromBtreeZeroOffset(pCur, (u32)nCellKey, 0, &m);
   if( rc ){
     return rc;
   }
@@ -5362,7 +5392,8 @@ int sqlite3VdbeIdxKeyCompare(
     return SQLITE_CORRUPT_BKPT;
   }
   sqlite3VdbeMemInit(&m, db, 0);
-  rc = sqlite3VdbeMemFromBtreeZeroOffset(pCur, (u32)nCellKey, &m);
+  rc = sqlite3VdbeMemFromBtreeZeroOffset(pCur, (u32)nCellKey,
+                                         pUnpacked->nField, &m);
   if( rc ){
     return rc;
   }

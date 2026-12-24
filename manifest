@@ -1,5 +1,5 @@
-C Make\ssqlite3session_diff()\sconsistent\swith\schangeset\sgeneration:\srows\smatch\s\nonly\sif\stheir\sPRIMARY\sKEY\svalues\sare\sidentical\sin\stype\sand\scontent,\sand\s\nother\scolumns\sare\scompared\swithout\sregard\sto\stheir\scollating\ssequence\sor\s\nnumeric\stype.\s\sOtherwise\sa\schange\sto\sthe\scase\sof\sa\sNOCASE\sPRIMARY\sKEY\scould\s\nbe\swritten\sas\sa\sDELETE\sonly,\slosing\sthe\srow.\s\s\n[bugs:/forumpost/2026-12-24T11:23:43Z|Bug\s2026-12-24T11:23:43Z].
-D 2026-12-24T13:19:35.537
+C Experimental\senhancement:\sWhen\ssearching\san\sindex\sb-tree\swhose\srecords\sspill\nonto\soverflow\spages,\scompare\sonly\sthe\spart\sof\seach\srecord\sthat\sis\son\sthe\sb-tree\npage,\sif\sthe\srecord\sheader\sand\sall\sfields\sto\sbe\scompared\sare\sthere,\sand\somit\nreading\sthe\sunused\soverflow\spages.\sSee\n[bugs:/forumpost/2026-12-24T07:15:03Z|Bug\s2026-12-24T07:15:03Z].
+D 2026-12-24T14:18:33.255
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -777,7 +777,7 @@ F src/auth.c b5ece4e1edccad082c0332fa0087df225473bae0feea9269f824312201377185
 F src/backup.c 3e6a9b182897b73025a4a2e8a153c8d2f0855fd0c2234c7ede2560e0f9f0ab66
 F src/bitvec.c e242d4496774dfc88fa278177dd23b607dce369ccafb3f61b41638eea2c9b399
 F src/btmutex.c 8a6878fcbb95b37021e4ec20d72efeb197d1b114915af73239f1b1f638b3b844
-F src/btree.c 702d15d1fefe5cb0456482dd54b29d42a4a53b0cb908c3be2e921d496b9eaa87
+F src/btree.c 57a2c50f65439d685051169266b3e0070010acef08843b2ab9ff35b31ba0cda2
 F src/btree.h 2ee0ddfdf4f8530ad1d46afffd7da21a0e243bfab10973011ac6f6b7fb4109a1
 F src/btreeInt.h df956bca48cd49d2a38886bc3b02045c039e8a16353f86fccd116c6487f79d82
 F src/build.c 2cf4041cbc77bcbd77afc6d592f00c7c5e1512da482d82759909a84b26f55b29
@@ -904,13 +904,13 @@ F src/upsert.c fd8bc5649c9b4159d7103f36095da5fd03d39765dd6d0c32dc5cf1b53bbebee9
 F src/utf.c cf892460fa926fb02cc1fa8bd43b6f0821de952daec866676642b2e5d76a8973
 F src/util.c 85612f3a0fe2e44e242172e275795b20b6dedf789dc83aaa444f9933eabdcb0e
 F src/vacuum.c 08db0f6eb3722cc2f96d93ef8f9e8ae4ec6702fa3564c53b59a9152d2a290c4c
-F src/vdbe.c 6abde9b12e1e076971c013cfdf47401d1f5e0371e74467e6d634bd2306110840
-F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
-F src/vdbeInt.h f516e82acc5ba56d7e1fe74bd20c26e7191023f9d096d552329ee4da1885d41d
-F src/vdbeapi.c 285d733dda43296293f402fe13706ef27d4d2366ffebac88a9bb7453b40b3066
-F src/vdbeaux.c 37b866430df8da00451f851aa7b161ad92c98bcc2f835db6c0f9823f5634ed9b
+F src/vdbe.c a961040f4fded83deb846dc7bccd1c093fbfa827ad66f4614341f5ca540564e9
+F src/vdbe.h bb0697e243ecebc1e01cfe920c88670a715da983996301b4644260068ea7dd4a
+F src/vdbeInt.h e39e3888e3801d390470f6b7b13a3464b6f6f8ab7e902022a099a35cb28e9e2f
+F src/vdbeapi.c cffeaa6ee0dea8b0e4922748b923b88ac41a72d0f709a57225488ccb44068641
+F src/vdbeaux.c 1d30900229ff0abcfeb7c7faf919fea2e9df7645167eb1ec5c43fd1644780866
 F src/vdbeblob.c b657db5cf143ea4a29b83bf05cf4eabf7574b044ac891c8b9e351ea6dcca83bb
-F src/vdbemem.c 500a3e263613d86db320d61801e5884f2c960a21d2ac4213524a5f16a8adcf9e
+F src/vdbemem.c 4b7d1ee54507b79636e166f1ea304fa53ae98c655153256aabd39a325505a5e0
 F src/vdbesort.c a1aa8def11f263ad3dde357b3dc3127f89374b26c1278f508adf09c3168614cd
 F src/vdbetrace.c 49e689f751505839742f4a243a1a566e57d5c9eaf0d33bbaa26e2de3febf7b41
 F src/vdbevtab.c 63ef7d94e83ddc90adee99a3fc57b55d13757481afc7ed8ec0b1e3b80dfeebe9
@@ -2262,7 +2262,7 @@ F test/without_rowid3.test f70688d992f0f5d56fad6fb766879d1b9a08db33a547dd9fc5f70
 F test/without_rowid4.test 4e08bcbaee0399f35d58b5581881e7a6243d458a
 F test/without_rowid5.test f14298eb5ac8013894b75141c3f4f5f325a6ad0eded55516eef72c49e60a67cb
 F test/without_rowid6.test efbd7add62c59bf5ca97bf8da674e734e6a70ef979234e816166824b4d258f68
-F test/without_rowid7.test 747d3fbef7108d416d6416694b03d8ff046dc9cc82b3d911715feb472444b95a
+F test/without_rowid7.test 4e3b73eb91865afa348979d84704cbfb1b6292839a6c18837aa0d010865e1a1c
 F test/wordcount.c d721a4b6fae93e6e33449700bce1686bc23257c27425bc3ef1599dc912adec66
 F test/writecrash.test 13520af28f376bfc8c0bcd130efc1fff20bb165198e8b94cf153f1f754154bb9
 F test/zeroblob.test ad710990fa13fe969101b5c2a52e95f62f4c16f75ad306eb78a6c05dc9a12e97
@@ -2368,8 +2368,11 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 65cc44794754676f7d113e4b0dc535e146f1195dd5d6a4ab02613da2826c5932
-R a1458df1811459c29da6aba81912beb7
+P cf8838b3d181be26c84269e290338bfebca636075a3a658be3c2e8b60486c792
+R ebc3f48ebc69898205c2262874a1f29c
+T *branch * fast-wide-index-search
+T *sym-fast-wide-index-search *
+T -sym-trunk *
 U drh
-Z 97f6d3ba9f779fb4cecf75821d6b2d76
+Z 2f484e22da0f100e97dc49fa158a9d6c
 # Remove this line to create a well-formed Fossil manifest.

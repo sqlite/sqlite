@@ -1542,9 +1542,48 @@ int sqlite3VdbeMemFromBtree(
   }
   return rc;
 }
+
+/*
+** The cursor pCur points to an index record of amt bytes that does not
+** fit on the b-tree page, and the first "available" bytes of the record
+** are at pMem->z.  If the record header and the first nField fields are
+** all in those bytes, set pMem to hold just that prefix of the record.
+** Otherwise load the complete record into pMem.
+*/
+static SQLITE_NOINLINE int vdbeMemFromBtreeKeyPrefix(
+  BtCursor *pCur,   /* Cursor pointing at record to retrieve. */
+  u32 amt,          /* Size of the complete record */
+  int nField,       /* Number of fields needed */
+  u32 available,    /* Number of bytes of the record at pMem->z */
+  Mem *pMem         /* OUT: Return data in this Mem structure. */
+){
+  int nPrefix;
+  nPrefix = sqlite3VdbeRecordPrefixSize((const u8*)pMem->z, (int)available,
+                                        nField);
+  if( nPrefix>0 ){
+    pMem->flags = MEM_Blob|MEM_Ephem;
+    pMem->n = nPrefix;
+    return SQLITE_OK;
+  }
+  return sqlite3VdbeMemFromBtree(pCur, 0, amt, pMem);
+}
+
+/*
+** Like sqlite3VdbeMemFromBtree() with an offset of zero, except that the
+** result refers directly to the b-tree page, without copying, if the
+** whole record is on that page.
+**
+** If nField is greater than zero, the record will only be compared
+** against an UnpackedRecord of nField fields.  Then, if the record uses
+** overflow pages but its header and first nField fields are on the
+** b-tree page, the result is just that prefix of the record, which
+** compares the same as the whole record, and the overflow pages are
+** not read.
+*/
 int sqlite3VdbeMemFromBtreeZeroOffset(
   BtCursor *pCur,   /* Cursor pointing at record to retrieve. */
   u32 amt,          /* Number of bytes to return. */
+  int nField,       /* Fields to be compared, or 0 for the whole record */
   Mem *pMem         /* OUT: Return data in this Mem structure. */
 ){
   u32 available = 0;  /* Number of bytes available on the local btree page */
@@ -1562,6 +1601,8 @@ int sqlite3VdbeMemFromBtreeZeroOffset(
   if( amt<=available ){
     pMem->flags = MEM_Blob|MEM_Ephem;
     pMem->n = (int)amt;
+  }else if( nField>0 ){
+    rc = vdbeMemFromBtreeKeyPrefix(pCur, amt, nField, available, pMem);
   }else{
     rc = sqlite3VdbeMemFromBtree(pCur, 0, amt, pMem);
   }

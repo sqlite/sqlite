@@ -6068,6 +6068,24 @@ static int cursorOnLastPage(BtCursor *pCur){
   return 1;
 }
 
+/*
+** The cell most recently parsed into pCur->info is an index record on
+** page pPage that uses overflow pages.  If the record header and the
+** first nField fields of the record are all on pPage, return the number
+** of bytes they occupy.  Otherwise return 0.
+*/
+static SQLITE_NOINLINE int indexCellLocalPrefix(
+  BtCursor *pCur,               /* Cursor whose info describes the cell */
+  MemPage *pPage,               /* Page holding the cell */
+  int nField                    /* Number of fields to be compared */
+){
+  if( pCur->info.pPayload + pCur->info.nLocal > pPage->aDataEnd ){
+    return 0;
+  }
+  return sqlite3VdbeRecordPrefixSize(pCur->info.pPayload,
+                                     pCur->info.nLocal, nField);
+}
+
 /* Move the cursor so that it points to an entry in an index table
 ** near the key pIdxKey.   Return a success code.
 **
@@ -6242,6 +6260,13 @@ bypass_moveto_root:
           rc = SQLITE_CORRUPT_PAGE(pPage);
           goto moveto_index_finish;
         }
+        nCell = indexCellLocalPrefix(pCur, pPage, pIdxKey->nField);
+        if( nCell>0 ){
+          /* Compare only the part of the record on the b-tree page */
+          c = sqlite3VdbeRecordCompare(nCell, pCur->info.pPayload, pIdxKey);
+          goto moveto_index_compared;
+        }
+        nCell = (int)pCur->info.nKey;
         pCellKey = sqlite3Malloc( (u64)nCell+(u64)nOverrun );
         if( pCellKey==0 ){
           rc = SQLITE_NOMEM_BKPT;
@@ -6258,6 +6283,7 @@ bypass_moveto_root:
         c = sqlite3VdbeRecordCompare(nCell, pCellKey, pIdxKey);
         sqlite3_free(pCellKey);
       }
+moveto_index_compared:
       assert(
           (pIdxKey->errCode!=SQLITE_CORRUPT || c==0)
        && (pIdxKey->errCode!=SQLITE_NOMEM || pCur->pBtree->db->mallocFailed)
