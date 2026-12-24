@@ -1,5 +1,5 @@
-C Fix\sthe\sskipping\sof\sleading\srows\sthat\sare\sin\sno\swindow\sframe,\sadded\sby\ncheck-in\s[0f9391edaa],\sso\sthat\sthe\scount\sof\srows\sto\sskip\sis\sdecremented\nexactly\sonce\sper\srow:\salso\sfor\srows\sthat\sfail\sthe\sFILTER\sclause,\sand\snot\nonce\sfor\seach\swindow\sfunction\sthat\sshares\sthe\sframe.\n[bugs:/info/2026-12-24T11:17:00Z|Bug\s2026-12-24T11:17:00Z].
-D 2026-12-24T12:18:00.567
+C Experimental\ssupport\sfor\ssqlite3_rsync\susing\san\sSEE-capable\ssqlite3.c.
+D 2026-12-24T12:58:16.321
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -8,7 +8,7 @@ F LICENSE.md 3aa673c9c864ea8ee3ac46c7a52d270543a8fb8e1dd7e7b02df8f41dca1b80b6
 F Makefile.in 29101510075e9cb5699e27f445157a5f6360d046309a5a63980ae568c5644521
 F Makefile.linux-generic bd3e3cacd369821a6241d4ea1967395c962dfe3057e38cb0a435cee0e8b789d0
 F Makefile.msc aa3e69da641baeb41c889ed156bc786a28320506f5ecee56b438fd88d5de301c
-F README.md f0c758436af182e1307afed58e54aeb2757a8c56e20be876a190200b09368b2e
+F README.md 8505e52bc8aa953645a55167697ff3ceb0b39492e63c766c2a6100d924ad3c59
 F VERSION 2d28cf5f9376578615a3336e5dc335e1bab6480b9983a9eb66097f27b3714c23
 F art/icon-243x273.gif 9750b734f82fdb3dc43127753d5e6fbf3b62c9f4e136c2fbf573b2f57ea87af5
 F art/icon-80x90.gif 65509ce3e5f86a9cd64fe7fca2d23954199f31fe44c1e09e208c80fb83d87031
@@ -2348,7 +2348,7 @@ F tool/spellsift.tcl 52b4b04dc4333c7ab024f09d9d66ed6b6f7c6eb00b38497a09f338fa55d
 F tool/split-sqlite3c.tcl fca49ffd65f54b2d219200ed6b199433a9e6a0a397835045e478601c4c0ea89c
 F tool/sqldiff.c c0a72d132eb22882168d23f591b503957e1a2539914926b62ff02125d7eaece8
 F tool/sqlite3_analyzer.c.in 14f02cb5ec3c264cd6107d1f1dad77092b1cf440fc196c30b69ae87b56a1a43b
-F tool/sqlite3_rsync.c 63cd94b06ee41e6dae39718ce4c6d2e4c8f2f392d6de129a3f9753983bfca6bf
+F tool/sqlite3_rsync.c ef400f524cf7648ffc6a72595d7809676172ce74f0ae1e33fe73a8d4ee1baa92
 F tool/sqltclsh.c.in c103c6fc7d42bce611f9d4596774d60b7ef3d0b291a1f58c9e6184e458b89296
 F tool/sqltclsh.tcl 862f4cf1418df5e1315b5db3b5ebe88969e2a784525af5fbf9596592f14ed848
 F tool/src-verify.c 6c655d9a8d6b30f3648fc78a79bf3838ed68f8543869d380c43ea9f17b3b8501
@@ -2368,8 +2368,11 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 01a1bb2dfb85ef3d4639bfdcf5942db19fb30963104496db20ea2051b80f3f82
-R 20b32e7db5e73605d74d65ee496ff0ea
-U drh
-Z 9ed9814ab44ede24aee4e4c229496432
+P 3d256b137f7363bc3893c85c61cd650ffa6557564a12d0a3e76563d808a9dc5f
+R 8570bc001a7bad4a0b8f41124940cd46
+T *branch * rsync-see
+T *sym-rsync-see *
+T -sym-trunk * Cancelled\sby\sbranch.
+U stephan
+Z f3923fdc72571a93c2119a9cdab1603a
 # Remove this line to create a well-formed Fossil manifest.

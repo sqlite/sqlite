@@ -190,6 +190,53 @@ command-line to enable new compile-time options.  For example:
 
         make OPTIONS=-DSQLITE_OMIT_DEPRECATED sqlite3.exe
 
+## Building sqlite3_rsync With Encryption Support
+
+The makefiles build an sqlite3_rsync that works with unencrypted databases
+only.  Licensees of the
+[SQLite Encryption Extension](https://sqlite.org/see) (SEE) can build one
+that also works with encrypted databases by compiling tool/sqlite3_rsync.c
+together with their preferred SEE-enabled copy of "sqlite3.c".  The
+SQLITE_HAS_CODEC option activates the encryption-related command-line
+options.  For example:
+
+        gcc -O2 -o sqlite3_rsync -I. \
+          -DSQLITE_HAS_CODEC=1 \
+          -DSQLITE_ENABLE_DBPAGE_VTAB \
+          -DSQLITE_ENABLE_SNAPSHOT \
+          -DSQLITE_THREADSAFE=0 \
+          -DSQLITE_OMIT_LOAD_EXTENSION \
+          tool/sqlite3_rsync.c /path/to/sqlite3-see-aes256-ofb.c -lm
+
+The "-I." names the directory that holds "sqlite3.h".  SEE variants that
+use an external library need that library too, for example "-lcrypto" for
+sqlite3-see-aes256-openssl.c.  With MSVC, also compile tool/winmain.c.
+
+The --key, --hexkey, and --textkey options work like those of the SEE
+command-line shell, and apply to both databases:
+
+        sqlite3_rsync --textkey SECRET local.db user@host:remote.db
+
+To give the databases different keys, or to encrypt only one of them, use
+--origin-textkey and --replica-textkey, or the corresponding "-key" and
+"-hexkey" options.  If the remote database is encrypted, then the
+sqlite3_rsync on the remote machine must also be built with SEE.  The key
+is sent to it through the SSH connection, not on its command-line.  Keys
+are, however, visible in the process list of the local machine.
+
+SEE stores a nonce in bytes that are reserved at the end of each page, and
+the origin must reserve at least as many as SEE needs for the replica.  An
+unencrypted origin often does not, in which case sqlite3_rsync reports a
+"reserved bytes mismatch".  To fix that, run these commands on the origin
+using the command-line shell, with the number of bytes from that message:
+
+        .filectrl reserve_bytes 12
+        VACUUM;
+
+If the replica is encrypted and the origin is a remote, unencrypted
+database, then every sync sends the whole database.  To avoid that, run
+sqlite3_rsync on the machine that holds the origin.
+
 ## Source Tree Map
 
   *  **src/** - This directory contains the primary source code for the
