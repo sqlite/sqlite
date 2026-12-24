@@ -283,6 +283,29 @@ SELECT p, a, json_group_array(c) OVER (
 2|3|[]
 END
 
+# Bug 2026-12-24T11:17:00Z - A regression caused by check-in 0f9391edaa66e27d
+# which was a fix to 2026-10-26T16:31:22Z (test cases 400 through 430 above)
+#
+# Rows that fail the FILTER clause still count toward the leading rows
+# to be skipped.  Window functions that share a frame skip the same rows.
+#
+.testcase 440
+CREATE TABLE sales(day INTEGER, kind TEXT, amount INT);
+INSERT INTO sales VALUES (1,'shop',10),(2,'web',20),(3,'shop',30),(4,'web',40);
+SELECT day, sum(amount) FILTER (WHERE kind='web')
+  OVER (ORDER BY day ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING)
+  FROM sales;
+.check 1|60 2|40 3|40 4|
+.testcase 450
+SELECT count(*) FILTER (WHERE column1=2)
+  OVER (ORDER BY column1 ROWS BETWEEN 1 FOLLOWING AND 1 FOLLOWING)
+  FROM (VALUES(1),(2));
+.check 1 0
+.testcase 460
+SELECT a, json_group_array(c) OVER w, count(*) OVER w FROM t
+  WINDOW w AS (ORDER BY a ROWS BETWEEN 2 FOLLOWING AND 3 FOLLOWING);
+.check 1|["y"]|1 2|[]|0 3|[]|0 
+
 # Bug 2026-11-23T10:03:39Z sqlite.org/bugs/info/a8ad4f0ac1ec7999
 # ALTER TABLE RENAME COLUMN refuses to rename a column that appears in a
 # USING clause or in a NATURAL join of a view or trigger, since the

@@ -1764,6 +1764,7 @@ static void windowAggStep(
   Parse *pParse = p->pParse;
   Vdbe *v = sqlite3GetVdbe(pParse);
   Window *pWin;
+  int iSkip = bInverse ? p->regSkipInv : p->regSkipStep;
   for(pWin=pMWin; pWin; pWin=pWin->pNextWin){
     FuncDef *pFunc = pWin->pWFunc;
     int regArg;
@@ -1771,7 +1772,6 @@ static void windowAggStep(
     int i;
     int addrIf = 0;
     int addrSkip = 0;
-    int iSkip;
 
     assert( bInverse==0 || pWin->eStart!=TK_UNBOUNDED );
 
@@ -1850,10 +1850,10 @@ static void windowAggStep(
         sqlite3VdbeAddOp4(v, OP_CollSeq, 0,0,0, (const char*)pColl, P4_COLLSEQ);
       }
       sqlite3MayAbort(pParse);
-      iSkip = bInverse ? p->regSkipInv : p->regSkipStep;
       if( iSkip ){
-        /* Rows that are in no frame must not reach xStep or xInverse. */
-        addrSkip = sqlite3VdbeAddOp3(v, OP_IfPos, iSkip, 0, 1);
+        /* Rows that are in no frame must not reach xStep or xInverse.
+        ** The counter is decremented once per row, after the loop. */
+        addrSkip = sqlite3VdbeAddOp3(v, OP_IfPos, iSkip, 0, 0);
         VdbeCoverage(v);
       }
       sqlite3VdbeAddOp3(v, bInverse? OP_AggInverse : OP_AggStep,
@@ -1867,6 +1867,12 @@ static void windowAggStep(
     }
 
     if( addrIf ) sqlite3VdbeJumpHere(v, addrIf);
+  }
+  if( iSkip ){
+    /* Decrement the count of rows to skip, if it is still positive.
+    ** This happens for every row, whether or not it passes FILTER. */
+    sqlite3VdbeAddOp3(v, OP_IfPos, iSkip, sqlite3VdbeCurrentAddr(v)+1, 1);
+    VdbeCoverage(v);
   }
 }
 
