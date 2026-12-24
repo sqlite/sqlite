@@ -2089,8 +2089,16 @@ static char *sessionExprComparePK(
 
   for(i=0; i<nCol; i++){
     if( abPK[i] ){
-      zRet = sqlite3_mprintf("%z%s\"%w\".\"%w\".\"%w\"=\"%w\".\"%w\".\"%w\"",
-          zRet, zSep, zDb1, zTab, azCol[i], zDb2, zTab, azCol[i]
+      /* Rows match only if their PRIMARY KEY values are identical (same
+      ** type and same bytes), as when changesets are generated.  The
+      ** plain "=" term is retained so that the PK index may be used. */
+      zRet = sqlite3_mprintf(
+          "%z%s\"%w\".\"%w\".\"%w\"=\"%w\".\"%w\".\"%w\""
+          " AND typeof(\"%w\".\"%w\".\"%w\")=typeof(\"%w\".\"%w\".\"%w\")"
+          " AND \"%w\".\"%w\".\"%w\"=\"%w\".\"%w\".\"%w\" COLLATE BINARY",
+          zRet, zSep, zDb1, zTab, azCol[i], zDb2, zTab, azCol[i],
+          zDb1, zTab, azCol[i], zDb2, zTab, azCol[i],
+          zDb1, zTab, azCol[i], zDb2, zTab, azCol[i]
       );
       zSep = " AND ";
       if( zRet==0 ) break;
@@ -2114,9 +2122,13 @@ static char *sessionExprCompareOther(
   for(i=0; i<nCol; i++){
     if( abPK[i]==0 ){
       bHave = 1;
+      /* A column differs unless the values are identical, ignoring the
+      ** collating sequence of the column. */
       zRet = sqlite3_mprintf(
-          "%z%s\"%w\".\"%w\".\"%w\" IS NOT \"%w\".\"%w\".\"%w\"",
-          zRet, zSep, zDb1, zTab, azCol[i], zDb2, zTab, azCol[i]
+          "%z%s\"%w\".\"%w\".\"%w\" IS NOT \"%w\".\"%w\".\"%w\" COLLATE BINARY"
+          " OR typeof(\"%w\".\"%w\".\"%w\")<>typeof(\"%w\".\"%w\".\"%w\")",
+          zRet, zSep, zDb1, zTab, azCol[i], zDb2, zTab, azCol[i],
+          zDb1, zTab, azCol[i], zDb2, zTab, azCol[i]
       );
       zSep = " OR ";
       if( zRet==0 ) break;
