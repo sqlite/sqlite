@@ -2294,6 +2294,17 @@ sqlite3_rsync$(T.exe):	$(RSYNC_SRC)
 	$(T.cc.sqlite) -o $@ $(RSYNC_OPT) $(RSYNC_SRC) $(LDFLAGS.libsqlite3)
 xbin: sqlite3_rsync$(T.exe)
 
+# Build sqlite3_rsync against a licensee-supplied SEE amalgamation:
+#   make sqlite3_rsync_see see.c=/path/to/sqlite3-see-aes256-ofb.c
+# SEE variants that need an external library can add see.libs=-lcrypto
+sqlite3_rsync_see$(T.exe):	$(TOP)/tool/sqlite3_rsync.c sqlite3.h
+	@if test x"$(see.c)" = x; then \
+	  echo 'usage: make sqlite3_rsync_see see.c=PATH/TO/sqlite3-see.c'; \
+	  exit 1; \
+	fi
+	$(T.cc.sqlite) -o $@ $(RSYNC_OPT) -DSQLITE_HAS_CODEC=1 \
+	  $(TOP)/tool/sqlite3_rsync.c $(see.c) $(LDFLAGS.libsqlite3) $(see.libs)
+
 install-rsync: sqlite3_rsync$(T.exe) $(install-dir.bin)
 	$(INSTALL) sqlite3_rsync$(T.exe) "$(install-dir.bin)"
 #install: install-rsync
@@ -2566,6 +2577,7 @@ tidy:
 	rm -f wordcount$(T.exe) changeset$(T.exe) version-info$(T.exe)
 	rm -f *.exp *.vsix pkgIndex.tcl
 	rm -f sqlite3_analyzer$(T.exe) sqlite3_rsync$(T.exe) sqlite3_expert$(T.exe)
+	rm -f sqlite3_rsync_see$(T.exe)
 	rm -f mptester$(T.exe) rbu$(T.exe)	srcck1$(T.exe)
 	rm -f fuzzershell$(T.exe) fuzzcheck$(T.exe) sqldiff$(T.exe) dbhash$(T.exe)
 	rm -f dbfuzz$(T.exe) dbfuzz2$(T.exe)

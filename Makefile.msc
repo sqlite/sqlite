@@ -1906,6 +1906,13 @@ RSYNC_OPT = \
 sqlite3_rsync.exe:	$(RSYNC_SRC) $(LIBRESOBJS)
 	$(LTLINK) $(RSYNC_OPT) $(NO_WARN) $(RSYNC_SRC) /link $(LDFLAGS) $(LTLINKOPTS) $(LIBRESOBJS)
 
+# Build sqlite3_rsync against a licensee-supplied SEE amalgamation:
+#   nmake /f Makefile.msc sqlite3_rsync_see.exe see.c=PATH\sqlite3-see.c
+# SEE variants that need an external library can add see.libs=libcrypto.lib
+sqlite3_rsync_see.exe:
+	@if "$(see.c)"=="" ( echo usage: nmake /f Makefile.msc sqlite3_rsync_see.exe see.c=PATH\sqlite3-see.c & exit /b 1 )
+	$(LTLINK) $(RSYNC_OPT) -DSQLITE_HAS_CODEC=1 $(NO_WARN) $(TOP)\tool\sqlite3_rsync.c $(TOP)\tool\winmain.c $(see.c) /link $(LDFLAGS) $(LTLINKOPTS) $(LIBRESOBJS) $(see.libs)
+
 srcck1.exe:	$(TOP)\tool\srcck1.c
 	$(BCC) $(NO_WARN) -Fe$@ $(TOP)\tool\srcck1.c
 
@@ -2802,6 +2809,7 @@ threadtest3.exe: $(THREADTEST3_SRC) $(TOP)\src\test_multiplex.c $(SQLITE3C) $(SQ
 #
 sqldiff:	sqldiff.exe
 sqlite3_rsync: sqlite3_rsync.exe
+sqlite3_rsync_see: sqlite3_rsync_see.exe
 fuzzcheck: fuzzcheck.exe
 testfixture: testfixture.exe
 sqlite3: $(SQLITE3EXE)
@@ -2988,6 +2996,7 @@ clean:
 	del /Q sqlite3rc.h 2>NUL
 	del /Q shell.c sqlite3ext.h sqlite3session.h 2>NUL
 	del /Q sqlite3_analyzer.exe sqlite3_analyzer.c sqlite3_rsync.exe 2>NUL
+	del /Q sqlite3_rsync_see.exe 2>NUL
 	del /Q sqlite-*-output.vsix 2>NUL
 	del /Q fuzzershell.exe fuzzcheck.exe sqldiff.exe dbhash.exe 2>NUL
 	del /Q sqltclsh.* 2>NUL

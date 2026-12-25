@@ -181,7 +181,7 @@ file:
         make tclextension-install
         make test
         make releasetest
- 
+
 There are many other makefile targets.  See comments in Makefile.msc for
 details.
 
@@ -192,13 +192,30 @@ command-line to enable new compile-time options.  For example:
 
 ## Building sqlite3_rsync With Encryption Support
 
-The makefiles build an sqlite3_rsync that works with unencrypted databases
-only.  Licensees of the
-[SQLite Encryption Extension](https://sqlite.org/see) (SEE) can build one
-that also works with encrypted databases by compiling tool/sqlite3_rsync.c
-together with their preferred SEE-enabled copy of "sqlite3.c".  The
-SQLITE_HAS_CODEC option activates the encryption-related command-line
-options.  For example:
+The makefiles build an `sqlite3_rsync` that works with unencrypted
+databases only.  Licensees of the [SQLite Encryption
+Extension](https://sqlite.org/see) (SEE) can build one that also works
+with encrypted databases by compiling `tool/sqlite3_rsync.c` together
+with their preferred SEE-enabled copy of "sqlite3.c":
+
+        make sqlite3_rsync_see see.c=/path/to/sqlite3-see-aes256-ofb.c
+
+On Windows:
+
+        nmake /f Makefile.msc sqlite3_rsync_see.exe see.c=\path\to\sqlite3-see-aes256-ofb.c
+
+Caveats:
+
+- Synchronizing a _remote_ unencrypted db to an encrypted db has to
+  transfer the whole db on each sync. i.e. that combination cannot be
+  efficiently synchronized.
+- An origin db must reserve at least as many bytes as SEE needs for the
+  replica nonce.
+
+SEE variants that use an libraries need those libraries too, for
+example `see.libs=-lcrypto` for sqlite3-see-aes256-openssl.c.  The
+same build can be done by hand.  The `SQLITE_HAS_CODEC` option activates
+the encryption-related command-line options:
 
         gcc -O2 -o sqlite3_rsync -I. \
           -DSQLITE_HAS_CODEC=1 \
@@ -208,9 +225,8 @@ options.  For example:
           -DSQLITE_OMIT_LOAD_EXTENSION \
           tool/sqlite3_rsync.c /path/to/sqlite3-see-aes256-ofb.c -lm
 
-The "-I." names the directory that holds "sqlite3.h".  SEE variants that
-use an external library need that library too, for example "-lcrypto" for
-sqlite3-see-aes256-openssl.c.  With MSVC, also compile tool/winmain.c.
+The "-I." names the directory that holds "sqlite3.h".  With MSVC, also
+compile `tool/winmain.c`.
 
 The --key, --hexkey, and --textkey options work like those of the SEE
 command-line shell, and apply to both databases:
@@ -219,10 +235,12 @@ command-line shell, and apply to both databases:
 
 To give the databases different keys, or to encrypt only one of them, use
 --origin-textkey and --replica-textkey, or the corresponding "-key" and
-"-hexkey" options.  If the remote database is encrypted, then the
-sqlite3_rsync on the remote machine must also be built with SEE.  The key
-is sent to it through the SSH connection, not on its command-line.  Keys
-are, however, visible in the process list of the local machine.
+"-hexkey" options.  If the SEE build supports more than one encryption
+algorithm, name it with --alg, --origin-alg, or --replica-alg.  If the
+remote database is encrypted, then the sqlite3_rsync on the remote
+machine must also be built with SEE.  The key is sent to it through the
+SSH connection, not on its command-line.  Keys are, however, visible in
+the process list of the local machine.
 
 SEE stores a nonce in bytes that are reserved at the end of each page, and
 the origin must reserve at least as many as SEE needs for the replica.  An
