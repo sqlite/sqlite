@@ -66,4 +66,50 @@ if {$::tcl_platform(os) ne "Windows NT"
 
 }
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-25T07:28:04Z https://sqlite.org/bugs/forumpost/2026-12-25T07:28:04Z
+# A hot journal in which a header other than the first has nRec set to
+# 0xffffffff (the value used by no-sync journals) used to cause an
+# assertion failure.  The journal below has one page record in its first
+# segment, and a second header with nRec set to either 0 or 0xffffffff.
+#
+proc journal3_hot_journal {nRec2} {
+  forcedelete test.db test.db-journal
+  sqlite3 db test.db
+  db eval {
+    PRAGMA page_size=512;
+    CREATE TABLE a(x TEXT);
+    INSERT INTO a VALUES('old');
+  }
+  set pg2 [db one {SELECT data FROM sqlite_dbpage WHERE pgno=2}]
+  set nPg [db one {PRAGMA page_count}]
+  db eval {UPDATE a SET x='new'}
+  db close
+
+  # Each header and each segment is padded to a 512-byte sector.
+  set magic [binary format H* D9D505F920A163D7]
+  set j [binary format a512 [binary format a8IIIII $magic 1 0 $nPg 512 512]]
+  append j [binary format I 2] $pg2 [binary format I 0]
+  set j [binary format a1536 $j]
+  append j [binary format a512 \
+      [binary format a8IIIII $magic $nRec2 0 $nPg 512 512]
+  ]
+  set fd [open test.db-journal w]
+  fconfigure $fd -translation binary
+  puts -nonewline $fd $j
+  close $fd
+}
+
+ifcapable vtab {
+  foreach {tn nRec2} {1 0 2 0xffffffff} {
+    do_test journal3-2.$tn {
+      journal3_hot_journal $nRec2
+      sqlite3 db test.db
+      set res [db eval {SELECT x FROM a}]
+      db close
+      set res
+    } {old}
+  }
+}
+
 finish_test

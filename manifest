@@ -1,5 +1,5 @@
-C Use\sa\sbinary\ssearch,\srather\sthan\sa\slinear\ssearch,\sto\sfind\sphrase\sinstances\nin\ssnippet()\sfor\sFTS5.\n[bugs:/forumpost/2026-12-24T22:32:56Z|Bug\s2026-12-24T22:32:56Z]
-D 2026-12-24T22:33:34.338
+C In\spager_playback(),\sdo\snot\sassume\sthat\sa\sjournal\sheader\swith\snRec\sset\sto\s\n0xffffffff\s(no-sync\smode)\sis\sthe\sfirst\sheader\sin\sthe\sjournal,\ssince\sa\s\ncorrupt\shot\sjournal\scan\sput\sone\sanywhere.\s\sCompute\sthe\snumber\sof\srecords\s\nfrom\sthe\scurrent\sjournal\soffset,\sand\sremove\sthe\sassert()\sthat\sfailed.\n[bugs:/forumpost/2026-12-25T07:28:04Z|Bug\s2026-12-25T07:28:04Z].
+D 2026-12-25T12:16:53.397
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -825,7 +825,7 @@ F src/os_setup.h 8efc64eda6a6c2f221387eefc2e7e45fd5a3d5c8337a7a83519ba4fbd2957ae
 F src/os_unix.c 581f37ec97802f9e2ca2f272225df68f492d0c8fecacef1621cc310585727a9d
 F src/os_win.c fed2d8891c559feb141d39d3bcdd2dfffbf899b3f9ac1ef284edf64b0954a990
 F src/os_win.h bc7792c60f1d990f651b6bc9e2f417738f49586de7b06ab64644c48fb653f352
-F src/pager.c 5d61780ebbce8d4d35ac6319e0393d95d0e40ebe925c483fb3961ae80c3e0836
+F src/pager.c 3ce090447c5afc6937f8df34939c5de9093948d81f49c6c5132c726357f195f6
 F src/pager.h 53cabc1fd881a9c078eab7db6c233bc0ed29d8938fc05585f0e75e80d905d308
 F src/parse.y bcbb2984456a806d0324809fc74a14bd3da9a1d856fed59116f8940a7b4ebee4
 F src/pcache.c 588cc3c5ccaaadde689ed35ce5c5c891a1f7b1f4d1f56f6cf0143b74d8ee6484
@@ -1476,7 +1476,7 @@ F test/joinH.test 19fed5f335f75990a537612ad6ad2d2bfced58ff5cd458af17d83878a167e0
 F test/joinI.test a7bc696ad455d19c71286992ae915bf3d40bdd3e1cc4406b0979e09a6ac912a2
 F test/journal1.test bc61a4228db11bffca118bd358ba4b868524bf080f3532749de6c539656e20fa
 F test/journal2.test 9dac6b4ba0ca79c3b21446bbae993a462c2397c4
-F test/journal3.test e5aeff93a7776cf644dbc48dec277655cff80a1cd24689036abc87869b120ea6
+F test/journal3.test 9d907f2998012860ea3c39f704452ecde16be9d91a97f45e89c6cadb661da4eb
 F test/jrnlmode.test 9b5bc01dac22223cb60ec2d5f97acf568d73820794386de5634dcadbea9e1946
 F test/jrnlmode2.test 8759a1d4657c064637f8b079592651530db738419e1d649c6df7048cd724363d
 F test/jrnlmode3.test 556b447a05be0e0963f4311e95ab1632b11c9eaa
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 4460aa0e87438204932580a6e301e66b78c9a98f3fda3c3bd506e3d34b970b9b
-R 72fedcc6c7447820b262fe838714d6cd
+P 0f238f940ca8ed7215a3860b9e0a5d18b515a7584d699798deb5a92617edfe77
+R 7a3bc570407e07d4c86f75c09e53589b
 U drh
-Z e3d0be0ebfd883ecade263c4d6933027
+Z 600f21038569428e51cd247fdb849d5a
 # Remove this line to create a well-formed Fossil manifest.
