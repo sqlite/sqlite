@@ -2779,8 +2779,8 @@ static void signFunc(
 **
 **   (2)  If the P argument to percentile(Y,P) is not the same for every
 **        row in the aggregate then an error is thrown.  The word "same"
-**        in the previous sentence means that the value differ by less
-**        than 0.001.
+**        in the previous sentence means that the value differ by
+**        0.00001 or less.
 **
 **   (3)  If the P argument to percentile(Y,P) evaluates to anything other
 **        than a number in the range of 0.0 to 100.0 inclusive then an
@@ -2901,7 +2901,7 @@ static int percentIsInfinity(double r){
 }
 
 /*
-** Return TRUE if two doubles differ by 0.001 or less.
+** Return TRUE if two doubles differ by 0.00001 or less.
 */
 static int percentSameValue(double a, double b){
   a -= b;

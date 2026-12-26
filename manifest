@@ -1,5 +1,5 @@
-C Fix\spremature\stermination\sof\sgenerated\stext\sin\ssqlite3_snprintf()\sin\scorner\ncases\swhere\sthe\sestimated\ssize\sof\sthe\soutput\sis\slarger\sthan\sthe\savailable\nbuffer.\s\s[bugs:/forumpost/2026-12-26T09:00:52Z|Bug\s2026-12-26T09:00:52Z].
-D 2026-12-26T19:51:48.915
+C Internal\sdoc\supdates\sto\saccount\sfor\s[12271a764b].
+D 2026-12-26T20:30:08.842
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -791,7 +791,7 @@ F src/delete.c f3f07c1fb6ac87fac2425d48fd40ecb2f24a4495a9966f5a939668d3576916c8
 F src/expr.c b2df395479d63e931632ebe6104fb8f21283769a9fb937a8f49584127d913f5d
 F src/fault.c 460f3e55994363812d9d60844b2a6de88826e007
 F src/fkey.c da7d812abc5e5f2988679f968d4a7ef30a6f03e164238b666dbae5f86b5deef1
-F src/func.c c10df64f562f0c167d384ff9e9b8e61d87fe57e1a8c235340aab38dface54af7
+F src/func.c fb174d75f21f69d2df206edae8b64706a489523a42aa709e54f8355ba10da339
 F src/global.c a7aca2aee267982976d9e6ad57122f241e31e457c4e7bba898eadab2f4753067
 F src/hash.c f8166b6914672d85a83b6be6e019f4f75168e43a2083244a3c6987e63f55ac09
 F src/hash.h 46b92795a95bfefb210f52f0c316e9d7cdbcdd7e7fcfb0d8be796d3a5767cddf
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 277b9c5164ddfda2151d965ddeb14e371fb5c4cc6e9916edbe70a194daf64b2a
-R 0a6b605947b4762cf1bb6ca6f448cd06
-U drh
-Z 35f8cfeadcb06f418964f7945d496a06
+P 48876a40df48a9e6d1d19a4e4487c02ae022e687bcfc9a87d7a9d2e0f6f8db14
+R 7d7507a70eb07c087ed2c01264c12779
+U stephan
+Z 82e75a9d33a197868aa73c3a5d2758f1
 # Remove this line to create a well-formed Fossil manifest.
