@@ -1030,7 +1030,7 @@ static int rbuObjIterFirst(sqlite3rbu *p, RbuObjIter *pIter){
 
   if( rc==SQLITE_OK ){
     rc = prepareAndCollectError(p->dbMain, &pIter->pIdxIter, &p->zErrmsg,
-        "SELECT name, rootpage, sql IS NULL OR substr(8, 6)=='UNIQUE' "
+        "SELECT name, rootpage, sql IS NULL OR substr(sql, 8, 6)=='UNIQUE' "
         "  FROM main.sqlite_schema "
         "  WHERE type='index' AND tbl_name = ?"
     );
