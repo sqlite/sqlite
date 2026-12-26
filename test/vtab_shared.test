@@ -274,5 +274,34 @@ ifcapable fts3 {
   db2 close
 }
 
+#-------------------------------------------------------------------------
+# Check that "PRAGMA integrity_check" invokes the xIntegrity method on the
+# virtual table handle that belongs to the connection running the PRAGMA,
+# even if some other shared-cache connection connected to the virtual table
+# more recently. Using the handle that belongs to the other connection
+# causes an assert() to fail in debug builds, or a deadlock otherwise.
+#
+ifcapable fts3 {
+  forcedelete test.db
+  sqlite3 db  test.db
+  sqlite3 db2 test.db
+
+  do_execsql_test 4.0 {
+    CREATE VIRTUAL TABLE f1 USING fts4(x);
+    INSERT INTO f1 VALUES('one two three');
+  }
+  do_execsql_test -db db2 4.1 {
+    SELECT count(*) FROM f1;
+  } {1}
+  do_execsql_test 4.2 {
+    PRAGMA integrity_check;
+  } {ok}
+  do_execsql_test -db db2 4.3 {
+    PRAGMA integrity_check;
+  } {ok}
+  db2 close
+  db close
+}
+
 sqlite3_enable_shared_cache 0
 finish_test

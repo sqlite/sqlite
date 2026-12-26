@@ -2218,6 +2218,7 @@ void sqlite3Pragma(
       */
       for(x=sqliteHashFirst(pTbls); x; x=sqliteHashNext(x)){
         Table *pTab = sqliteHashData(x);
+        VTable *pVTable;
         sqlite3_vtab *pVTab;
         int a1;
         if( tableSkipIntegrityCheck(pTab,pObjTab) ) continue;
@@ -2228,8 +2229,9 @@ void sqlite3Pragma(
           if( sqlite3HashFind(&db->aModule, zMod)==0 ) continue;
         }
         sqlite3ViewGetColumnNames(pParse, pTab);
-        if( pTab->u.vtab.p==0 ) continue;
-        pVTab = pTab->u.vtab.p->pVtab;
+        pVTable = sqlite3GetVTable(db, pTab);
+        if( pVTable==0 ) continue;
+        pVTab = pVTable->pVtab;
         if( NEVER(pVTab==0) ) continue;
         if( NEVER(pVTab->pModule==0) ) continue;
         if( pVTab->pModule->iVersion<4 ) continue;
