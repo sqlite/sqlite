@@ -199,4 +199,13 @@ do_execsql_test 124 {
          hex(base64(base64(x'41')||base64(x'4243')));
 } {41 4142 41 41414243 41 414243}
 
+# Forum post 8d59ebc0ad: a non-ASCII character inside a group ends the
+# decode.  It is not a pad character.
+do_execsql_test 125 {
+  SELECT hex(base64('Q'||char(160)||'UJD')),
+         hex(base64('SGV'||char(160)||'sbG8=')),
+         hex(base64('QUJDQU'||char(0x20ac)||'JD')),
+         hex(base64('QUJD'||char(160)||'QUJD'));
+} {{} 4865 41424341 414243414243}
+
 finish_test

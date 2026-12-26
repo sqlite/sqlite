@@ -1,5 +1,5 @@
-C In\spager_playback(),\sdo\snot\sassume\sthat\sa\sjournal\sheader\swith\snRec\sset\sto\s\n0xffffffff\s(no-sync\smode)\sis\sthe\sfirst\sheader\sin\sthe\sjournal,\ssince\sa\s\ncorrupt\shot\sjournal\scan\sput\sone\sanywhere.\s\sCompute\sthe\snumber\sof\srecords\s\nfrom\sthe\scurrent\sjournal\soffset,\sand\sremove\sthe\sassert()\sthat\sfailed.\n[bugs:/forumpost/2026-12-25T07:28:04Z|Bug\s2026-12-25T07:28:04Z].
-D 2026-12-25T12:16:53.397
+C base64\sextension:\sa\snon-ASCII\scharacter\sinside\sof\sa\sgroup\snow\sends\sthe\sdecode,\sas\sdocumented,\srather\sthan\sbeing\streated\sas\sa\spad\scharacter.\s[bugs:/forumpost/8d59ebc0ad|Forum\spost\s2026-12-25T22:53:20].
+D 2026-12-26T02:30:14.308
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -371,7 +371,7 @@ F ext/misc/README.md 9fd3ad4705a5cacc07477e872f5467c908dfb23d9d199e00f882130e358
 F ext/misc/amatch.c 3737ada6f138889322d3a06f906c5ae2a6dbb8040a5030f81e0960d38bea3777
 F ext/misc/anycollseq.c 5ffdfde9829eeac52219136ad6aa7cd9a4edb3b15f4f2532de52f4a22525eddb
 F ext/misc/appendvfs.c bb4500bca205570a5f4819060664bac249d5f64a0939e4375dab532510307323
-F ext/misc/base64.c 722e78bbe96753358e8ac2567df876964ac21961cbce37422d146202b6108870
+F ext/misc/base64.c 828e4580b6169a6193c4f2bf9b26916608f76a4288e0d966f415c4ec3669338c
 F ext/misc/base85.c c713c7c81b05558c488cbdd8c68d612d5a97f9f0b8adf1167148dd7c89ce3f96
 F ext/misc/basexx.c 89ad6b76558efbceb627afd5e2ef1d84b2e96d9aaf9b7ecb20e3d00b51be6fcf
 F ext/misc/btreeinfo.c 428375d85dc70413810393489f934c89208e7aaf2959035b28503e8a1630bec7
@@ -1008,7 +1008,7 @@ F test/backup_malloc.test 0c9abdf74c51e7bedb66d504cd684f28d4bd4027
 F test/backupnpage.test 9add224c20213302d3207cdc9e13f8cae6307d46ab8dc2e0779b8fb266ee3541
 F test/badutf.test cff75b714866a4ffa0cdda252eb8fe8765483f5872c0076223c92d52b4fffd1b
 F test/badutf2.test f310fd3b24a491b6b77bccdf14923b85d6ebcce751068c180d93a6b8ff854399
-F test/basexx1.test f68feda7e6b45b6e2f05180a5b182f1cc1d235db56b5a62de1f149ad8dc0ca8c
+F test/basexx1.test 6d176cb67100ec7b1f069bce4f68513f42d6bbcfc9d5c3cc241f3e01e6fb81c1
 F test/bc_common.tcl c70b896d1d4ce72f769d2c7c1fc15b2cb07559eb2093f2736c8ca51664b29ff5
 F test/bestindex1.test 856a453dff8c68b4568601eed5a8b5e20b4763af9229f3947c215729ed878db0
 F test/bestindex2.test 394ff8fbf34703391247116d6a44e1c50ee7282236ee77909044573cefc37bc0
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 0f238f940ca8ed7215a3860b9e0a5d18b515a7584d699798deb5a92617edfe77
-R 7a3bc570407e07d4c86f75c09e53589b
-U drh
-Z 600f21038569428e51cd247fdb849d5a
+P a2fd5c54594b009f857200e6fb41e4d5e4823df7efeceadcd56d1b50f25da8fe
+R a52dad147fb774b9f881a147ad2b2897
+U stephan
+Z 07cd6017c998b9ba2cb62ca1c2702d30
 # Remove this line to create a well-formed Fossil manifest.
