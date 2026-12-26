@@ -275,6 +275,41 @@ ifcapable fts3 {
 }
 
 #-------------------------------------------------------------------------
+# Check that if the shared schema is reset while a prepared statement still
+# holds a reference to a virtual table, and then one of the connections is
+# closed, finalizing the statement does not access the closed connection.
+#
+ifcapable fts3 {
+  reset_db
+  db close
+  forcedelete test.db
+  sqlite3 db  test.db
+  sqlite3 db2 test.db
+
+  do_execsql_test -db db 3.0 {
+    CREATE VIRTUAL TABLE f1 USING fts4(x);
+  }
+  do_test 3.1 {
+    execsql { PRAGMA table_info(f1) } db2
+  } {0 x {} 0 {} 0}
+  do_test 3.2 {
+    set ::stmt [sqlite3_prepare_v2 db "PRAGMA integrity_check" -1 dummy]
+    execsql {
+      BEGIN;
+        CREATE TABLE t_tmp(a);
+      ROLLBACK;
+    } db2
+    db2 close
+    sqlite3_finalize $::stmt
+  } {SQLITE_OK}
+  do_execsql_test 3.3 {
+    SELECT * FROM f1;
+    PRAGMA integrity_check;
+  } {ok}
+  db close
+}
+
+#-------------------------------------------------------------------------
 # Check that "PRAGMA integrity_check" invokes the xIntegrity method on the
 # virtual table handle that belongs to the connection running the PRAGMA,
 # even if some other shared-cache connection connected to the virtual table
