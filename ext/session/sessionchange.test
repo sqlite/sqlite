@@ -114,4 +114,27 @@ do_test 1.6 {
 grp delete
 
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/b65d3af291
+#
+# Test that sqlite3_value_double() may be used with a blob value obtained 
+# from a changeset iterator.
+#
+reset_db
+do_execsql_test 2.0 {
+  CREATE TABLE t1(a INTEGER PRIMARY KEY, b);
+}
+
+do_test 2.1 {
+  set C [changeset_from_sql { INSERT INTO t1 VALUES(1, x'313233') }]
+  set iter [sqlite3changeset_start $C]
+  list [$iter next] [$iter new_double 1] [$iter finalize]
+} {SQLITE_ROW 123.0 SQLITE_OK}
+
+do_test 2.2 {
+  set C [changeset_from_sql { DELETE FROM t1 }]
+  set iter [sqlite3changeset_start $C]
+  list [$iter next] [$iter old_double 1] [$iter finalize]
+} {SQLITE_ROW 123.0 SQLITE_OK}
+
 finish_test

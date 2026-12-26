@@ -1958,6 +1958,8 @@ static int SQLITE_TCLAPI test_iter_cmd(
     "next",        /* 0 */
     "data",        /* 1 */
     "finalize",    /* 2 */
+    "new_double",  /* 3 */
+    "old_double",  /* 4 */
     0
   };
   int iSub = 0;
@@ -1987,6 +1989,35 @@ static int SQLITE_TCLAPI test_iter_cmd(
       Tcl_DeleteCommand(interp, Tcl_GetString(objv[0]));
       Tcl_SetObjResult(interp, Tcl_NewStringObj(sqlite3ErrName(rc), -1));
       break;
+    case 3:
+    case 4: {
+      /* CMD new_double ICOL
+      ** CMD old_double ICOL
+      **
+      ** Return the result of calling sqlite3_value_double() on the new.* or
+      ** old.* value for column ICOL. Or an empty string if there is no such 
+      ** value.  */
+      sqlite3_value *pVal = 0;
+      int iCol = 0;
+      if( objc!=3 ){
+        Tcl_WrongNumArgs(interp, 2, objv, "ICOL");
+        return TCL_ERROR;
+      }
+      if( Tcl_GetIntFromObj(interp, objv[2], &iCol) ) return TCL_ERROR;
+      if( iSub==3 ){
+        rc = sqlite3changeset_new(p->pIter, iCol, &pVal);
+      }else{
+        rc = sqlite3changeset_old(p->pIter, iCol, &pVal);
+      }
+      if( rc!=SQLITE_OK ){
+        Tcl_SetObjResult(interp, Tcl_NewStringObj(sqlite3ErrName(rc), -1));
+        return TCL_ERROR;
+      }
+      if( pVal ){
+        Tcl_SetObjResult(interp, Tcl_NewDoubleObj(sqlite3_value_double(pVal)));
+      }
+      break;
+    }
     default:
       assert( 0 );
       break;
