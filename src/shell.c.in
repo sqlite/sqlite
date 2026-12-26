@@ -12687,7 +12687,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
       rc = 1;
       goto meta_command_exit;
     }
-    rc = sqlite3_open(zSrcFile, &pSrc);
+    rc = sqlite3_open_v2(zSrcFile, &pSrc, SQLITE_OPEN_READWRITE, 0);
     if( rc!=SQLITE_OK ){
       cli_printf(stderr,"Error: cannot open \"%s\"\n", zSrcFile);
       close_db(pSrc);

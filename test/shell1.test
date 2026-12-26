@@ -596,6 +596,9 @@ do_test shell1-3.20.1 {
   catchcmd "test.db" ".restore"
 } {1 {Usage: .restore ?DB? FILE}}
 do_test shell1-3.20.2 {
+  # An existing zero-byte file is a valid, empty database.
+  forcedelete FOO
+  close [open FOO w]
   catchcmd "test.db" ".restore FOO"
 } {0 {}}
 do_test shell1-3.20.3 {
@@ -605,6 +608,18 @@ do_test shell1-3.20.4 {
   # too many arguments
   catchcmd "test.db" ".restore FOO BAR BAD"
 } {1 {Usage: .restore ?DB? FILE}}
+
+# Forum post 4788d8bbd0: .restore from a file that does not exist is an
+# error.  It neither changes the database nor creates the file.
+do_test shell1-3.20.5 {
+  forcedelete test2.db nosuchfile.db
+  catchcmd "test2.db" {CREATE TABLE t1(x); INSERT INTO t1 VALUES(1),(2),(3);}
+  catchcmd "test2.db" ".restore nosuchfile.db"
+} {1 {Error: cannot open "nosuchfile.db"}}
+do_test shell1-3.20.6 {
+  list [file exists nosuchfile.db] \
+       [catchcmd "test2.db" "SELECT count(*) FROM t1;"]
+} {0 {0 3}}
 
 ifcapable vtab {
 # .schema ?TABLE?        Show the CREATE statements
