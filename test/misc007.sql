@@ -943,3 +943,110 @@ SELECT group_concat(a) FROM (
 INSERT INTO s1 VALUES(1);
 SELECT group_concat(x) FROM (SELECT x FROM lg ORDER BY id);
 .check A,a,B,b,c,D
+
+-- 2026-12-26 https://sqlite.org/bugs/forumpost/bd7e0dfb3d
+--
+-- If an aggregate query with a GROUP BY clause reads the value of an
+-- expression from an index, the collation sequence and affinity of the
+-- original expression must still be used.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a INT, b TEXT);
+INSERT INTO t1 VALUES(1,'open'), (1,'Open'), (1,'paid'), (2,'OPEN');
+CREATE INDEX i1 ON t1(a, (b||'') COLLATE nocase);
+.testcase 2100
+SELECT a, sum((b||'') COLLATE nocase = 'open') FROM t1 GROUP BY a;
+.check <<END
+1|2
+2|1
+END
+.testcase 2110
+SELECT a, count(DISTINCT (b||'') COLLATE nocase) FROM t1 GROUP BY a;
+.check <<END
+1|2
+2|1
+END
+CREATE TABLE t2(a INT, b);
+INSERT INTO t2 VALUES(1,'10'), (1,10);
+CREATE INDEX i2 ON t2(a, CAST(b AS INT));
+.testcase 2120
+SELECT a, sum(CAST(b AS INT) = '10') FROM t2 GROUP BY a;
+.check 1|2
+CREATE TABLE t3(a INT, b TEXT, d);
+INSERT INTO t3 VALUES
+  (1,'open','10'), (1,'Open',10), (1,'paid',10.5), (1,NULL,NULL),
+  (2,'OPEN','010'), (2,'10','x');
+CREATE INDEX i3 ON t3(a, (b||'') COLLATE nocase);
+CREATE INDEX i4 ON t3(a, (b||'') COLLATE rtrim COLLATE nocase);
+CREATE INDEX i5 ON t3(a, CAST(d AS INT));
+CREATE INDEX i6 ON t3(CAST(d AS INT), a);
+CREATE INDEX i7 ON t3(a, CAST(d AS TEXT));
+CREATE INDEX i8 ON t3(a, CAST(b AS TEXT) COLLATE nocase);
+-- Explicit collation sequence
+.testcase 2130
+SELECT a,
+  sum((b||'') COLLATE nocase IN ('open', 'x')),
+  sum((b||'') COLLATE nocase BETWEEN 'open' AND 'open'),
+  sum(CASE (b||'') COLLATE nocase WHEN 'open' THEN 1 ELSE 0 END),
+  sum(((b||'') COLLATE nocase, 1) = ('open', 1)),
+  sum(1) FILTER (WHERE (b||'') COLLATE nocase = 'open')
+FROM t3 INDEXED BY i3 GROUP BY a;
+.check <<END
+1|2|2|2|2|2
+2|1|1|1|1|1
+END
+-- Two COLLATE operators. The outermost is used.
+.testcase 2140
+SELECT a,
+  sum((b||'') COLLATE rtrim COLLATE nocase = 'open')
+FROM t3 INDEXED BY i4 GROUP BY a;
+.check <<END
+1|2
+2|1
+END
+-- Numeric affinity
+.testcase 2150
+SELECT a,
+  sum(CAST(d AS INT) = '10'),
+  sum('10' = CAST(d AS INT)),
+  sum(CAST(d AS INT) IN ('10', 'x')),
+  sum(CAST(d AS INT) BETWEEN '10' AND '11'),
+  sum(CASE CAST(d AS INT) WHEN '10' THEN 1 ELSE 0 END)
+FROM t3 INDEXED BY i5 GROUP BY a;
+.check <<END
+1|3|3|3|3|3
+2|1|1|1|1|1
+END
+-- Numeric affinity, with a sorter used for the GROUP BY
+.testcase 2160
+SELECT a,
+  sum(CAST(d AS INT) = '10'),
+  sum('10' = CAST(d AS INT)),
+  sum(CAST(d AS INT) IN ('10', 'x')),
+  sum(CAST(d AS INT) BETWEEN '10' AND '11'),
+  sum(CASE CAST(d AS INT) WHEN '10' THEN 1 ELSE 0 END)
+FROM t3 INDEXED BY i6 GROUP BY a;
+.check <<END
+1|3|3|3|3|3
+2|1|1|1|1|1
+END
+-- Text affinity
+.testcase 2170
+SELECT a,
+  sum(CAST(d AS TEXT) = 10)
+FROM t3 INDEXED BY i7 GROUP BY a;
+.check <<END
+1|2
+2|0
+END
+-- Both a collation sequence and an affinity
+.testcase 2180
+SELECT a,
+  sum(CAST(b AS TEXT) COLLATE nocase = 'open'),
+  sum(CAST(b AS TEXT) COLLATE nocase = 10)
+FROM t3 INDEXED BY i8 GROUP BY a;
+.check <<END
+1|2|0
+2|1|1
+END

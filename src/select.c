@@ -7092,10 +7092,20 @@ static int aggregateIdxEprRefToColCallback(Walker *pWalker, Expr *pExpr){
   if( NEVER(pExpr->iAgg>=pAggInfo->nColumn) ) return WRC_Continue;
   assert( pExpr->iAgg>=0 );
   pCol = &pAggInfo->aCol[pExpr->iAgg];
+  if( pExpr->op==TK_COLLATE ){
+    /* Leave the COLLATE operator in place and convert its operand instead */
+    Expr *pOuter = pExpr;
+    pExpr = pExpr->pLeft;
+    pExpr->pAggInfo = pAggInfo;
+    pExpr->iAgg = pOuter->iAgg;
+    pOuter->pAggInfo = 0;
+    if( pCol->pCExpr==pOuter ) pCol->pCExpr = pExpr;
+  }
+  pExpr->affExpr = sqlite3ExprAffinity(pExpr);
   pExpr->op = TK_AGG_COLUMN;
   pExpr->iTable = pCol->iTable;
   pExpr->iColumn = pCol->iColumn;
-  ExprClearProperty(pExpr, EP_Skip|EP_Collate|EP_Unlikely);
+  ExprClearProperty(pExpr, EP_Skip|EP_Unlikely);
   return WRC_Prune;
 }
 
