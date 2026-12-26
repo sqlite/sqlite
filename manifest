@@ -1,5 +1,5 @@
-C Avoid\sa\ssegfault\swhen\sconverting\sa\sBLOB\svalue\sto\sa\sDOUBLE\swhen\ssqlite3_value.db\sis\sNULL.\sReport\s[bugs:/info/2026-12-26T09:17:48Z\s|\s2026-12-26T09:17:48Z].
-D 2026-12-26T17:42:12.152
+C Replace\sthe\sJS\spreprocessor\swith\sits\ssuccessor,\swhich\sis\sboth\smore\sflexible\sand\sabout\s110kb\ssmaller.
+D 2026-12-26T18:14:30.009
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -655,7 +655,7 @@ F ext/vec1/tool/vec1bench.tcl a117caee3cb99712f0477fe2fa85c94c260866951d3a9d667b
 F ext/vec1/tool/vec1bench_addcols.tcl 8c509253d07b179928f2ee32e3591a2c70d13c914217e1328c01afa148717051
 F ext/vec1/tool/vec1bench_vibe2db.py 84ddb0236bc3d02a0393abce41986a1b7dad7f0d83884576f8318c2883e3aed3
 F ext/vec1/vec1.c 8e459e9479d76edba1339d39de8a4386c8f036f8c251ce24f66d37db76fc897e
-F ext/wasm/GNUmakefile fd365f859c570ed5b244717ae210074145b37ab67f92154d11a4f037aa05453d
+F ext/wasm/GNUmakefile 342bcdbbe0710c343e95e4e20df8f989a410e17ad5f656dff54bea710f998507
 F ext/wasm/README-dist.txt f01081a850ce38a56706af6b481e3a7878e24e42b314cfcd4b129f0f8427066a
 F ext/wasm/README.md df756eb870d0cb9db77aef48e8444eecd64a082fe092621f4753bfe4bc683192
 F ext/wasm/SQLTester/GNUmakefile e0794f676d55819951bbfae45cc5e8d7818dc460492dc317ce7f0d2eca15caff
@@ -663,56 +663,56 @@ F ext/wasm/SQLTester/SQLTester.mjs ee3869d7b4073504c519eb1ac73cbf10da2e98234ca4e
 F ext/wasm/SQLTester/SQLTester.run.mjs 57f2adb33f43f2784abbf8026c1bfd049d8013af1998e7dcb8b50c89ffc332e0
 F ext/wasm/SQLTester/index.html 64f3435084c7d6139b08d1f2a713828a73f68de2ae6a3112cbb5980d991ba06f
 F ext/wasm/SQLTester/touint8array.c 2d5ece04ec1393a6a60c4bf96385bda5e1a10ad49f3038b96460fc5e5aa7e536
-F ext/wasm/api/EXPORTED_FUNCTIONS.c-pp 0b0eee602791286ab18e07eadd38a531389285681bd3dbe92c5520ff81ca769a
-F ext/wasm/api/README.md 9ef12ed0ca5c3e731809f6b99308efc996ef46ece709e04348a1240d7aa59072
-F ext/wasm/api/extern-post-js.c-pp.js 75a1e03e754a4ab03eaeb211f85b11a43ef23dc6d72a23ebb65b34657c02eb2e
+F ext/wasm/api/EXPORTED_FUNCTIONS.pp 56e7a48957aa44669965fcc6d8c22967f69f59d72bff3210ba1c2a58eabc7cca w ext/wasm/api/EXPORTED_FUNCTIONS.c-pp
+F ext/wasm/api/README.md a49ed6451afef376c5b75f42df74de6bff01ce4c3f1687a3b79eee32259a4f7b
+F ext/wasm/api/extern-post-js.pp.js d841a9938a2bf18bf2489e43fe0be5b72e78e7e6314ac81fc7beb8f5171e2a65 w ext/wasm/api/extern-post-js.c-pp.js
 F ext/wasm/api/extern-pre-js.js cc61c09c7a24a07dbecb4c352453c3985170cec12b4e7e7e7a4d11d43c5c8f41
-F ext/wasm/api/loader-body.c-pp.js b22f60fd323f30a0d8245613214e4428d710203d622758ee3db3d172766065c6
-F ext/wasm/api/loader-head.c-pp.js fc7c9b006969f9ffc76f2d4b2d4c2f857f235ec41f58e77a17a18cb827f5a525
-F ext/wasm/api/loader-tail.c-pp.js d5efb3bbfb50c6eb8dd552aa109240b7cbf464f06d072bcbafaeb3c16bb939fb
-F ext/wasm/api/opfs-common-inline.c-pp.js 1b515ea715e5d12f4abd2c80d9f9718c0a6ecbe1576017e2eb815689a9eba6d5
-F ext/wasm/api/opfs-common-shared.c-pp.js da5f7d4083ec20c28faa02d29228ed2a73a41da856006a414850abde7f93258b
-F ext/wasm/api/post-js-footer.js 066a29f612099413367bf9b098b747968e91abf66f033856b2dbdd943f383bb2
-F ext/wasm/api/post-js-header.js b6bc2e199abe8f8e740f362e9c0902549159846b86d8ed12712df8bda0c64592
-F ext/wasm/api/pre-js.c-pp.js 37abb3254a34dcd77d40f3d97d274bf96a03b1386f8f8cb263c7543b1aeae9c0
-F ext/wasm/api/sqlite3-api-glue.c-pp.js 7f5ec15e4970a11b9919e86d3a234b0a601ab025b71cda15df47d3dc87033655
-F ext/wasm/api/sqlite3-api-oo1.c-pp.js 3b28fc4c6fcc54acddeee7a791dc6bef3fd5fb78165f6c3e5a129f5c411b4a68
-F ext/wasm/api/sqlite3-api-prologue.c-pp.js c1af42a4152ed505a606af6300f7038f905442acb249c8f2794295176dcb335c
-F ext/wasm/api/sqlite3-api-worker1.c-pp.js f3e97f66b138331c1122bebba2102194453fc04dcafe113aac12edc1aa43edd6
-F ext/wasm/api/sqlite3-license-version-header.c-pp.js 64202e0380a02defdddee47849f446c22c55b3ce64f643208a154c49b1702416
-F ext/wasm/api/sqlite3-opfs-async-proxy.c-pp.js cfe3f9ccc30d7dae637a364a0605923148026613974e0e30d779964adee2c5a8
-F ext/wasm/api/sqlite3-vfs-helper.c-pp.js 22489508b37e809b9d08fb24fd0f232f93817c0ab23c5157dd104b01e40535aa
-F ext/wasm/api/sqlite3-vfs-kvvfs.c-pp.js 225ab10929d9b9c3b0a0d121229443cce6dc15637edfc9c48b46c8c3b34fa902
+F ext/wasm/api/loader-body.pp.js 71fe60436347499fb007c8f912d21f21b83a531cbc741452458f5a9a328de05e w ext/wasm/api/loader-body.c-pp.js
+F ext/wasm/api/loader-head.pp.js db3de87794ccc50b43630d555c7ab94d00afbde4e97712cba6b9188ac00f8877 w ext/wasm/api/loader-head.c-pp.js
+F ext/wasm/api/loader-tail.pp.js c692f673cfdb87ce3b53e960ea2a97c4d8a21a4c86f703eb6dd4348b76a9ff98 w ext/wasm/api/loader-tail.c-pp.js
+F ext/wasm/api/opfs-common-inline.pp.js c4f17c7a2eb50d9a75c80fad04541b065b13a832f148881ad86cbbdc30850b0c w ext/wasm/api/opfs-common-inline.c-pp.js
+F ext/wasm/api/opfs-common-shared.pp.js 3c7f1334a345ad0344991d9c1710d4c8037d9c11ae4b6404e8f6c8e5aef601f6 w ext/wasm/api/opfs-common-shared.c-pp.js
+F ext/wasm/api/post-js-footer.js 9035829fac98aa1643bca0c0203710c4b71ffdce2c5dc5c114fbc341911eb9d7
+F ext/wasm/api/post-js-header.js 61a1a10462fcdb9002151b18b6c09a7c355d4495f0baccd6cc471137b59c956d
+F ext/wasm/api/pre-js.pp.js c90c59257e57385c1df0ff8767d39cfe2a90d7995553041f428e29eb0c86dfa0 w ext/wasm/api/pre-js.c-pp.js
+F ext/wasm/api/sqlite3-api-glue.pp.js dc67c11c01bb086ebdb3cd2b41fb2530853b7df252ffa74fb9dd9812340cff81 w ext/wasm/api/sqlite3-api-glue.c-pp.js
+F ext/wasm/api/sqlite3-api-oo1.pp.js a043e5f33a49ca2d78b1b12b8d6c2cefa0ee7840333b464ff148c113f217d71a w ext/wasm/api/sqlite3-api-oo1.c-pp.js
+F ext/wasm/api/sqlite3-api-prologue.pp.js 8f4425be04139f1d5b2848785bd1e99f850fa660de15c74cadeaac4329bf19c6 w ext/wasm/api/sqlite3-api-prologue.c-pp.js
+F ext/wasm/api/sqlite3-api-worker1.pp.js a8e534e30d259b52188b415ceba02817a654fe0141c40c97ceca2cbd08b71ee9 w ext/wasm/api/sqlite3-api-worker1.c-pp.js
+F ext/wasm/api/sqlite3-license-version-header.pp.js 3999506d364e9195d0d5d2b6b8cad8ab0761836f94f1b7882f26dbdb4520a749 w ext/wasm/api/sqlite3-license-version-header.c-pp.js
+F ext/wasm/api/sqlite3-opfs-async-proxy.pp.js 05607e8e01d6bc2ebeaa11f7f9fb633ce1480820920d8cf47a2f6bdc8c3bdd74 w ext/wasm/api/sqlite3-opfs-async-proxy.c-pp.js
+F ext/wasm/api/sqlite3-vfs-helper.pp.js 22489508b37e809b9d08fb24fd0f232f93817c0ab23c5157dd104b01e40535aa w ext/wasm/api/sqlite3-vfs-helper.c-pp.js
+F ext/wasm/api/sqlite3-vfs-kvvfs.pp.js 5f6ae004d2841647996dbfb4dfdee5b9e9ca505736df8e6cffb5f90daaad926e w ext/wasm/api/sqlite3-vfs-kvvfs.c-pp.js
 F ext/wasm/api/sqlite3-vfs-memfs.c 18649af2d6a84c12e4f5b20d8ded922f35ad276f4bc6457084d391e4ab6060eb
-F ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js 6653f3d73f6bf5cc3564d0b28f5b2c3a7326055ef14e186bd09044b478e9d50b
-F ext/wasm/api/sqlite3-vfs-opfs-wl.c-pp.js e423549c0e0d3c1f4527487809cab2bc7a3c95ff9f42cb0e544e5744d582ead3
-F ext/wasm/api/sqlite3-vfs-opfs.c-pp.js c554f6ce5f79a362d4ea31ced5983f4f044141e8d4c64c55a17452c4a3d33379
-F ext/wasm/api/sqlite3-vtab-helper.c-pp.js 094a01171d1ddea9d408fc49aedbe6b42654536ff1cb7c2af856f4b364c00452
-F ext/wasm/api/sqlite3-wasm.c e017b6de253f4f8786cd6e80b7dad8eddcc81e57edb90bc7ae5fb9c0d33f85b1
-F ext/wasm/api/sqlite3-worker1-promiser.c-pp.js a80d7a3b6d9cc27449b69c1534c231e6612e27658c80684b4fbf9797ac096fc0
-F ext/wasm/api/sqlite3-worker1.c-pp.js 462c237605f8ea1c1dc56c5169b96f98ceb756164dbf437a4dcfbe08439f1f3f
+F ext/wasm/api/sqlite3-vfs-opfs-sahpool.pp.js 31316ed916cdaf90752f6abf4a172f4660c8afd7fca0607d99c5020ddf932b4e w ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js
+F ext/wasm/api/sqlite3-vfs-opfs-wl.pp.js ee5be048d2566418bc11b2fff57992c71e91bec9a82976d436f3e705337df48f w ext/wasm/api/sqlite3-vfs-opfs-wl.c-pp.js
+F ext/wasm/api/sqlite3-vfs-opfs.pp.js d63624161d12933b88b6defe0ed18b462cd88eef15f1218cf978ea55bf4237f3 w ext/wasm/api/sqlite3-vfs-opfs.c-pp.js
+F ext/wasm/api/sqlite3-vtab-helper.pp.js a40971fba8d2480edc3e9bfb0b78ecdad0fbb473d382e4863d198b72eeefcc23 w ext/wasm/api/sqlite3-vtab-helper.c-pp.js
+F ext/wasm/api/sqlite3-wasm.c 02b4de0fffc2d9a62b7cb4e962dcb9694e5d8d9f55310aa5bb4ff9987a8fd27e
+F ext/wasm/api/sqlite3-worker1-promiser.pp.js f05bd912ea6cb8bf856c0d87050b3af4ec65b6af5c702da5063d7d341c498e72 w ext/wasm/api/sqlite3-worker1-promiser.c-pp.js
+F ext/wasm/api/sqlite3-worker1.pp.js 6a666ba3bf6da09d4943fb9eb115b699e9797bf3bf34f9548709360c77d29146 w ext/wasm/api/sqlite3-worker1.c-pp.js
 F ext/wasm/common/SqliteTestUtil.js dae753b95e72248c4395d8de8359e0d055cd9928488e8dd84aef89e46d23b32e
 F ext/wasm/common/emscripten.css 11bd104b6c0d597c67d40cc8ecc0a60dae2b965151e3b6a37fa5708bac3acd15
 F ext/wasm/common/testing.css e97549bab24126c24e0daabfe2de9bb478fb0a69fdb2ddd0a73a992c091aad6f
-F ext/wasm/common/whwasmutil.c-pp.js 94131254fa0035ccc481f5d248ef4ad2b85f4309ed839da5ef44a2fb4795c75c
+F ext/wasm/common/whwasmutil.pp.js 5b5e83764c2d3b35d070965ad88e75d4a2c3bcbd7f13a9214b508e1dd85a0a5c w ext/wasm/common/whwasmutil.c-pp.js
 F ext/wasm/config.make.in 468f2870f3e76fd3e690050fa957c04599a7a385135c2cb29cc65012d72e35e8
 F ext/wasm/demo-123-worker.html a0b58d9caef098a626a1a1db567076fca4245e8d60ba94557ede8684350a81ed
 F ext/wasm/demo-123.html 8c70a412ce386bd3796534257935eb1e3ea5c581e5d5aea0490b8232e570a508
 F ext/wasm/demo-123.js c7b3cca50c55841c381a9ca4f9396e5bbdc6114273d0b10a43e378e32e7be5bf
 F ext/wasm/demo-jsstorage.html fc3062715cc781a276b16ae7404adac135ddd47015fcbc4c3d50b64faec84e43
 F ext/wasm/demo-jsstorage.js 467cb4126ff679ebcdb112d100d073af26b9808d0a0b52d66a40e28f59c5099b
-F ext/wasm/demo-worker1-promiser.c-pp.html 38e917d4dafa75b4aa0e9e1663abe734c1f701f6da141318bd01ffe3f6e47a77
-F ext/wasm/demo-worker1-promiser.c-pp.js dd6df620772d12cb5489d669eb4a8d1eb22355bacc0c9f9694d8bf465d54d258
+F ext/wasm/demo-worker1-promiser.pp.html 933ef448c7393d958a31600a89b1e909adce8d7d07b055b563f86b4dfec55a09 w ext/wasm/demo-worker1-promiser.c-pp.html
+F ext/wasm/demo-worker1-promiser.pp.js fbc92f15f5b6b2d2e3ab7c05f6b8b3dfd5ac0c22153d6bc97f76cf17774ce341 w ext/wasm/demo-worker1-promiser.c-pp.js
 F ext/wasm/demo-worker1.html 2c178c1890a2beb5a5fecb1453e796d067a4b8d3d2a04d65ca2eb1ab2c68ef5d
 F ext/wasm/demo-worker1.js fdfa90aa9d6b402bfed802cf1595fe4da6cc834ac38c8ff854bf1ee01f5ff9bb
 F ext/wasm/example_extra_init.c 2347cd69d19d839ef4e5e77b7855103a7fe3ef2af86f2e8c95839afd8b05862f
 F ext/wasm/fiddle/fiddle-worker.js 2d3d41600ededeb6d624741e93bfbbd1811ae7c746177e6d23433b5bf3883057
 F ext/wasm/fiddle/fiddle.js 90b4027c80d7c5f94a1a53b989a34cd928cc14ac1302699321b206038eb15c61
-F ext/wasm/fiddle/index.c-pp.html 5fd1f462864710d1b00d27fc4bc6190cb846cc865d7cc93b99644423f2c4cc84
+F ext/wasm/fiddle/index.pp.html 79bf46af52797a31232a87ce9b9f49e9cf32f1466bc4a8fb24a6e675ef508d43 w ext/wasm/fiddle/index.c-pp.html
 F ext/wasm/index-dist.html db23748044e286773f2768eec287669501703b5d5f72755e8db73607dc54d290
 F ext/wasm/index.html 7b27bb7518558c58c518ac3b47220226f635fa11331bac98f4aaf0d63fc4b283
-F ext/wasm/jaccwabyt/jaccwabyt.c-pp.js 00461a01f89b38e05cd748b54cf15c23b67154b3bcf7f927cc86fead1897fb5e
 F ext/wasm/jaccwabyt/jaccwabyt.md 4140e42e52b2108fb5b5e6e05f05d4609d42771943f86cd95969cf16457637de
+F ext/wasm/jaccwabyt/jaccwabyt.pp.js 5d95901a4fbc9d10defc41249f83531532f02ede7d8fabfc616ac251d26e2ba3 w ext/wasm/jaccwabyt/jaccwabyt.c-pp.js
 F ext/wasm/libc/include/assert.h 6d7de1bdf7124c71b6e9fcf56102bbcfa14b68f5dbd366346300c81f5d8600ee
 F ext/wasm/libc/include/ctype.h ebacea97859da5a9a5dd79f24622c52a36edaf4e5aa43a7626cc7696f84698fc
 F ext/wasm/libc/include/math.h c95f5fee49293ee0b4e0a991eddc59130e2ccd994dbc201e19c751c2c47d0cac
@@ -728,11 +728,11 @@ F ext/wasm/libc/include/unistd.h beff4ff3acf1dd5a3183e715293d7083cad7e7682cee590
 F ext/wasm/libc/test-alloc.c 344167df06bb515b9043011c19ef99cd63e88d2c3d6ddc587689b438ae895fcf
 F ext/wasm/libc/test-alloc.sh bcfebe7143e8da605e1dd41797512d1c493e470ddfc776b248737eccaa413da6 x
 F ext/wasm/libc/wasm-alloc.c 6263623e00db78d67a9a439eb41ec20ec7be064f6d5e7c1c9966b29d871f25ac
-F ext/wasm/libc/wasm-libc.c f049ffc3f9625d6ebe8cc69ca4f71e1226052d7226081c39ad7ab2079a917a08
+F ext/wasm/libc/wasm-libc.c ff52f596cea970ba42a287b10daa433320b579d982b4b77e892ef9165f23909d
 F ext/wasm/libc/wasm-stdio.c c964c5838cafe7b568c6b6d5fb8a5e1e5168ba7b0cfc0907fc332cd414b8486d
-F ext/wasm/libcmpp.c 3c5a2fb6680f041e75ca8f0fa285d246dddef41e59cb19a35fb5187d077180ff
+F ext/wasm/libpitch-lite.h.c 577cc6fae28e74cc5fc0cba37581ba01a2bd0de60830571c1333aeccd3c88377
 F ext/wasm/mkdist.sh 5d0e1db8c3777f497219c73ff16fc1db009448d8c64c1675f28f65d09986ae07 x
-F ext/wasm/mkwasmbuilds.c 16fe9c104af8a58959ad9b861e8a54d5f6054c0966337f31077727c4e638ee4a
+F ext/wasm/mkwasmbuilds.c 12eefb503743886dd40f73bd45ce26b31ad5d4018b49dacdbd68a691fec15a92
 F ext/wasm/module-symbols.html 74f3f6a52eb093a5dc8bd3db74822514a731c0028247957527df7d8ea9de1852
 F ext/wasm/scratchpad-wasmfs.html a3d7388f3c4b263676b58b526846e9d02dfcb4014ff29d3a5040935286af5b96
 F ext/wasm/scratchpad-wasmfs.mjs 66034b9256b218de59248aad796760a1584c1dd842231505895eff00dbd57c63
@@ -746,16 +746,16 @@ F ext/wasm/sql/000-mandelbrot.sql 775337a4b80938ac8146aedf88808282f04d02d983d826
 F ext/wasm/sql/001-sudoku.sql 35b7cb7239ba5d5f193bc05ec379bcf66891bce6f2a5b3879f2f78d0917299b5
 F ext/wasm/test-opfs-vfs.html 1f2d672f3f3fce810dfd48a8d56914aba22e45c6834e262555e685bce3da8c3f
 F ext/wasm/tester1-headless.sh a3d6400ea8281f1ce97fe8ddf6bca84de457c40ca869d6330f69f2ef8636b5f1 x
-F ext/wasm/tester1-worker.c-pp.html c95f3b37c5baa6e7ca1c9c622a081b02dae1acb011e7dc3c99c488456be2864b
-F ext/wasm/tester1.c-pp.html ef13dd266d4aa7dae0f27f4448978e571bddb0c7e058d108328438feef226ae9
-F ext/wasm/tester1.c-pp.js ff7030a1d6e94bd70a2905b2d0cec8e4e74af050c5eda85c15847b93ed77d8a4
+F ext/wasm/tester1-worker.pp.html 40dbd36a61e51c82e9e897de869e5df0d77301b4fb6b66e0e4204d1fed14d496 w ext/wasm/tester1-worker.c-pp.html
+F ext/wasm/tester1.pp.html 65875165c06852f8a156ce2addf888282c49c1d02fba029fb66b3f9f8126c5d8 w ext/wasm/tester1.c-pp.html
+F ext/wasm/tester1.pp.js a82244a5db84cd6c9a1703df3f4c908ead0657e8dfdf24ab01ddd5dfe8a2bb4f w ext/wasm/tester1.c-pp.js
 F ext/wasm/tests/opfs/concurrency/index.html 706eab6308343c04ac2360aba6001af4ffaf46d8f33a0ccd02c64d93e3216a43
 F ext/wasm/tests/opfs/concurrency/test.js 6919778fceaac1b7cc78caf41d796f545d2c4433b31188aa9689f05b5ad28828
 F ext/wasm/tests/opfs/concurrency/worker.js 704d82c5e287e47f612349e027765943a58ad967dcf178fb5a1c3a8eaafb09af
 F ext/wasm/tests/opfs/sahpool/digest-worker.js b0ab6218588f1f0a6d15a363b493ceaf29bfb87804d9e0165915a9996377cf79
 F ext/wasm/tests/opfs/sahpool/digest.html 206d08a34dc8bd570b2581d3d9ab3ecad3201b516a598dd096dcf3cf8cd81df8
 F ext/wasm/tests/opfs/sahpool/index.html be736567fd92d3ecb9754c145755037cbbd2bca01385e2732294b53f4c842328
-F ext/wasm/tests/opfs/sahpool/sahpool-pausing.js f264925cfc82155de38cecb3d204c36e0f6991460fff0cb7c15079454679a4e2
+F ext/wasm/tests/opfs/sahpool/sahpool-pausing.js 1e105fb5b61cc0de464340b2c5a3e60bff7ce2cf472514f2229b54d1c915c799
 F ext/wasm/tests/opfs/sahpool/sahpool-worker.js bd25a43fc2ab2d1bafd8f2854ad3943ef673f7c3be03e95ecf1612ff6e8e2a61
 F ext/wasm/wasm-imports.c 152339e500511b700393672d6f1e232d1bc8aec58a0333ed3fce22ec8aad522a
 F magic.txt 5ade0bc977aa135e79e3faaea894d5671b26107cc91e70783aa7dc83f22f3ba0
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P f731077460e3b4149b80cdec6b53bf6b18d7e4abc542a769de03e441306c4d2d
-R ad6638dd52b1662b9880bc1972054626
-U dan
-Z 4cfa22d89403a7323b620229128cabb1
+P c47d999a2edf2711fe76c1687c6b89c34562456aa76cacca456db96feb256a47
+R f8bdf380225dfead1d773a63db64088b
+U stephan
+Z 3d4c71cf4e7fe07c885d2374c8af19d5
 # Remove this line to create a well-formed Fossil manifest.

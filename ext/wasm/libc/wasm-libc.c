@@ -14,7 +14,7 @@
 ** Emscripten.  It provides only what the library needs.  Functions
 ** which need the host (the time, entropy, and the transcendental math
 ** functions) are imported from the JS module "env", which the JS
-** loader in api/loader-body.c-pp.js provides.
+** loader in api/loader-body.pp.js provides.
 **
 ** The memory allocator is in wasm-alloc.c.  Test programs such as
 ** speedtest1, and the fiddle application, also need wasm-stdio.c.

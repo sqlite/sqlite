@@ -786,7 +786,7 @@ const sqlite3ApiBootstrap = async function sqlite3ApiBootstrap(
       }
       for(let i = 0; i < header.length; ++i){
         if( header.charCodeAt(i) !== bytes[i] ){
-//#if enable-see
+//#if defined "enable-see"
           break /* assume this might be an encrypted db.
                    https://sqlite.org/see/forumpost/f84bef3552 */;
 //#else
@@ -817,7 +817,7 @@ const sqlite3ApiBootstrap = async function sqlite3ApiBootstrap(
   /**
      wasm.X properties which are used for configuring the wasm
      environment via whwashutil.js. This object gets fleshed out with
-     a number of WASM-specific utilities, in sqlite3-api-glue.c-pp.js.
+     a number of WASM-specific utilities, in sqlite3-api-glue.pp.js.
   */
   Object.assign(wasm, {
 
@@ -2178,7 +2178,7 @@ const sqlite3ApiBootstrap = async function sqlite3ApiBootstrap(
     const iw = sqlite3.scriptInfo?.instantiateWasm;
     if( iw ){
       /* Metadata injected by the custom Module.instantiateWasm()
-         in pre-js.c-pp.js. */
+         in pre-js.pp.js. */
       sqlite3.wasm.module = iw.module;
       sqlite3.wasm.instance = iw.instance;
       sqlite3.wasm.imports = iw.imports;

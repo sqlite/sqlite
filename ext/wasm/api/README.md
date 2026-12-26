@@ -68,7 +68,7 @@ by concatenating the following files together in their listed order:
   WASM toolchains. The bootstrapping function is part of the plumbing,
   not a public API, and is not exposed to clients but may be used by
   clients in custom builds.
-- **`../common/whwasmutil.c-pp.js`**  
+- **`../common/whwasmutil.pp.js`**  
   A semi-third-party collection of JS/WASM utility code intended to
   replace much of the Emscripten glue. The sqlite3 APIs internally use
   these APIs instead of their Emscripten counterparts, in order to be
@@ -78,13 +78,13 @@ by concatenating the following files together in their listed order:
   toolchains. It is "semi-third-party" in that it was created in order
   to support this tree but is standalone and maintained together
   with...
-- **`../jaccwabyt/jaccwabyt.c-pp.js`**  
+- **`../jaccwabyt/jaccwabyt.pp.js`**  
   A semi-third-party API which creates bindings between JS and C
   structs, such that changes to the struct state from either JS or C
   are visible to the other end of the connection. This is also an
   independent spinoff project, conceived for the sqlite3 project but
   maintained separately.
-- **`sqlite3-api-glue.c-pp.js`**  
+- **`sqlite3-api-glue.pp.js`**  
   Invokes functionality exposed by the previous two files to flesh out
   low-level parts of `sqlite3-api-prologue.js`. Most of these pieces
   involve populating the `sqlite3.capi.wasm` object and creating
@@ -95,45 +95,45 @@ by concatenating the following files together in their listed order:
   Gets created by the build process and populates the
   `sqlite3.version` object. This part is not critical, but records the
   version of the library against which this module was built.
-- **`sqlite3-api-oo1.c-pp.js`**  
+- **`sqlite3-api-oo1.pp.js`**  
   Provides a high-level object-oriented wrapper to the lower-level C
   API, colloquially known as OO API #1. Its API is similar to other
   high-level sqlite3 JS wrappers and should feel relatively familiar
   to anyone familiar with such APIs. It is not a "required component"
   and can be elided from builds which do not want it.
-- **`sqlite3-api-worker1.jc-pp.s`**  
+- **`sqlite3-api-worker1.pp.js`**  
   A Worker-thread-based API which uses OO API #1 to provide an
   interface to a database which can be driven from the main Window
   thread via the Worker message-passing interface. Like OO API #1,
   this is an optional component, offering one of any number of
   potential implementations for such an API.
-    - **`sqlite3-worker1.c-pp.js`**  
+    - **`sqlite3-worker1.pp.js`**  
       Is not part of the amalgamated sources and is intended to be
       loaded by a client Worker thread. It loads the sqlite3 module
       and runs the Worker #1 API which is implemented in
-      `sqlite3-api-worker1.c-pp.js`.
-    - **`sqlite3-worker1-promiser.c-pp.js`**  
+      `sqlite3-api-worker1.pp.js`.
+    - **`sqlite3-worker1-promiser.pp.js`**  
       Is likewise not part of the amalgamated sources and provides
       a Promise-based interface into the Worker #1 API. This is
       a far user-friendlier way to interface with databases running
       in a Worker thread.
-- **`sqlite3-vfs-helper.c-pp.js`**  
+- **`sqlite3-vfs-helper.pp.js`**  
   Installs the `sqlite3.vfs` namespace, which contain helpers for use
   by downstream code which creates `sqlite3_vfs` implementations.
-- **`sqlite3-vtab-helper.c-pp.js`**  
+- **`sqlite3-vtab-helper.pp.js`**  
   Installs the `sqlite3.vtab` namespace, which contain helpers for use
   by downstream code which creates `sqlite3_module` implementations.
-- **`sqlite3-vfs-opfs.c-pp.js`**  
+- **`sqlite3-vfs-opfs.pp.js`**  
   is an sqlite3 VFS implementation which supports the [Origin-Private
   FileSystem (OPFS)][OPFS] as a storage layer to provide persistent
   storage for database files in a browser. It requires...
-    - **`sqlite3-opfs-async-proxy.c-pp.js`**  
+    - **`sqlite3-opfs-async-proxy.pp.js`**  
       is the asynchronous backend part of the [OPFS][] proxy. It
       speaks directly to the (async) OPFS API and channels those
       results back to its synchronous counterpart. This file, because
       it must be started in its own Worker, is not part of the
       amalgamation.
-- **`sqlite3-vfs-opfs-sahpool.c-pp.js`**  
+- **`sqlite3-vfs-opfs-sahpool.pp.js`**  
   is another sqlite3 VFS supporting the [OPFS][], but uses a
   completely different approach than the above-listed one.
 
@@ -144,7 +144,7 @@ the current JS/WASM environment. Each file listed above pushes a
 callback into the bootstrapping queue, to be called as part of
 `sqlite3ApiBootstrap()`.  Some files also temporarily create global
 objects in order to communicate their state to the files which follow
-them. Those get cleaned up vi `post-js-footer.c-pp.js`, described
+them. Those get cleaned up vi `post-js-footer.pp.js`, described
 below.
 
 Adapting the build for non-Emscripten toolchains essentially requires
@@ -152,9 +152,9 @@ packaging the above files, concatated together, into that toolchain's
 "JS glue" and, in the final stage of that glue, call
 `sqlite3ApiBootstrap()` and return its result to the end user.
 
-**Files with the extension `.c-pp.js`** are intended [to be processed
-with `c-pp`](#c-pp), noting that such preprocessing may be applied
-after all of the relevant files are concatenated. The `.c-pp.js`
+**Files with the extension `.pp.js`** are intended [to be processed
+with a preprocessor](#pp), noting that such preprocessing may be applied
+after all of the relevant files are concatenated. The `.pp.js`
 extension is used primarily to keep the code maintainers cognisant of
 the fact that those files contain constructs which may not run as-is
 in any given JavaScript environment.
@@ -173,11 +173,11 @@ from this file rather than `sqlite3.c`.
 The following Emscripten-specific files are injected into the
 build-generated `sqlite3.js` along with `sqlite3-api.js`.
 
-- **`extern-pre-js.c-pp.js`**  
+- **`extern-pre-js.pp.js`**  
   Emscripten-specific header for Emscripten's `--extern-pre-js`
   flag. As of this writing, that file is only used for experimentation
   purposes and holds no code relevant to the production deliverables.
-- **`pre-js.c-pp.js`**  
+- **`pre-js.pp.js`**  
   Emscripten-specific header for Emscripten's `--pre-js` flag. This
   file overrides certain Emscripten behavior before Emscripten does
   most of its work.
@@ -193,7 +193,7 @@ build-generated `sqlite3.js` along with `sqlite3-api.js`.
   writing, this code ensures that the previous files leave no more
   than a single global symbol installed - `sqlite3InitModule()`.
 
-- **`extern-post-js.c-pp.js`**  
+- **`extern-post-js.pp.js`**  
   Emscripten-specific header for Emscripten's `--extern-post-js`
   flag. This file is run in the global scope. It overwrites the
   Emscripten-installed `sqlite3InitModule()` function with one which
@@ -204,14 +204,14 @@ build-generated `sqlite3.js` along with `sqlite3-api.js`.
   Promise of the sqlite3 namespace object to the caller of
   `sqlite3InitModule()` (the library user).
 
-<a id='c-pp'></a>
+<a id='pp'></a>
 Preprocessing of Source Files
 ------------------------------------------------------------------------
 
 Certain files in the build require preprocessing to filter in/out
 parts which differ between vanilla JS, ES6 Modules, and node.js
 builds. The preprocessor application itself is in
-[`libcmpp.c`](/file/ext/wasm/libcmpp.c) and the complete technical
+[`libpitch-lite.h.c`](/file/ext/wasm/libpitch-lite.h.c) and the complete technical
 details of such preprocessing are maintained in
 [`GNUMakefile`](/file/ext/wasm/GNUmakefile) and
 [`mkwasmbuilds.c`](/file/ext/wasm/mkwasmbuilds.c) and.

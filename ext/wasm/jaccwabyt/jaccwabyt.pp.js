@@ -21,32 +21,29 @@
 
   This build was generated using:
 
-//#@ push policy error delimiter "@" "@"
-  @c-pp::argv@
-
-  by libcmpp @cmpp::version@
+//#@ push on delimiter "@" "@"
+  @main().argv@
 */
-//#savepoint begin
-//#define ? esm 0
-//#define ? no-export 0
-//#define ? lexical-scoped 0
-//#if defined canonical-sqlite3
+//#define -? esm 0
+//#define -? no-export 0
+//#define -? lexical-scoped 0
+//#if defined "canonical-sqlite3"
 //#  // The sqlite3 wasm build.
 //#  define no-export 1
 //#  define lexical-scoped 1
-//#  if defined target:es6-module
+//#  if defined "target:es6-module"
 //#    define esm 1
 //#  /if
 //#/if
-//#if esm
+//#if ${esm}
 //#  define lexical-scoped 1
 //#/if
 const Jaccwabyt = function StructBinderFactory(config){
-//#if not esm
+//#if not ${esm}
   'use strict';
 //#/if
 
-  const LOGPREFIX = '@__FILE__@:';
+  const LOGPREFIX = '@[info script]@:';
   /** Throws a new Error, the message of which is the concatenation of
       a file-local prefix and all args with a space between each. */
   const toss = (...args)=>{
@@ -830,7 +827,7 @@ const Jaccwabyt = function StructBinderFactory(config){
      function), else return undefined.
   */
   const memberGetterProxy = function(si){
-//#if j-proxy-through-ctor
+//#if ${j-proxy-through-ctor}
     const g = si.getter;
     return (g instanceof Function)
       ? g
@@ -852,7 +849,7 @@ const Jaccwabyt = function StructBinderFactory(config){
      function), else return undefined.
   */
   const memberSetterProxy = function(si){
-//#if j-proxy-through-ctor
+//#if ${j-proxy-through-ctor}
     let s = si.setter;
     return (s instanceof Function)
       ? s
@@ -1161,7 +1158,7 @@ const Jaccwabyt = function StructBinderFactory(config){
           }else if( !(proxy instanceof Function) ){
             toss("Expecting a function for",a[0],"adaptor",key);
           }
-//#if j-proxy-through-ctor
+//#if ${j-proxy-through-ctor}
           a[1].call(StructCtor, e[0], e[1]);
 //#else
           if( a[1].call(thisBinder, e[0]) ){
@@ -1299,15 +1296,15 @@ const Jaccwabyt = function StructBinderFactory(config){
   }
   return StructBinder;
 }/*StructBinderFactory*/;
-//#if esm
-//#  if not no-export
-//#    if amalgamation
+//#if ${esm}
+//#  if not ${no-export}
+//#    if defined amalgamation
 export {Jaccwabyt};
-//#    elif not defined no-export-default
+//#    elif not defined "no-export-default"
 export default Jaccwabyt;
 //#    /if
 //#  /if
-//#elif not lexical-scoped
+//#elif not ${lexical-scoped}
 globalThis.Jaccwabyt = Jaccwabyt;
 //#  if 0
 /* ^^^^ it is recommended that clients move that object into wherever
@@ -1318,5 +1315,4 @@ globalThis.Jaccwabyt = Jaccwabyt;
 */
 //#  /if
 //#/if
-//#savepoint rollback
-//#@ pop policy delimiter
+//#@ pop

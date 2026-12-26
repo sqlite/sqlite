@@ -138,7 +138,7 @@ enum BuildDefFlags {
 **
 ** Each of those inputs has to be generated before passing them on to
 ** Emscripten so that any build-specific capabilities can get filtered
-** in or out (using ./c-pp).
+** in or out (using $(bin.pp)).
 */
 struct BuildDef {
   /*
@@ -168,7 +168,7 @@ struct BuildDef {
   ** use this name instead of sqlite3-foo-bar.
   */
   const char *zDotWasm;
-  const char *zCmppD;     /* Extra -D... flags for c-pp */
+  const char *zPpD;     /* Extra -D... flags for $(bin.pp) */
   const char *zEmcc;      /* Full flags for emcc. Normally NULL for default. */
   const char *zEmccExtra; /* Extra flags for emcc */
   const char *zDeps;      /* Extra make target deps */
@@ -228,7 +228,7 @@ const BuildDefs oBuildDefs = {
     .zEmo        = "🍦",
     .zBaseName   = "sqlite3",
     .zDotWasm    = 0,
-    .zCmppD      = 0,
+    .zPpD      = 0,
     .zEmcc       = 0,
     .zEmccExtra  = 0,
     .zEnv        = "web,worker",
@@ -242,7 +242,7 @@ const BuildDefs oBuildDefs = {
     .zEmo        = "🍨",
     .zBaseName   = "sqlite3-64bit",
     .zDotWasm    = 0,
-    .zCmppD      = 0,
+    .zPpD      = 0,
     .zEmcc       = 0,
     .zEmccExtra  = "$(emcc.MEMORY64)",
     .zEnv        = 0,
@@ -256,7 +256,7 @@ const BuildDefs oBuildDefs = {
     .zEmo        = "🍬",
     .zBaseName   = "sqlite3",
     .zDotWasm    = 0,
-    .zCmppD      = "-Dtarget:es6-module",
+    .zPpD      = "-Dtarget:es6-module",
     .zEmcc       = 0,
     .zEmccExtra  = 0,
     .zEnv        = 0,
@@ -270,7 +270,7 @@ const BuildDefs oBuildDefs = {
     .zEmo        = "🍫",
     .zBaseName   = "sqlite3-64bit",
     .zDotWasm    = 0,
-    .zCmppD      = "-Dtarget:es6-module",
+    .zPpD      = "-Dtarget:es6-module",
     .zEmcc       = 0,
     .zEmccExtra  = "$(emcc.MEMORY64)",
     .zEnv        = 0,
@@ -284,7 +284,7 @@ const BuildDefs oBuildDefs = {
     .zEmo        = "🛼",
     .zBaseName   = "speedtest1",
     .zDotWasm    = 0,
-    .zCmppD      = 0,
+    .zPpD      = 0,
     .zEmcc       =
     "$(emcc.speedtest1)"
     " $(emcc.speedtest1.common)"
@@ -311,7 +311,7 @@ const BuildDefs oBuildDefs = {
     .zEmo        = "🛼64",
     .zBaseName   = "speedtest1-64bit",
     .zDotWasm    = 0,
-    .zCmppD      = 0,
+    .zPpD      = 0,
     .zEmcc       =
     "$(emcc.speedtest1)"
     " $(emcc.speedtest1.common)"
@@ -348,7 +348,7 @@ const BuildDefs oBuildDefs = {
     .zEmo        = "👛",
     .zBaseName   = "sqlite3-bundler-friendly",
     .zDotWasm    = "sqlite3",
-    .zCmppD      = "$(c-pp.D.esm) -Dtarget:es6-bundler-friendly",
+    .zPpD      = "$(pp.D.esm) -Dtarget:es6-bundler-friendly",
     .zEmcc       = 0,
     .zEmccExtra  = 0,
     .zEnv        = 0,
@@ -362,7 +362,7 @@ const BuildDefs oBuildDefs = {
     .zEmo        = "📦",
     .zBaseName   = "sqlite3-bundler-friendly-64bit",
     .zDotWasm    = "sqlite3-64bit",
-    .zCmppD      = "$(c-pp.D.bundler)",
+    .zPpD      = "$(pp.D.bundler)",
     .zEmcc       = 0,
     .zEmccExtra  = "$(emcc.MEMORY64)",
     .zEnv        = 0,
@@ -380,7 +380,7 @@ const BuildDefs oBuildDefs = {
     .zEmo        = "🍟",
     .zBaseName   = "sqlite3-node",
     .zDotWasm    = "sqlite3",
-    .zCmppD      = "-Dtarget:node $(c-pp.D.bundler)",
+    .zPpD      = "-Dtarget:node $(pp.D.bundler)",
     .zEmcc       = 0,
     .zEmccExtra  = 0,
     .zEnv        = "node"
@@ -398,7 +398,7 @@ const BuildDefs oBuildDefs = {
     .zEmo        = "🍔",
     .zBaseName   = "sqlite3-node-64bit",
     .zDotWasm    = "sqlite3-64bit",
-    .zCmppD      = "-Dtarget:node $(c-pp.D.bundler)",
+    .zPpD      = "-Dtarget:node $(pp.D.bundler)",
     .zEmcc       = 0,
     .zEmccExtra  = 0,
     .zEnv        = "node",
@@ -412,7 +412,7 @@ const BuildDefs oBuildDefs = {
     .zEmo        = "💿",
     .zBaseName   = "sqlite3-wasmfs",
     .zDotWasm    = 0,
-    .zCmppD      = "$(c-pp.D.bundler) -Dwasmfs",
+    .zPpD      = "$(pp.D.bundler) -Dwasmfs",
     .zEmcc       = 0,
     .zEmccExtra  =
     "-sEXPORT_ES6 -sUSE_ES6_IMPORT_META"
@@ -586,10 +586,10 @@ static void mk_prologue(void){
 #endif
 
 #if WASM_CUSTOM_INSTANTIATE
-/* c-pp -D... flags for the custom instantiateWasm(). */
-#define C_PP_D_CUSTOM_INSTANTIATE " -DModule.instantiateWasm "
+/* $(bin.pp) -D... flags for the custom instantiateWasm(). */
+#define PP_D_CUSTOM_INSTANTIATE " -DModule.instantiateWasm "
 #else
-#define C_PP_D_CUSTOM_INSTANTIATE
+#define PP_D_CUSTOM_INSTANTIATE
 #endif
 
 static char const * BuildDef_jsext(const BuildDef * pB){
@@ -619,11 +619,11 @@ static void mk_pre_post(char const *zBuildName, BuildDef const * pB){
      zBuildName, zBuildName);
 
   if( 0==WASM_CUSTOM_INSTANTIATE ){
-    pf("$(eval $(call b.c-pp.target,"
+    pf("$(eval $(call b.pp.target,"
        "%s,"
        "$(pre-js.in.js),"
        "$(pre-js.%s.js),"
-       "$(c-pp.D.%s)"
+       "$(pp.D.%s)"
        "))",
        zBuildName, zBuildName, zBuildName);
   }else{
@@ -639,7 +639,7 @@ static void mk_pre_post(char const *zBuildName, BuildDef const * pB){
     **    Module.instantiateWasm() to use that file instead of
     **    the default.
     */
-    pf("$(pre-js.%s.js): $(pre-js.in.js) $(bin.c-pp) $(MAKEFILE_LIST)",
+    pf("$(pre-js.%s.js): $(pre-js.in.js) $(bin.pp) $(MAKEFILE_LIST)",
        zBuildName);
     if( 0 && zDotWasm ){
       pf(" $(dir.dout)/%s.wasm" /* This .wasm is from some other
@@ -648,12 +648,12 @@ static void mk_pre_post(char const *zBuildName, BuildDef const * pB){
          zDotWasm);
     }
     ps("");
-    pf("\t@$(call b.mkdir@); $(call b.c-pp.shcmd,"
+    pf("\t@$(call b.mkdir@); $(call b.pp.shcmd,"
        "%s,"
        "$(pre-js.in.js),"
        "$(pre-js.%s.js),"
-       "$(c-pp.D.%s)"
-       C_PP_D_CUSTOM_INSTANTIATE
+       "$(pp.D.%s)"
+       PP_D_CUSTOM_INSTANTIATE
        ")\n",
        zBuildName, zBuildName, zBuildName);
   }
@@ -667,34 +667,34 @@ static void mk_pre_post(char const *zBuildName, BuildDef const * pB){
      " $(dir.api)/post-js-footer.js\n",
      zBuildName, zBuildName);
 
-  pf("$(eval $(call b.c-pp.target,"
+  pf("$(eval $(call b.pp.target,"
      "%s,"
      "$(post-js.%s.in),"
      "$(post-js.%s.js),"
-     "$(c-pp.D.%s)"
+     "$(pp.D.%s)"
      "))\n",
      zBuildName, zBuildName, zBuildName, zBuildName);
 
-  pf("$(post-js.%s.js): $(post-js.%s.in) $(bin.c-pp)\n",
+  pf("$(post-js.%s.js): $(post-js.%s.in) $(bin.pp)\n",
      zBuildName, zBuildName);
 
   ps("\n# --extern-post-js=...");
   pf("extern-post-js.%s.js = $(dir.tmp)/extern-post-js.%s.js\n",
      zBuildName, zBuildName);
   if( 0!=WASM_CUSTOM_INSTANTIATE && zBaseName ){
-    pf("$(eval $(call b.c-pp.target,"
+    pf("$(eval $(call b.pp.target,"
        "%s,"
        "$(extern-post-js.in.js),"
        "$(extern-post-js.%s.js),"
-       "$(c-pp.D.%s) --@policy=error -Dsqlite3.wasm=%s.wasm"
+       "$(pp.D.%s) -Dsqlite3.wasm=%s.wasm"
        "))",
        zBuildName, zBuildName, zBuildName, zDotWasm);
   }else{
-    pf("$(eval $(call b.c-pp.target,"
+    pf("$(eval $(call b.pp.target,"
        "%s,"
        "$(extern-post-js.in.js),"
        "$(extern-post-js.%s.js),"
-       "$(c-pp.D.%s)"
+       "$(pp.D.%s)"
        "))",
        zBuildName, zBuildName, zBuildName);
   }
@@ -741,19 +741,19 @@ static void emit_logtag(char const *zBuildName){
 static void emit_api_js(char const *zBuildName){
   pf("sqlite3-api.%s.js = $(dir.tmp)/sqlite3-api.%s.js\n",
      zBuildName, zBuildName);
-  pf("$(eval $(call b.c-pp.target,"
+  pf("$(eval $(call b.pp.target,"
      "%s,"
      "$(sqlite3-api.jses),"
      "$(sqlite3-api.%s.js),"
-     "$(c-pp.D.%s)"
+     "$(pp.D.%s)"
      "))\n",
      zBuildName, zBuildName, zBuildName);
   pf("$(out.%s.js): $(sqlite3-api.%s.js)\n",
      zBuildName, zBuildName);
   pf("$(sqlite3-api.%s.js):"
      /* Extra deps needed by the OPFS pieces... */
-     " $(dir.api)/opfs-common-shared.c-pp.js"
-     " $(dir.api)/opfs-common-inline.c-pp.js"
+     " $(dir.api)/opfs-common-shared.pp.js"
+     " $(dir.api)/opfs-common-inline.pp.js"
      "\n",
      zBuildName);
 }
@@ -909,10 +909,10 @@ static void emit_clang_build(char const *zBuildName, BuildDef const *pB,
     char const * const zPart = (i ? (i==1 ? "body" : "tail") : "head");
     pf("loader-%s.%s.js = $(dir.tmp)/loader-%s.%s.js\n",
        zPart, zBuildName, zPart, zBuildName);
-    pf("$(eval $(call b.c-pp.target,%s,"
-       "$(dir.api)/loader-%s.c-pp.js,"
+    pf("$(eval $(call b.pp.target,%s,"
+       "$(dir.api)/loader-%s.pp.js,"
        "$(loader-%s.%s.js),"
-       "$(c-pp.D.%s) -Dsqlite3.wasm=%s.wasm"
+       "$(pp.D.%s) -Dsqlite3.wasm=%s.wasm"
        "))\n",
        zBuildName, zPart, zPart, zBuildName, zBuildName, zDotWasm);
   }
@@ -961,8 +961,8 @@ static void mk_lib_mode(const char *zBuildName, const BuildDef * pB){
 
   pf("%s# Begin build [%s%s]. flags=0x%02x\n", zBanner,
      pB->zEmo, zBuildName, pB->flags);
-  pf("# zCmppD=%s\n# zBaseName=%s\n# zDotWasm=%s\n",
-     pB->zCmppD ? pB->zCmppD : "",
+  pf("# zPpD=%s\n# zBaseName=%s\n# zDotWasm=%s\n",
+     pB->zPpD ? pB->zPpD : "",
      zBaseName, zDotWasm);
   pf("b.names += %s\n"
      "emo.b.%s = %s\n",
@@ -985,12 +985,12 @@ static void mk_lib_mode(const char *zBuildName, const BuildDef * pB){
 
   pf("dir.dout.%s ?= $(dir.dout)/%s\n", zBuildName, zBuildName);
 
-  pf("c-pp.D.%s ?= %s\n", zBuildName, pB->zCmppD ? pB->zCmppD : "");
+  pf("pp.D.%s ?= %s\n", zBuildName, pB->zPpD ? pB->zPpD : "");
   if( pB->flags & F_64BIT ){
-    pf("c-pp.D.%s += $(c-pp.D.64bit)\n", zBuildName);
+    pf("pp.D.%s += $(pp.D.64bit)\n", zBuildName);
   }
   if( pB->flags & F_UNSUPPORTED ){
-    pf("c-pp.D.%s += -Dunsupported-build\n", zBuildName);
+    pf("pp.D.%s += -Dunsupported-build\n", zBuildName);
   }
 
   pf("emcc.environment.%s ?= %s\n", zBuildName,

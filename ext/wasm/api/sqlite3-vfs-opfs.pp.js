@@ -1,4 +1,4 @@
-//#if not target:node and not omit-opfs
+//#if not defined target:node and not defined "omit-opfs"
 /*
   2022-09-18
 

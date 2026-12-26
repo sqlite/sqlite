@@ -26,28 +26,25 @@
 
   This build was generated using:
 
-//#@ push policy error delimiter "@" "@"
-  @c-pp::argv@
-
-  by libcmpp @cmpp::version@
+//#@ push on delimiter "@" "@"
+  @main().argv@
 
   ACHTUNG: all code in this file was written by a human, so it likely
   contains bugs. LLMs have assisted in optimizing it.
 */
-//#savepoint begin
-//#define ? esm 0
-//#define ? no-export 0
-//#define ? lexical-scoped 0
-//#if defined canonical-sqlite3
+//#define -? esm 0
+//#define -? no-export 0
+//#define -? lexical-scoped 0
+//#if defined "canonical-sqlite3"
 //#  // The sqlite3 wasm build.
 //#  define no-export 1
 //#  define lexical-scoped 1
-//#  if defined target:es6-module
+//#  if defined "target:es6-module"
 //#    define esm 1
 //#  /if
 //#  define omit-yawl
 //#/if
-//#if esm
+//#if ${esm}
 //#  define lexical-scoped 1
 //#/if
 /**
@@ -75,7 +72,7 @@
 
    ```
    const target = { ...see config options below... };
-//#if esm
+//#if ${esm}
    import {default as whw} from "./whwasmutil.mjs";
    whw(target);
 //#else
@@ -88,7 +85,7 @@
    properties on it, before calling this, to configure it, as
    documented below.
 
-//#if not esm
+//#if not ${esm}
    The global-scope symbol for this function is intended only to
    provide an easy way to make it available to 3rd-party scripts and
    "should" be deleted after calling it. That symbol is _not_ used
@@ -140,7 +137,7 @@
    that object. It returns its argument.  It throws for various error
    conditions, such as missing required config info (see below).
 
-//#if not esm
+//#if not ${esm}
    After installation, client code "should" delete this function's
    global symbol (if any).
 //#/if
@@ -282,13 +279,13 @@
      seemed better at the time.
 */
 const WhWasmUtilInstaller = function WhWasmUtilInstaller(target){
-//#if not esm
+//#if not ${esm}
   'use strict';
 //#/if
   if(undefined===target.bigIntEnabled){
     target.bigIntEnabled = !!globalThis['BigInt64Array'];
   }
-  const LOGPREFIX = "@__FILE__@:";
+  const LOGPREFIX = "@[info script]@:";
 
   /** Throws a new Error, the message of which is the concatenation of
       a file-local prefix and all args with a space between each. */
@@ -2611,7 +2608,7 @@ const WhWasmUtilInstaller = function WhWasmUtilInstaller(target){
   return target;
 };
 
-//#if not defined omit-yawl
+//#if not defined "omit-yawl"
 /**
    yawl (Yet Another Wasm Loader) provides very basic wasm loader.
    It requires a config object:
@@ -2670,7 +2667,7 @@ const WhWasmUtilInstaller = function WhWasmUtilInstaller(target){
    may attach a `catch()` call to its returned Promise.
 */
 WhWasmUtilInstaller.yawl = function yawl(config){
-//#if not esm
+//#if not ${esm}
   'use strict';
 //#/if
   const wfetch = ()=>fetch(
@@ -2722,16 +2719,15 @@ WhWasmUtilInstaller.yawl = function yawl(config){
   return loadWasm;
 }.bind(WhWasmUtilInstaller)/*yawl()*/;
 //#/if not defined omit-yawl
-//#if esm
-//#  if not no-export
-//#    if amalgamation
+//#if ${esm}
+//#  if not ${no-export}
+//#    if defined amalgamation
 export {WhWasmUtilInstaller};
-//#    elif not defined no-export-default
+//#    elif not defined "no-export-default"
 export default WhWasmUtilInstaller;
 //#    /if
 //#  /if
-//#elif not lexical-scoped
+//#elif not ${lexical-scoped}
 globalThis.WhWasmUtilInstaller = WhWasmUtilInstaller;
 //#/if
-//#savepoint rollback
-//#@ pop policy delimiter
+//#@ pop

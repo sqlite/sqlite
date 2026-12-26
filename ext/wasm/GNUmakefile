@@ -228,46 +228,49 @@ b.cp = $(call b.mkdir@); \
   echo '$(logtag.$(1)) $(emo.disk) $(2) ==> $3'; \
   cp -f -p $(2) $(3) || exit
 
-# D.common = flags to use for all $(bin.c-pp) invocations. These must
-# be passed before any input file names because c-pp's args are
+# D.common = flags to use for all $(bin.pp) invocations. These must
+# be passed before any input file names because $(bin.pp)'s args are
 # processed in their given order.
-D.common = -@policy=error
+#
+# -@ = expand @tokens@. Undefined ones are errors.
+# -I. = resolve #include relative to this directory.
+D.common = -@ -I.
 
 #
-# $(call b.c-pp.shcmd,LOGTAG,src,dest,-Dx=y...)
+# $(call b.pp.shcmd,LOGTAG,src,dest,-Dx=y...)
 #
 # Resolves to shell code to create $(3) from $(2) and $(4) using
-# $(bin.c-pp).
+# $(bin.pp).
 #
 # $1 = build name/logtag
 # $2 = Input file(s)
 # $3 = Output file
-# $4 = optional $(bin.c-pp) flags
-define b.c-pp.shcmd
+# $4 = optional $(bin.pp) flags
+define b.pp.shcmd
 $(call b.mkdir@); \
 $(call b.echo,$(1),$(emo.disk)$(emo.lock)[$(3)] $(4)); \
 rm -f $(3); \
 if [ x1 = x$(loud.if) ]; then set -x; fi; \
-$(bin.c-pp) -o $(3) $(D.common) $(4) $(2) || exit; \
+$(bin.pp) -o $(3) $(D.common) $(4) $(2) || exit; \
 chmod -w $(3)
 endef
 
 #
-# $(eval $(call b.c-pp.target,LOGTAG,src,dest,-Dx=y...))
+# $(eval $(call b.pp.target,LOGTAG,src,dest,-Dx=y...))
 #
-# Creates target $(3) using $(bin.c-pp) $(2) $(4).
+# Creates target $(3) using $(bin.pp) $(2) $(4).
 #
-# Args: as for $(b.c-pp.shcmd).
-define b.c-pp.target
-$(3): $$(MAKEFILE_LIST) $$(bin.c-pp) $(2)
+# Args: as for $(b.pp.shcmd).
+define b.pp.target
+$(3): $$(MAKEFILE_LIST) $$(bin.pp) $(2)
 	@$$(call b.mkdir@)
-	@$$(call b.c-pp.shcmd,$(1),$(2),$(3),$(4))
+	@$$(call b.pp.shcmd,$(1),$(2),$(3),$(4))
 CLEAN_FILES += $(3)
 endef
 
 
 #
-# The various -D... values used by *.c-pp.js include:
+# The various -D... values used by *.pp.js include:
 #
 # -Dtarget:es6-module: for all ESM module builds
 #
@@ -288,11 +291,11 @@ endef
 #
 # To repeat: all node.js builds are 100% untested and unsupported.
 #
-# Most c-pp.D.X are set via $(bin.mkwb) and X is a build name.
-# Those make rules reference c-pp.D.64bit, so it should be defined in
+# Most pp.D.X are set via $(bin.mkwb) and X is a build name.
+# Those make rules reference pp.D.64bit, so it should be defined in
 # advance.
 #
-c-pp.D.64bit = -Dbits64
+pp.D.64bit = -Dbits64
 
 #
 # $(call b.strip-js-emcc-bindings)
@@ -472,7 +475,7 @@ SQLITE_OPT.common = \
 # builds.
 
 #
-# Currently always needed but TODO is paring tester1.c-pp.js down
+# Currently always needed but TODO is paring tester1.pp.js down
 # to be able to run without this:
 #
 SQLITE_OPT.common += -DSQLITE_WASM_ENABLE_C_TESTS
@@ -630,7 +633,7 @@ endif
 WASM_CUSTOM_INSTANTIATE = 1
 
 #
-# $(bin.c-pp): a minimal text file preprocessor. Like C's but much
+# $(bin.pp): a minimal text file preprocessor. Like C's but much
 # less so.
 #
 # Historical notes about preprocessing files in this project:
@@ -639,7 +642,7 @@ WASM_CUSTOM_INSTANTIATE = 1
 #   in the same way we would normally do C files, but C-specific quirks
 #   of each makes that untennable.
 #
-# - We implemented c-pp-lite.c (the C-Minus Pre-processor) as a custom
+# - We implemented the C-Minus Pre-processor (c-pp) as a custom
 #   generic/file-format-agnostic preprocessor to enable us to pack
 #   code for different target builds into the same JS files. Most
 #   notably, some ES6 module (a.k.a. ESM) features cannot legally be
@@ -648,29 +651,41 @@ WASM_CUSTOM_INSTANTIATE = 1
 #   of code where necessary for ESM and non-ESM (a.k.a. vanilla JS)
 #   require different implementations. The alternative to such
 #   preprocessing, would be to have separate source files for ES6
-#   builds, which would have a higher maintenance burden than
-#   c-pp-lite.c seems likely to.
+#   builds, which would have a higher maintenance burden than the
+#   preprocessor seems likely to.
 #
-# c-pp-lite.c was written specifically for the sqlite project's
-# JavaScript builds but is maintained as a standalone project:
-# https://fossil.wanderinghorse.net/r/c-pp. It has since been vastly
-# extended, largely reimplemented, and has dropped the "lite" suffix.
+# - In December 2026 c-pp was replaced by its scriptable successor,
+#   pitch: https://fossil.wanderinghorse.net/r/pitch
+#   libpitch-lite.h.c is a verbatim copy of that project's generated
+#   file of the same name.
+#
+# Files which need preprocessing are named X.pp.Y, and the related
+# makefile vars use "pp", so that neither depends on which
+# preprocessor is used.
+#
+# Syntax notes for those who are used to C's preprocessor:
+#
+# - (#if X) is an error. Use (#if defined X) to check whether X is set
+#   or (#if ${X}) to check its value. The latter fails if X is not set.
+#
+# - Names which contain a "-" must be quoted after "defined":
+#   (#if defined "omit-opfs").
 #
 # The SQLITE_... build flags used here have NO EFFECT on the JS/WASM
-# build. They are solely for use with $(bin.c-pp) itself.
+# build. They are solely for use with $(bin.pp) itself.
 #
 # -D... flags which should be included in all invocations should be
 # appended to $(D.common).
 #
-bin.c-pp = ./c-pp
-$(bin.c-pp): libcmpp.c $(sqlite3.c) $(MAKEFILE)
-	$(CC) -O0 -o $@ libcmpp.c $(dir.top)/sqlite3.c -I$(dir.top) \
+bin.pp = ./pitch
+$(bin.pp): libpitch-lite.h.c $(sqlite3.c) $(MAKEFILE)
+	$(CC) -O0 -o $@ libpitch-lite.h.c $(dir.top)/sqlite3.c -I$(dir.top) \
 		-DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_OMIT_DEPRECATED -DSQLITE_OMIT_UTF16 \
 		-DSQLITE_OMIT_SHARED_CACHE -DSQLITE_OMIT_WAL -DSQLITE_THREADSAFE=0 \
 		-DSQLITE_TEMP_STORE=3 \
-		'-DCMPP_DEFAULT_DELIM="//#"' -DCMPP_MAIN -DCMPP_OMIT_D_MODULE \
-		-DCMPP_OMIT_D_PIPE -lm
-DISTCLEAN_FILES += $(bin.c-pp)
+		'-DPITCH_DEFAULT_DELIM="//#"' -DPITCH_MAIN -DPITCH_OMIT_D_MODULE \
+		-DPITCH_OMIT_D_PIPE -lm
+DISTCLEAN_FILES += $(bin.pp)
 
 ifeq (0,$(MAKING_CLEAN))
   # omit-api="feature names..." disables various features by name.
@@ -894,16 +909,16 @@ endef
 # EXPORTED_FUNCTIONS.* = files for use with Emscripten's
 # -sEXPORTED_FUNCTION flag.
 #
-EXPORTED_FUNCTIONS.api.in = $(dir.api)/EXPORTED_FUNCTIONS.c-pp
+EXPORTED_FUNCTIONS.api.in = $(dir.api)/EXPORTED_FUNCTIONS.pp
 EXPORTED_FUNCTIONS.api = $(dir.tmp)/EXPORTED_FUNCTIONS.api
-EXPORTED_FUNCTIONS.c-pp.flags =
+EXPORTED_FUNCTIONS.pp.flags =
 ifeq (1,$(wasm-bare-bones))
-  EXPORTED_FUNCTIONS.c-pp.flags += -Dbare-bones
+  EXPORTED_FUNCTIONS.pp.flags += -Dbare-bones
 endif
-$(eval $(call b.c-pp.target,filter,\
+$(eval $(call b.pp.target,filter,\
   $(EXPORTED_FUNCTIONS.api.in),\
   $(EXPORTED_FUNCTIONS.api),\
-  $(EXPORTED_FUNCTIONS.c-pp.flags)))
+  $(EXPORTED_FUNCTIONS.pp.flags)))
 
 #
 # EXPORTED_FUNCTIONS.*.ld = the EXPORTED_FUNCTIONS.* files converted
@@ -1121,12 +1136,12 @@ endef
 # Maintenance reminder: there are awk binaries out there which do not
 # support -e SCRIPT.
 #
-# $(call b.license-version,c-pp-flags,toolchain-label)
+# $(call b.license-version,pp-flags,toolchain-label)
 #
 define b.license-version
 @$(call b.mkdir@); echo '$(logtag.@) $(emo.disk)'; { \
-	$(bin.c-pp) $(D.common) $(1) \
-		$(dir.api)/sqlite3-license-version-header.c-pp.js || exit $$?;  \
+	$(bin.pp) $(D.common) $(1) \
+		$(dir.api)/sqlite3-license-version-header.pp.js || exit $$?;  \
 	echo '/* @preserve'; \
 	echo '** This code was built from sqlite3 version...'; \
 	echo '**'; \
@@ -1137,8 +1152,8 @@ define b.license-version
 } > $@
 endef
 sqlite3-license-version.js = $(dir.tmp)/sqlite3-license-version.js
-sqlite3-license-version.deps = $(bin.version-info) $(bin.c-pp) \
-  $(dir.api)/sqlite3-license-version-header.c-pp.js $(MAKEFILE)
+sqlite3-license-version.deps = $(bin.version-info) $(bin.pp) \
+  $(dir.api)/sqlite3-license-version-header.pp.js $(MAKEFILE)
 $(sqlite3-license-version.js): $(sqlite3-license-version.deps)
 	$(call b.license-version,$(toolchain.D),$(toolchain.label))
 
@@ -1161,22 +1176,22 @@ $(sqlite3-api-build-version.js): $(bin.version-info) $(MAKEFILE)
 # $(sqlite3-api.jses) = the list of JS files which make up
 # sqlite3-api.js, in the order they need to be assembled.
 sqlite3-api.jses = $(sqlite3-license-version.js)
-sqlite3-api.jses += $(dir.api)/sqlite3-api-prologue.c-pp.js
+sqlite3-api.jses += $(dir.api)/sqlite3-api-prologue.pp.js
 sqlite3-api.jses += $(sqlite3-api-build-version.js)
-sqlite3-api.jses += $(dir.common)/whwasmutil.c-pp.js
-sqlite3-api.jses += $(dir.jacc)/jaccwabyt.c-pp.js
-sqlite3-api.jses += $(dir.api)/sqlite3-api-glue.c-pp.js
-sqlite3-api.jses += $(dir.api)/sqlite3-api-oo1.c-pp.js
-sqlite3-api.jses += $(dir.api)/sqlite3-api-worker1.c-pp.js
-sqlite3-api.jses += $(dir.api)/sqlite3-vfs-helper.c-pp.js
+sqlite3-api.jses += $(dir.common)/whwasmutil.pp.js
+sqlite3-api.jses += $(dir.jacc)/jaccwabyt.pp.js
+sqlite3-api.jses += $(dir.api)/sqlite3-api-glue.pp.js
+sqlite3-api.jses += $(dir.api)/sqlite3-api-oo1.pp.js
+sqlite3-api.jses += $(dir.api)/sqlite3-api-worker1.pp.js
+sqlite3-api.jses += $(dir.api)/sqlite3-vfs-helper.pp.js
 ifeq (0,$(wasm-bare-bones))
-  sqlite3-api.jses += $(dir.api)/sqlite3-vtab-helper.c-pp.js
+  sqlite3-api.jses += $(dir.api)/sqlite3-vtab-helper.pp.js
 endif
-sqlite3-api.jses += $(dir.api)/sqlite3-vfs-kvvfs.c-pp.js
-sqlite3-api.jses += $(dir.api)/opfs-common-shared.c-pp.js
-sqlite3-api.jses += $(dir.api)/sqlite3-vfs-opfs.c-pp.js
-sqlite3-api.jses += $(dir.api)/sqlite3-vfs-opfs-sahpool.c-pp.js
-sqlite3-api.jses += $(dir.api)/sqlite3-vfs-opfs-wl.c-pp.js
+sqlite3-api.jses += $(dir.api)/sqlite3-vfs-kvvfs.pp.js
+sqlite3-api.jses += $(dir.api)/opfs-common-shared.pp.js
+sqlite3-api.jses += $(dir.api)/sqlite3-vfs-opfs.pp.js
+sqlite3-api.jses += $(dir.api)/sqlite3-vfs-opfs-sahpool.pp.js
+sqlite3-api.jses += $(dir.api)/sqlite3-vfs-opfs-wl.pp.js
 
 # Parallel builds can fail if $(sqlite3-license-version.js) is not
 # created early enough, so make all files in $(sqlite-api.jses) except
@@ -1190,7 +1205,7 @@ $(deps.jses): $(sqlite3-license-version.js)
 # Emscripten's --extern-pre-js and --extern-post-js flags.
 #
 extern-pre-js.js = $(dir.api)/extern-pre-js.js
-extern-post-js.in.js = $(dir.api)/extern-post-js.c-pp.js
+extern-post-js.in.js = $(dir.api)/extern-post-js.pp.js
 
 #
 # Emscripten flags for --[extern-][pre|post]-js=... for the
@@ -1207,8 +1222,8 @@ pre-post-jses.common.deps = $(extern-pre-js.js) $(sqlite3-license-version.js)
 # --post-js injects code which runs after the WASM module is loaded
 # and includes the entirety of the library plus some
 # Emscripten-specific post-bootstrapping code.
-pre-js.in.js = $(dir.api)/pre-js.c-pp.js
-post-js.in.js = $(dir.tmp)/post-js.c-pp.js
+pre-js.in.js = $(dir.api)/pre-js.pp.js
+post-js.in.js = $(dir.tmp)/post-js.pp.js
 post-jses.js = \
  $(dir.api)/post-js-header.js \
  $(sqlite3-api.jses) \
@@ -1267,10 +1282,10 @@ endif
 
 EXPORTED_FUNCTIONS.fiddle = $(dir.tmp)/EXPORTED_FUNCTIONS.fiddle
 $(EXPORTED_FUNCTIONS.fiddle): $(EXPORTED_FUNCTIONS.api.in) \
- $(MAKEFILE_LIST) $(bin.c-pp)
+ $(MAKEFILE_LIST) $(bin.pp)
 	@$(call b.mkdir@)
-	@$(call b.c-pp.shcmd,fiddle,$(EXPORTED_FUNCTIONS.api.in),\
-      $@,$(EXPORTED_FUNCTIONS.c-pp.flags) -Dfiddle)
+	@$(call b.pp.shcmd,fiddle,$(EXPORTED_FUNCTIONS.api.in),\
+      $@,$(EXPORTED_FUNCTIONS.pp.flags) -Dfiddle)
 	@echo $(logtag.@) $(emo.disk)
 
 # wasm-ld version of $(EXPORTED_FUNCTIONS.fiddle). See
@@ -1395,46 +1410,46 @@ sqlite3.ext.js =
 #
 define gen-worker1
 # $1 = X.ext part of sqlite3-worker1X.ext
-# $2 = $(c-pp.D.NAME)
-$(call b.c-pp.target,filter,$$(dir.api)/sqlite3-worker1.c-pp.js,\
+# $2 = $(pp.D.NAME)
+$(call b.pp.target,filter,$$(dir.api)/sqlite3-worker1.pp.js,\
     $$(dir.dout)/sqlite3-worker1$(1),$(2))
 sqlite3.ext.js += $$(dir.dout)/sqlite3-worker1$(1)
 all: $$(dir.dout)/sqlite3-worker1$(1)
 endef
 
-$(eval $(call gen-worker1,.js,$(c-pp.D.vanilla)))
-$(eval $(call gen-worker1,.mjs,$(c-pp.D.esm)))
-$(eval $(call gen-worker1,-bundler-friendly.mjs,$(c-pp.D.bundler)))
+$(eval $(call gen-worker1,.js,$(pp.D.vanilla)))
+$(eval $(call gen-worker1,.mjs,$(pp.D.esm)))
+$(eval $(call gen-worker1,-bundler-friendly.mjs,$(pp.D.bundler)))
 
 #
 # sqlite3-worker1-promiser*.*
 #
 define gen-promiser
 # $1 = X.ext part of sqlite3-worker1-promiserX.ext
-# $2 = $(c-pp.D.NAME)
-$(call b.c-pp.target,filter,$$(dir.api)/sqlite3-worker1-promiser.c-pp.js,\
+# $2 = $(pp.D.NAME)
+$(call b.pp.target,filter,$$(dir.api)/sqlite3-worker1-promiser.pp.js,\
     $$(dir.dout)/sqlite3-worker1-promiser$(1),$(2))
 sqlite3.ext.js += $$(dir.dout)/sqlite3-worker1-promiser$(1)
 all: $$(dir.dout)/sqlite3-worker1-promiser$(1)
 endef
 
-$(eval $(call gen-promiser,.js,$(c-pp.D.vanilla)))
-$(eval $(call gen-promiser,.mjs,$(c-pp.D.esm)))
-$(eval $(call gen-promiser,-bundler-friendly.mjs,$(c-pp.D.bundler)))
+$(eval $(call gen-promiser,.js,$(pp.D.vanilla)))
+$(eval $(call gen-promiser,.mjs,$(pp.D.esm)))
+$(eval $(call gen-promiser,-bundler-friendly.mjs,$(pp.D.bundler)))
 
 #
 # demo1-worker-*.*:
 # $1 = .js or .mjs
 # $2 = .html or -esm.html
-# $3 = -D... flags for $(bin.c-pp)
+# $3 = -D... flags for $(bin.pp)
 #
 define gen-dwp
-$(call b.c-pp.target,test,demo-worker1-promiser.c-pp.js,demo-worker1-promiser$(1),$(3))
-$(call b.c-pp.target,test,demo-worker1-promiser.c-pp.html,demo-worker1-promiser$(2),$(3))
+$(call b.pp.target,test,demo-worker1-promiser.pp.js,demo-worker1-promiser$(1),$(3))
+$(call b.pp.target,test,demo-worker1-promiser.pp.html,demo-worker1-promiser$(2),$(3))
 demos: demo-worker1-promiser$(1) demo-worker1-promiser$(2)
 endef
-$(eval $(call gen-dwp,.js,.html,$(c-pp.D.vanilla)))
-$(eval $(call gen-dwp,.mjs,-esm.html,$(c-pp.D.esm)))
+$(eval $(call gen-dwp,.js,.html,$(pp.D.vanilla)))
+$(eval $(call gen-dwp,.mjs,-esm.html,$(pp.D.esm)))
 all: demos
 # End worker/promiser generation
 #######################################################################
@@ -1444,8 +1459,8 @@ all: demos
 # build output folder and into each of the fiddle builds.
 #
 sqlite3.ext.js += $(dir.dout)/sqlite3-opfs-async-proxy.js
-$(eval $(call b.c-pp.target,soap,\
-  $(dir.api)/sqlite3-opfs-async-proxy.c-pp.js,\
+$(eval $(call b.pp.target,soap,\
+  $(dir.api)/sqlite3-opfs-async-proxy.pp.js,\
   $(dir.dout)/sqlite3-opfs-async-proxy.js))
 
 #
@@ -1573,7 +1588,7 @@ $(eval $(call gen-st64,speedtest1-worker.js,speedtest1-worker-64bit.js))
 # Then we need those again in 64-bit builds, which require a 64-bit
 # pair of js/wasm files.
 #
-# To create those, we filter tester1.c-pp.js/html with $(bin.c-pp)...
+# To create those, we filter tester1.pp.js/html with $(bin.pp)...
 
 #
 # tester1.js variants:
@@ -1581,21 +1596,21 @@ $(eval $(call gen-st64,speedtest1-worker.js,speedtest1-worker-64bit.js))
 define gen-tester1.js
 # $1 = build name to have a dep on
 # $2 = suffix for tester1${2} JS
-# $3 = $(bin.c-pp) flags
-$(call b.c-pp.target,test,tester1.c-pp.js,tester1$(2),$(3))
+# $3 = $(bin.pp) flags
+$(call b.pp.target,test,tester1.pp.js,tester1$(2),$(3))
 tester1$(2): $(sqlite3.ext.js) $(out.$(1).js) $(out.$(1).wasm)
 tester1-$(1): tester1$(2)
 tester1: tester1$(2)
 endef
 
 $(eval $(call gen-tester1.js,vanilla,.js,\
-  $(c-pp.D.vanilla) -Dsqlite3.js=$(dir.dout)/sqlite3.js))
+  $(pp.D.vanilla) -Dsqlite3.js=$(dir.dout)/sqlite3.js))
 $(eval $(call gen-tester1.js,vanilla64,-64bit.js,\
-  $(c-pp.D.vanilla64) -Dsqlite3.js=$(dir.dout)/sqlite3-64bit.js))
+  $(pp.D.vanilla64) -Dsqlite3.js=$(dir.dout)/sqlite3-64bit.js))
 $(eval $(call gen-tester1.js,esm,.mjs,\
-  $(c-pp.D.esm) -Dsqlite3.js=$(dir.dout)/sqlite3.mjs))
+  $(pp.D.esm) -Dsqlite3.js=$(dir.dout)/sqlite3.mjs))
 $(eval $(call gen-tester1.js,esm64,-64bit.mjs,\
-  $(c-pp.D.esm64) -Dsqlite3.js=$(dir.dout)/sqlite3-64bit.mjs))
+  $(pp.D.esm64) -Dsqlite3.js=$(dir.dout)/sqlite3-64bit.mjs))
 
 #
 # tester1.html variants:
@@ -1603,32 +1618,32 @@ $(eval $(call gen-tester1.js,esm64,-64bit.mjs,\
 define gen-tester1.html
 # $1 = build name to have a dep on
 # $2 = filename suffix: empty, -64bit, -esm, esm-64bit
-# $3 = $(bin.c-pp) flags
-$(call b.c-pp.target,test,tester1.c-pp.html,tester1$(2).html,$(3))
+# $3 = $(bin.pp) flags
+$(call b.pp.target,test,tester1.pp.html,tester1$(2).html,$(3))
 tester1$(2).html: tester1-$(1)
 tester1: tester1$(2).html
 endef
 
 $(eval $(call gen-tester1.html,vanilla,,\
-  $(c-pp.D.vanilla) \
+  $(pp.D.vanilla) \
   -Dbitness=32 \
   -Dtitle="UI thread" \
   -Dtester1.js=tester1.js \
   -Dsqlite3.js=$(dir.dout)/sqlite3.js))
 $(eval $(call gen-tester1.html,vanilla64,-64bit,\
-  $(c-pp.D.vanilla64) \
+  $(pp.D.vanilla64) \
   -Dbitness=64 \
   -Dtitle="UI thread" \
   -Dtester1.js=tester1-64bit.js \
   -Dsqlite3.js=$(dir.dout)/sqlite3-64bit.js))
 $(eval $(call gen-tester1.html,esm,-esm,\
-  $(c-pp.D.esm) \
+  $(pp.D.esm) \
   -Dbitness=32 \
   -Dtitle="ES6 Module in UI thread" \
   -Dtester1.js=tester1.mjs \
   -Dsqlite3.js=$(dir.dout)/sqlite3.mjs))
 $(eval $(call gen-tester1.html,esm64,-esm-64bit,\
-  $(c-pp.D.esm64) \
+  $(pp.D.esm64) \
   -Dbitness=64 \
   -Dtitle="ES6 Module in UI thread" \
   -Dtester1.js=tester1-64bit.mjs \
@@ -1639,10 +1654,10 @@ $(eval $(call gen-tester1.html,esm64,-esm-64bit,\
 # file. Instead, that page accepts the ?esm URL flag to switch to ESM
 # mode.
 #
-$(eval $(call b.c-pp.target,test,tester1-worker.c-pp.html,\
+$(eval $(call b.pp.target,test,tester1-worker.pp.html,\
   tester1-worker.html,-Dbitness=32))
-$(eval $(call b.c-pp.target,test,tester1-worker.c-pp.html,\
-  tester1-worker-64bit.html,$(c-pp.D.64bit) -Dbitness=64))
+$(eval $(call b.pp.target,test,tester1-worker.pp.html,\
+  tester1-worker-64bit.html,$(pp.D.64bit) -Dbitness=64))
 tester1: tester1-worker.html tester1-worker-64bit.html
 tester1-worker.html: tester1.mjs
 tester1-worker-64bit.html: tester1-64bit.mjs
@@ -1664,7 +1679,7 @@ all: tester1
 #   npm install
 #   make
 #
-c-pp.D.fiddle ?=
+pp.D.fiddle ?=
 JQTERM ?= $(HOME)/src/jquery.terminal
 dir.jqtermExt = $(firstword $(wildcard $(JQTERM)))
 #$(info dir.jqtermExt=$(dir.jqtermExt))
@@ -1686,7 +1701,7 @@ $(dir.fiddle)/jqterm/jquery.terminal.min.css: $(dir.jqtermExt)/css/jquery.termin
 
 $(dir.fiddle)/index.html: $(dir.fiddle)/jqterm/jquery.terminal.bundle.min.js \
   $(dir.fiddle)/jqterm/jquery.terminal.min.css
-c-pp.D.fiddle += -Djqterm
+pp.D.fiddle += -Djqterm
 endif
 endif
 # ^^^ JQTERM/MAKING_CLEAN
@@ -1694,9 +1709,9 @@ endif
 #
 # Generate fiddle/index.html. Must come after JQTERM is handled.
 #
-$(dir.fiddle)/index.html: $(dir.fiddle)/index.c-pp.html
-$(eval $(call b.c-pp.target,fiddle,\
-  $(dir.fiddle)/index.c-pp.html,$(dir.fiddle)/index.html,$(c-pp.D.fiddle)))
+$(dir.fiddle)/index.html: $(dir.fiddle)/index.pp.html
+$(eval $(call b.pp.target,fiddle,\
+  $(dir.fiddle)/index.pp.html,$(dir.fiddle)/index.html,$(pp.D.fiddle)))
 $(out.fiddle.wasm): $(dir.fiddle)/index.html
 
 

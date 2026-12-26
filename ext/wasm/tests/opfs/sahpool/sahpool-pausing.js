@@ -114,7 +114,7 @@
      an exercise for the reader. An example of such a proxy can be
      found in the SQLite source tree:
 
-     https://sqlite.org/src/file/ext/wasm/api/sqlite3-worker1-promiser.c-pp.js
+     https://sqlite.org/src/file/ext/wasm/api/sqlite3-worker1-promiser.pp.js
   */
   const runPyramidOfDoom = function(W1, W2){
     postThen(W1, 'vfs-acquire', function(){

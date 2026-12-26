@@ -1,4 +1,4 @@
-//#if not omit-oo1
+//#if not defined "omit-oo1"
 /*
   2022-08-24
 
@@ -23,7 +23,7 @@
   but clients may freely `delete` that symbol after calling it (and
   are encouraged to do so).
 */
-//#if not defined target:es6-module
+//#if not defined "target:es6-module"
 'use strict';
 //#/if
 /**
@@ -256,11 +256,11 @@ const sqlite3Worker1Promiser = function callee(config = callee.defaultConfig){
 
 sqlite3Worker1Promiser.defaultConfig = {
   worker: function(){
-//#if target:es6-bundler-friendly
+//#if defined "target:es6-bundler-friendly"
     return new Worker(new URL("sqlite3-worker1-bundler-friendly.mjs", import.meta.url),{
       type: 'module'
     });
-//#elif target:es6-module
+//#elif defined "target:es6-module"
     return new Worker(new URL("sqlite3-worker1.mjs", import.meta.url),{
       type: 'module'
     });
@@ -285,7 +285,7 @@ sqlite3Worker1Promiser.defaultConfig = {
     return new Worker(theJs + globalThis.location.search);
 //#/if
   }
-//#if not target:es6-module
+//#if not defined "target:es6-module"
   .bind({
     currentScript: globalThis?.document?.currentScript
   })
@@ -340,7 +340,7 @@ sqlite3Worker1Promiser.v2 = function callee(config = callee.defaultConfig){
 sqlite3Worker1Promiser.v2.defaultConfig =
   sqlite3Worker1Promiser.defaultConfig;
 
-//#if target:es6-module
+//#if defined "target:es6-module"
 /**
   When built as a module, we export sqlite3Worker1Promiser.v2()
   instead of sqlite3Worker1Promise() because (A) its interface is more

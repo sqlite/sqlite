@@ -1,4 +1,4 @@
-/* BEGIN FILE: loader-tail.js (see loader-head.c-pp.js) */
+/* BEGIN FILE: loader-tail.js (see loader-head.pp.js) */
     return Module;
   };
 })();

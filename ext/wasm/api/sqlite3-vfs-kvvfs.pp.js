@@ -18,15 +18,14 @@
 
   Documentation home page: https://sqlite.org/wasm
 */
-//#if target:node or omit-kvvfs
+//#if defined target:node or defined "omit-kvvfs"
 sqlite3ApiBootstrap.initializers.push(function(sqlite3){
   /* These are JS plumbing, not part of the public API */
   delete sqlite3.capi.sqlite3_kvvfs_methods;
   delete sqlite3.capi.KVVfsFile;
 });
 //#else
-//#@ push policy error
-//#savepoint begin
+//#@ push on
 //#define kvvfs-v2-added-in "3.52.0"
 
 /**
@@ -1860,7 +1859,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
     capi.sqlite3_js_kvvfs_clear = (which="")=>sqlite3_js_kvvfs_clear(which);
   }
 
-//#if not omit-oo1
+//#if not defined "omit-oo1"
   if(sqlite3.oo1?.DB){
     /**
        Functionally equivalent to DB(storageName,'c','kvvfs') except
@@ -2186,6 +2185,5 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
 //#/if nope
 
 })/*sqlite3ApiBootstrap.initializers*/;
-//#savepoint rollback
-//#@ pop policy
+//#@ pop
 //#/if kvvfs disabled

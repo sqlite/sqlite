@@ -1,4 +1,4 @@
-//#if not omit-oo1 and not omit-worker1
+//#if not defined "omit-oo1" and not defined "omit-worker1"
 /**
   2022-07-22
 

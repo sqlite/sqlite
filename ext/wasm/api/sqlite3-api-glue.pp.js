@@ -127,7 +127,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
       ["sqlite3_column_int","int", "sqlite3_stmt*", "int"],
       ["sqlite3_column_name","string", "sqlite3_stmt*", "int"],
 //#define proxy-text-apis 1
-//#if not proxy-text-apis
+//#if not ${proxy-text-apis}
 /* Search this file for tag:proxy-text-apis to see what this is about. */
       ["sqlite3_column_text","string", "sqlite3_stmt*", "int"],
 //#/if
@@ -320,7 +320,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
       ["sqlite3_value_numeric_type", "int", "sqlite3_value*"],
       ["sqlite3_value_pointer", "*", "sqlite3_value*", "string:static"],
       ["sqlite3_value_subtype", "int", "sqlite3_value*"],
-//#if not proxy-text-apis
+//#if not ${proxy-text-apis}
       ["sqlite3_value_text", "string", "sqlite3_value*"],
 //#/if
       ["sqlite3_value_type", "int", "sqlite3_value*"],
@@ -478,7 +478,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
     bindingSignatures.core.push(["sqlite3_normalized_sql", "string", "sqlite3_stmt*"]);
   }
 
-//#if enable-see
+//#if defined "enable-see"
   if( !!wasm.exports.sqlite3_key_v2 ){
     /**
        This code is capable of using an SEE build but an SEE WASM
@@ -1696,7 +1696,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
 
   }/*sqlite3_bind_text/blob()*/
 
-//#if proxy-text-apis
+//#if ${proxy-text-apis}
   if(!capi.sqlite3_column_text){
     /*[tag:proxy-text-apis]
       As discussed at:
