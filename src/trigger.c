@@ -1456,6 +1456,7 @@ static TriggerPrg *codeRowTrigger(
   sSubParse.prepFlags = pParse->prepFlags;
   sSubParse.oldmask = 0;
   sSubParse.newmask = 0;
+  sSubParse.hasCompound = 1;
 
   v = sqlite3GetVdbe(&sSubParse);
   if( v ){

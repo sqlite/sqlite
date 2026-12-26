@@ -915,3 +915,31 @@ SELECT count(*) FROM (SELECT a AS x FROM u EXCEPT SELECT 1);
 .testcase 1910
 SELECT count(*) FROM (SELECT a AS x FROM u EXCEPT SELECT 1) WHERE x='1';
 .check 0
+
+-- 2026-12-26 https://sqlite.org/bugs/forumpost/075ebafbbb
+--
+-- A COLLATE on the ORDER BY of a compound SELECT must not affect which rows
+-- the compound operator considers distinct, even if the compound SELECT is
+-- part of a trigger program.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a TEXT);
+CREATE TABLE t2(b TEXT);
+CREATE TABLE lg(id INTEGER PRIMARY KEY, x TEXT);
+CREATE TABLE s1(z INT);
+INSERT INTO t1 VALUES('a'), ('B'), ('c');
+INSERT INTO t2 VALUES('A'), ('b'), ('D');
+CREATE TRIGGER tr1 AFTER INSERT ON s1 BEGIN
+  INSERT INTO lg(x)
+    SELECT a FROM t1 UNION SELECT b FROM t2 ORDER BY 1 COLLATE nocase;
+END;
+.testcase 2000
+SELECT group_concat(a) FROM (
+  SELECT a FROM t1 UNION SELECT b FROM t2 ORDER BY 1 COLLATE nocase
+);
+.check A,a,B,b,c,D
+.testcase 2010
+INSERT INTO s1 VALUES(1);
+SELECT group_concat(x) FROM (SELECT x FROM lg ORDER BY id);
+.check A,a,B,b,c,D
