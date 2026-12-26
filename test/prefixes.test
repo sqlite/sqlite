@@ -97,4 +97,18 @@ do_execsql_test 3.3 {
   SELECT prefix_length(zeroblob(15000),zeroblob(5000));
 } 0
 
+# Bug 2026-12-26T21:02:53Z
+# Each prefix must end on a UTF-8 character boundary.
+set z1 "\u00e9"
+set z2 "a\u00e9\u20acb"
+do_execsql_test 4.1 {
+  SELECT hex(prefix) FROM prefixes($z1);
+} {C3A9 {}}
+do_execsql_test 4.2 {
+  SELECT hex(prefix) FROM prefixes($z2);
+} {61C3A9E282AC62 61C3A9E282AC 61C3A9 61 {}}
+do_execsql_test 4.3 {
+  SELECT rowid, prefix FROM prefixes('xyz');
+} {0 xyz 1 xy 2 x 3 {}}
+
 finish_test
