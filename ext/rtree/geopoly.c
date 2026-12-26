@@ -236,7 +236,7 @@ static GeoPoly *geopolyParseJson(const unsigned char *z, int *pRc){
         if( aNew==0 ){
           rc = SQLITE_NOMEM;
           s.nErr++;
-          break;
+          goto parse_json_err;
         }
         s.a = aNew;
       }
@@ -268,7 +268,10 @@ static GeoPoly *geopolyParseJson(const unsigned char *z, int *pRc){
       s.nVertex--;  /* Remove the redundant vertex at the end */
       pOut = sqlite3_malloc64( GEOPOLY_SZ((sqlite3_int64)s.nVertex) );
       x = 1;
-      if( pOut==0 ) goto parse_json_err;
+      if( pOut==0 ){
+        rc = SQLITE_NOMEM;
+        goto parse_json_err;
+      }
       pOut->nVertex = s.nVertex;
       memcpy(pOut->a, s.a, s.nVertex*2*sizeof(GeoCoord));
       pOut->hdr[0] = *(unsigned char*)&x;
@@ -311,6 +314,7 @@ static GeoPoly *geopolyFuncParam(
     const unsigned char *a = sqlite3_value_blob(pVal);
     int nVertex;
     if( a==0 ){
+      if( pRc ) *pRc = SQLITE_NOMEM;
       if( pCtx ) sqlite3_result_error_nomem(pCtx);
       return 0;
     }
@@ -342,11 +346,11 @@ static GeoPoly *geopolyFuncParam(
     return p;
   }else if( sqlite3_value_type(pVal)==SQLITE_TEXT ){
     const unsigned char *zJson = sqlite3_value_text(pVal);
-    if( zJson==0 ){
-      if( pRc ) *pRc = SQLITE_NOMEM;
-      return 0;
-    }
-    return geopolyParseJson(zJson, pRc);
+    int rc = SQLITE_NOMEM;
+    if( zJson ) p = geopolyParseJson(zJson, &rc);
+    if( rc==SQLITE_NOMEM && pCtx ) sqlite3_result_error_nomem(pCtx);
+    if( pRc ) *pRc = rc;
+    return p;
   }else{
     if( pRc ) *pRc = SQLITE_ERROR;
     return 0;
@@ -1413,9 +1417,8 @@ static int geopolyFilter(
       pCsr->atEOF = 1;
     }
   }else{
-    /* Normal case - r-tree scan. Set up the RtreeCursor.aConstraint array 
-    ** with the configured constraints. 
-    */
+    /* Normal case - r-tree scan. Set up the RtreeCursor.aConstraint array
+    ** with the configured constraints. */
     rc = nodeAcquire(pRtree, 1, 0, &pRoot);
     if( rc==SQLITE_OK && idxNum<=3 ){
       RtreeCoord bbox[4];
@@ -1424,6 +1427,10 @@ static int geopolyFilter(
       assert( argv[0]!=0 );
       geopolyBBox(0, argv[0], bbox, &rc);
       if( rc ){
+        /* For invalid argv[0] geopoly_overlap() and geopoly_within()
+        ** are NULL for every row. */
+        pCsr->atEOF = 1;
+        if( rc==SQLITE_ERROR ) rc = SQLITE_OK;
         goto geopoly_filter_end;
       }
       pCsr->aConstraint = p = sqlite3_malloc(sizeof(RtreeConstraint)*4);
