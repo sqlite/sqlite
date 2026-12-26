@@ -5,7 +5,7 @@
 
   ./c-pp -I. -I./src -Dsrcdir=./src -o libcmpp.c ./tool/libcmpp.c-pp.c
 
-  with libcmpp 2.0.x 8d8c04a3fafae2f13182be91e517a5a7d0a2d93da3232d7b0fbaeaff2f2e5b09 @ 2026-11-14 20:55:04.664 UTC
+  with libcmpp 2.0.x 3844facf479bde4a12e862f5cef6619cc527bf83a5a0607e697638d6bd0677f9 @ 2026-12-26 02:33:36.121 UTC
 */
 #if !defined(NET_WANDERINGHORSE_LIBCMPP_C_INCLUDED)
 #define NET_WANDERINGHORSE_LIBCMPP_C_INCLUDED
@@ -20,13 +20,13 @@
 
   ./c-pp -I. -I./src -Dsrcdir=./src -o libcmpp.h ./tool/libcmpp.c-pp.h
 
-  with libcmpp 2.0.x 8d8c04a3fafae2f13182be91e517a5a7d0a2d93da3232d7b0fbaeaff2f2e5b09 @ 2026-11-14 20:55:04.664 UTC
+  with libcmpp 2.0.x 3844facf479bde4a12e862f5cef6619cc527bf83a5a0607e697638d6bd0677f9 @ 2026-12-26 02:33:36.121 UTC
 */
 #define CMPP_PACKAGE_NAME "libcmpp"
 #define CMPP_LIB_VERSION "2.0.x"
-#define CMPP_LIB_VERSION_HASH "8d8c04a3fafae2f13182be91e517a5a7d0a2d93da3232d7b0fbaeaff2f2e5b09"
-#define CMPP_LIB_VERSION_TIMESTAMP "2026-11-14 20:55:04.664 UTC"
-#define CMPP_LIB_CONFIG_TIMESTAMP "2026-11-14 22:23 GMT"
+#define CMPP_LIB_VERSION_HASH "3844facf479bde4a12e862f5cef6619cc527bf83a5a0607e697638d6bd0677f9"
+#define CMPP_LIB_VERSION_TIMESTAMP "2026-12-26 02:33:36.121 UTC"
+#define CMPP_LIB_CONFIG_TIMESTAMP "2026-12-26 06:10 GMT"
 #define CMPP_VERSION CMPP_LIB_VERSION " " CMPP_LIB_VERSION_HASH " @ " CMPP_LIB_VERSION_TIMESTAMP
 #define CMPP_PLATFORM_EXT_DLL ".so"
 #define CMPP_MODULE_PATH ".:/usr/local/lib/cmpp"
@@ -178,7 +178,6 @@ typedef struct cmpp_api_thunk cmpp_api_thunk;
 typedef struct cmpp_outputer cmpp_outputer;
 typedef struct cmpp_b cmpp_b;
 typedef struct cmpp_arg cmpp_arg;
-typedef void cmpp_itch;
 
 /**
    32-bit flag bitmask type. This typedef exists primarily to improve
@@ -329,7 +328,7 @@ typedef int64_t cmpp_strlen_t;
    pass negative values as a length are limited to 32-bit signed
    ranges.
 */
-typedef int32_t cmpp_ssize32_t;
+typedef int32_t cmpp_strlen32_t;
 
 /**
    Generic interface for streaming in data. Implementations must read
@@ -628,7 +627,6 @@ CMPP_EXPORT bool cmpp_is_legal_key(unsigned char const *zName,
 
    See: cmpp_define_v2()
    See: cmpp_undefine()
-   See: cmpp_undef_legacy()
 */
 CMPP_EXPORT int cmpp_define_legacy(cmpp *pp, const char * zKey,
                                    char const *zVal);
@@ -640,29 +638,18 @@ CMPP_EXPORT int cmpp_define_legacy(cmpp *pp, const char * zKey,
 CMPP_EXPORT int cmpp_define_v2(cmpp *pp, const char * zKey, char const *zVal);
 
 /**
-   Removes the given `#define` name from the list of defines. zKey is,
-   in this case, treated as a GLOB pattern, and all matching defines
-   are deleted. (This ugly historical behavior will be removed at some
-   point, along with that argument!)
+   Undefines the define with the given name (an exact match). If n is
+   negative, strlen() is used to calculate it. It is not an error if
+   no such define exists.
 
-   If nRemoved is not NULL then, on success, it is set to the number
-   of entries removed by this call.
-
-   Returns 0 on success and updates pp's error state on error. It is not
-   an error if no value was undefined.
+   Returns 0 on success. If pp has error state, this is a no-op
+   returning the current error code, otherwise it returns non-0 only
+   on allocation error or db-related errors (which, in practice, do
+   not happen for in-memory databases unless they've run out of
+   memory).
 
    This does _not_ affect defines made using cmpp_define_shadow().
 */
-CMPP_EXPORT int cmpp_undef_legacy(cmpp *pp, const char * zKey,
-                                  unsigned int *nRemoved);
-/**
-   Undefines the define with the given name (an exact match).  Returns
-   0 on success. If pp
-   has error state, this is a no-op returning the current error code,
-   otherwise it returns non-0 only on allocation error or db-related
-   errors (which, in practice, do not happen for in-memory databases
-   unless they've run out of memory).
- */
 CMPP_EXPORT int cmpp_undefine(cmpp *pp, const char * zKey,
                               cmpp_strlen_t n);
 
@@ -1565,13 +1552,13 @@ CMPP_EXPORT void cmpp_b_clear(cmpp_b *b);
 /**
    If b has content, b->nUsed is set to 0 and b->z is NUL-terminated
    at its first byte, else this is a no-op. b->errCode is set to
-   0. Returns s.
+   0. Returns b.
  */
 CMPP_EXPORT cmpp_b * cmpp_b_reuse(cmpp_b *b);
 
 /**
    Swaps all contents of the given buffers, including their persistent
-   error code.
+   error code. This is a no-op if l==r.
 */
 CMPP_EXPORT void cmpp_b_swap(cmpp_b * l, cmpp_b * r);
 
@@ -1587,7 +1574,7 @@ CMPP_EXPORT int cmpp_b_reserve(cmpp_b *b, cmpp_size_t n);
    pp's error state. If called when pp has error state, that code is
    returned and this function has no side-effects.
 */
-CMPP_EXPORT int cmpp_b_reserve3(cmpp * pp, cmpp_b * os, cmpp_size_t n);
+CMPP_EXPORT int cmpp_b_reserve3(cmpp * pp, cmpp_b * b, cmpp_size_t n);
 
 /**
    Appends n bytes from src to b, reallocating os as necessary.
@@ -1668,7 +1655,7 @@ CMPP_EXPORT int cmpp_b_append_i64(cmpp_b * os, int64_t d);
    of length.
 */
 CMPP_EXPORT int cmpp_b_cmp(cmpp_b const * b, void const *m,
-                           cmpp_ssize32_t n);
+                           cmpp_strlen32_t n);
 
 /**
    Unescapes b's contents (if any) inline, adjusting b->n accordingly
@@ -1701,6 +1688,22 @@ CMPP_EXPORT void cmpp_b_unescape(cmpp_b * b);
    A thin wrapper around cmpp_chomp() which chomps b->z.
 */
 CMPP_EXPORT bool cmpp_b_chomp(cmpp_b * b);
+
+/**
+   Base64-encodes the contents of bIn into bOut, replacing bOut's
+   contents (if any). The output is broken into lines of 72 characters
+   and is NUL-terminated. An empty bIn produces an empty bOut.
+
+   bIn and bOut must not be the same object.
+
+   Returns 0 on success. On error it updates pp's error state and
+   returns its code: CMPP_RC_RANGE if the output would be
+   unreasonably large, CMPP_RC_OOM on allocation error. If pp
+   already has an error set when this is called, this is a no-op
+   which returns that code.
+*/
+CMPP_EXPORT int cmpp_b_base64_encode(cmpp *pp, cmpp_b const * bIn,
+                                     cmpp_b * bOut);
 
 /**
    Trims leading and trailing spaces and newlines from b in place.
@@ -1832,8 +1835,7 @@ enum cmpp_tt_mask_e {
   /** Anything which does not have a closer match
       is a Word. */
   cmpp_tt_shape_word   = 0x01000,
-  /** For numbers, optionally signed. Currently only decimal
-      integers. */
+  /** For numbers, optionally signed. Currently only integers. */
   cmpp_tt_shape_number = 0x02000,
   /** For "", '', and `` strings. */
   cmpp_tt_shape_string = 0x04000,
@@ -1862,11 +1864,10 @@ enum cmpp_tt_mask_e {
   E(StringDQ,      4,   cmpp_tt_shape_string) \
   /** Backtick string. */                       \
   E(StringBT,      5,   cmpp_tt_shape_string) \
-  /** Decimal int, optionally signed but some
-      contexts will elide a leading + when
-      rendering then token. */                  \
+  /** Int, optionally signed, in decimal, 0x hex,
+      or 0b binary form. Some contexts will elide
+      a leading + when rendering the token. */  \
   E(IntDec,        6,   cmpp_tt_shape_number) \
-  E(RawLine,       7,   0)                      \
   E(OpPlus,        100, 0)                    \
   E(OpMinus,       101, 0)                    \
   E(OpNot,         102, 0)                    \
@@ -1894,7 +1895,6 @@ enum cmpp_tt_mask_e {
   E(GroupParen,    201, cmpp_tt_shape_group)  \
   E(GroupSquiggly, 202, cmpp_tt_shape_group)  \
   E(EOL,           253, 0)                    \
-  E(EOC,           254, 0)                    \
   E(EOF,           255, 0)                    \
   /* Arg 2 MUST fit in cmpp_tt_mask_id. */    \
   /* Refactoring crutches for legacy
@@ -1907,8 +1907,7 @@ enum cmpp_tt_mask_e {
   E(AnyType,       307, 0)
 
 /**
-   Token type IDs and their metadata for use with cmpp_itch, namely
-   cmpp__token::ttype.  No entries have well-defined values except
+   Token type IDs and their metadata, namely cmpp_token::ttype.  No entries have well-defined values except
    that cmpp_tt_None is guaranteed to be 0.
 
    cmpp_tt_EOF represents a _logical_ EOF: the end of the tokenizer's
@@ -1941,9 +1940,8 @@ struct cmpp_token {
   unsigned int n;
   /**
      Start of the inner range (for group tokens), else the same as
-     this->z.
-
-     Legacy compatibility quirk: see cmpp_args_F_NO_SQUIGGLY_HACK.
+     this->z. The inner range is everything between the group's
+     opening and closing characters, verbatim.
   */
   unsigned char const *zInner;
   /** Number of bytes in this->zInner. */
@@ -2037,13 +2035,10 @@ struct cmpp_tizer {
   */
   cmpp_token errToken;
   /**
-     True when we're at the "begin-of-expression". i.e.  we're looking
-     for a command to run. This is true only when looking for the
-     initial token in a given Itch command line (where a line ends an
-     EOL or ';'). For subsequent searches in the same command line it
-     must be false. This is generally managed by cmpp_tizer_next() but
-     it wouldn't hurt for code which is responsible for finding
-     command lines to set it at the start of that process.
+     True when we're at the "begin-of-expression", i.e. looking for
+     the initial token of a line. For subsequent tokens on the same line it must be
+     false. A '#' at this position starts a comment which runs to the
+     end of the line. This is generally managed by cmpp_tizer_next().
   */
   bool atBOX;
 };
@@ -2202,11 +2197,6 @@ enum cmpp_tizer_next_e {
      newlines within a comment are not considered newlines.
   */
   cmpp_tizer_next_SKIP_C_COMMENTS = 0x02
-
-  /**
-    TODO: a flag which triggers the workaround
-    described arg.c:cmpp__squiggly_strip_lead().
-  */
 };
 
 /**
@@ -2386,8 +2376,7 @@ CMPP_EXPORT sqlite3_str * cmpp_tizer_err_prefix_t(cmpp_tizer const *tz,
 
 /**
    Convenience helper to loop over a cmpp_tizer until it reaches EOF
-   on an error. This can be used within Itch commands to iterate over
-   script-containing strings and token lists.
+   on an error.
 
    TZP = a cmpp_tizer_init()'d (cmpp_tizer*).
 
@@ -2444,10 +2433,7 @@ CMPP_EXPORT sqlite3_str * cmpp_tizer_err_prefix_t(cmpp_tizer const *tz,
    These objects are created by cmpp instances as they parse directive
    lines in an input stream, and they pass them, using the cmpp_f()
    interface, to the native implementations for each
-   directive. Similarly, cmpp_itch uses this for command arguments
-   (which, when it comes down to it, are the same thing except for the
-   small detail of string interpolation performed by the script
-   environment).
+   directive.
 
    Lifetime:
 
@@ -2466,16 +2452,12 @@ CMPP_EXPORT sqlite3_str * cmpp_tizer_err_prefix_t(cmpp_tizer const *tz,
    cmpp_f(). Specifically, that happens in impls which themselves
    consume from the input stream (e.g. using cmpp_dx_consume()).
    Implementations which do not do that have the same lifetime
-   guarantees as V4-using implementations. The workaround for such
-   cases is to use cmpp_dx_args_clone() but (A) the V4 argument
-   handling obviates the need for it and (B) that option will be
-   removed once all built-in directives are ported to V4.
+   guarantees as V4-using implementations. V4 argument handling
+   does not have this problem.
 
-   Historically they have been used together with cmpp_args, a
-   container for these, but as of 2026-09 the cmpp_args (plural) class
-   is effectively deprecated and not needed for directives which use
-   the cmpp_f_F_ARGS_V4 interface (which all new directives "should"
-   use).
+   cmpp_args_parse() parses a range of input into a list of these,
+   held by a cmpp_args object. That is also how cmpp_f_F_ARGS_V4
+   directives get their cmpp_f_args::argv.
 */
 struct cmpp_arg {
   /**
@@ -2494,7 +2476,7 @@ struct cmpp_arg {
 
      - When this object is passed to a cmpp_f() impl.
      - When this object was initialized from a public cmpp_args
-       API, e.g. cmpp_args_parse() or cmpp_args_clone().
+       API, e.g. cmpp_args_parse().
 
      It does not gurantee so in other contexts.
 
@@ -2510,57 +2492,6 @@ struct cmpp_arg {
      [this->z,this->z+n).
   */
   unsigned n;
-
-  /**
-     DEPRECATED: this is part of the pre-V4 args handling and
-     must not be used in newer versions.
-
-     The next argument in the list. It is owned by whatever code set
-     it up (typically cmpp_args_parse()). The long-term plan is to get
-     rid of this in favor of argv-style traversal but current
-     cmpp_args infrastructure requires a linked list.
-
-     This will go away or will eventually only be set for directives
-     which do not opt in to the Newer Ways.
-
-     DO NOT use this in cmpp_f() impls tagged with cmpp_f_F_ARGS_V4:
-     it is unconditionally set to NULL for those.
-  */
-  cmpp_arg const * next;
-
-  /**
-     If this argument came from a cmpp_itch interpreter, this will be
-     set to a buffer which contains the interpolated form of the
-     argument. That is, this->z might say "$x" and this->b might say
-     "3".
-
-     In non-cmpp_itch invocations of cmpp_f() this is currently always
-     0. When Itch invokes a directive which has the
-     cmpp_f_F_ITCH_CALLABLE flag, this is set, and
-     cmpp_arg_interpolate() uses it in place of its own
-     interpolation rules.
-
-     This buffer is owned by this object but the very simple cmpp_arg
-     lifetime model makes it perfectly legal do one of the following
-     from cmpp_f() implementations:
-
-     - Pass this to cmpp_b_swap(), giving its memory to a buffer
-     they control.
-
-     - Pass the buffer to cmpp_itch_result_take(), which is
-     basically a proxy for cmpp_b_swap(). In this way a value can
-     be returned as-is from the command without any allocation.
-
-     - Take over ownership of b->z and wipe b's contents by copying
-     over it with cmpp_b_empty.
-
-     - Take over b, assign this->b to 0, and then eventually pass be
-     to cmpp_b_return(theOwningCmppInstance, b) to relinquish
-     it. DO NOT pass b to cmpp_free().  This of course requires a
-     non-const instance, and the ones passed to cmpp_f()
-     implementations are const.
-  */
-  cmpp_b * interp;
 
   /**
      The raw argument token, referring to memory owned by whoever set
@@ -2585,8 +2516,7 @@ struct cmpp_arg {
 */
 #define cmpp_arg_empty_m {    \
     .ttype=cmpp_tt_None,      \
-    .z=0,.n=0,.next=0,        \
-    .interp=0,                \
+    .z=0,.n=0,                \
     .token=cmpp_token_empty_m \
 }
 
@@ -2602,36 +2532,18 @@ enum cmpp_f_e {
   /** Sentinel value. */
   cmpp_f_F_none        = 0,
   /**
-     cmpp_dx_next() will not parse the directive's arguments. Instead,
-     it makes cmpp_dx::arg0 encapsulate the whole line of the
-     directive (sans the directive's name) as a single argument. The
-     only transformation which is performed is the removal of
-     backslashes from backslash-escaped newlines. It is up to the
-     directive's callback to handle (or not) the arguments.
+     Tells cmpp_dx_next() not to parse the directive's arguments. The
+     cmpp_f() impl gets them unparsed via cmpp_f_args::raw. See
+     cmpp_f_F_ARGS_V4 for the details.
 
-     As of early 2026-08, the memory set up for cmpp_f()
-     implementations for this argument style is stable. That is, it
-     remains valid until the cmpp_f() returns, rather than being
-     invalidated by recursing into the library from the cmpp_f() impl.
-     Some docs may mention such invalidation because it was real for a
-     long time, but that is now thankfully resolved.
-
-     This flag may be used together with cmpp_f_F_ARGS_V4 but
-     only exotic use cases would want to do so.
+     This flag requires the flag cmpp_f_F_ARGS_V4: cmpp_d_register()
+     rejects it without that flag. (Pre-V4 RAW mode was removed on
+     2026-11-17.)
   */
   cmpp_f_F_ARGS_RAW    = 0x01,
 
-  /**
-     cmpp_dx_next() will parse the directive's arguments.
-     cmpp_dx::arg0 will point to the first argument in the list, or
-     NULL if there are no arguments.
-
-     If both cmpp_f_F_ARGS_LIST and cmpp_f_F_ARGS_RAW are specified,
-     it is unspecified which one applies. i.e. don't do that.
-
-     See also (and prefer): cmpp_f_F_ARGS_V4.
-  */
-  cmpp_f_F_ARGS_LIST   = 0x02,
+  /* 0x02 was cmpp_f_F_ARGS_LIST, the "version 3" argument
+     handling, removed 2026-11-17 in favor of cmpp_f_F_ARGS_V4. */
 
   /**
      Specifies that the directive is using "version 4" of the
@@ -2646,16 +2558,11 @@ enum cmpp_f_e {
      that the argument-related memory is not invalidated if the
      callback recurses into the library.  i.e. the memory in
      cmpp_f_args::argv and cmpp_f_args::raw are stable for the
-     duration of the cmpp_f() call. The earlier modes now gurantee
-     that for cmpp_f_args::raw but not cmpp_dx::args (and the earlier
-     modes to not set cmpp_f_args::argv).
+     duration of the cmpp_f() call. (The earlier modes had significant
+     foot guns in that regard.)
 
      This is the argument-handling flag which All New Code Should
-     Use. Lots of old code still doesn't, which is sad, but we're
-     slowly getting them ported to v4.
-
-     Using this flag together with cmpp_f_F_ARGS_LIST is redundant and
-     harmless but the V4 semantics will be applied.
+     Use.
 
      If cmpp_f_F_ARGS_RAW is used together with this flag then
      it works a bit differently:
@@ -2676,12 +2583,10 @@ enum cmpp_f_e {
        because the directive or command name being invoked is the
        first argument in the list. That range is guaranteed to point
        back into the original source bytes, backslash-escaped newlines
-       and all.
+       and all. (Caveat: it points back into its immediate source,
+       which might be a copy or interpolation of its parent's source.)
   */
-  cmpp_f_F_ARGS_V4        = 0x04
-  /* This was 0x40 until 2026-11-14, colliding with
-     cmpp_f_F_ENFORCE_ARITY. That went unnoticed because all built-in
-     directives have an arity of -1. */,
+  cmpp_f_F_ARGS_V4        = 0x04,
 
   /**
      Indicates that the cmpp_f() should not be available if the cmpp
@@ -2698,26 +2603,19 @@ enum cmpp_f_e {
 
      The library imposes this flag in the following places:
 
-     - Registration of a directive (cmpp_d_register()) or cmpp_itch
-       command (cmpp_itch_cmd_add()) with this flag will fail if
-       cmpp_is_safemode() is true for that cmpp instance.
+     - Registration of a directive (cmpp_d_register()) with this flag
+       will fail if cmpp_is_safemode() is true for that cmpp instance.
 
      - cmpp_dx_process() will refuse to invoke a directive with this
-       flag when cmpp_is_safemode() is true.
-
-     - cmpp_itch refuses to invoke commands with this flag when
-       cmpp_is_safemode() is true.
-
-     The latter two are also protected at registration-time, with the
-     above behaviors representing "defense in depth" rather than
-     resolving a known deficiency.
+       flag when cmpp_is_safemode() is true. That is also protected
+       at registration-time, so this is "defense in depth" rather
+       than resolving a known deficiency.
   */
   cmpp_f_F_NOT_IN_SAFEMODE  = 0x008,
 
   /**
      Call-only directives are only usable in [directive ...]  "call"
      contexts. They are not permitted to have a closing directive.
-     This flag has no effect on cmpp_itch commands.
   */
   cmpp_f_F_CALL_ONLY        = 0x010,
 
@@ -2726,8 +2624,7 @@ enum cmpp_f_e {
      context and an error should be triggered if it is. _Most_
      directives which have a closing directive should have this
      flag. The exceptions are directives which only conditionally use
-     a closing directive, like #query. This flag has no effect on
-     cmpp_itch commands.
+     a closing directive, like #define and #query.
   */
   cmpp_f_F_NO_CALL          = 0x020,
 
@@ -2750,30 +2647,9 @@ enum cmpp_f_e {
   cmpp_f_F_ENFORCE_ARITY    = 0x040,
 
   /**
-     Indicates that the directive requires an active cmpp_dx in order
-     to work (e.g. because it reads from the input stream). The
-     framework will not invoke such directives or cmpp_itch functions
-     if cmpp_dx_current() returns NULL, generating an error instead.
-     All commands which consume from a being-preprocessed input stream
-     require an active cmpp_dx.
-
-     Commands which convey all output using cmpp_itch_result_set() and
-     friends do not require a generally require a cmpp_dx. Those which
-     consume preprocessor input or emit output to the cmpp output
-     stream do.
-  */
-  cmpp_f_F_NEEDS_DX         = 0x080,
-
-  /**
-     See cmpp_args_F_NO_SQUIGGLY_HACK.
-  */
-  cmpp_f_F_NO_SQUIGGLY_HACK = 0x100,
-
-
-  /**
      Mask of the client-usable range for this enum. Values outside of
      this mask are reserved for internal use and will be stripped from
-     registrations made with cmpp_d_register() or cmpp_itch_cmd_add().
+     registrations made with cmpp_d_register().
   */
   cmpp_f_F_MASK             = 0x0ffff
 
@@ -2813,18 +2689,17 @@ struct cmpp_f_args {
      change when recursing into the library (whereas that one does).
      We cannot eliminate that one from the API just yet but we are
      headed there.
-
-     This is currently NULL when the cmpp_f() is called from a
-     cmpp_itch interpreter instead of the preprocessor. It's not clear
-     whether we want them to have access to this->dx and this->d, but
-     they can get either via cmpp_dx_current() anyway, noting that
-     this->dx->d may change when calling back into the library
-     to consume input.
   */
   cmpp_d const * const d;
 
-  /** Brief usage string, intended for use in error messages and
-      --help functionality. */
+  /**
+     Brief usage string, intended for use in error messages and
+     --help functionality.
+
+     Design note: this is really only useful for brief strings and
+     many directives have sufficiently rich interfaces that this
+     string is not really sufficient.
+  */
   char const * usage;
 
   /** Opaque state defined by whoever created the associated
@@ -2839,26 +2714,12 @@ struct cmpp_f_args {
   /**
      The raw arguments memory, for directives which want to use an
      alternative tokenizer, emit debug info, or whatever it is what
-     one wants to do with it. cmpp_itch, for example, uses this to
-     ensure that its functions can map error location info to the
-     original source location (which we cannot do if we copy it
-     unless we add pieces to record the containing script's
-     position and account for it in error reporting).
+     one wants to do with it.
 
-     Achtungs:
-
-     - For cmpp_itch commands (not cmpp_d callbacks, despite having
-     this same signature), this points directly back into the source
-     script. That _should_ be the case for non-Itch impls with the
-     cmpp_f_F_ARGS_V4 flag as well but cannot be without a
-     considerably compatibility break which is not worth reworking at
-     this point.
-
-     - For all other cases, this pointer lives in dynamic memory which
-     is edited very slightly from the original script, e.g. to remove
-     backslash-escaped newlines. (Itch scripts don't need that because
-     their tokenizer does it.) That memory stays valid for the life of
-     the cmpp_f() call and is invalidated the moment it
+     Achtung: this pointer lives in dynamic memory which is edited
+     very slightly from the original input, e.g. to remove
+     backslash-escaped newlines. That memory stays valid for the life
+     of the cmpp_f() call and is invalidated the moment it
      returns. (Directives use the same tokenizer but have backwards
      compatibility constraints on how their implementations receive
      the arguments until/unless they're ported to the V4 argument
@@ -2884,8 +2745,8 @@ struct cmpp_f_args {
     cmpp_size_t const n;
   } raw;
   /**
-     True if this invocation is a [call...] from preprocessor input,
-     as distinct from an cmpp_itch interpreter call.
+     True if this invocation is a [call...] rather than a directive
+     line.
   */
   bool const isDxCall;
 };
@@ -2897,8 +2758,7 @@ typedef struct cmpp_f_args cmpp_f_args;
    error.
 
    This currently sets the result code to CMPP_RC_ERROR, for
-   lack of a more specific one (we can't use CMPP_RC_ITCH_F_USAGE
-   because that one is stripped out of %lite builds).
+   lack of a more specific one.
 
    Returns its error code.
 
@@ -2908,33 +2768,19 @@ typedef struct cmpp_f_args cmpp_f_args;
 CMPP_EXPORT int cmpp_f_v4_err_usage(cmpp_f_args const *args);
 
 /**
-   Callback type for cmpp_d::impl::f() and cmpp_itch commands. cmpp
-   directives and cmpp_itch commands are all implemented as functions
-   with this signature. Implementations are called by the library as
-   the preprocessor consumes input and encounters directives, or when
-   its cmpp_itch interpreter calls one of its registered commands.
+   Callback type for cmpp_d::impl::f(). cmpp directives are
+   implemented as functions with this signature. Implementations are
+   called by the library as the preprocessor consumes input and
+   encounters directives.
 
    The first rule of callback is: to report errors (all of which end
    processing of the current input) call one of the cmpp_err() family
    of functions, then clean up any local resources, then return. The
-   library will recognize the error and propagate it. (cmpp_itch
-   callbacks should prefer cmpp_itch_err() and friends, as that one
-   distinguishes between script-only and non-script errors and will
-   not propagate the latter through to the owning cmpp context. We
-   cannot safely make that distinction in cmpp_err() because there
-   might, wildly hypothetically, be any number of cmpp_itch instances
-   and it would have to be told which, which is exactly what
-   cmpp_itch_err() and friends do.)
+   library will recognize the error and propagate it.
 
    See the cmpp_f_args docs regarding memory lifetime of the argument
    and its contents. They differ depending on the cmpp_f_e flags used
    for registration.
-
-   Sidebar: despite cmpp_d and and cmpp_itch both using this
-   interface, the two things live in separate namespaces. That is,
-   internally there is no confusion about which is which, and trying
-   to invoke #someItchCommand as a directive won't work (even if
-   someItchCommand is a valid Itch command).
 */
 typedef void (*cmpp_f)(cmpp_f_args const *args);
 
@@ -2998,17 +2844,12 @@ struct cmpp_d {
   /**
      Brief help text. Its memory must outlive the directive.
 
-     This member was introduced for the sake of cmpp_itch callbacks,
-     where it has demonstrable utility. It unfortunately does not
-     serve the purpose well for directives, which commonly have
-     multiple call forms, both with and without a closing
-     tag. Historically (pre-Itch), directives did all of their own
-     validation error reporting so did not have a use for this member.
-
-     As of this writing (2026-09-07), this value is non-NULL but also
-     not terribly helpful for the library's builtin directives because
-     the internal setup makes it difficult to wedge it it. Itch
-     callbacks, on the other hand, tend to set it to something useful.
+     This does not serve its purpose well for directives, which
+     commonly have multiple call forms, both with and without a
+     closing tag. As of this writing (2026-09-07), this value is
+     non-NULL but also not terribly helpful for the library's builtin
+     directives because the internal setup makes it difficult to
+     wedge it in.
   */
   char const * usage;
 
@@ -3022,11 +2863,11 @@ struct cmpp_d {
      cmpp_f_F_ARGS_V4. Before that addition we did not have
      any enforcement.
 
-     Achtung: v4 arguments add the directive/command name as the first
+     Achtung: v4 arguments add the directive name as the first
      argument, so the callback always receives an argc of at least 1
      and the arguments start at index 1. That "off by one" is _not_
      accounted for in this artity value: it counts only the arguments,
-     not the commeand/directive name.
+     not the directive name.
   */
   int arity;
 
@@ -3040,9 +2881,7 @@ struct cmpp_d {
      TODO: historically directives have all done their own
      interpolation, but the internal APIs eventually reached a stage
      where the directives were all repeating the same interpolation.
-     This flag is to provide interpolation options, initially only for
-     directives, but potentially also for use with (not cmpp_itch
-     callbacks (same interface).
+     This flag is to provide interpolation options.
   */
   cmpp_flag32_t interpolationFlags;
 #endif
@@ -3110,30 +2949,23 @@ struct cmpp_dx {
   unsigned const char * const sourceName;
 
   /**
-     State related to arguments passed to the current directive.
+     The current directive's unparsed argument line.
 
-     DEPRECATED 2026-09: this member not needed for directives which
-     use cmpp_f_F_ARGS_V4, as that flag uses an approach which (A) is
-     easier to use in practice and (B) does not invalidate argument
-     memory when recursing into the library.  Once/if older directive
-     code is updated, this member will go away.
+     cmpp_f() impls should generally use cmpp_f_args::argc/argv
+     (cmpp_f_F_ARGS_V4) or cmpp_f_args::raw (cmpp_f_F_ARGS_V4 with
+     cmpp_f_F_ARGS_RAW) instead of this. Those do not have the
+     memory-invalidation problem described below.
 
-     This particular struct is LEGACY and DEPRECATED. It will not be
-     removed until all delimiter handlers are adapted to the
-     cmpp_f_F_ARGS_V4 model but it should not be used in any new
-     code. cmpp_f() impls in that mode should use
-     cmpp_f_args::argc/argv for a more conventional experience and
-     none of the inherent memory-invalidation problems which plague
-     the older model.
+     The parsed-argument members this struct used to have (argc and
+     arg0) were removed on 2026-11-17, along with the pre-V4
+     argument-handling modes which populated them.
 
      It is important to keep in mind that the memory for the members
      of this sub-struct may be modified or reallocated
      (i.e. invalidated) by any APIs which call in to cmpp_dx_next().
      cmpp_f() implementations must take care not to use any of this
      memory after calling into that function, cmpp_dx_consume(), or
-     similar. If needed, it must be copied (e.g. using
-     cmpp_dx_args_clone() to create a local copy of the parsed
-     arguments).
+     similar.
   */
   struct {
     /**
@@ -3141,9 +2973,8 @@ struct cmpp_dx {
        implementations which need custom argument parsing.
 
        The contents differ from the raw, unparsed source file in that
-       backslash-escaped newlines are replaced with newlines. The API
-       does not offer access to the raw underlying strings. Maybe it
-       should.
+       backslash-escaped newlines are replaced with newlines.
+       cmpp_f_args::raw provides the raw source bytes.
 
        This member is set regardless of the argument parsing mode
        for the directive.
@@ -3151,45 +2982,14 @@ struct cmpp_dx {
     unsigned const char * z;
 
     /**
-       The byte length of z. It is not called "n", like its
-       counterpart in other structs, so as to avoid confusion between
-       dx->args->n and dx->args->argc (see, that was confusing,
-       right?).
+       The byte length of z. (It is not called "n" for historical
+       reasons: this struct used to have an argc member, and n vs.
+       argc was confusing.)
 
        This member is set regardless of the argument parsing mode for
        the directive.
     */
     cmpp_size_t nz;
-
-    /**
-       The parsed arg count for the this->arg0 list.
-
-       ACHTUNG: do not use this when using cmpp_f_F_ARGS_V4 mode.
-       Use cmpp_f_args::argc instead.
-    */
-    unsigned argc;
-
-    /**
-       The first parsed arg or NULL. How this is set up is affected by
-       cmpp_d::flags.
-
-       ACHTUNG: do not use this when using cmpp_f_F_ARGS_V4 mode.
-       Use cmpp_f_args::argv instead.
-
-       This is specifically _NOT_ defined as a sequential array and
-       using pointer math to traverse it invokes undefined behavior.
-
-       To traverse the list:
-
-       for( cmpp_arg const *a = dx->args.arg0; a; a=a->next ){
-         ...
-       }
-
-       Directives registered which cmpp_f_F_ARGS_V4 are instead
-       expected to use cmpp_f_args::argv, and this member may be
-       NULL for them.
-    */
-    cmpp_arg const * arg0;
   } args;
 
   /**
@@ -3248,8 +3048,7 @@ CMPP_EXPORT int cmpp_dx_errfv(cmpp_dx *dx, int rc, char const *zFmt,
 
    ACHTUNG: calling this resets any argument-handling-related state of
    dx. That is important for cmpp_f() implemenations, which _must
-   not_ hold copies of any pointers from dx->args.arg0 or dx->args.z
-   beyond a call to this function. Any state they need must be
+   not_ hold copies of any pointers from dx->args.z beyond a call to this function. Any state they need must be
    evaluated, potentially copied, before calling this function().
 */
 CMPP_EXPORT int cmpp_dx_next(cmpp_dx * dx, bool * pGotOne);
@@ -3347,7 +3146,7 @@ enum cmpp_dx_consume_e {
    resources.
 
    ACHTUNG: since this invokes cmpp_dx_next(), it invalidates
-   dx->args.arg0. Its dx->d is also replaced but the previous value
+   dx->args.z. Its dx->d is also replaced but the previous value
    remains valid until the cmpp instance is cleaned up.
 
    Example from the context of a cmpp_f() implementation
@@ -3389,8 +3188,8 @@ CMPP_EXPORT int cmpp_dx_consume(cmpp_dx * dx, cmpp_outputer * os,
      currently "impossible" that those pointers become invalidated
      before the cmpp instance is passed to cmpp_reset() or
      cmpp_dtor(). However, users of this API "should" treat them as if
-     they are invalidated when the function set them up for passing to
-     cmpp_dx_consume_v2() returns.
+     they are invalidated when the function which sets them up for
+     passing to cmpp_dx_consume_v2() returns.
 */
 struct cmpp_dx_consumed {
   /**
@@ -3435,63 +3234,10 @@ typedef struct cmpp_dx_consumed cmpp_dx_consumed;
    - con->endContent
    - con->endDirective
 
-   The problem this solves:
-
-   The #itch directive, in order to be able to provide accurate script
-   error location information, needs to be able to locate it within
-   the original source. It uses this function to consume to its #/itch
-   tag and then access the script from the data stored in con.  This
-   allows it to provide byte-accurate line/column info. If it instead
-   copied the input, it could provide location info only relative to
-   the directive's contents (which is not horrible but it simplifies
-   the internals if they can access the outer directive's memory
-   directly, as internal buffers, e.g. for string interpolation,
-   otherwise build walls between individual tokens and their original
-   source, making them unable to be mapped to an input source
-   location. Similarly, if #itch were to allow other directives
-   embedded within a script, it would be forced to make a copy
-   (preprocessing produces different content than the source,
-   of course) and it would be literally impossible to map any
-   code location within that into a value which would make sense
-   to any user.
-
-   Consider the following itch script, which is invalid because
-   Itch does not permit embedded directives (for the reason given
-   above):
-
-   ```
-   #define foo "this is foo"
-   #@ policy error
-   #itch
-   #if 1
-   eval {
-     foo bar baz
-     bar baz barre
-     error "@foo@"
-   }
-   #/if
-   #/itch
-   ```
-
-   If sub-directives were permitted, the result would come out looking
-   like:
-
-   ```
-   eval {
-     foo bar baz
-     bar baz barre
-     error "this is foo"
-   }
-   ```
-
-   Now, when "error" triggers, it would report line 4, column 3. In
-   this trivial example that's only off by 1 line, but the distance
-   grows quickly and eventually spans into evals which run
-   dyamically-generated code via var- and command-call interpolation,
-   at which point the line/column values become meaningless and
-   therefore not only useless but also misleading, causing wasted
-   developer time as they track numbers which point to either nothing
-   at all or something completely different.
+   This lets a directive locate its consumed content within the
+   original input, e.g. to report byte-accurate line/column
+   information for errors within that content, which it could not do
+   if it were working from a copy.
 */
 CMPP_EXPORT int cmpp_dx_consume_v2(cmpp_dx * dx, cmpp_outputer * os,
                                    cmpp_d const *const * dClosers,
@@ -3525,8 +3271,7 @@ CMPP_EXPORT void cmpp_arg_cleanup(cmpp *pp, cmpp_arg *arg);
 CMPP_EXPORT void cmpp_arg_reuse(cmpp_arg *arg);
 
 /**
-   Returns the C-string representation of arg.  If arg->interp is set
-   then that string is returned, else arg->z is returned.
+   Returns the C-string representation of arg, i.e. arg->z.
 */
 CMPP_EXPORT char const * cmpp_arg_cstr(cmpp_arg const *arg);
 
@@ -3661,9 +3406,8 @@ CMPP_EXPORT char * cmpp_arg_strdup(cmpp *pp, cmpp_arg const *arg);
    Flag bitmasks for use with cmpp_arg_interpolate(). With my apologies
    for the long names (but consistency calls for them).
 
-   TODO (2026-09-07): rename this to cmpp_interpolate() and have it
-   closely mirror cmpp_itch_interpolate(). The plan is to have
-   directives opt in to automatic arg interpolation, which would
+   TODO (2026-09-07): rename this to cmpp_interpolate(). The plan is
+   to have directives opt in to automatic arg interpolation, which would
    eliminate a digital ton (==some small fraction of a metric
    microgram) of code from the built-in directives.
 */
@@ -3734,13 +3478,7 @@ enum cmpp_arg_interpolate_e {
 
    Returns 0 on success and all that.
 
-   If arg->interp is not NULL then the argument has already been
-   interpolated by the context which set it up (e.g. a cmpp_itch
-   interpreter calling a cmpp_f_F_ITCH_CALLABLE directive). In that
-   case the contents of arg->interp are appended to b as-is, the
-   flags are ignored, and a NULL b is a no-op.
-
-   If b is NULL and arg->interp is NULL then this returns
+   If b is NULL then this returns
    CMPP_RC_MISUSE and updates pp's error state with a description of
    the problem.
 
@@ -3751,9 +3489,7 @@ enum cmpp_arg_interpolate_e {
    recursion gets its own cmpp_dx instance. In this context that's
    significant because it means this call won't invalidate arg's
    memory like cmpp_dx_consume() or cmpp_dx_next() can (depending on
-   where args came from - typically it's owned by dx but
-   cmpp_dx_args_clone() exists solely to work around such potential
-   invalidation).
+   where args came from).
 */
 CMPP_EXPORT int cmpp_arg_interpolate(cmpp *pp, cmpp_arg const *arg,
                                      cmpp_b * b, cmpp_flag32_t flags);
@@ -3765,11 +3501,9 @@ CMPP_EXPORT int cmpp_arg_interpolate(cmpp *pp, cmpp_arg const *arg,
    argument's value is expanded using the preprocessor's conventional
    approaches, using cmpp_arg_interpolate().
 
-   HUGE WARNING: this routine necessarily requires recursing into dx,
-   which means that it will INVALIDATE dx->args when it does. It is
-   CRITICAL that the caller pass a second argument which was populated
-   by cmpp_dx_args_clone() and eventually, before returning, pass them to
-   cmpp_args_cleanup().
+   This routine necessarily recurses into dx, which invalidates
+   dx->args. Arguments from cmpp_f_args::argv (cmpp_f_F_ARGS_V4)
+   are not affected by that and may safely be passed here.
 
    If name is not NULL then the buffer's contents get replaced with
    the resolved name of the file.
@@ -3880,8 +3614,8 @@ struct cmpp_d_reg {
     */
     cmpp_f f;
     /**
-       Flags from cmpp_f_e. Typically one of cmpp_f_F_ARGS_LIST or
-       cmpp_f_F_ARGS_RAW.
+       Flags from cmpp_f_e. Typically cmpp_f_F_ARGS_V4, optionally
+       with cmpp_f_F_ARGS_RAW.
     */
     cmpp_flag32_t flags;
   } opener;
@@ -4379,33 +4113,10 @@ enum cmpp_args_e {
      Tells cmpp_args_parse() to unescape special character sequences,
      as per cmpp_b_unescape().
   */
-  cmpp_args_F_UNESCAPE      = 0x02,
-
-  /**
-     Tells the parser to apply the following hack to {...} tokens:
-
-     Leading spaces up to the first leading newline are stripped from
-     the token, along with that one newline.
-
-     A sample case where this is relevant:
-
-     ```
-     #define x {
-     blah @foo@
-     }
-     #expand x {foo -> 1}
-     ```
-
-     If we don't do this (to retain backwards compatibility) then such
-     constructs may produce a stray newline where they didn't before.
-
-     When the library parses directive arguments, directives with the
-     cmpp_f_F_NO_SQUIGGLY_HACK do not get this and all others do.
-     The legacy behavior is retained for directives which predate
-     this addition.
-  */
-  cmpp_args_F_NO_SQUIGGLY_HACK = 0x04
-  //cmpp_args_F_SQUIGGLY_HACK    = 0x04
+  cmpp_args_F_UNESCAPE      = 0x02
+  /* 0x04 was cmpp_args_F_NO_SQUIGGLY_HACK, removed 2026-11-17
+     along with the "squiggly hack" it disabled. {...} groups are
+     now always taken verbatim. */
 };
 
 /**
@@ -4414,11 +4125,11 @@ enum cmpp_args_e {
 typedef struct cmpp_args_pimpl cmpp_args_pimpl;
 
 /**
-   This type is deprecated. It is retained to support the
-   pre-2026-09 directive API changes. It is not applicable to
-   directives whose callbacks use the cmpp_f_F_ARGS_V4 flag.
-
-   A container for parsing a line's worth of cmpp_arg objects.
+   A container for parsing a line's worth of cmpp_arg objects. See
+   cmpp_args_parse(). cmpp_f_F_ARGS_V4 directives do not need this
+   for their own arguments, as they get those via cmpp_f_args::argv,
+   but it is useful for parsing sub-lists, e.g. the contents of a
+   {...} argument.
 
    Instances MUST be cleanly initialized by bitwise-copying either
    cmpp_args_empty or (depending on the context) cmpp_args_empty_m
@@ -4446,28 +4157,21 @@ struct cmpp_args {
   unsigned argc;
 
   /**
-     This is the Olde Waye of doing this. Its state is undefined for
-     cmpp_args objects passed to cmpp_f() imps on behalf of directives
-     or commands which have the the cmpp_f_F_ARGS_V4 flag.
-
-     The list of args. This is very specifically NOT an array (or at
-     least not one which client code can rely on to behave
-     sensibly). Some internal APIs adjust a cmpp_args's arg list,
-     re-linking the entries via cmpp_arg::next and making array-style
-     traversal a foot-gun.
+     The parsed arguments: an array of this->argc pointers, followed
+     by a NULL entry. It is NULL if argc is 0. This has the same
+     shape as cmpp_f_args::argv.
 
      To loop over them:
 
-     for( cmpp_arg const * arg = args->arg0; arg; arg = arg->next ){...}
+     for( unsigned i = 0; i < args->argc; ++i ){
+       cmpp_arg const * const arg = args->argv[i];
+       ...
+     }
 
-     For directives with the cmpp_f_F_ARGS_RAW flag, this member will,
-     after a successful call to cmpp_dx_next(), point to a single
-     argument which holds the directive's entire argument string,
-     stripped of leading spaces. That memory IS INVALIDATED by any
-     APIs which consume input, so copy it if needed or use
-     cmpp_f_F_ARGS_V4 instead (which makes lifetime guarantees).
+     (Prior to 2026-11-17 this was a linked list, traversed via the
+     since-removed cmpp_arg::next.)
   */
-  cmpp_arg const * arg0;
+  cmpp_arg const * const * argv;
 
   /**
      Internal implementation details. This is initialized via
@@ -4483,7 +4187,7 @@ typedef struct cmpp_args cmpp_args;
 */
 #define cmpp_args_empty_m { \
   .argc = 0,                \
-  .arg0 = 0,                \
+  .argv = 0,                \
   .pimpl = 0                \
 }
 
@@ -4494,11 +4198,6 @@ typedef struct cmpp_args cmpp_args;
 extern const cmpp_args cmpp_args_empty;
 
 /**
-   DEPRECATED. Probably. The need for this goes away with
-   cmpp_f_F_ARGS_V4-style args processing, and this can be moved into
-   the internals (where we currently still need it for the older
-   expression engine).
-
    Parses the range [zInBegin,zInBegin+nIn) into a list of cmpp_arg
    objects by iteratively processing that range with cmpp_arg_parse().
    If nIn is negative, strlen() is used to calculate it.
@@ -4513,12 +4212,13 @@ extern const cmpp_args cmpp_args_empty;
 
    On success it populates arg, noting that an empty list is valid.
    The memory pointed to by the arguments made available via
-   arg->arg0 is all owned by arg and will be invalidated by either a
+   arg->argv is all owned by arg and will be invalidated by either a
    subsequent call to this function (the memory will be overwritten or
    reallocated) or cmpp_args_cleanup() (the memory will be freed).
 
    On error, returns non-0 and updates pp's error state with info
-   about the problem.
+   about the problem. Errors of this type are, except for OOM,
+   recoverable.
 */
 CMPP_EXPORT int cmpp_args_parse(cmpp * pp,
                                 cmpp_args * pOut,
@@ -4536,49 +4236,6 @@ CMPP_EXPORT int cmpp_args_parse(cmpp * pp,
    not be NULL.
 */
 CMPP_EXPORT void cmpp_args_cleanup(cmpp_args *a);
-
-/**
-   DEPRECATED. Probably. The need for this goes away with
-   cmpp_f_F_ARGS_V4-style args processing.
-
-   A wrapper around cmpp_args_parse() which uses dx->args.z as an
-   input source. This is sometimes convenient in cmpp_f()
-   implementations which use cmpp_dx_next(), or similar, to read and
-   process custom directives, as doing so invalidates dx->arg's
-   memory.
-
-   On success, returns 0 and populates args. On error, returns non-0
-   and sets dx->pp's error state.
-
-   cmpp_dx_args_clone() does essentially the same thing, but is more
-   efficient when dx->args.arg0 is is already parsed.
-*/
-CMPP_EXPORT int cmpp_dx_args_parse(cmpp_dx *dx, cmpp_args *args);
-
-/**
-   DEPRECATED 2026-08-25: this is not needed for directives which use
-   cmpp_f_F_ARGS_V4, as that flag uses an approach which does not
-   invalidate argument memory when recursing into the library.
-   Once/if older directive code is updated, this function will go
-   away.
-
-   Populates pOut, replacing any current content, with a copy of each
-   arg in dx->args.arg0 (traversing arg0->next).
-
-   *pOut MUST be cleanly initialized via copying cmpp_args_empty or it
-   must have previously been used with either cmpp_args_parse() (which
-   has the same initialization requirement) or this function has
-   undefined results.
-
-   On success, pOut->argc and pOut->arg0 will refer to pOut's copy
-   of the arguments.
-
-   Copying of arguments is necessary in cmpp_f() implementations
-   which need to hold on to arguments for use _after_ calling
-   cmpp_dx_next() or any API which calls that (which most directives
-   don't do). See that function for why.
-*/
-CMPP_EXPORT int cmpp_dx_args_clone(cmpp_dx * dx, cmpp_args *pOut);
 
 
 /**
@@ -4693,28 +4350,6 @@ CMPP_EXPORT int cmpp_kav_each(
   cmpp_kav_each_f callback, void *callbackState,
   cmpp_flag32_t flags
 );
-
-#if 0
-// untested
-/**
-   This works like cmpp_kav_each() except that it treats each token in
-   the list as a single entry.
-
-   When the callback is triggered, the "key" part will be the raw
-   token and the "value" part will be the expanded form of that
-   value. Its flags may contain most of the cmpp_kav_each_F_... flags,
-   with the exception that cmpp_kav_each_F_EXPAND_KEY has no effect
-   here. If cmpp_kav_each_F_EXPAND_VAL is not in the flags then the
-   callback receives the same string for both the key and value.
-*/
-XCMPP_EXPORT int cmpp_str_each(
-  cmpp * pp,
-  unsigned char const *zBegin,
-  cmpp_strlen_t nIn,
-  cmpp_kav_each_f callback, void *callbackState,
-  cmpp_flag32_t flags
-);
-#endif
 
 /**
    An interface for clients to provide directives to the library
@@ -5002,20 +4637,20 @@ CMPP_EXPORT cmpp_size_t cmpp_strlenu(unsigned char const *z, cmpp_strlen_t n);
 CMPP_EXPORT bool cmpp_simple_truth(unsigned char const *z, cmpp_strlen_t n);
 
 /**
-   If [z,n) is unambiguously a base-10 int, sets *pOut (if not NULL)
-   to that value and returns true, else returns false.
+   If [z,n) is unambiguously an int which fits in an int32_t, sets
+   *pOut (if not NULL) to that value and returns true, else returns
+   false. This reads no bytes past z+n.
 
-   Warning: because this uses strtol() it may scan more bytes than n.
-   n is used to validate that strtol()'s ending position matches n,
-   not to limit the range of z scanned. This is only a warning if z is
-   shorter than 10 bytes (20 for cmpp_is_int64()) and not
-   NUL-terminated, otherwise it's irrelevant.
+   Accepted forms, all optionally signed: decimal digits, 0x or 0X
+   followed by hex digits, and 0b or 0B followed by binary digits.
+   Leading or trailing spaces are not permitted.
 */
 CMPP_EXPORT bool cmpp_is_int(unsigned char const *z, unsigned n,
                              int *pOut);
 
-/** 64-bit counterpart of cmpp_is_int() which uses strtoll().  See
-    cmpp_is_int() for a caveat about the scan range.
+/** 64-bit counterpart of cmpp_is_int(). Hex and binary values may
+    have up to 64 significant bits, which are taken as two's
+    complement, so 0xFFFFFFFFFFFFFFFF is -1.
  */
 CMPP_EXPORT bool cmpp_is_int64(unsigned char const *z, unsigned n,
                                int64_t *pOut);
@@ -5107,6 +4742,7 @@ enum cmpp_json_e {
   /** A JSON array, a.k.a. list. */
   cmpp_json_LIST = 1
 };
+typedef enum cmpp_json_e cmpp_json_e;
 
 /*
   The following cmpp_json_...() APIs work on lists and objects held
@@ -5167,14 +4803,42 @@ CMPP_EXPORT int cmpp_json_length(cmpp *pp, cmpp_errinfo *err, int type,
 /**
    Replaces out's contents with the value at the given key of
    container [z,z+n). The key is converted to a JSON path by
-   cmpp_json_key_to_path(). A missing entry results in an empty
-   value. z may be owned by out.
+   cmpp_json_key_to_path(). A missing entry (a key or index which
+   does not exist, as opposed to one whose value is JSON null) is
+   reported as a CMPP_RC_NOT_FOUND error. A JSON null value results
+   in an empty value. z may be owned by out.
 */
 CMPP_EXPORT int cmpp_json_get(cmpp *pp, cmpp_errinfo *err, int type,
                               unsigned char const *z, cmpp_strlen_t n,
                               unsigned char const *zKey,
                               cmpp_strlen_t nKey,
                               cmpp_b *out);
+
+/**
+   Sets *pOut to true if container [z,z+n) of the given type has an
+   entry at the given key, else false. The key is interpreted as for
+   cmpp_json_get(). An entry whose value is JSON null exists. A
+   malformed key (e.g. a non-integer list index) is an error.
+*/
+CMPP_EXPORT int cmpp_json_has(cmpp *pp, cmpp_errinfo *err, int type,
+                              unsigned char const *z, cmpp_strlen_t n,
+                              unsigned char const *zKey,
+                              cmpp_strlen_t nKey,
+                              bool *pOut);
+
+/**
+   Sets *pOut to the 0-based index of the first entry of list [z,z+n)
+   whose value equals [zVal,zVal+nVal), else -1. Entries are compared
+   by their text form, i.e. what cmpp_json_get() would return for
+   them, so JSON true, 1, and "1" all match "1", and JSON null
+   matches an empty value. The comparison is case-sensitive.
+*/
+CMPP_EXPORT int cmpp_json_indexof(cmpp *pp, cmpp_errinfo *err,
+                                  unsigned char const *z,
+                                  cmpp_strlen_t n,
+                                  unsigned char const *zVal,
+                                  cmpp_strlen_t nVal,
+                                  int64_t *pOut);
 
 /**
    Sets the given key of container c, which is modified in place, to
@@ -5289,17 +4953,26 @@ CMPP_EXPORT int cmpp_stmt_step(cmpp * const pp, sqlite3_stmt * q,
 /**
    Resets and clears bindings from q if q is not NULL. Returns 0 if q
    is NULL or if sqlite3_reset() indicates no error (SQLITE_DONE and
-   SQLITE_ROW are considered to be success codes in this context).  If
-   sqlite3_reset() indicates an error and pp's error state is not
-   already set then pp's error state is updated and a non-0 value is
-   returned.
+   SQLITE_ROW are considered to be success codes in this context).
+
+   sqlite3_reset() repeats the error code of the most recent
+   sqlite3_step() if that step failed. Such errors were the step's to
+   report (cmpp_stmt_step() does so), so they are neither reported
+   nor returned here.
+
+   An error which sqlite3_reset() itself causes is only possible when
+   q is mid-run (it has stepped to a row but not yet reached its end),
+   e.g. an INSERT...RETURNING whose remainder fails during the reset.
+   In that case the SQLITE_... code is returned and, if pp has no
+   error state, pp's error state is set.
 */
 CMPP_EXPORT int cmpp_stmt_reset(cmpp *pp, sqlite3_stmt *q);
 
 /**
-   Works like sqlite3_finalize(q) except that if that function returns
-   non-0 and pp has no error state, pp's error state is set to the
-   finalization error. Returns pp's current error state (whether this
+   Works like sqlite3_finalize(q), but with the same error-reporting
+   rules as cmpp_stmt_reset(): only an error caused by the
+   finalization of a mid-run q is reported, and only if pp has no
+   error state. Returns pp's current error state (whether this
    function set it or not).
 */
 CMPP_EXPORT int cmpp_stmt_finalize(cmpp *pp, sqlite3_stmt *q);
@@ -5400,9 +5073,11 @@ CMPP_EXPORT int cmpp_enum_search(char const *word,
 
 /**
    The current cmpp_api_thunk::apiVersion value.  See
-   cmpp_api_thunk_map.
+   cmpp_api_thunk_map. Format: YYYYMMDDx where x is initially 0, but
+   sometimes LLM assistance gets us multiple version bumps in a single
+   day.
 */
-#define cmpp_api_thunk_version 20261004
+#define cmpp_api_thunk_version 202611261 /* YYYYMMDDx (see docs above) */
 
 /**
    This stub object is provided for cmpp interface compatibility with
@@ -5420,6 +5095,7 @@ struct cmpp_api_thunk {
 */
 #  define cmpp_api_init(PP) (void)(PP)
 #endif /* CMPP_API_THUNK */
+
 
 #ifdef __cplusplus
 } /* extern "C" */
@@ -5547,6 +5223,22 @@ struct cmpp_api_thunk {
 #  define CMPP_NORETURN __attribute__((noreturn))
 #else
 #  define CMPP_NORETURN
+#endif
+
+/*
+  CMPP_PRINTF_ATTR(F,A): marks a function as taking a standard
+  printf()-style format string as its F'th (1-based) argument, with
+  the variadic arguments starting at the A'th (0 for va_list
+  functions), so that the compiler checks its callers' arguments.
+
+  Only for functions which use the C library's formatting. Those which
+  use sqlite3_mprintf() support extensions (%q, %Q, %w, %z) which
+  the compiler would flag.
+*/
+#if defined(__GNUC__) || defined(__clang__)
+#  define CMPP_PRINTF_ATTR(F,A) __attribute__((format(printf,F,A)))
+#else
+#  define CMPP_PRINTF_ATTR(F,A)
 #endif
 
 #if !defined(CMPP_SWITCH_FALL_THROUGH)
@@ -5864,7 +5556,6 @@ struct cmpp_args_pimpl {
   cmpp *pp;
   /**
      True if these are the arguments for directive [call...] syntax.
-     This is not set for cmpp_itch calls.
 
      2026-08-25: this is being replaced. We currently need it to keep
      some older bits working.
@@ -5878,7 +5569,7 @@ struct cmpp_args_pimpl {
      the state reused by cmpp__args_pimpl_reuse().
   */
   cmpp_args_pimpl * nextFree;
-  /** Version 3 and 4 of the real args memory.  */
+  /** Version 4 of the real args memory.  */
   CmppArgList argli;
   /**
      cmpp_args_parse() copies each argument's bytes into here,
@@ -6055,9 +5746,45 @@ CMPP_PRIVATE int cmpp__process_string_from(cmpp *pp, const char * zName,
                                            unsigned char const * zOrigin);
 
 /**
+   Impl of cmpp_call_str(), which passes z as zOrigin. zOrigin is as
+   for cmpp__process_string_from(): if z is a copy of some part of
+   the current input, e.g. a parsed directive argument, zOrigin
+   should point to the source of that copy, so that errors in the
+   call report its location in the input. It must correspond to z
+   byte-for-byte.
+*/
+CMPP_PRIVATE int cmpp__call_str_from(cmpp *pp, unsigned char const * z,
+                                     cmpp_strlen_t n, cmpp_b * dest,
+                                     cmpp_flag32_t flags,
+                                     unsigned char const * zOrigin);
+
+/**
+   Impl. of cmpp_process_string() and cmpp__process_string_from(). If
+   zName is NULL then the current input's name is used. lineBase and
+   colBase are as documented for cmpp__dx_pimpl::origin. Unlike
+   cmpp__process_string_from(), this does not require that pp's
+   current input be the source of zIn, so it can process a copy of
+   one cmpp's input in another cmpp (#test -error does that).
+*/
+CMPP_PRIVATE int cmpp__process_string_at(cmpp *pp, const char * zName,
+                                         unsigned char const * zIn,
+                                         cmpp_strlen_t nIn,
+                                         cmpp_size_t lineBase,
+                                         cmpp_size_t colBase);
+
+/**
    Initializes or resets a. Returns non-0 on OOM.
 */
 CMPP_PRIVATE int cmpp__args_init(cmpp *pp, cmpp_args *a);
+
+/**
+   Parses dx->args.z into args using cmpp_args_parse(). This is how
+   cmpp_f_F_ARGS_V4 directives get their argv.
+
+   On success, returns 0 and populates args. On error, returns non-0
+   and sets dx->pp's error state.
+*/
+CMPP_PRIVATE int cmpp__dx_args_parse(cmpp_dx *dx, cmpp_args *args);
 
 /**
    If a has state then it's recycled for reuse, else this zeroes out a
@@ -6305,10 +6032,6 @@ struct cmpp__pimpl {
       "(t,k,v) VALUES(?1,?2,?3) "                      \
       "ON CONFLICT(k) DO UPDATE SET v=EXCLUDED.v"      \
     )                                                  \
-    E(defDelLegacy,                                    \
-      "DELETE FROM "                                   \
-      CMPP__DB_MAIN_NAME ".def"                        \
-      " WHERE k GLOB ?1")                              \
     E(defDelExact,                                     \
       "DELETE FROM "                                   \
       CMPP__DB_MAIN_NAME ".def"                        \
@@ -6410,7 +6133,16 @@ struct cmpp__pimpl {
     E(jsonSelf,                                        \
       "SELECT json(?1)") /* a.k.a. ?1->'?' */          \
     E(jsonGet,                                         \
-      "SELECT ?1->>?2")                                \
+      /* json_type() is NULL only for a missing entry */ \
+      "SELECT json_type(?1,?2), ?1->>?2")              \
+    E(jsonIndexOf,                                     \
+      /* Compares each entry's text form, as the getter \
+         would return it (null => ''). An empty ?2 is   \
+         bound as NULL by cmpp_stmt_bind_textx(). */    \
+      "SELECT key FROM json_each(?1) "                 \
+      "WHERE coalesce(CAST(value AS TEXT),'')"         \
+      "=coalesce(?2,'') "                              \
+      "ORDER BY key LIMIT 1")                          \
     E(jsonLength,                                      \
       "SELECT count(*) FROM json_each(?1)")            \
     E(jsonSet,                                         \
@@ -6548,6 +6280,7 @@ struct cmpp__pimpl {
     */
     char pathSep;
   } mod;
+
 
   struct {
     /**
@@ -6732,7 +6465,26 @@ CMPP_PRIVATE int cmpp__bind_arg(cmpp *pp, sqlite3_stmt * q,
                                 int bindNdx, cmpp_arg const * aVal);
 
 /**
-   Helper for #query's bind X part, where aGroup is that X:
+   Modes for #query's `bind ?flag? X`, for use with cmpp__bind_group().
+*/
+enum cmpp__bind_e {
+  /** No flag: see cmpp__bind_group(). */
+  cmpp__bind_DEFAULT = 0,
+  /** -j|-json: X is a literal JSON [...] or {...}, or is interpolated
+      without [call] expansion. Either way it must be a JSON list or
+      object. */
+  cmpp__bind_JSON,
+  /** -c|-call: X must be a [...], which is called. Its result must
+      be a JSON list or object. */
+  cmpp__bind_CALL,
+  /** -legacy: X must be a [...], which is treated like the {...}
+      bind-list syntax (the pre-2026-11-14 meaning of bind [a b c]). */
+  cmpp__bind_LEGACY
+};
+
+/**
+   Helper for #query's bind X part, where aGroup is that X and mode is
+   the bind flag. For cmpp__bind_DEFAULT:
 
    - {:name -> value ...}: binds by name. The names include their
      ':', '$', or '@' prefix. Values are resolved as for
@@ -6748,11 +6500,16 @@ CMPP_PRIVATE int cmpp__bind_arg(cmpp *pp, sqlite3_stmt * q,
      syntax, a [...] whose first word is not a directive name is
      reported as an error which suggests {...}.
 
+   See cmpp__bind_e for the other modes. The JSON rules for binding
+   lists and objects apply to all modes except cmpp__bind_LEGACY,
+   which follows the {...} rules.
+
    On success, each entry is bound to q. On error q's state is
    unspecified. Returns ppCode.
 */
 CMPP_PRIVATE int cmpp__bind_group(cmpp *pp, sqlite3_stmt * const q,
-                                  cmpp_arg const * const aGroup);
+                                  cmpp_arg const * const aGroup,
+                                  enum cmpp__bind_e mode);
 
 /**
    Returns true if the given key is already in the `#define` list,
@@ -6935,6 +6692,28 @@ CMPP_PRIVATE int cmpp__define2(cmpp *pp,
                                cmpp_strlen_t nVal,
                                cmpp_tt_e tType);
 
+/**
+   Parses an optionally-signed integer from the start of [z,z+n): a
+   run of decimal digits, 0x or 0X followed by hex digits, or 0b or 0B
+   followed by binary digits. Hex and binary values may have up to 64
+   significant bits, which are taken as two's complement (so
+   0xFFFFFFFFFFFFFFFF is -1). Decimal values must fit in int64_t.
+
+   If pEnd is NULL then the whole range must be consumed. If it is not
+   NULL then trailing bytes are permitted and *pEnd is set to one past
+   the last byte of the integer (or z if there is no integer).
+
+   If pBase is not NULL, *pBase is set to 10, 16, or 2 on success.
+
+   Returns 1 on success, setting *pOut (if not NULL) to the value. Returns
+   0 if the input is not an integer and -1 if it looks like one but is
+   out of range. This reads no bytes past z+n.
+*/
+CMPP_PRIVATE int cmpp__parse_int(unsigned char const *z, cmpp_size_t n,
+                                 int64_t *pOut,
+                                 unsigned char const **pEnd,
+                                 int *pBase);
+
 /*
 ** Expression evaluator v2 (expr.c).
 */
@@ -6978,11 +6757,11 @@ CMPP_PRIVATE int cmpp__xval_str(cmpp *pp, cmpp__xval *v);
 
 /**
    Coerces v to an integer, writing it to *pOut. Integers are used
-   as-is. For strings, leading spaces are skipped and the
-   optionally-signed decimal digits which follow are the value, and
-   anything after them is ignored (so "3.9" is 3 and "-2.5" is -2). A
-   string with no leading digits is 0. Returns ppCode, which is
-   CMPP_RC_RANGE if the digits do not fit in an int64_t.
+   as-is. For strings, leading spaces are skipped and the integer
+   which follows (as for cmpp__parse_int()) is the value, and anything
+   after it is ignored (so "3.9" is 3 and "-2.5" is -2). A string with
+   no leading integer is 0. Returns ppCode, which is CMPP_RC_RANGE if
+   the integer is out of range.
 */
 CMPP_PRIVATE int cmpp__xval_to_int(cmpp *pp, cmpp__xval const *v,
                                    int64_t *pOut);
@@ -6992,124 +6771,27 @@ CMPP_PRIVATE int cmpp__xval_to_int(cmpp *pp, cmpp__xval const *v,
 CMPP_PRIVATE bool cmpp__xval_truth(cmpp__xval const *v);
 
 /**
-   Flags for cmpp__expr_operand_f().
-*/
-enum cmpp__expr_operand_e {
-  cmpp__expr_operand_NONE = 0,
-  /**
-     Reserved for the RHS of "in" and "not in": the operand is wanted
-     as a list rather than a scalar. Not yet used.
-  */
-  cmpp__expr_operand_LIST = 0x01
-};
-
-typedef struct cmpp__expr cmpp__expr;
-
-/**
-   Resolves an expression operand: tok is a word, string, [call], or
-   {...} token from tz (integers and (...) groups are handled by the
-   evaluator). The resolved value must be written to *out, which the
-   evaluator owns and will clear. flags is a bitmask of
-   cmpp__expr_operand_e values. It must return 0 on success or an
-   error code (which must also be reflected by ex->xErrCode(), or by
-   ex->pp's error state if that is NULL).
-
-   This is the hook through which contexts other than the
-   preprocessor (e.g. cmpp_itch) add their own interpolation.
-*/
-typedef int (*cmpp__expr_operand_f)(cmpp__expr const * ex,
-                                    cmpp_tizer * tz,
-                                    cmpp_token const * tok,
-                                    cmpp_flag32_t flags,
-                                    cmpp__xval * out);
-
-/** Flags for cmpp__expr::flags. */
-enum cmpp__expr_e {
-  /**
-     Only check the expression for syntax errors: resolve no operands,
-     run no [calls], and produce no value.
-  */
-  cmpp__expr_F_PARSE_ONLY = 0x01
-};
-
-/**
-   Error hook for cmpp__expr::xErr. It must report error message zMsg,
-   with result code rc, as having happened at position zAt of the
-   input of tokenizer tz (which may be a sub-tokenizer of the one
-   cmpp__expr_eval() started with), and return the resulting non-0
-   error code.
-*/
-typedef int (*cmpp__expr_err_f)(cmpp__expr const * ex, cmpp_tizer * tz,
-                                unsigned char const * zAt, int rc,
-                                char const * zMsg);
-
-/**
-   Configuration for cmpp__expr_eval().
-
-   The tzParent and x... members other than xOperand are optional and
-   exist so that contexts with their own error-reporting model (namely
-   cmpp_itch, whose script errors are catchable results rather than
-   pp errors) can use the evaluator. If they are NULL, errors are
-   reported via pp's error state, with location information from the
-   current cmpp_dx (if any).
-*/
-struct cmpp__expr {
-  cmpp * pp;
-  /** Operand resolver. */
-  cmpp__expr_operand_f xOperand;
-  /** Opaque state for xOperand and the other hooks. */
-  void * state;
-  /** Bitmask of cmpp__expr_e values. */
-  cmpp_flag32_t flags;
-  /**
-     Optional tokenizer whose input contains the expression. The
-     evaluator's tokenizer takes its name and error object from it
-     and, if it contains the input, uses it as its parent (for line
-     counting in error messages).
-  */
-  cmpp_tizer const * tzParent;
-  /** Optional: reports an error. See cmpp__expr_err_f. */
-  cmpp__expr_err_f xErr;
-  /** Optional: returns the current error code. */
-  int (*xErrCode)(cmpp__expr const * ex);
-  /**
-     Optional: called when the tokenizer tz fails, to move its error
-     (which lacks location info) into the error state. Must return
-     the resulting error code, or 0 if there was no error to move.
-  */
-  int (*xTzErr)(cmpp__expr const * ex, cmpp_tizer * tz);
-};
-
-/**
-   The preprocessor's operand resolver: words are define lookups (an
+   Tokenizes and evaluates the expression in [z,z+n), writing its
+   value to *rv (which is cleared first). Words are define lookups (an
    undefined name is an empty string, subject to the
    undefined-policy), strings are literals (unescaped), and [...] is
-   a call.
-*/
-CMPP_PRIVATE int cmpp__expr_operand_core(cmpp__expr const * ex,
-                                         cmpp_tizer * tz,
-                                         cmpp_token const * tok,
-                                         cmpp_flag32_t flags,
-                                         cmpp__xval * out);
-
-/**
-   Tokenizes and evaluates the expression in [z,z+n), writing its
-   value to *rv (which is cleared first). Returns ex->pp's error code.
-   On error, *rv is cleared.
+   a call. Returns pp's error code. On error, *rv is cleared.
 
    If there is an active cmpp_dx and [z,z+n) points into its input,
    errors are reported with their precise line and column.
 */
-CMPP_PRIVATE int cmpp__expr_eval(cmpp__expr const * ex,
-                                 unsigned char const * z, cmpp_size_t n,
-                                 cmpp__xval * rv);
-
-/** cmpp__expr_eval() using cmpp__expr_operand_core(). */
-CMPP_PRIVATE int cmpp__expr_eval_core(cmpp *pp, unsigned char const * z,
-                                      cmpp_size_t n, cmpp__xval * rv);
+CMPP_PRIVATE int cmpp__expr_eval(cmpp *pp, unsigned char const * z,
+                                 cmpp_size_t n, cmpp__xval * rv);
 
 /**
-   cmpp__expr_eval_core() followed by cmpp__xval_to_int(). Returns
+   Like cmpp__expr_eval() but only checks the expression's syntax:
+   nothing in it is resolved or called and no value is produced.
+*/
+CMPP_PRIVATE int cmpp__expr_check(cmpp *pp, unsigned char const * z,
+                                  cmpp_size_t n);
+
+/**
+   cmpp__expr_eval() followed by cmpp__xval_to_int(). Returns
    ppCode.
 */
 CMPP_PRIVATE int cmpp__expr_eval_int(cmpp *pp, unsigned char const * z,
@@ -7175,7 +6857,7 @@ CMPP_NORETURN CMPP_PRIVATE void cmpp__fatal_base(char const *zFile, int line,
 /**
    Outputs a printf()-formatted message to stderr.
 */
-CMPP_PRIVATE void g_stderr(char const *zFmt, ...);
+CMPP_PRIVATE void g_stderr(char const *zFmt, ...) CMPP_PRINTF_ATTR(1,2);
 #define g_warn(zFmt,...) g_stderr("%s:%d %s() " zFmt "\n", __FILE__, __LINE__, __func__, __VA_ARGS__)
 #define g_warn0(zMsg) g_stderr("%s:%d %s() %s\n", __FILE__, __LINE__, __func__, zMsg)
 #if 0
@@ -7197,11 +6879,10 @@ CMPP_PRIVATE void g_stderr(char const *zFmt, ...);
 /** Returns true if zFile is readable, else false. */
 CMPP_PRIVATE bool cmpp__file_is_readable(char const *zFile);
 
-#define ustr_c(X) ((unsigned char const *)X)
-#define ustr_nc(X) ((unsigned char *)X)
+#define ustr_c(X) ((unsigned char const *)(X))
+#define ustr_nc(X) ((unsigned char *)(X))
 #define ppCode pp->pimpl->err.code
 #define dxppCode dx->ppCode
-#define itchppCode itch->ppCode
 #define cmpp__pi(PP) cmpp__pimpl * const pi = PP->pimpl
 #define cmpp__dx_pi(DX) cmpp__dx_pimpl * const dpi = DX->pimpl
 #define serr(...) cmpp_errf(pp, CMPP_RC_SYNTAX, __VA_ARGS__)
@@ -7424,9 +7105,6 @@ static void FileWrapper_close(FileWrapper * p);
 /** Proxy for cmpp_fopen(). Closes p first if it's currently opened. */
 static int FileWrapper_open(FileWrapper * p, const char * zName, const char *zMode);
 
-/* Populates p->zContent and p->nContent from p->pFile. */
-//static int FileWrapper_slurp(FileWrapper * p, int bCloseFile );
-
 /**
    If p->zContent ends in \n or \r\n, that part is replaced with 0 and
    p->nContent is adjusted. Returns true if it chomps, else false.
@@ -7442,9 +7120,6 @@ CMPP__EXPORT(char const *, cmpp_rc_cstr)(int rc){
   switch((cmpp_rc_e)rc){
 #define E(N,V,H) case N: return # N;
     cmpp_rc_e_map(E)
-    // These == other entries:
-    // E(CMPP_RC_ITCH_begin,,)
-    // E(CMPP_RC_ITCH_end,,)
 #undef E
   }
   return NULL;
@@ -7595,8 +7270,7 @@ static const cmpp__dx_pimpl cmpp__dx_pimpl_empty =
   .d=0,                   \
   .sourceName=0,          \
   .args={                 \
-    .z=0, .nz=0,          \
-    .argc=0, .arg0=0      \
+    .z=0, .nz=0           \
   },                      \
   .pimpl = 0              \
 }
@@ -7821,10 +7495,8 @@ CMPP__EXPORT(void, cmpp_reset)(cmpp *pp){
   CmppStmt_map(E) (void)0;
 #undef E
   if( pi->db.dbh ){
-    if( SQLITE_TXN_WRITE==sqlite3_txn_state(pi->db.dbh, NULL) ){
-      sqlite3_exec(pi->db.dbh, "COMMIT;", 0, 0, NULL)
-        /* ignoring error */;
-    }
+    /* Any transaction still open here (e.g. a client's unfinished
+       #query BEGIN) is rolled back by sqlite3_close(). */
     sqlite3_close(pi->db.dbh);
     pi->db.dbh = 0;
   }
@@ -8490,14 +8162,68 @@ CMPP__EXPORT(void, cmpp_atdelim_get)(cmpp const * const pp,
   if( zOpen ) *zOpen = (char const *)d->open.z;
 }
 
+int cmpp__parse_int(unsigned char const *z, cmpp_size_t n,
+                    int64_t *pOut, unsigned char const **pEnd,
+                    int *pBase){
+  unsigned char const * const zStart = z;
+  unsigned char const * const ze = z + n;
+  bool neg = false;
+  bool overflow = false;
+  uint64_t u = 0;
+  int base = 10;
+  if( pEnd ) *pEnd = zStart;
+  if( z<ze && ('-'==*z || '+'==*z) ){
+    neg = '-'==*z;
+    ++z;
+  }
+  if( z+2<ze && '0'==*z ){
+    switch( z[1] ){
+      case 'x': case 'X': base = 16; break;
+      case 'b': case 'B': base = 2; break;
+    }
+  }
+  unsigned char const * zDigits = 16==base || 2==base ? z+2 : z;
+  for( z = zDigits; z<ze; ++z ){
+    unsigned d;
+    unsigned char const c = *z;
+    if( c>='0' && c<='9' ) d = (unsigned)(c - '0');
+    else if( c>='a' && c<='f' ) d = 10u + (unsigned)(c - 'a');
+    else if( c>='A' && c<='F' ) d = 10u + (unsigned)(c - 'A');
+    else break;
+    if( d >= (unsigned)base ) break;
+    if( overflow ) continue;
+    switch( base ){
+      case 10:
+        if( u > (UINT64_MAX - d) / 10 ) overflow = true;
+        else u = u*10 + d;
+        break;
+      case 16:
+        if( u >> 60 ) overflow = true;
+        else u = (u << 4) | d;
+        break;
+      default:
+        if( u >> 63 ) overflow = true;
+        else u = (u << 1) | d;
+        break;
+    }
+  }
+  if( z==zDigits || (!pEnd && z!=ze) ) return 0;
+  if( pEnd ) *pEnd = z;
+  if( 10==base && u > (uint64_t)INT64_MAX + (neg ? 1 : 0) ){
+    overflow = true;
+  }
+  if( overflow ) return -1;
+  if( pOut ) *pOut = neg ? (int64_t)(0 - u) : (int64_t)u;
+  if( pBase ) *pBase = base;
+  return 1;
+}
+
 CMPP__EXPORT(bool, cmpp_is_int)(unsigned char const *z, unsigned n,
                                 int *pOut){
-  if( !n || n > 10 ) return false;
-  char const * zz = (char *)z;
-  char /*const sigh*/* zEnd = 0;
-  int32_t d = strtol(zz, &zEnd, 10);
-  if( zEnd && zEnd!=zz && n==(unsigned)(zEnd-zz) ){
-    if( pOut ) *pOut = d;
+  int64_t i = 0;
+  if( 1==cmpp__parse_int(z, n, &i, 0, 0)
+      && i>=INT32_MIN && i<=INT32_MAX ){
+    if( pOut ) *pOut = (int)i;
     return true;
   }
   return false;
@@ -8505,15 +8231,7 @@ CMPP__EXPORT(bool, cmpp_is_int)(unsigned char const *z, unsigned n,
 
 CMPP__EXPORT(bool, cmpp_is_int64)(unsigned char const *z, unsigned n,
                                    int64_t *pOut){
-  if( !n || n > 20 ) return false;
-  char const * zz = (char *)z;
-  char /*const sigh*/ * zEnd = 0;
-  int64_t d = strtoll(zz, &zEnd, 10);
-  if( zEnd && zEnd!=zz && n==(unsigned)(zEnd-zz) ){
-    if( pOut ) *pOut = d;
-    return true;
-  }
-  return false;
+  return 1==cmpp__parse_int(z, n, pOut, 0, 0);
 }
 
 /**
@@ -8612,23 +8330,6 @@ CMPP__EXPORT(int, cmpp_define_get)(
     ? !!cmpp__get_b(pp, zName, nName, b, enforceUndefPolicy)
     : false;
   return pp->pimpl->err.code;
-}
-
-CMPP__EXPORT(int, cmpp_undef_legacy)(cmpp *pp, const char * zKey,
-                                     unsigned int *nRemoved){
-  sqlite3_stmt * const q =
-    cmpp__stmt(pp, CmppStmt_defDelLegacy, false);
-  if( q ){
-    unsigned int const n = strlen(zKey);
-    cmpp_stmt_bind_textx(pp, q, 1, ustr_c(zKey), (cmpp_strlen_t)n,
-                    SQLITE_STATIC);
-    cmpp_stmt_step(pp, q, true);
-    if( nRemoved ){
-      *nRemoved = (unsigned)sqlite3_changes(pp->pimpl->db.dbh);
-    }
-    g_debug(pp,2,("undefine: %.*s\n",n, zKey));
-  }
-  return ppCode;
 }
 
 CMPP__EXPORT(int, cmpp_undefine)(cmpp *pp, const char * zKey,
@@ -8738,6 +8439,7 @@ CMPP__EXPORT(int, cmpp_module_dir_add)(cmpp *pp, const char * zDirs){
   }
   return ppCode;
 #else
+  (void)pp; (void)zDirs;
   return CMPP_RC_UNSUPPORTED;
 #endif
 }
@@ -8928,7 +8630,7 @@ static int cmpp__dx_delim_search(cmpp_dx * const dx, bool * gotOne){
   }*/
   if( 0 ){
     g_warn("scanning... <<%.*s...>>",
-           (zEnd-z)>20?20:(zEnd-z), z);
+           (int)((zEnd-z)>20?20:(zEnd-z)), z);
   }
   while( z<zEnd && !dxppCode ){
     if( alreadyGotDelim ){
@@ -8953,7 +8655,7 @@ static int cmpp__dx_delim_search(cmpp_dx * const dx, bool * gotOne){
     }
     if( 0 ){
       g_warn("at BOL... <<%.*s...>>",
-             (zEnd-z) > 20 ? 20 : (zEnd-z), z);
+             (int)((zEnd-z) > 20 ? 20 : (zEnd-z)), z);
     }
 
     /* We're at BOL. Check for a delimiter with optional leading
@@ -8970,7 +8672,7 @@ static int cmpp__dx_delim_search(cmpp_dx * const dx, bool * gotOne){
     }
     if( 0 ){
       g_warn("at BOL... <<%.*s...>>",
-             (zEnd-z) > 20 ? 20 : (zEnd-z), z);
+             (int)((zEnd-z) > 20 ? 20 : (zEnd-z)), z);
     }
     if( z + nD>zEnd ){
       /* Too short for a delimiter. We'll catch the z+nD==zEnd corner
@@ -9060,7 +8762,7 @@ static int cmpp__dx_delim_search(cmpp_dx * const dx, bool * gotOne){
     }
     z = tz.zPos;
     if(0){
-      g_warn("tokenized: %.*s", (z - dline->zBegin), dline->zBegin);
+      g_warn("tokenized: %.*s", (int)(z - dline->zBegin), dline->zBegin);
     }
     assert( z==zEnd || cmpp__isnl(z, zEnd) );
     dline->zEnd = z;
@@ -9069,8 +8771,8 @@ static int cmpp__dx_delim_search(cmpp_dx * const dx, bool * gotOne){
          (LF or CRLF) or EOF */;
     assert( dline->zBegin < dline->zEnd && "Was checked above" );
     if( 0 ){
-      g_warn("line= %u <<%.*s>>", (dline->zEnd-dline->zBegin),
-             (dline->zEnd-dline->zBegin), dline->zBegin);
+      g_warn("line= %u <<%.*s>>", (unsigned)(dline->zEnd-dline->zBegin),
+             (int)(dline->zEnd-dline->zBegin), dline->zBegin);
     }
     *gotOne = true;
     assert( !dxppCode );
@@ -9229,7 +8931,6 @@ CmppDList_entry * CmppDList_append(cmpp *pp, CmppDList *li){
 CmppDList_entry * CmppDList_search(CmppDList const * li,
                                        char const *zName){
   if( li->n > 32 ){
-    /* ^^^^^^^^^ See notes itch.c:cmpp_itch_enum_search() */
     CmppDList_entry const key = {
       .d = {
         .name = {
@@ -9496,7 +9197,7 @@ CMPP__EXPORT(int, cmpp_dx_next)(cmpp_dx * const dx, bool * pGotOne){
   }else if(!dx->d){
     return cmpp_dx_err(dx, CMPP_RC_NOT_FOUND,
                        "Unknown directive at line %"
-                       CMPP_SIZE_T_PFMT ": %.*s\n",
+                       CMPP_SIZE_T_PFMT ": %.*s",
                        cmpp__dx_guess_lineno(dx, 0),
                        (int)bufLine->n, bufLine->z);
   }
@@ -9545,7 +9246,8 @@ CMPP__EXPORT(int, cmpp_dx_next)(cmpp_dx * const dx, bool * pGotOne){
   }
   if( 0 ){
     g_warn("bufLine.n=%u zArgs offset=%u line=<<%s>>\nzArgs=<<%s>>",
-           bufLine->n, (dx->args.z - zDirective), bufLine->z, dx->args.z);
+           (unsigned)bufLine->n, (unsigned)(dx->args.z - zDirective),
+           bufLine->z, dx->args.z);
   }
   cmpp_skip_snl(&dx->args.z, dx->args.z + dx->args.nz);
   if(0){
@@ -9566,7 +9268,6 @@ CMPP__EXPORT(int, cmpp_dx_next)(cmpp_dx * const dx, bool * pGotOne){
       return dxppCode;
     }
   }
-  assert( !dpi->args.arg0 );
   assert( !dpi->args.argc );
   assert( !dpi->args.pimpl->argOut.n );
   assert( !dpi->args.pimpl->argli.n );
@@ -9576,40 +9277,26 @@ CMPP__EXPORT(int, cmpp_dx_next)(cmpp_dx * const dx, bool * pGotOne){
        set, as it serves to catch syntax errors (e.g. unbalanced
        quotes) in skipped blocks. Parsing does not evaluate or
        interpolate anything. */
-    if( (cmpp_f_F_ARGS_LIST & dx->d->flags)
-        || (v4 && !(cmpp_f_F_ARGS_RAW & dx->d->flags)) ){
-      cmpp_dx_args_parse(dx, &dpi->args);
+    if( v4 && !(cmpp_f_F_ARGS_RAW & dx->d->flags) ){
+      cmpp__dx_args_parse(dx, &dpi->args);
       //g_warn("parsed arg rc=%d count=%d", dxppCode, dpi->args.argc);
-      assert( v4 ? (dpi->args.argc>0 || dxppCode) : 1 );
-      if( v4 ){
-        assert( dpi->args.argc>0 || dxppCode );
-        dpi->args.arg0 = 0;
-      }
+      assert( dpi->args.argc>0 || dxppCode );
     }else if( cmpp_f_F_ARGS_RAW & dx->d->flags ){
-      /* Treat rest of line as one token */
-      if( !dpi->buf.argsRaw.z
-          /*ensure it's alloced to simplify directives which use it.
-            We won't need this if/when we can get all of the
-            directives ported from ARGS_LIST to ARGS_V4, as we can then
-            instead set arg->z="" below. .*/
-          && cmpp_b_append4(dx->pp, &dpi->buf.argsRaw, "", 0) ){
-        return dxppCode;
-      }
+      /* V4|RAW (cmpp_d_register() rejects RAW without V4). The
+         cmpp_f() gets no argv, only args->raw, but its argc must be
+         1 to account for the directive's name, so record that one
+         argument. */
+      assert( v4 );
       cmpp_arg * const arg =
         CmppArgList_append(dx->pp, &dpi->args.pimpl->argli);
       if( !arg ) return dxppCode;
-      arg->ttype = cmpp_tt_RawLine;
-      dpi->args.arg0 = arg;
+      arg->ttype = cmpp_tt_Word;
+      arg->z = ustr_c(dx->d->name.z);
+      arg->n = dx->d->name.n;
       dpi->args.argc = 1;
-      assert( dpi->buf.argsRaw.z );
-      arg->z = dpi->buf.argsRaw.n ? dpi->buf.argsRaw.z : ustr_c("");
-      arg->n = dpi->buf.argsRaw.n;
-      //g_warn("arg->n/z=%u %s", (unsigned)arg->n, arg->z);
     }
   }
   if( 0==dxppCode ){
-    dx->args.arg0 = dpi->args.arg0;
-    dx->args.argc = dpi->args.argc;
     *pGotOne = true;
   }
   return dxppCode;
@@ -9634,6 +9321,16 @@ CMPP__EXPORT(int, cmpp_d_register)(cmpp * pp, cmpp_d_reg const * r,
   if( isCallOnly && r->closer.f ){
     cmpp__err(pp, CMPP_RC_MISUSE,
               "Call-only directives may not have a closing directive.");
+    goto end;
+  }
+  if( ((cmpp_f_F_ARGS_RAW & r->opener.flags)
+       && !(cmpp_f_F_ARGS_V4 & r->opener.flags))
+      || ((cmpp_f_F_ARGS_RAW & r->closer.flags)
+          && !(cmpp_f_F_ARGS_V4 & r->closer.flags)) ){
+    cmpp__err(pp, CMPP_RC_MISUSE,
+              "Directive %s%s: cmpp_f_F_ARGS_RAW requires "
+              "cmpp_f_F_ARGS_V4.",
+              cmpp__pp_zdelim(pp), r->name);
     goto end;
   }
 #if 0
@@ -9672,7 +9369,6 @@ CMPP__EXPORT(int, cmpp_d_register)(cmpp * pp, cmpp_d_reg const * r,
   }else{
     e1->d.flags = r->opener.flags & cmpp_f_F_MASK;
   }
-  e1->d.flags |= cmpp_f_F_NEEDS_DX;
   e1->zName = sqlite3_mprintf("%.*s", (int)nName, r->name);
   if( 0==cmpp_check_oom(pp, e1->zName) ){
     e1->d.name.z = e1->zName;
@@ -9686,7 +9382,6 @@ CMPP__EXPORT(int, cmpp_d_register)(cmpp * pp, cmpp_d_reg const * r,
       }else{
         e2->d.flags = r->closer.flags & cmpp_f_F_MASK;
       }
-      e2->d.flags |= cmpp_f_F_NEEDS_DX;
       e1->d.closer = &e2->d;
       e2->zName = sqlite3_mprintf("/%s", r->name);
       if( 0==cmpp_check_oom(pp, e2->zName) ){
@@ -10210,10 +9905,10 @@ int cmpp__find_closing3(cmpp *pp,
 out:
   if( z>=zEnd || count ){
     if( 0 ){
-      g_warn("Closer=%dd Full range: <<%.*s>>", (int)*z,
-             (zEnd - *zPos), *zPos);
+      g_warn("Closer=%d Full range: <<%.*s>>", (int)*z,
+             (int)(zEnd - *zPos), *zPos);
       g_warn("Closer=captured: <<%.*s>>",
-             (z - *zPos), z);
+             (int)(z - *zPos), *zPos);
     }
     //assert(!"here");
     rc = cmpp__err(pp, CMPP_RC_SYNTAX,
@@ -10224,7 +9919,7 @@ out:
   }else{
     if( 0 ){
       g_warn("group: n=%u <<%.*s>>",
-             (z + 1 - *zPos), (z +1 - *zPos), *zPos);
+             (unsigned)(z + 1 - *zPos), (int)(z + 1 - *zPos), *zPos);
     }
     *zPos = z;
   }
@@ -10351,7 +10046,6 @@ CMPP__EXPORT(int,cmpp_dx_process)(cmpp_dx * const dx){
     cmpp_args args = dx->pimpl->args /* transfer ownership. We can't do this
                                         for pre-v4 arg modes. */;
     dx->pimpl->args = cmpp_args_empty;
-    args.arg0 = NULL /*pre-v4 baggage*/;
     assert( d->impl.f );
     assert( args.pimpl );
     assert( args.argc && "V4 gets the directive name as arg[0]" );
@@ -10391,8 +10085,8 @@ CMPP__EXPORT(int,cmpp_dx_process)(cmpp_dx * const dx){
       /*
         2026-09-04 checkout [d28f326f116f8]. Bug somewhere. This block
         is working around a reproducible legitimate assert if we do
-        _not_ take ownership of ali->avb. That "should work" (it does
-        in itch.c) but it's inexplicably leading to a legitimate
+        _not_ take ownership of ali->avb. That "should work" but it's
+        inexplicably leading to a legitimate
         assert via:
 
          cmpp_dtor() => cmpp__args_pimpl_cleanup() =>
@@ -10434,7 +10128,8 @@ CMPP__EXPORT(int,cmpp_dx_process)(cmpp_dx * const dx){
   bail:
     cmpp_args_cleanup(&args);
   }else{
-    /* V1..3 modes get/handle the args via the legacy dx->args, with
+    /* Pre-V4 modes (RAW, or no args flag at all) get/handle the
+       args via the legacy dx->args, with
        the caveat that directives which consume from the input stream
        invalidate that memory (consumed directives each overwrite
        it). */
@@ -10533,17 +10228,6 @@ static void cmpp_dx__teardown(cmpp_dx *dx){
   cmpp_dx_cleanup(dx);
 }
 
-/**
-   Impl. of cmpp_process_string() and cmpp__process_string_from(). If
-   zName is NULL then the current input's name is used. lineBase and
-   colBase are as documented for cmpp__dx_pimpl::origin.
-*/
-static int cmpp__process_string_at(cmpp *pp, const char * zName,
-                                   unsigned char const * zIn,
-                                   cmpp_strlen_t nIn,
-                                   cmpp_size_t lineBase,
-                                   cmpp_size_t colBase);
-
 CMPP__EXPORT(int, cmpp_process_string)(
   cmpp *pp, const char * zName,
   unsigned char const * zIn,
@@ -10564,11 +10248,11 @@ int cmpp__process_string_from(cmpp *pp, const char * zName,
   return cmpp_process_string(pp, zName, zIn, nIn);
 }
 
-static int cmpp__process_string_at(cmpp *pp, const char * zName,
-                                   unsigned char const * zIn,
-                                   cmpp_strlen_t nIn,
-                                   cmpp_size_t lineBase,
-                                   cmpp_size_t colBase){
+int cmpp__process_string_at(cmpp *pp, const char * zName,
+                            unsigned char const * zIn,
+                            cmpp_strlen_t nIn,
+                            cmpp_size_t lineBase,
+                            cmpp_size_t colBase){
   if( !nIn || (nIn<0 && !*zIn) ) return 0;
   if( 0==cmpp__db_init(pp) ){
     cmpp_dx * const oldDx = pp->pimpl->dx;
@@ -10655,6 +10339,13 @@ CMPP__EXPORT(int, cmpp_call_str)(
   cmpp *pp, unsigned char const * z, cmpp_strlen_t n,
   cmpp_b * dest, cmpp_flag32_t flags
 ){
+  return cmpp__call_str_from(pp, z, n, dest, flags, z);
+}
+
+int cmpp__call_str_from(cmpp *pp, unsigned char const * z,
+                        cmpp_strlen_t n, cmpp_b * dest,
+                        cmpp_flag32_t flags,
+                        unsigned char const * zOrigin){
   if( ppCode ) return ppCode;
   cmpp_b * const bo = cmpp_b_borrow(pp);
   cmpp_outputer oB = cmpp_outputer_b;
@@ -10665,7 +10356,9 @@ CMPP__EXPORT(int, cmpp_call_str)(
   n = cmpp__strlenu(z, n);
   //g_warn("calling: <<%.*s>>", (int)n, z);
   unsigned char const * zEnd = z+n;
+  unsigned char const * const zOrig = z;
   cmpp_skip_snl(&z, zEnd);
+  if( zOrigin ) zOrigin += (z - zOrig);
   cmpp_skip_snl_trailing(z, &zEnd);
   n = (zEnd-z);
   if( !n ){
@@ -10688,7 +10381,7 @@ CMPP__EXPORT(int, cmpp_call_str)(
        is considered a call context. */;
   cmpp_outputer oOld = cmpp_outputer_empty;
   cmpp__outputer_swap(pp, &oB, &oOld);
-  cmpp__process_string_from(pp, "call", z, n, z);
+  cmpp__process_string_from(pp, "call", z, n, zOrigin);
   cmpp__outputer_swap(pp, &oOld, NULL);
   assert( !pi->flags.nextIsCall || ppCode );
   assert( !pi->flags.fakeNextDelim || ppCode );
@@ -11340,6 +11033,7 @@ CMPP__EXPORT(int, cmpp_process_argv)(cmpp *pp, int argc,
                                      char const * const * argv){
   if( ppCode ) return ppCode;
   int nFile = 0    /* number of files/-e scripts seen */;
+  bool noDefaultStdin = false /* --no-default-stdin */;
 
 #define ARGVAL if( !zVal && !get_flag_val(argc, argv, &i, &zVal) ){ \
     cmpp__err(pp, CMPP_RC_MISUSE, "Missing value for flag '%s'",    \
@@ -11354,7 +11048,7 @@ CMPP__EXPORT(int, cmpp_process_argv)(cmpp *pp, int argc,
     break; \
   } (void)0
 
-#define open_output_if_needed                       \
+#define open_output_if_needed                \
   if( !pp->pimpl->out.out && cmpp__out_fopen(pp, "-") ) break
 
   cmpp__staticAssert(TT_None,0==(int)cmpp_tt_None);
@@ -11422,7 +11116,7 @@ CMPP__EXPORT(int, cmpp_process_argv)(cmpp *pp, int argc,
         if(!*zArg){
           cmpp__err(pp,CMPP_RC_MISUSE,"Missing key for -U");
         }else DOIT {
-            cmpp_undef_legacy(pp, zArg, NULL);
+            cmpp_undefine(pp, zArg, -1);
         }
       }else if('I'==*zArg){
         ++zArg;
@@ -11453,11 +11147,6 @@ CMPP__EXPORT(int, cmpp_process_argv)(cmpp *pp, int argc,
             cmpp_module_dir_add(pp, NULL);
           }
           ++nFile;
-          if( 0
-              && !pp->pimpl->flags.nIncludeDir
-              && cmpp_include_dir_add(pp, ".") ){
-            break;
-          }
           open_output_if_needed;
           cmpp_process_file(pp, zVal);
         }
@@ -11518,6 +11207,14 @@ CMPP__EXPORT(int, cmpp_process_argv)(cmpp *pp, int argc,
           cmpp_delimiter_set(pp, zVal);
         }
       }
+      ISFLAG("default-stdin"){
+        /* Undocumented: --[no-]default-stdin. The native-test main()
+           (see CMPP_TEST_NATIVE in main.c) passes --no-default-stdin
+           to stop this function from waiting on stdin when it gets no
+           file arguments. */
+        NOVAL;
+        noDefaultStdin = isNoFlag;
+      }
       ISFLAG2("dd", "dump-defines"){
         DOIT {
           cmpp_FILE * const fp =
@@ -11567,13 +11264,8 @@ CMPP__EXPORT(int, cmpp_process_argv)(cmpp *pp, int argc,
       }
     }
     DOIT {
-      if(!nFile){
+      if( !nFile && !noDefaultStdin ){
         /* We got no file arguments, so read from stdin. */
-        if(0
-           && !pp->pimpl->flags.nIncludeDir
-           && cmpp_include_dir_add(pp, ".") ){
-          break;
-        }
         open_output_if_needed;
         cmpp_process_file(pp, "-");
       }
@@ -11626,7 +11318,7 @@ void cmpp_process_argv_usage(char const *zAppName, cmpp_FILE *fOut){
       CMPP_DEFAULT_DELIM "assert, and "
       CMPP_DEFAULT_DELIM "define.");
   arg("-DXYZ[=value]","Define XYZ to the given value (default=1).");
-  arg("-UXYZ","Undefine all defines matching glob XYZ.");
+  arg("-UXYZ","Undefine XYZ.");
   arg("-IXYZ","Add dir XYZ to the " CMPP_DEFAULT_DELIM "include path.");
   arg("-LXYZ","Add dir XYZ to the loadable module search path.");
   arg("-FXYZ=filename",
@@ -11760,25 +11452,41 @@ CMPP__EXPORT(int, cmpp_b_reserve)(cmpp_b *s, cmpp_size_t n){
   return s->errCode;
 }
 
-CMPP__EXPORT(int, cmpp_b_append)(cmpp_b * os, void const *src,
+
+/**
+   Returns the capacity to grow b to so that it holds at least n
+   bytes: n, b->nAlloc * 3/2, or 32, whichever is largest. Growing in
+   proportion to the size keeps the number of reallocations
+   logarithmic, rather than linear, in the number of appends.
+*/
+static cmpp_size_t b__grow_size(cmpp_b const * const b, cmpp_size_t n){
+  cmpp_size_t const g = b->nAlloc + b->nAlloc / 2;
+  if( n < g ) n = g;
+  return n < 32 ? 32 : n;
+}
+
+CMPP__EXPORT(int, cmpp_b_append)(cmpp_b * b, void const *src,
                                  cmpp_size_t n){
-  if(0==os->errCode){
-    cmpp_size_t const nNeeded = os->n + n + 1;
-    if( nNeeded>=os->nAlloc && cmpp_b_reserve(os, nNeeded) ){
-      assert( CMPP_RC_OOM==os->errCode );
-      return os->errCode;
+  if(0==b->errCode){
+    cmpp_size_t nNeeded = b->n + n + 1;
+    if( nNeeded>b->nAlloc ){
+      nNeeded = b__grow_size(b, nNeeded);
+      if( cmpp_b_reserve(b, nNeeded) ){
+        assert( CMPP_RC_OOM==b->errCode );
+        return b->errCode;
+      }
     }
     if( n ){
-      memcpy(os->z + os->n, src, n);
-      os->n += n;
+      memcpy(b->z + b->n, src, n);
+      b->n += n;
     }
-    os->z[os->n] = 0;
+    b->z[b->n] = 0;
     if( 0 ) {
       g_warn("n=%u z=[%.*s] nUsed=%d", (unsigned)n, (int)n,
-             (char const*) src, (int)os->n);
+             (char const*) src, (int)b->n);
     }
   }
-  return os->errCode;
+  return b->errCode;
 }
 
 CMPP__EXPORT(int, cmpp_b_append_ch)(cmpp_b * os, char ch){
@@ -12085,7 +11793,7 @@ static const uint8_t b64DigitValues[128] = {
     41,42,43,44, 45,46,47,48, 49,50,51,ND, ND,ND,ND,ND
 };
 #define BX_DV_PROTO(c) \
-  ((((uint8_t)(c))<0x80)? (uint8_t)(b64DigitValues[(uint8_t)(c)]) : 0x80)
+  ((((uint8_t)(c))<0x80)? (uint8_t)(b64DigitValues[(uint8_t)(c)]) : ND)
 #define IS_BX_DIGIT(bdp) (((uint8_t)(bdp))<0x80)
 #define IS_BX_WS(bdp) ((bdp)==WS)
 #define IS_BX_PAD(bdp) ((bdp)==PC)
@@ -12166,14 +11874,12 @@ static uint8_t* fromBase64( char *pIn, int ncIn, uint8_t *pOut ){
 }
 #endif /* base64 decode */
 
-/**
-   Base64-encodes the contents of bIn and replaces bIn's contents
-   (if any) with these.
-
+/*
    Potential TODO is have it append to bOut, but it's simpler to
    replace it and that's all our use cases currently need.
 */
-int cmpp__b_base64_encode(cmpp *pp, cmpp_b const * bIn, cmpp_b * bOut){
+CMPP__EXPORT(int, cmpp_b_base64_encode)(cmpp *pp, cmpp_b const * bIn,
+                                        cmpp_b * bOut){
   cmpp_size_t nc;
   cmpp_size_t const nv = bIn->n;
   char *cBuf;
@@ -12362,7 +12068,7 @@ CMPP__EXPORT(void,cmpp_b_unescape)(cmpp_b * b){
 }
 
 CMPP__EXPORT(int,cmpp_b_cmp)(cmpp_b const * b, void const *p,
-                             cmpp_ssize32_t n){
+                             cmpp_strlen32_t n){
   unsigned char const * z = p;
   cmpp_size_t const nn = cmpp__strlenu(z, n);
   int const rc = memcmp(z, b->z, nn<b->n ? nn : b->n);
@@ -12472,11 +12178,42 @@ sqlite3_stmt * cmpp__stmt(cmpp * pp, enum CmppStmt_e which,
   return *q;
 }
 
-CMPP__EXPORT(int,cmpp_stmt_reset)(cmpp *pp, sqlite3_stmt * const q){
+/**
+   Returns the result of sqlite3_reset(q) or sqlite3_finalize(q),
+   depending on bFinalize, filtered as follows...
+
+   Those functions return the error code of the most recent
+   sqlite3_step(q) if that step failed. That error was the step's to
+   report (and cmpp_stmt_step() did so), so it is not reported or
+   returned again here: doing so would clobber whatever pp's error
+   state has become since then (e.g. a more specific message, or a
+   cleared error which the caller has handled).
+
+   The one case where they can report an error of their own is when q
+   is mid-run (sqlite3_stmt_busy()), e.g. an INSERT...RETURNING which
+   has produced a row but whose remainder fails during the reset. In
+   that case, if pp has no error state, the error is reported to pp,
+   and the SQLITE_... code is returned whether or not it was
+   reported.
+*/
+static int cmpp__stmt_reset_or_finalize(cmpp * const pp,
+                                        sqlite3_stmt * const q,
+                                        bool bFinalize){
   int rc = 0;
   if( q ){
-    sqlite3_clear_bindings(q);
-    rc = sqlite3_reset(q);
+    bool const isMidRun = 0!=sqlite3_stmt_busy(q);
+    char * zSql = 0;
+    if( isMidRun && bFinalize ){
+      /* q's SQL is gone after finalize, so copy it in case we need it
+         for an error message. */
+      zSql = sqlite3_mprintf("%s", sqlite3_sql(q));
+    }
+    if( bFinalize ){
+      rc = sqlite3_finalize(q);
+    }else{
+      sqlite3_clear_bindings(q);
+      rc = sqlite3_reset(q);
+    }
     switch( rc ){
       case 0:
       case SQLITE_DONE:
@@ -12484,19 +12221,24 @@ CMPP__EXPORT(int,cmpp_stmt_reset)(cmpp *pp, sqlite3_stmt * const q){
         rc = 0;
         break;
       default:
-        cmpp_db_rc_v2(pp, rc, sqlite3_sql(q), -1);
+        if( !isMidRun ){
+          rc = 0 /* a re-report of the most recent step() error */;
+        }else if( !ppCode ){
+          cmpp_db_rc_v2(pp, rc, bFinalize ? zSql : sqlite3_sql(q), -1);
+        }
+        break;
     }
+    sqlite3_free(zSql);
   }
   return rc;
 }
 
+CMPP__EXPORT(int,cmpp_stmt_reset)(cmpp *pp, sqlite3_stmt * const q){
+  return cmpp__stmt_reset_or_finalize(pp, q, false);
+}
+
 CMPP__EXPORT(int,cmpp_stmt_finalize)(cmpp *pp, sqlite3_stmt * const q){
-  if( q ){
-    int const rc = sqlite3_finalize(q);
-    if( rc && ppCode ){
-      cmpp_db_rc_v2(pp, rc, sqlite3_sql(q), -1);
-    }
-  }
+  cmpp__stmt_reset_or_finalize(pp, q, true);
   return ppCode;
 }
 
@@ -12544,7 +12286,7 @@ CMPP__EXPORT(int, cmpp_stmt_bind_null)(cmpp *pp, sqlite3_stmt *pStmt,
 
 CMPP__EXPORT(int, cmpp_stmt_bind_textx)(cmpp *pp, sqlite3_stmt *pStmt,
                                    int col, unsigned const char * zStr,
-                                   cmpp_ssize32_t n, void (*dtor)(void *)){
+                                   cmpp_strlen32_t n, void (*dtor)(void *)){
   if( 0==ppCode ){
     cmpp_db_rc_v2(
       pp, (zStr && n)
@@ -12562,7 +12304,7 @@ CMPP__EXPORT(int, cmpp_stmt_bind_textx)(cmpp *pp, sqlite3_stmt *pStmt,
 CMPP__EXPORT(int, cmpp_stmt_bind_textn)(cmpp *pp, sqlite3_stmt *pStmt,
                                    int col,
                                    unsigned const char * zStr,
-                                   cmpp_ssize32_t n){
+                                   cmpp_strlen32_t n){
   return cmpp_stmt_bind_textx(pp, pStmt, col, zStr, (int)n,
                           SQLITE_TRANSIENT);
 }
@@ -12753,7 +12495,11 @@ static int cmpp__define_legacy(cmpp *pp, const char * zKey, char const *zVal,
   switch( ttype ){
     case cmpp_tt_None:
       if(kvp.v.n){
-        if( cmpp_is_int64(kvp.v.z, kvp.v.n, &intCheck) ){
+        int base = 0;
+        /* Only decimal ints are stored as ints. Others are stored as
+           text so that their expansion is what the user wrote. */
+        if( 1==cmpp__parse_int(kvp.v.z, kvp.v.n, &intCheck, 0, &base)
+            && 10==base ){
           ttype = cmpp_tt_IntDec;
           if( '+'==*kvp.v.z ){
             ++kvp.v.z;
@@ -12769,11 +12515,14 @@ static int cmpp__define_legacy(cmpp *pp, const char * zKey, char const *zVal,
         intCheck = 1 /* No value ==> value of 1. */;
       }
       break;
-    case cmpp_tt_IntDec:
-      if( !cmpp_is_int64(kvp.v.z, kvp.v.n, &intCheck) ){
+    case cmpp_tt_IntDec:{
+      int base = 0;
+      if( 1!=cmpp__parse_int(kvp.v.z, kvp.v.n, &intCheck, 0, &base)
+          || 10!=base ){
         ttype = cmpp_tt_DbString;
       }
       break;
+    }
     default:
       break;
   }
@@ -13110,7 +12859,8 @@ int cmpp__db_init(cmpp *pp){
 #endif
 
     "COMMIT;"
-    "BEGIN EXCLUSIVE;"
+    /* No transaction is left open: an open one would hold locks on
+       any file-based db (--db-file, #attach) for the whole run. */
     ;
   cmpp__err_reuse(pp);
   int openFlags = SQLITE_OPEN_READWRITE;
@@ -13275,20 +13025,50 @@ static int cmpp_kav_each_f_define__group(
                        cmpp_tt_DbString);
 }
 
+/**
+   Helper for #error and #stderr: replaces ob's contents with
+   args->argv[1..argc), separated by single spaces. Quoted strings are
+   emitted without their quotes. All other arguments, including
+   [...], (...), and {...} groups, are emitted as written. Nothing is
+   interpolated: for these directives, words like "foo" in
+   "#error foo is not defined" are message text, not define names.
+
+   ob->z is guaranteed to be allocated and NUL-terminated on success.
+   Returns 0 on success or pp's error code on error.
+*/
+static int cmpp__f_args_as_msg(cmpp_f_args const * args, cmpp_b * ob){
+  cmpp_b_reuse(ob);
+  cmpp_b_append4(args->pp, ob, "", 0)/*ensure ob->z is allocated*/;
+  for( unsigned i = 1; i < args->argc && !cmpp_err_has(args->pp); ++i ){
+    cmpp_arg const * const arg = args->argv[i];
+    if( i>1 ) cmpp_b_append4(args->pp, ob, " ", 1);
+    switch( arg->ttype ){
+      case cmpp_tt_StringSQ:
+      case cmpp_tt_StringDQ:
+      case cmpp_tt_StringBT:
+        cmpp_b_append4(args->pp, ob, arg->z, arg->n);
+        break;
+      default:
+        cmpp_b_append4(args->pp, ob, arg->token.z, arg->token.n);
+        break;
+    }
+  }
+  cmpp * const pp = args->pp;
+  return ppCode ? ppCode : cmpp_check_oom(pp, ob->z);
+}
+
 /* #error impl. */
 static void cmpp_f_error(cmpp_f_args const * args){
   cmpp_dx * const dx = args->dx;
-  const char *zBegin = (char const *)dx->args.z;
-  unsigned n = (unsigned)dx->args.nz;
-  if( n>2 && (('"' ==*zBegin || '\''==*zBegin) && zBegin[n-1]==*zBegin) ){
-    ++zBegin;
-    n -= 2;
+  cmpp_b * const ob = cmpp_b_borrow(args->pp);
+  if( ob && 0==cmpp__f_args_as_msg(args, ob) ){
+    if( ob->n ){
+      cmpp_dx_errf(dx, CMPP_RC_ERROR, "%s", ob->z);
+    }else{
+      cmpp_dx_errf(dx, CMPP_RC_ERROR, "(no additional info)");
+    }
   }
-  if( n ){
-    cmpp_dx_errf(dx, CMPP_RC_ERROR, "%.*s", n, zBegin);
-  }else{
-    cmpp_dx_errf(dx, CMPP_RC_ERROR, "(no additional info)");
-  }
+  cmpp_b_return(args->pp, ob);
 }
 
 /* Impl. for #define. */
@@ -13306,7 +13086,7 @@ static void cmpp_f_define(cmpp_f_args const * args){
   cmpp_arg const * aKey = 0;
   int nChomp = 0;
   unsigned nHeredoc = 0;
-  unsigned char acHeredoc[128] = {0} /* TODO: cmpp_args_clone() */;
+  unsigned char acHeredoc[128] = {0};
   bool ifNotDefined = false /* true if '?' arg */;
   cmpp_arg const *aAppend = 0;
   bool raw = false;
@@ -13326,6 +13106,11 @@ static void cmpp_f_define(cmpp_f_args const * args){
         ++nChomp;
         /* fall through */
       case cmpp_tt_OpShiftL:
+        if( args->isDxCall ){
+          cmpp_dx_errf(dx, CMPP_RC_MISUSE,
+                       "'<<' is not legal with [call] syntax.");
+          break;
+        }
         if( i<1 || i+1<args->argc ){
           cmpp_dx_errf(dx, CMPP_RC_MISUSE,
                           "Ill-placed '%s'.", arg->z);
@@ -13373,14 +13158,14 @@ static void cmpp_f_define(cmpp_f_args const * args){
       handle_value:
         if( aKey ){
           /* This is the second arg - the value */
-#if 1
           if( i+1<args->argc ){
+            /* Early versions allowed multiple key/value pairs and
+               this catches any now-broken older inputs. */
             cmpp_dx_errf(dx, CMPP_RC_MISUSE,
                             "Unexpected token after %s",
                             arg->z);
             break;
           }
-#endif
           checkIsDefined(aKey);
           cmpp_b * const os = cmpp_b_borrow(dx->pp);
           cmpp_b * const ba = aAppend ? cmpp_b_borrow(dx->pp) : 0;
@@ -13509,10 +13294,7 @@ static void cmpp_f_undef(cmpp_f_args const * args){
   if( !b ) return;
   for( unsigned i = 1; i < args->argc && 0==dxppCode; ++i ){
     cmpp_arg const * arg = args->argv[i];
-    if( !arg->interp && cmpp_tt_Word!=arg->ttype ){
-      /* Preprocessor input requires a define name, not some other
-         token type. Callers which pre-interpolated (Itch) may pass
-         any token type. */
+    if( cmpp_tt_Word!=arg->ttype ){
       cmpp_errf(dx->pp, CMPP_RC_MISUSE, "Invalid arg for %s: %s",
                 args->d->name.z, arg->z);
       break;
@@ -13568,12 +13350,14 @@ static void cmpp_f_eval(cmpp_f_args const * args){
 
 /* Impl. for #expand. */
 static void cmpp_f_expand(cmpp_f_args const * args){
-  if( args->argc<2 || args->argc>3 ){
+  if( args->argc<2 ){
     cmpp_errf(args->pp, CMPP_RC_MISUSE,
               "%sexpand requires one or two arguments",
               cmpp__dx_zdelim(args->dx));
     return;
   }
+  /* Flags may appear anywhere. At most two non-flag arguments are
+     permitted, which the loop below enforces. */
   cmpp_arg const * argKav = 0 /* {key -> value ...} */;
   cmpp_arg const * argToB = 0 /* one of X or Y from: #expand X Y */;
   cmpp_arg const * aLhs = 0;
@@ -13609,13 +13393,9 @@ static void cmpp_f_expand(cmpp_f_args const * args){
         }
         goto unexpected_arg;
       default:
-        assert( !aRhs );
-        if( aLhs ){
-          if( i+1<args->argc ){
-            assert( arg!=aLhs );
-            assert( !aRhs );
-            goto unexpected_arg;
-          }
+        if( aRhs ){
+          goto unexpected_arg;
+        }else if( aLhs ){
           aRhs = arg;
         }else{
           aLhs = arg;
@@ -13650,10 +13430,6 @@ static void cmpp_f_expand(cmpp_f_args const * args){
     }
   }
   if( argKav ){
-    assert(!argKav->next);
-    if( (aErr = argKav->next) ){
-      goto unexpected_arg;
-    }
     if( cmpp_sp_begin(args->pp) ) goto end;
     inSp = true;
     if( cmpp_kav_each(args->pp, argKav->z, argKav->n,
@@ -13987,16 +13763,16 @@ static int cmpp__dx_expr_truth(cmpp_dx * const dx, cmpp_d const * d,
   unsigned char const * z = 0;
   cmpp_size_t n = 0;
   cmpp__dx_args_after_name(dx, d, &z, &n);
-  cmpp__expr const ex = {
-    .pp = dx->pp, .xOperand = cmpp__expr_operand_core, .state = 0,
-    .flags = parseOnly ? cmpp__expr_F_PARSE_ONLY : 0
-  };
-  cmpp__xval v = cmpp__xval_empty;
   *pTruth = false;
-  if( 0==cmpp__expr_eval(&ex, z, n, &v) && !parseOnly ){
-    *pTruth = cmpp__xval_truth(&v);
+  if( parseOnly ){
+    cmpp__expr_check(dx->pp, z, n);
+  }else{
+    cmpp__xval v = cmpp__xval_empty;
+    if( 0==cmpp__expr_eval(dx->pp, z, n, &v) ){
+      *pTruth = cmpp__xval_truth(&v);
+    }
+    cmpp__xval_clear(dx->pp, &v);
   }
-  cmpp__xval_clear(dx->pp, &v);
   return dxppCode;
 }
 
@@ -14180,16 +13956,18 @@ static void cmpp_f_savepoint(cmpp_f_args const * args){
 /* #stderr impl. */
 static void cmpp_f_stderr(cmpp_f_args const * args){
   cmpp_dx * const dx = args->dx;
-  if(dx->args.z){
-    g_stderr("%s:%" CMPP_SIZE_T_PFMT ": %.*s\n", dx->sourceName,
-             dx->pimpl->dline.lineNo,
-             (int)dx->args.nz, dx->args.z);
-  }else{
-    cmpp_d const * d = args->d;
-    g_stderr("%s:%" CMPP_SIZE_T_PFMT ": (no %s%s argument)\n",
-             dx->sourceName, dx->pimpl->dline.lineNo,
-             cmpp_dx_delim(dx), d->name.z);
+  cmpp_b * const ob = cmpp_b_borrow(args->pp);
+  if( ob && 0==cmpp__f_args_as_msg(args, ob) ){
+    if( ob->n ){
+      g_stderr("%s:%" CMPP_SIZE_T_PFMT ": %s\n", dx->sourceName,
+               dx->pimpl->dline.lineNo, ob->z);
+    }else{
+      g_stderr("%s:%" CMPP_SIZE_T_PFMT ": (no %s%s argument)\n",
+               dx->sourceName, dx->pimpl->dline.lineNo,
+               cmpp_dx_delim(dx), args->d->name.z);
+    }
   }
+  cmpp_b_return(args->pp, ob);
 }
 
 /**
@@ -14444,7 +14222,7 @@ static void cmpp_f_expr(cmpp_f_args const * args){
   }
   cmpp__dx_args_after_name(dx, d, &z, &n);
   cmpp__xval v = cmpp__xval_empty;
-  if( 0==cmpp__expr_eval_core(pp, z, n, &v) ){
+  if( 0==cmpp__expr_eval(pp, z, n, &v) ){
     if( 'a'==d->name.z[0] ){
       if( !cmpp__xval_truth(&v) ){
         cmpp_errf(pp, CMPP_RC_ASSERT, "Assertion failed: %.*s",
@@ -14776,39 +14554,78 @@ static void cmpp_f_experiment(cmpp_f_args const * args){
 #ifndef CMPP_OMIT_D_DB
 
 /**
-   Helper for #query and friends. Expects arg to be an SQL value. If
-   arg->next is "bind" then this consumes the following two arguments(
-   "bind" BIND_ARG), where BIND_ARG must be one of either
-   cmpp_tt_GroupSquiggly or cmpp_tt_GroupBrace.
+   Helper for #query and friends. Expects args->argv[*i] to be an SQL
+   value. If the argument after that is "bind" then this consumes:
+
+     bind ?-j|-json|-c|-call|-legacy? BIND_ARG
+
+   The optional flag must immediately follow "bind" and at most one
+   flag may be given.
 
    If it returns 0 then:
 
-   - If "bind" was found then *pBind is set to the BIND_ARG argument
-     and *pNext is set to the one after that.
+   - If "bind" was found then *pBind is set to the BIND_ARG argument,
+     *pMode is set to the cmpp__bind_e value for the flag (or
+     cmpp__bind_DEFAULT), and *i is left on BIND_ARG.
 
-   - Else *pBind is set to NULL and and *pNext is set to
-     arg->next.
-
-   In either case, *pNext may be set to NULL.
+   - Else *pBind is set to NULL, *pMode to cmpp__bind_DEFAULT, and *i
+     is left on the SQL argument.
 */
 static
 int cmpp__consume_sql_args(cmpp *pp, cmpp_f_args const *args,
                            unsigned int * i,
-                           cmpp_arg const **pBind){
+                           cmpp_arg const **pBind,
+                           enum cmpp__bind_e * pMode){
+  *pBind = 0;
+  *pMode = cmpp__bind_DEFAULT;
   if( 0==ppCode ){
+    unsigned int const iNext = *i + 1;
+    cmpp_arg const * pN = iNext<args->argc ? args->argv[iNext] : 0;
+    if( !pN || !cmpp_arg_equals_c(pN, "bind") ){
+      return ppCode;
+    }
+    *i = iNext;
 #define nextArg (++*i<args->argc ? args->argv[*i] : 0)
-    *pBind = 0;
-    cmpp_arg const *pN = nextArg;
-    if( pN && cmpp_arg_equals_c(pN, "bind") ){
-      pN = nextArg;
-      if( !pN ){
-        return serr("Expecting an argument after 'bind'.");
+    char const * zFlag = 0;
+    while( (pN = nextArg) && cmpp_tt_Word==pN->ttype ){
+      enum cmpp__bind_e m;
+      if( cmpp_arg_equals_c(pN, "-j") || cmpp_arg_equals_c(pN, "-json") ){
+        m = cmpp__bind_JSON;
+      }else if( cmpp_arg_equals_c(pN, "-c")
+                || cmpp_arg_equals_c(pN, "-call") ){
+        m = cmpp__bind_CALL;
+      }else if( cmpp_arg_equals_c(pN, "-legacy") ){
+        m = cmpp__bind_LEGACY;
+      }else if( pN->n>1 && '-'==pN->z[0] ){
+        return cmpp_errf(pp, CMPP_RC_MISUSE,
+                         "Unknown bind flag: %s. Expecting one of "
+                         "-j, -json, -c, -call, -legacy.",
+                         (char const *)pN->z);
+      }else{
+        break;
       }
-      *pBind = pN;
-    }else{
-      *pBind = 0;
+      if( zFlag ){
+        return cmpp_errf(pp, CMPP_RC_MISUSE,
+                         "Only one of the bind flags -json, -call, "
+                         "and -legacy may be used, but got %s and %s.",
+                         zFlag, (char const *)pN->z);
+      }
+      zFlag = (char const *)pN->z;
+      *pMode = m;
     }
 #undef nextArg
+    if( !pN ){
+      return zFlag
+        ? cmpp_errf(pp, CMPP_RC_MISUSE,
+                    "Expecting an argument after 'bind %s'.", zFlag)
+        : serr("Expecting an argument after 'bind'.");
+    }
+    if( (cmpp__bind_CALL==*pMode || cmpp__bind_LEGACY==*pMode)
+        && cmpp_tt_GroupBrace!=pN->ttype ){
+      return cmpp_errf(pp, CMPP_RC_MISUSE,
+                       "bind %s expects a [...] argument.", zFlag);
+    }
+    *pBind = pN;
   }
   return ppCode;
 }
@@ -14911,53 +14728,99 @@ static int cmpp__query_bind_call_check(cmpp * const pp,
     cmpp_errf(pp, CMPP_RC_MISUSE,
               "bind [%s ...] is a function call, but '%s' is not a "
               "directive. Lists of values to bind are written as "
-              "{...}, e.g. bind {a b c}.", zName, zName);
+              "{...}, e.g. bind {a b c}, or bind -legacy [a b c].",
+              zName, zName);
   }
   return ppCode;
 }
 
-int cmpp__bind_group(cmpp * const pp, sqlite3_stmt * const q,
-                     cmpp_arg const * const aGroup){
-  if( ppCode ) return ppCode;
-  if( cmpp_tt_GroupSquiggly==aGroup->ttype ){
-    /* {:k -> v ...} or {v1 v2 ...} */
-    cmpp_args args = cmpp_args_empty;
-    cmpp_args_parse(pp, &args, aGroup->z, aGroup->n, 0);
-    if( !args.argc && !ppCode ){
-      cmpp_errf(pp, CMPP_RC_RANGE,
-                "Empty SQL bind list is not permitted.");
-      /* Keep going so we can clean up a partially-parsed args. */
-    }else if( !ppCode
-              && args.arg0->next
-              && cmpp_tt_ThinArrowR==args.arg0->next->ttype ){
-      cmpp_args_cleanup(&args);
-      return cmpp_kav_each(
-        pp, aGroup->z, aGroup->n,
-        cmpp_kav_each_f_query__bind, q,
-        cmpp_kav_each_F_NOT_EMPTY
-        | cmpp_kav_each_F_CALL_VAL
-        | cmpp_kav_each_F_PARENS_EXPR
-      );
-    }
-    int bindNdx = 0;
-    for( cmpp_arg const * aVal = args.arg0;
-         !ppCode && aVal;
-         aVal = aVal->next ){
-      cmpp__bind_arg(pp, q, ++bindNdx, aVal);
-    }
+/**
+   Helper for cmpp__bind_group(): binds the {...} (or -legacy [...])
+   bind-list syntax, which is either {:k -> v ...} or {v1 v2 ...}.
+*/
+static int cmpp__bind_list_syntax(cmpp * const pp, sqlite3_stmt * const q,
+                                  cmpp_arg const * const aGroup){
+  cmpp_args args = cmpp_args_empty;
+  cmpp_args_parse(pp, &args, aGroup->z, aGroup->n, 0);
+  if( !args.argc && !ppCode ){
+    cmpp_errf(pp, CMPP_RC_RANGE,
+              "Empty SQL bind list is not permitted.");
+    /* Keep going so we can clean up a partially-parsed args. */
+  }else if( !ppCode
+            && args.argc>1
+            && cmpp_tt_ThinArrowR==args.argv[1]->ttype ){
     cmpp_args_cleanup(&args);
-    return ppCode;
+    return cmpp_kav_each(
+      pp, aGroup->z, aGroup->n,
+      cmpp_kav_each_f_query__bind, q,
+      cmpp_kav_each_F_NOT_EMPTY
+      | cmpp_kav_each_F_CALL_VAL
+      | cmpp_kav_each_F_PARENS_EXPR
+    );
   }
-  /* Anything else must resolve to a JSON list or object. */
-  if( cmpp_tt_GroupBrace==aGroup->ttype
-      && cmpp__query_bind_call_check(pp, aGroup) ){
-    return ppCode;
+  int bindNdx = 0;
+  for( unsigned i = 0; !ppCode && i < args.argc; ++i ){
+    cmpp__bind_arg(pp, q, ++bindNdx, args.argv[i]);
   }
+  cmpp_args_cleanup(&args);
+  return ppCode;
+}
+
+int cmpp__bind_group(cmpp * const pp, sqlite3_stmt * const q,
+                     cmpp_arg const * const aGroup,
+                     enum cmpp__bind_e mode){
+  if( ppCode ) return ppCode;
+  switch( mode ){
+    case cmpp__bind_LEGACY:
+      assert( cmpp_tt_GroupBrace==aGroup->ttype );
+      return cmpp__bind_list_syntax(pp, q, aGroup);
+    case cmpp__bind_DEFAULT:
+      if( cmpp_tt_GroupSquiggly==aGroup->ttype ){
+        return cmpp__bind_list_syntax(pp, q, aGroup);
+      }else if( cmpp_tt_GroupBrace==aGroup->ttype
+                && cmpp__query_bind_call_check(pp, aGroup) ){
+        return ppCode;
+      }
+      break;
+    case cmpp__bind_CALL:
+      assert( cmpp_tt_GroupBrace==aGroup->ttype );
+      break;
+    case cmpp__bind_JSON:
+      break;
+  }
+  /* Everything else must resolve to a JSON list or object. */
   cmpp_b * const b = cmpp_b_borrow(pp);
   cmpp_b * const bKey = b ? cmpp_b_borrow(pp) : 0;
-  if( bKey
-      && 0==cmpp_arg_interpolate(pp, aGroup, b,
-                                 cmpp_arg_interpolate_BRACE_CALL) ){
+  if( !bKey ) goto end;
+  if( cmpp__bind_JSON==mode ){
+    /* Literal [...] and {...} are JSON as-is. Anything else is
+       interpolated without [call] expansion. */
+    switch( aGroup->ttype ){
+      case cmpp_tt_GroupBrace:
+      case cmpp_tt_GroupSquiggly: {
+        bool const isList = cmpp_tt_GroupBrace==aGroup->ttype;
+        cmpp_b_append_ch(b, isList ? '[' : '{');
+        cmpp_b_append4(pp, b, aGroup->z, aGroup->n);
+        cmpp_b_append_ch(b, isList ? ']' : '}');
+        break;
+      }
+      default:
+        cmpp_arg_interpolate(pp, aGroup, b, cmpp_arg_interpolate_NO_BRACE_CALL);
+        break;
+    }
+    if( !ppCode && b->errCode ) cmpp_err(pp, b->errCode, 0, 0);
+    if( !ppCode
+        && !cmpp_json_is_list(pp, b->z, b->n, true)
+        && !cmpp_json_is_object(pp, b->z, b->n, true)
+        && !ppCode ){
+      cmpp_errf(pp, CMPP_RC_MISUSE,
+                "bind -json expects a JSON list or object but got: %.*s",
+                (int)(b->n>40 ? 40 : b->n), b->z);
+    }
+  }else{
+    cmpp_arg_interpolate(pp, aGroup, b, cmpp_arg_interpolate_BRACE_CALL);
+  }
+  if( !ppCode ){
     CmppQueryBind qb = { .pp = pp, .q = q, .ndx = 0, .bKey = bKey };
     if( cmpp_json_is_list(pp, b->z, b->n, true) ){
       cmpp_json_each(pp, NULL, cmpp_json_LIST, b->z, b->n,
@@ -14972,6 +14835,7 @@ int cmpp__bind_group(cmpp * const pp, sqlite3_stmt * const q,
                 (int)(b->n>40 ? 40 : b->n), b->z);
     }
   }
+end:
   cmpp_b_return(pp, bKey);
   cmpp_b_return(pp, b);
   return ppCode;
@@ -14997,6 +14861,7 @@ static void cmpp_f_query(cmpp_f_args const * args){
   bool seenEmit = false;
   bool batchMode = false;
   cmpp_arg const * aBind = 0;
+  enum cmpp__bind_e bindMode = cmpp__bind_DEFAULT;
   cmpp_d const * const dNoRows = args->d->impl.state;
   cmpp_d const * const dClosers[2] = {args->d->closer, dNoRows};
 
@@ -15047,7 +14912,7 @@ static void cmpp_f_query(cmpp_f_args const * args){
                   "Expecting a non-empty SQL argument.");
         goto cleanup;
       }
-      if( cmpp__consume_sql_args(pp, args, &i, &aBind) ){
+      if( cmpp__consume_sql_args(pp, args, &i, &aBind, &bindMode) ){
         goto cleanup;
       }
       if( cmpp_arg_interpolate(pp, arg, sql, cmpp_arg_interpolate_BRACE_CALL) ){
@@ -15113,7 +14978,7 @@ static void cmpp_f_query(cmpp_f_args const * args){
     spStarted = true;
   }
 
-  if( aBind && cmpp__bind_group(pp, q, aBind) ){
+  if( aBind && cmpp__bind_group(pp, q, aBind, bindMode) ){
     goto cleanup;
   }
 
@@ -15204,36 +15069,60 @@ static void cmpp_f_query(cmpp_f_args const * args){
 cleanup:
   cmpp_b_return(args->pp, obBody);
   cmpp_b_return(args->pp, sql);
-  sqlite3_finalize(q);
+  cmpp_stmt_finalize(pp, q);
   if( spStarted ) cmpp_sp_rollback(pp);
 }
 #endif /* #ifndef CMPP_OMIT_D_DB */
 
 
 /**
+   Interpolates arg into b (replacing its contents), as for #int's and
+   #sum's VALUE arguments, and parses the result as an integer, as for
+   cmpp_is_int64(). On success, sets *pOut and returns 0. On error,
+   updates pp's error state and returns its code.
+*/
+static int cmpp__arg_to_int(cmpp * const pp, cmpp_arg const * const arg,
+                            cmpp_b * const b, int64_t * const pOut){
+  if( cmpp_arg_interpolate(pp, arg, cmpp_b_reuse(b),
+                           cmpp_arg_interpolate_BRACE_CALL
+                           | cmpp_arg_interpolate_PARENS_EXPR) ){
+    return ppCode;
+  }
+  int const rc = cmpp__parse_int(b->z, b->n, pOut, 0, 0);
+  if( 1!=rc ){
+    return cmpp_errf(pp, rc ? CMPP_RC_RANGE : CMPP_RC_TYPE,
+                     rc ? "Integer is out of range: %.*s"
+                     : "Not an integer: '%.*q'",
+                     (int)b->n, b->z ? (char const *)b->z : "");
+  }
+  return 0;
+}
+
+/**
    #sum ...args
 
-   Emits the sum of its arguments, treating each as an integer.
-   Non-integer arguments are silently skipped, i.e. treated as zeroes.
+   Emits the sum of its arguments, each of which must be an integer
+   (as for #int's VALUE), followed by a newline. With no arguments
+   the sum is 0. Overflow wraps (two's complement).
 */
 static void cmpp_f_sum(cmpp_f_args const * args){
-  int64_t nTotal = 0, nn = 0;
-  cmpp_b * const b = cmpp_b_borrow(args->pp);
+  cmpp * const pp = args->pp;
+  uint64_t nTotal = 0;
+  int64_t nn = 0;
+  cmpp_b * const b = cmpp_b_borrow(pp);
   if( !b ) return;
-  int rc = b ? 0 : CMPP_RC_OOM;
-  for( unsigned i = 1; 0==rc && i < args->argc; ++i ){
-    cmpp_arg const * arg = args->argv[i];
-    rc = cmpp_arg_interpolate(args->pp, arg, cmpp_b_reuse(b),
-                       cmpp_arg_interpolate_BRACE_CALL);
-    if( 0==rc && cmpp_is_int64(b->z, b->n, &nn) ){
-      nTotal += nn;
-    }
+  for( unsigned i = 1; i < args->argc; ++i ){
+    if( cmpp__arg_to_int(pp, args->argv[i], b, &nn) ) goto end;
+    nTotal += (uint64_t)nn;
   }
-  if( 0==rc ){
-    cmpp_b_append_i64(cmpp_b_reuse(b), nTotal);
-    cmpp_out_raw(args->pp, b->z, b->n);
+  if( cmpp_b_append_i64(cmpp_b_reuse(b), (int64_t)nTotal) ){
+    cmpp_err(pp, b->errCode, 0, 0);
+  }else if( 0==cmpp_b_append4(pp, b, "\n", 1) ){
+    /* Call mode trims the newline. */
+    cmpp_out_raw(pp, b->z, b->n);
   }
-  cmpp_b_return(args->pp, b);
+end:
+  cmpp_b_return(pp, b);
 }
 
 /**
@@ -15474,6 +15363,7 @@ end:
   cmpp_b_return(args->pp, bR);
 }
 
+
 /** Impl for #base64. */
 static void cmpp_f_base64(cmpp_f_args const * args){
   bool comma = false;
@@ -15532,8 +15422,7 @@ static void cmpp_f_base64(cmpp_f_args const * args){
   if( ob->n ){
     cmpp_b * const b64 = cmpp_b_borrow(args->pp);
     if( !b64 ) goto end;
-    int cmpp__b_base64_encode(cmpp *, cmpp_b const *, cmpp_b *)/* in b.c */;
-    cmpp__b_base64_encode(args->pp, ob, b64);
+    cmpp_b_base64_encode(args->pp, ob, b64);
     cmpp_b_swap(ob, b64);
     cmpp_b_return(args->pp, b64);
     if( cmpp_err_has(args->pp) ) goto end;
@@ -15600,7 +15489,6 @@ int cmpp__d_delayed_load(cmpp *pp, char const *zName){
 #define F_A_V4 CF(ARGS_V4)
 #define F_UNSAFE cmpp_f_F_NOT_IN_SAFEMODE
 #define F_NC cmpp_f_F_NO_CALL
-#  define F_ITCH 0
 #define F_CALL cmpp_f_F_CALL_ONLY
 #define DREG0(SYMNAME, NAME, OPENER, OFLAGS, CLOSER, CFLAGS) \
   cmpp_d_reg SYMNAME = {  \
@@ -15672,40 +15560,40 @@ int cmpp__d_delayed_load(cmpp *pp, char const *zName){
 
   M_IF_CORE("@",                cmpp_f_at,           F_A_V4,
                                 cmpp_f_dangling_closer, 0);
-  M_IF_CORE("arg",              cmpp_f_arg,          F_A_V4 | F_ITCH,
+  M_IF_CORE("arg",              cmpp_f_arg,          F_A_V4,
                                 0, 0);
   M_IF_CORE("assert",           cmpp_f_expr,         F_A_V4, 0, 0);
   M_IF_CORE("base64",           cmpp_f_base64,       F_A_V4,
                                 cmpp_f_dangling_closer, 0);
-  M_IF_CORE("cmp",              cmpp_f_cmp,          F_A_V4 | F_ITCH,
+  M_IF_CORE("cmp",              cmpp_f_cmp,          F_A_V4,
                                 0, 0);
   M_IF_CORE("define",           cmpp_f_define,       F_A_V4,
                                 cmpp_f_dangling_closer, 0);
   M_IF_CORE("delimiter",        cmpp_f_delimiter,    F_A_V4,
                                 cmpp_f_dangling_closer, 0);
-  M_IF_CORE("error",            cmpp_f_error,        F_A_RAW, 0, 0);
+  M_IF_CORE("error",            cmpp_f_error,        F_A_V4, 0, 0);
   M_IF_CORE("eval",             cmpp_f_eval,         F_A_V4,
                                 cmpp_f_dangling_closer, 0);
   M_IF_CORE("expand",           cmpp_f_expand,       F_A_V4,
                                 cmpp_f_dangling_closer, 0);
   M_IF_CORE("expr",             cmpp_f_expr,         F_A_V4, 0, 0);
-  M_IF_CORE("join",             cmpp_f_join,         F_A_V4 | F_ITCH,
+  M_IF_CORE("join",             cmpp_f_join,         F_A_V4,
                                 0, 0);
   M_IF_CORE("once",             cmpp_f_once,
                                 F_A_V4 | F_NC | CF(BLOCK_OPEN),
                                 cmpp_f_dangling_closer, CF(BLOCK_CLOSE));
   M_IF_CORE("pragma",           cmpp_f_pragma,       F_A_V4, 0, 0);
   M_IF_CORE("savepoint",        cmpp_f_savepoint,    F_A_V4, 0, 0);
-  M_IF_CORE("stderr",           cmpp_f_stderr,       F_A_RAW, 0, 0);
-  M_IF_CORE("sum",              cmpp_f_sum,          F_A_V4 | F_ITCH,
+  M_IF_CORE("stderr",           cmpp_f_stderr,       F_A_V4, 0, 0);
+  M_IF_CORE("sum",              cmpp_f_sum,          F_A_V4,
                                 0, 0);
-  M_IF_CORE("undef",            cmpp_f_undef,        F_A_V4 | F_ITCH,
+  M_IF_CORE("undef",            cmpp_f_undef,        F_A_V4,
                                 0, 0);
   M_IF_CORE("undefined-policy", cmpp_f_undef_policy, F_A_V4, 0, 0);
   M_IF_CORE("//",               cmpp_f_noop,         F_A_V4 | F_A_RAW,
                                 0, 0);
   M_IF_CORE("file",             cmpp_f_file,
-                                F_A_V4 | F_UNSAFE | F_ITCH, 0, 0);
+                                F_A_V4 | F_UNSAFE, 0, 0);
 
 #undef M_IF_CORE
 
@@ -15722,7 +15610,7 @@ int cmpp__d_delayed_load(cmpp *pp, char const *zName){
 
 #ifndef CMPP_OMIT_D_INCLUDE
   M_IF_FLAGGED("include", cmpp_ctor_F_NO_INCLUDE,
-               cmpp_f_include, F_A_V4 | F_UNSAFE | F_ITCH,
+               cmpp_f_include, F_A_V4 | F_UNSAFE,
                0, 0);
 #endif
 
@@ -15797,7 +15685,6 @@ end:
 #undef F_A_V4
 #undef F_UNSAFE
 #undef F_NC
-#undef F_ITCH
 #undef F_CALL
 #undef CF
 #undef M
@@ -15859,15 +15746,14 @@ const cmpp_arg cmpp_arg_empty = cmpp_arg_empty_m;
 
 CMPP__EXPORT(bool, cmpp_arg_equals)(cmpp_arg const *arg,
                                     char const *z){
-  return 0==memcmp(arg->z, z, arg->n)
-    ? arg->n==strlen(z)
-    : 0;
+  size_t const n = strlen(z);
+  return n==arg->n && 0==memcmp(arg->z, z, n);
 }
 
 
 
 CMPP__EXPORT(char const *,cmpp_arg_cstr)(cmpp_arg const *arg){
-    return (char const *)arg->z;
+  return (char const *)arg->z;
 }
 
 CMPP__EXPORT(char const *,cmpp_arg_cstr2)(cmpp_arg const *arg,
@@ -15898,9 +15784,15 @@ void CmppArgList_reuse(cmpp*pp, CmppArgList *li){
       (void)pp;
       cmpp_arg_reuse( arg );
     }
-    assert( !li->list[n].next );
   }
-  if( li->avb ) cmpp_b_reuse(li->avb);
+  if( li->avb ){
+    /* Give the argv buffer back rather than holding on to it: these
+       lists are themselves recycled (see cmpp_args_pimpl), and
+       holding a buffer per recycled list can exceed the capacity of
+       the buffer recycler. */
+    cmpp_b_return(pp, li->avb);
+    li->avb = 0;
+  }
   li->n = 0;
 }
 
@@ -15961,12 +15853,6 @@ cmpp_arg const ** CmppArgList_makeArgv(cmpp*pp, CmppArgList*li,
         oz += a->n;
         *oz++ = 0;
       }
-#if 0
-      /* Legacy cruft we don't want at this level */
-      if( i && av[i] && av[i-1] ){
-        av[i-1]->next = av[i];
-      }
-#endif
     }
     av[li->n] = 0;
     return av;
@@ -16087,43 +15973,6 @@ int cmpp__args_init(cmpp * pp, cmpp_args * a){
   return ppCode;
 }
 
-/**
-   Workaround for legacy (pre-2026-08-30) behaviour: trim
-   leading spaces and one leading newline on groups. We do not
-   really want cmpp_tizer_next() to do that so we'll account
-   for it here to avoid a regression causing extra output
-   lines for directive arguments. This was only ever
-   relevant for squiggly groups, as neither (...) nor
-   [...] were ever used in ways which affected output.
-
-   A sample case:
-
-   #define x {
-   blah @foo@
-   }
-   #expand x {foo -> 1}
-
-   If we don't retain the legacy behavior then such constructs start
-   producing a stray newline where they didn't before.
-*/
-void cmpp__squiggly_strip_lead(cmpp_token *tok){
-  if( cmpp_tt_GroupSquiggly!=tok->ttype
-      || !tok->nInner ) return;
-  if( tok->nInner ){
-    unsigned char const * inz = tok->zInner;
-    unsigned char const * enz = tok->zInner + tok->nInner;
-    cmpp_skip_space(&inz, tok->z+tok->nInner);
-    if( inz < tok->zInner+tok->nInner ){
-      if( '\n'==*inz ) ++inz;
-      else if(inz+1<enz && '\r'==*inz && '\n'==inz[1]) inz+=2;
-      //g_warn("trimmed to %.*s", (int)(tok->zInner+tok->nInner - inz), inz);
-    }
-    tok->n = tok->nInner = (tok->zInner+tok->nInner - inz);
-    tok->z = tok->zInner = inz;
-  }
-}
-
-
 static void cmpp__t2a_ttype_set(cmpp_token const *tok,
                                 cmpp_arg * arg){
   arg->ttype = tok->ttype;
@@ -16191,9 +16040,9 @@ CMPP__EXPORT(int, cmpp_args_parse)(cmpp * const pp,
 #if !defined(NDEBUG)
   zReallocCheck = buffer->z;
 #endif
-  if(0) g_warn("pre-parsed line: %.*s", (zInEnd - zInBegin),
+  if(0) g_warn("pre-parsed line: %.*s", (int)(zInEnd - zInBegin),
                zInBegin);
-  pArgs->arg0 = NULL;
+  pArgs->argv = NULL;
   pArgs->argc = 0;
   cmpp_flag32_t const tFlags = cmpp_tizer_next_SKIP_NL
     | cmpp_tizer_next_SKIP_C_COMMENTS;
@@ -16201,16 +16050,6 @@ CMPP__EXPORT(int, cmpp_args_parse)(cmpp * const pp,
          && cmpp_tt_EOF!=tok->ttype
          ; ++i){
     (void)i;
-#if 0
-    if( cmpp_tt_EOC==tok->ttype
-        && ';'!=*tok->z ){
-      //EOL
-      continue;
-    }
-#endif
-    if( !(cmpp_args_F_NO_SQUIGGLY_HACK & flags) ){
-      cmpp__squiggly_strip_lead(tok);
-    }
     cmpp_arg * const arg =
       CmppArgList_append(pp, &pArgs->pimpl->argli);
     if( !arg ) break;
@@ -16279,87 +16118,29 @@ end:
   cmpp_tizer_dtor(&tz);
   if( 0==ppCode ){
     pArgs->argc = pArgs->pimpl->argli.n;
-    assert( !pArgs->arg0 );
-    for( unsigned int i = 1; i < pArgs->argc; ++i ){
-      /* We have to link arg->next after the loop because
-         CmppArgList_append() can realloc, invalidating
-         the links.
-
-         2026-09-04: this is legacy stuff but many directives rely on
-         it.
-      */
-      cmpp_arg * const a = &pArgs->pimpl->argli.list[i];
-      assert( ! a->next );
-      pArgs->pimpl->argli.list[i-1].next = a;
-      assert( a->token.z );
-    }
-    if( pArgs->argc ) pArgs->arg0 = pArgs->pimpl->argli.list;
+    assert( !pArgs->argv );
     if( zOut<zOutEnd ) *zOut = 0;
-    if( 0 ){
-      for( cmpp_arg const * a = pArgs->arg0; a; a = a->next ){
-        g_stderr("  got: %s %.*s\n", cmpp__tt_cstr2(a->ttype, true),
-                 a->n, a->z);
+    if( pArgs->argc ){
+      /* We build argv after the loop because CmppArgList_append()
+         can realloc, invalidating any pointers to its entries. Each
+         arg->z is already NUL-terminated (it points into
+         pArgs->pimpl->argOut), so no copies are needed. */
+      pArgs->argv = CmppArgList_makeArgv(pp, &pArgs->pimpl->argli,
+                                         false);
+      if( !pArgs->argv ){
+        cmpp_check_oom(pp, NULL);
+      }else if( 0 ){
+        for( unsigned i = 0; i < pArgs->argc; ++i ){
+          cmpp_arg const * const a = pArgs->argv[i];
+          g_stderr("  got: %s %.*s\n", cmpp__tt_cstr2(a->ttype, true),
+                   a->n, a->z);
+        }
       }
     }
   }
   assert(zReallocCheck==buffer->z
          && "Else buffer was reallocated, invalidating argN->z");
   return ppCode;
-}
-
-CMPP__EXPORT(int, cmpp_args_clone)(cmpp *pp, cmpp_arg const * const a0,
-                                        cmpp_args * const dest){
-  if( cmpp__args_init(pp, dest) || !a0 ) return ppCode;
-  cmpp_b * const ob = &dest->pimpl->argOut;
-  CmppArgList * const argli = &dest->pimpl->argli;
-  unsigned int i = 0;
-  cmpp_size_t nReserve = 0 /* arg buffer mem to preallocate */;
-
-  assert( !ob->n );
-  assert( !dest->arg0 );
-  assert( !dest->argc );
-  assert( !argli->n );
-
-  /* Preallocate ob->z to fit a copy of a0's args. */
-  for( cmpp_arg const * a = a0; a; ++i, a = a->next ){
-    nReserve += a->n + 1/*NUL byte*/;
-  }
-  if( cmpp_b_reserve3(pp, ob, nReserve+1)
-      || CmppArgList_reserve(pp, argli, i) ){
-    goto end;
-  }
-  assert( argli->na>=i );
-  i = 0;
-#ifndef NDEBUG
-  unsigned char const * const zReallocCheck = ob->z;
-#endif
-  for( cmpp_arg const * a = a0; a; ++i, a = a->next ){
-    cmpp_arg * const aNew = &argli->list[i];
-    aNew->n = a->n;
-    aNew->z = ob->z + ob->n;
-    aNew->ttype = a->ttype;
-    aNew->token = a->token;
-    if( i ) argli->list[i-1].next = aNew;
-    assert( !a->z[a->n] && "Expecting a NUL byte there" );
-    cmpp_b_append4(pp, ob, a->z, a->n+1/*NUL byte*/);
-    if( 0 ){
-      g_warn("arg#%d=%s <<<%.*s>>> %s", i, cmpp_tt_cstr(a->ttype),
-             (int)a->n, a->z, a->z);
-    }
-    assert( zReallocCheck==ob->z
-            && "This cannot fail: ob->z was pre-allocated" );
-  }
-  dest->argc = i;
-  dest->arg0 = i ? &argli->list[0] : 0;
-end:
-  if( ppCode ){
-    cmpp__args_reuse(dest);
-  }
-  return ppCode;
-}
-
-CMPP__EXPORT(int, cmpp_dx_args_clone)(cmpp_dx * dx, cmpp_args *pOut){
-  return cmpp_args_clone(dx->pp, dx->args.arg0, pOut);
 }
 
 CMPP__EXPORT(char *,cmpp_arg_strdup)(cmpp *pp, cmpp_arg const *arg){
@@ -16404,7 +16185,6 @@ CMPP__EXPORT(int,cmpp_arg_parse)(
                  "parsing an argument",
                  (unsigned)(zOutEnd-*pzOut));
   }else{
-    cmpp__squiggly_strip_lead(tok);
     pOut->n = tok->nInner;
     memcpy(zo, tok->zInner, tok->nInner);
     zo += tok->nInner;
@@ -16433,6 +16213,12 @@ static int cmpp__word_with_calls(cmpp * const pp, cmpp_arg const * const arg,
   unsigned char const * z = arg->z;
   unsigned char const * const zEnd = z + arg->n;
   unsigned char const * zLit = z /* start of pending literal text */;
+  unsigned char const * const zOrigin =
+    /* Source of arg->z, for error locations, if it's a verbatim
+       copy. */
+    (arg->token.z && arg->token.n==arg->n
+     && 0==memcmp(arg->token.z, arg->z, arg->n))
+    ? arg->token.z : 0;
   while( z<zEnd && !ppCode ){
     if( '\\'==*z && z+1<zEnd ){
       z += 2;
@@ -16450,7 +16236,8 @@ static int cmpp__word_with_calls(cmpp * const pp, cmpp_arg const * const arg,
     if( z>zLit && cmpp_b_append4(pp, ob, zLit, (cmpp_size_t)(z-zLit)) ){
       break;
     }
-    cmpp_call_str(pp, z+1, (cmpp_strlen_t)(zClose-z-1), ob, 0);
+    cmpp__call_str_from(pp, z+1, (cmpp_strlen_t)(zClose-z-1), ob, 0,
+                        zOrigin ? zOrigin + (z+1 - arg->z) : 0);
     z = zLit = zClose + 1;
   }
   if( !ppCode && zEnd>zLit ){
@@ -16467,8 +16254,7 @@ CMPP__EXPORT(int, cmpp_arg_interpolate)(cmpp * const pp, cmpp_arg const *arg,
   */
   if( !ob ){
     return cmpp_errf(pp, CMPP_RC_MISUSE,
-                     "%s() only accepts a NULL cmpp_b if arg->interp "
-                     "is not NULL.", __func__);
+                     "%s() requires a non-NULL cmpp_b.", __func__);
   }
   switch( ppCode
           ? 0
@@ -16503,7 +16289,14 @@ CMPP__EXPORT(int, cmpp_arg_interpolate)(cmpp * const pp, cmpp_arg const *arg,
     case cmpp_tt_GroupBrace:
       if( !(cmpp_arg_interpolate_NO_BRACE_CALL & flags)
           && (cmpp_arg_interpolate_BRACE_CALL & flags) ){
-        cmpp_call_str(pp, arg->z, arg->n, ob, 0);
+        cmpp__call_str_from(
+          pp, arg->z, arg->n, ob, 0,
+          /* Source of arg->z, for error locations, if it's a verbatim
+             copy. */
+          (arg->token.zInner && arg->token.nInner==arg->n
+           && 0==memcmp(arg->token.zInner, arg->z, arg->n))
+          ? arg->token.zInner : 0
+        );
         break;
       }
       /* fall through */
@@ -16547,13 +16340,10 @@ int cmpp__bind_arg(cmpp * const pp, sqlite3_stmt * const q,
   return ppCode;
 }
 
-CMPP__EXPORT(int, cmpp_dx_args_parse)(cmpp_dx *dx, cmpp_args *args){
+int cmpp__dx_args_parse(cmpp_dx *dx, cmpp_args *args){
   if( !dxppCode ){
-    cmpp_flag32_t const flags = cmpp_args_F_NO_PARENS
-      | ((cmpp_f_F_NO_SQUIGGLY_HACK & dx->d->flags)
-         ? cmpp_args_F_NO_SQUIGGLY_HACK
-         : 0/* legacy compatibility */);
-    cmpp_args_parse(dx->pp, args, dx->args.z, dx->args.nz, flags);
+    cmpp_args_parse(dx->pp, args, dx->args.z, dx->args.nz,
+                    cmpp_args_F_NO_PARENS);
   }
   return dxppCode;
 }
@@ -16618,28 +16408,25 @@ CMPP__EXPORT(int, cmpp_kav_each)(cmpp *pp,
   if( cmpp_kav_each_F_PARENS_EXPR & flags ){
     a2bV |= cmpp_arg_interpolate_PARENS_EXPR;
   }
-  cmpp_arg const * aNext = 0;
-  for( cmpp_arg const * aKey = args.arg0;
-       !ppCode && aKey;
-       aKey = aNext ){
-    aNext = aKey->next;
-    cmpp_arg const * aVal = aKey->next;
-    if( !aVal ){
+  for( unsigned i = 0; !ppCode && i < args.argc; ){
+    cmpp_arg const * const aKey = args.argv[i++];
+    if( i >= args.argc ){
       serr("Expecting %s after key '%s'.",
            (reqArrow ? "->" : "a value"),
            aKey->z);
       break;
     }
+    cmpp_arg const * aVal = args.argv[i++];
     if( reqArrow ){
       if( cmpp_tt_ThinArrowR!=aVal->ttype ){
         serr("Expecting -> after key '%s'.", aKey->z);
         break;
       }
-      aVal = aVal->next;
-      if( !aVal ){
+      if( i >= args.argc ){
         serr("Expecting a value after '%s' ->.", aKey->z);
         break;
       }
+      aVal = args.argv[i++];
     }
     //g_warn("\nkey=[%s]\nval=[%s]", aKey->z, aVal->z);
     /* Expand the key/value parts if needed... */
@@ -16669,7 +16456,6 @@ CMPP__EXPORT(int, cmpp_kav_each)(cmpp *pp,
       zVal = aVal->z;
       nVal = aVal->n;
     }
-    aNext = aVal->next;
     if( 0!=callback(pp, zKey, nKey, zVal, nVal, callbackState) ){
       break;
     }
@@ -16681,60 +16467,6 @@ end:
   return ppCode;
 }
 
-#if 0
-CMPP__EXPORT(int, cmpp_str_each)(cmpp *pp,
-                                 unsigned char const *zBegin,
-                                 cmpp_strlen_t nIn,
-                                 cmpp_kav_each_f callback,
-                                 void *callbackState,
-                                 cmpp_flag32_t flags){
-  g_warn0("UNTESTED!");
-  if( ppCode ) return ppCode;
-  /* Reminder to self: we cannot reuse internal buffers here because a
-     callback could recurse into this or otherwise use APIs which use
-     those same buffers. */
-  cmpp_b ob = cmpp_b_empty;
-  cmpp_args args = cmpp_args_empty;
-  cmpp_size_t const nz = cmpp__strlenu(zBegin,nIn);
-  assert( zBegin );
-
-  if( cmpp__each_parse_args(pp, &args, zBegin, nz,  flags) ){
-    goto cleanup;
-  }
-  cmpp_arg const * aNext = 0;
-  for( cmpp_arg const * arg = args.arg0;
-       !ppCode && arg;
-       arg = aNext ){
-    aNext = arg->next;
-    //g_warn("\nkey=[%s]\nval=[%s]", arg->z, aVal->z);
-    /* Expand the key/value parts if needed... */
-    unsigned char const *zVal;
-    cmpp_size_t nVal;
-    if( (cmpp_kav_each_F_EXPAND_VAL & flags)
-        || (cmpp_tt_GroupParen==arg->ttype
-            && (cmpp_kav_each_F_PARENS_EXPR & flags)) ){
-      if( cmpp_arg_interpolate(pp, arg, cmpp_b_reuse(&ob),
-                               (cmpp_kav_each_F_PARENS_EXPR & flags)
-                               ? cmpp_arg_interpolate_PARENS_EXPR
-                               : 0) ){
-        break;
-      }
-      zVal = ob.z;
-      nVal = ob.n;
-    }else{
-      zVal = arg->z;
-      nVal = arg->n;
-    }
-    if( 0!=callback(pp, arg->z, arg->n, zVal, nVal, callbackState) ){
-      break;
-    }
-  }
-cleanup:
-  cmpp_b_clear(&ob);
-  cmpp_args_cleanup(&args);
-  return ppCode;
-}
-#endif
 
 
 int cmpp_arg_consume_as_file(
@@ -16798,14 +16530,18 @@ const cmpp__xval cmpp__xval_empty = cmpp__xval_empty_m;
 /**
    Operator IDs for the expression evaluator. These are deliberately
    decoupled from cmpp_tt_e and cmpp__tt_tok_op() so that this
-   evaluator's grammar can differ from Itch's SQL-based one.
+   evaluator's grammar can differ from the tokenizer's operator
+   classification.
 */
 enum CmppXOp {
   XOp_none = 0,
   XOp_or, XOp_and, XOp_not, XOp_bang, XOp_defined,
   XOp_eq, XOp_ne, XOp_glob, XOp_notGlob, XOp_in, XOp_notIn,
   XOp_lt, XOp_le, XOp_gt, XOp_ge,
+  XOp_bor, XOp_bxor, XOp_band, XOp_shl, XOp_shr,
   XOp_plus, XOp_minus, XOp_mul, XOp_div, XOp_mod,
+  /** Prefix bitwise negation. */
+  XOp_bnot,
   /** Recognized but intentionally unsupported operators. */
   XOp_unsupported
 };
@@ -16814,9 +16550,12 @@ enum CmppXOp {
    Binding powers, loosest to tightest. Binary operators parse their
    RHS at their own power (left-associative). Prefix "not" parses its
    operand at BP_NOT, so it covers comparisons (SQL-style: "not a = 3"
-   is "not (a = 3)"). Prefix "!", "-", and "defined" parse their
+   is "not (a = 3)"). Prefix "!", "-", "~", and "defined" parse their
    operand at BP_PREFIX, so they bind only to the next operand
    (C-style).
+
+   The bitwise operators bind more tightly than comparisons (as in
+   Python, unlike C), so "x & 1 == 0" is "(x & 1) == 0".
 */
 enum {
   BP_NONE = 0,
@@ -16825,6 +16564,10 @@ enum {
   BP_NOT,
   BP_EQ,
   BP_REL,
+  BP_BOR,
+  BP_BXOR,
+  BP_BAND,
+  BP_SHIFT,
   BP_ADD,
   BP_MUL,
   BP_PREFIX
@@ -16833,7 +16576,6 @@ enum {
 /** Parser state. */
 typedef struct CmppXP CmppXP;
 struct CmppXP {
-  cmpp__expr const * ex;
   cmpp * pp;
   cmpp_tizer * tz;
   /** Current (look-ahead) token. Copied from tz->token. */
@@ -16844,23 +16586,13 @@ struct CmppXP {
   int skip;
 };
 
-/**
-   Returns the current error code: from p->ex->xErrCode() if set, else
-   from p->pp.
-*/
-static int cmpp__xp_rc(CmppXP const * const p){
-  return p->ex->xErrCode
-    ? p->ex->xErrCode(p->ex)
-    : p->pp->pimpl->err.code;
-}
-#define xpCode cmpp__xp_rc(p)
+#define xpCode (p->pp->pimpl->err.code)
 
 /**
    Reports an error at position zAt, which should point into the
-   current tokenizer's input. If p->ex->xErr is set, the error is
-   passed on to it, else it is reported via p->pp and, if there is an
-   active directive, includes the precise location. Returns the
-   resulting error code.
+   current tokenizer's input. The error is reported via p->pp and, if
+   there is an active directive, includes the precise location.
+   Returns the resulting error code.
 */
 static int cmpp__xp_err(CmppXP * const p, unsigned char const * zAt,
                         int rc, char const *zFmt, ...){
@@ -16869,25 +16601,15 @@ static int cmpp__xp_err(CmppXP * const p, unsigned char const * zAt,
   if( rcOld ) return rcOld;
   va_list va;
   va_start(va, zFmt);
-  if( p->ex->xErr ){
-    char * const zMsg = sqlite3_vmprintf(zFmt, va);
-    if( zMsg ){
-      rc = p->ex->xErr(p->ex, p->tz, zAt, rc, zMsg);
-      sqlite3_free(zMsg);
-    }else{
-      rc = cmpp_err(pp, CMPP_RC_OOM, 0, 0);
-    }
-  }else{
-    cmpp_dx * const dx = pp->pimpl->dx;
-    unsigned char const * zOld = 0;
-    if( dx && zAt ){
-      zOld = dx->pimpl->zErrAt;
-      dx->pimpl->zErrAt = zAt;
-    }
-    rc = cmpp_errfv(pp, rc, zFmt, va);
-    if( dx && zAt ){
-      dx->pimpl->zErrAt = zOld;
-    }
+  cmpp_dx * const dx = pp->pimpl->dx;
+  unsigned char const * zOld = 0;
+  if( dx && zAt ){
+    zOld = dx->pimpl->zErrAt;
+    dx->pimpl->zErrAt = zAt;
+  }
+  rc = cmpp_errfv(pp, rc, zFmt, va);
+  if( dx && zAt ){
+    dx->pimpl->zErrAt = zOld;
   }
   va_end(va);
   return rc;
@@ -16930,8 +16652,10 @@ static int cmpp__xp_classify(cmpp_token const * const t){
         case '*': return XOp_mul;
         case '/': return XOp_div;
         case '%': return XOp_mod;
-        case '&': case '|': case '~': case '^':
-          return XOp_unsupported;
+        case '&': return XOp_band;
+        case '|': return XOp_bor;
+        case '^': return XOp_bxor;
+        case '~': return XOp_bnot;
       }
       return XOp_none;
     case 2:
@@ -16944,7 +16668,9 @@ static int cmpp__xp_classify(cmpp_token const * const t){
       if( M('|','|') ) return XOp_or;
       if( M('o','r') ) return XOp_or;
       if( M('i','n') ) return XOp_in;
-      if( M('<','>') || M('<','<') || M('>','>') ) return XOp_unsupported;
+      if( M('<','<') ) return XOp_shl;
+      if( M('>','>') ) return XOp_shr;
+      if( M('<','>') ) return XOp_unsupported;
 #undef M
       break;
     case 3:
@@ -16981,6 +16707,10 @@ static int cmpp__xp_lbp(int op){
       return BP_EQ;
     case XOp_lt: case XOp_le: case XOp_gt: case XOp_ge:
       return BP_REL;
+    case XOp_bor: return BP_BOR;
+    case XOp_bxor: return BP_BXOR;
+    case XOp_band: return BP_BAND;
+    case XOp_shl: case XOp_shr: return BP_SHIFT;
     case XOp_plus: case XOp_minus: return BP_ADD;
     case XOp_mul: case XOp_div: case XOp_mod: return BP_MUL;
     default: return 0;
@@ -16993,9 +16723,7 @@ static int cmpp__xp_next(CmppXP * const p){
                       | cmpp_tizer_next_SKIP_C_COMMENTS) ){
     /* Move the tokenizer's error, which lacks location info, into
        the error state, with location info. */
-    int rc = p->ex->xTzErr
-      ? p->ex->xTzErr(p->ex, p->tz)
-      : cmpp__args_tzerr_uplift(p->pp, p->tz);
+    int rc = cmpp__args_tzerr_uplift(p->pp, p->tz);
     if( !rc ){
       rc = cmpp__xp_err(p, p->tz->token.z, CMPP_RC_SYNTAX,
                         "Tokenization error in expression.");
@@ -17005,39 +16733,6 @@ static int cmpp__xp_next(CmppXP * const p){
   p->tok = p->tz->token;
   p->op = cmpp__xp_classify(&p->tok);
   return 0;
-}
-
-/**
-   If [z,z+n) is an optionally-signed decimal integer which fits in
-   int64_t, sets *pOut to its value and returns 1. If it looks like an
-   integer but is out of range, returns -1. Else returns 0.
-
-   This does not use strtoll() because that requires a NUL-terminated
-   input and does not cleanly report overflow.
-*/
-static int cmpp__xp_parse_int(unsigned char const *z, cmpp_size_t n,
-                              int64_t *pOut){
-  unsigned char const * const ze = z + n;
-  bool neg = false;
-  bool overflow = false;
-  uint64_t u = 0;
-  if( z<ze && ('-'==*z || '+'==*z) ){
-    neg = '-'==*z;
-    ++z;
-  }
-  if( z==ze ) return 0;
-  for( ; z<ze; ++z ){
-    if( *z<'0' || *z>'9' ) return 0;
-    unsigned const d = (unsigned)(*z - '0');
-    if( !overflow ){
-      if( u > (UINT64_MAX - d) / 10 ) overflow = true;
-      else u = u*10 + d;
-    }
-  }
-  uint64_t const lim = (uint64_t)INT64_MAX + (neg ? 1 : 0);
-  if( overflow || u>lim ) return -1;
-  *pOut = neg ? (int64_t)(0 - u) : (int64_t)u;
-  return 1;
 }
 
 void cmpp__xval_clear(cmpp * const pp, cmpp__xval * const v){
@@ -17076,7 +16771,7 @@ static bool cmpp__xval_intish(cmpp__xval const * const v, int64_t *pOut){
     *pOut = v->i;
     return true;
   }
-  return v->b && 1==cmpp__xp_parse_int(v->b->z, v->b->n, pOut);
+  return v->b && 1==cmpp__parse_int(v->b->z, v->b->n, pOut, 0, 0);
 }
 
 /**
@@ -17110,12 +16805,9 @@ int cmpp__xval_to_int(cmpp * const pp, cmpp__xval const * const v,
   unsigned char const * z = v->b->z;
   unsigned char const * const zEnd = z + v->b->n;
   cmpp_skip_snl(&z, zEnd);
-  unsigned char const * zDigits = z;
-  if( zDigits<zEnd && ('-'==*zDigits || '+'==*zDigits) ) ++zDigits;
-  unsigned char const * zTail = zDigits;
-  while( zTail<zEnd && *zTail>='0' && *zTail<='9' ) ++zTail;
-  if( zTail==zDigits ) return 0 /* no leading integer */;
-  if( -1==cmpp__xp_parse_int(z, (cmpp_size_t)(zTail - z), pOut) ){
+  unsigned char const * zTail = z;
+  if( -1==cmpp__parse_int(z, (cmpp_size_t)(zEnd - z), pOut,
+                          &zTail, 0) ){
     return cmpp_errf(pp, CMPP_RC_RANGE,
                      "Integer is out of range: %.*s",
                      (int)(zTail - z), z);
@@ -17129,13 +16821,17 @@ bool cmpp__xval_truth(cmpp__xval const * const v){
   return cmpp_simple_truth(v->b->z, (cmpp_strlen_t)v->b->n);
 }
 
-int cmpp__expr_operand_core(cmpp__expr const * ex,
-                            cmpp_tizer * tz,
-                            cmpp_token const * tok,
-                            cmpp_flag32_t flags,
+/**
+   Resolves an expression operand: tok is a word, string, [call], or
+   {...} token from p->tz (integers and (...) groups are handled by
+   the evaluator). Words are define lookups (an undefined name is an
+   empty string, subject to the undefined-policy), strings are
+   literals (unescaped), and [...] is a call. The resolved value is
+   written to *out. Returns 0 or an error code.
+*/
+static int cmpp__xp_operand(CmppXP * const p, cmpp_token const * tok,
                             cmpp__xval * out){
-  cmpp * const pp = ex->pp;
-  (void)flags;
+  cmpp * const pp = p->pp;
   if( cmpp__xval_str(pp, out) ) return ppCode;
   switch( tok->ttype ){
     case cmpp_tt_Word:
@@ -17144,7 +16840,7 @@ int cmpp__expr_operand_core(cmpp__expr const * ex,
     case cmpp_tt_StringSQ:
     case cmpp_tt_StringDQ:
     case cmpp_tt_StringBT:
-      if( cmpp_token_content(tz, tok, out->b, 0) ){
+      if( cmpp_token_content(p->tz, tok, out->b, 0) ){
         cmpp_err(pp, CMPP_RC_OOM, 0, 0);
       }
       break;
@@ -17217,7 +16913,8 @@ static int cmpp__xp_prefix(CmppXP * const p, cmpp__xval * const rv){
       }
       return 0;
     }
-    case XOp_minus:{
+    case XOp_minus:
+    case XOp_bnot:{
       if( cmpp__xp_next(p) || cmpp__xp_expr(p, BP_PREFIX, rv) ){
         return xpCode;
       }
@@ -17225,9 +16922,12 @@ static int cmpp__xp_prefix(CmppXP * const p, cmpp__xval * const rv){
         int64_t i = 0;
         if( !cmpp__xval_intish(rv, &i) ){
           return cmpp__xp_err(p, t.z, CMPP_RC_TYPE,
-                              "Non-integer operand for unary '-'.");
+                              "Non-integer operand for unary '%c'.",
+                              *t.z);
         }
-        cmpp__xval_set_int(pp, rv, (int64_t)(0 - (uint64_t)i));
+        cmpp__xval_set_int(pp, rv, XOp_bnot==op
+                           ? ~i
+                           : (int64_t)(0 - (uint64_t)i));
       }
       return 0;
     }
@@ -17280,7 +16980,7 @@ static int cmpp__xp_prefix(CmppXP * const p, cmpp__xval * const rv){
       break;
     case cmpp_tt_IntDec:{
       int64_t i = 0;
-      if( 1!=cmpp__xp_parse_int(t.z, t.n, &i) ){
+      if( 1!=cmpp__parse_int(t.z, t.n, &i, 0, 0) ){
         return cmpp__xp_err(p, t.z, CMPP_RC_RANGE,
                             "Integer is out of range: %.*s",
                             (int)t.n, t.z);
@@ -17290,7 +16990,7 @@ static int cmpp__xp_prefix(CmppXP * const p, cmpp__xval * const rv){
     }
     case cmpp_tt_GroupSquiggly:
       /* The core resolver rejects these: they're reserved for lists
-         (e.g. as the RHS of "in"). Itch treats them as strings. */
+         (e.g. as the RHS of "in"). */
     case cmpp_tt_Word:
     case cmpp_tt_StringSQ:
     case cmpp_tt_StringDQ:
@@ -17304,7 +17004,7 @@ static int cmpp__xp_prefix(CmppXP * const p, cmpp__xval * const rv){
           zOld = dx->pimpl->zErrAt;
           dx->pimpl->zErrAt = t.z;
         }
-        int const rc = p->ex->xOperand(p->ex, p->tz, &t, 0, rv);
+        int const rc = cmpp__xp_operand(p, &t, rv);
         if( dx ) dx->pimpl->zErrAt = zOld;
         if( rc ) return rc;
         if( xpCode ) return xpCode;
@@ -17348,7 +17048,25 @@ static void cmpp__xp_compare(CmppXP * const p, int op,
   cmpp__xval_set_int(p->pp, lhs, r);
 }
 
-/** Applies an arithmetic operator. */
+/**
+   Shifts a left (if bLeft) or right by n bits, with SQLite's
+   semantics: a negative n shifts the other way, right shifts
+   propagate the sign bit, and shifting by 64 or more bits yields 0
+   (or -1 for a right shift of a negative value).
+*/
+static int64_t cmpp__xp_shift(bool bLeft, int64_t a, int64_t n){
+  if( n<0 ){
+    bLeft = !bLeft;
+    n = INT64_MIN==n ? 64 : -n;
+  }
+  if( n>=64 ) return (bLeft || a>=0) ? 0 : -1;
+  if( bLeft ) return (int64_t)((uint64_t)a << n);
+  /* Right-shifting a negative value is implementation-defined in
+     C99, so do it in terms of a non-negative one. */
+  return a<0 ? ~(~a >> n) : a >> n;
+}
+
+/** Applies an arithmetic or bitwise operator. */
 static int cmpp__xp_arith(CmppXP * const p, int op,
                           cmpp_token const * const tOp,
                           cmpp__xval * const lhs,
@@ -17365,6 +17083,11 @@ static int cmpp__xp_arith(CmppXP * const p, int op,
     case XOp_plus:  r = (int64_t)(ua + ub); break;
     case XOp_minus: r = (int64_t)(ua - ub); break;
     case XOp_mul:   r = (int64_t)(ua * ub); break;
+    case XOp_band:  r = (int64_t)(ua & ub); break;
+    case XOp_bor:   r = (int64_t)(ua | ub); break;
+    case XOp_bxor:  r = (int64_t)(ua ^ ub); break;
+    case XOp_shl:   r = cmpp__xp_shift(true, a, b); break;
+    case XOp_shr:   r = cmpp__xp_shift(false, a, b); break;
     case XOp_div:
     case XOp_mod:
       if( 0==b ){
@@ -17437,8 +17160,7 @@ static int cmpp__xp_expr(CmppXP * const p, int minBp, cmpp__xval * rv){
       break;
     }
     if( XOp_in==op || XOp_notIn==op ){
-      /* Reserved. The RHS will need to be resolved as a list, which
-         is what cmpp__expr_operand_LIST is reserved for. */
+      /* Reserved. The RHS will need to be resolved as a list. */
       cmpp__xp_err(p, tOp.z, CMPP_RC_UNSUPPORTED,
                    "The 'in' operator is reserved but not yet "
                    "implemented.");
@@ -17502,30 +17224,23 @@ static int cmpp__xp_expr(CmppXP * const p, int minBp, cmpp__xval * rv){
   return xpCode;
 }
 
-int cmpp__expr_eval(cmpp__expr const * ex,
-                    unsigned char const * z, cmpp_size_t n,
-                    cmpp__xval * rv){
-  cmpp * const pp = ex->pp;
+/**
+   Impl of cmpp__expr_eval() and cmpp__expr_check(). If parseOnly is
+   true, nothing is resolved or called and *rv is left empty.
+*/
+static int cmpp__expr_eval2(cmpp * const pp, unsigned char const * z,
+                            cmpp_size_t n, bool parseOnly,
+                            cmpp__xval * rv){
   cmpp_tizer tz = cmpp_tizer_empty;
   CmppXP xp = {
-    .ex = ex, .pp = pp, .tz = &tz,
+    .pp = pp, .tz = &tz,
     .tok = cmpp_token_empty_m, .op = 0,
-    .skip = (cmpp__expr_F_PARSE_ONLY & ex->flags) ? 1 : 0
+    .skip = parseOnly ? 1 : 0
   };
   CmppXP * const p = &xp /* for the xpCode macro */;
   if( xpCode ) return xpCode;
   cmpp__xval_clear(pp, rv);
-  cmpp_tizer const * const tzParent = ex->tzParent;
-  cmpp_tizer_init(&tz, tzParent ? tzParent->err : &pp->pimpl->err,
-                  z, (cmpp_strlen_t)n);
-  if( tzParent ){
-    tz.name = cmpp_tizer_name(tzParent);
-    if( cmpp_tizer_contains(tzParent, z) ){
-      /* Lets error reporting calculate line numbers relative to the
-         parent's input. */
-      tz.parent = tzParent;
-    }
-  }
+  cmpp_tizer_init(&tz, &pp->pimpl->err, z, (cmpp_strlen_t)n);
   if( 0==cmpp__xp_next(p) ){
     if( cmpp_tt_EOF==p->tok.ttype ){
       cmpp__xp_err(p, z, CMPP_RC_SYNTAX,
@@ -17542,19 +17257,22 @@ int cmpp__expr_eval(cmpp__expr const * ex,
   return rc;
 }
 
-int cmpp__expr_eval_core(cmpp *pp, unsigned char const * z,
-                         cmpp_size_t n, cmpp__xval * rv){
-  cmpp__expr const ex = {
-    .pp = pp, .xOperand = cmpp__expr_operand_core, .state = 0,
-    .flags = 0, .tzParent = 0, .xErr = 0, .xErrCode = 0, .xTzErr = 0
-  };
-  return cmpp__expr_eval(&ex, z, n, rv);
+int cmpp__expr_eval(cmpp *pp, unsigned char const * z,
+                    cmpp_size_t n, cmpp__xval * rv){
+  return cmpp__expr_eval2(pp, z, n, false, rv);
+}
+
+int cmpp__expr_check(cmpp *pp, unsigned char const * z, cmpp_size_t n){
+  cmpp__xval v = cmpp__xval_empty;
+  cmpp__expr_eval2(pp, z, n, true, &v);
+  cmpp__xval_clear(pp, &v);
+  return ppCode;
 }
 
 int cmpp__expr_eval_int(cmpp *pp, unsigned char const * z,
                         cmpp_size_t n, int64_t * pOut){
   cmpp__xval v = cmpp__xval_empty;
-  if( 0==cmpp__expr_eval_core(pp, z, n, &v) ){
+  if( 0==cmpp__expr_eval(pp, z, n, &v) ){
     cmpp__xval_to_int(pp, &v, pOut);
   }
   cmpp__xval_clear(pp, &v);
@@ -17576,16 +17294,6 @@ int cmpp__expr_eval_paren(cmpp *pp, cmpp_arg const * arg,
 #include <assert.h>
 #include <stdarg.h>
 
-/**
-   Resets q. Unlike cmpp_stmt_reset(), this does not re-report the
-   error of a failed step, which cmpp__json_step() has already
-   reported (possibly as a data error, which must not end up in pp).
-*/
-static void cmpp__json_reset(sqlite3_stmt * const q){
-  sqlite3_clear_bindings(q);
-  sqlite3_reset(q);
-}
-
 CMPP__EXPORT(bool, cmpp_json_valid)(cmpp *pp, unsigned char const *z,
                                     cmpp_strlen_t n, int flags){
   bool rv = false;
@@ -17602,7 +17310,7 @@ CMPP__EXPORT(bool, cmpp_json_valid)(cmpp *pp, unsigned char const *z,
       if( SQLITE_ROW==cmpp_stmt_step(pp, q, false) ){
         rv = 0!=sqlite3_column_int(q, 0);
       }
-      cmpp__json_reset(q);
+      cmpp_stmt_reset(pp, q);
     }
   }
   return rv;
@@ -17682,7 +17390,7 @@ CMPP__EXPORT(int, cmpp_json_canonicalize)(cmpp *pp, unsigned char const *z,
     //g_warn("canon=%.*s", (int)n, z);
     cmpp_b_append4(pp, append ? b : cmpp_b_reuse(b), z, n);
   }
-  cmpp__json_reset(q);
+  cmpp_stmt_reset(pp, q);
   return ppCode;
 }
 
@@ -17748,7 +17456,7 @@ static int cmpp__json_step_to(cmpp * const pp, cmpp_errinfo * const err,
       rc = ppCode ? ppCode : (err ? err->code : CMPP_RC_ERROR);
       break;
   }
-  cmpp__json_reset(q);
+  cmpp_stmt_reset(pp, q);
   return rc;
 }
 
@@ -17789,7 +17497,7 @@ CMPP__EXPORT(int, cmpp_json_length)(cmpp *pp, cmpp_errinfo *err,
       rc = ppCode ? ppCode : (err ? err->code : CMPP_RC_ERROR);
       break;
   }
-  cmpp__json_reset(q);
+  cmpp_stmt_reset(pp, q);
   return rc;
 }
 
@@ -17809,12 +17517,20 @@ static int cmpp__json_key(cmpp *pp, cmpp_errinfo *err, int type,
                                zKey, nKey, cmpp_b_reuse(bKey));
 }
 
-CMPP__EXPORT(int, cmpp_json_get)(cmpp *pp, cmpp_errinfo *err, int type,
-                                 unsigned char const *z,
-                                 cmpp_strlen_t n,
-                                 unsigned char const *zKey,
-                                 cmpp_strlen_t nKey,
-                                 cmpp_b *out){
+/**
+   Prepares and binds CmppStmt_jsonGet to look up zKey in container
+   [z,z+n) of the given type and steps it once. On success it returns
+   0, *pQ is set to the statement, positioned on its single row, and
+   the caller must cmpp_stmt_reset() it. Column 0 is NULL only if
+   the entry does not exist and column 1 is its value. On error *pQ
+   is set to NULL.
+*/
+static int cmpp__json_lookup(cmpp *pp, cmpp_errinfo *err, int type,
+                             unsigned char const *z, cmpp_strlen_t n,
+                             unsigned char const *zKey,
+                             cmpp_strlen_t nKey,
+                             sqlite3_stmt **pQ){
+  *pQ = 0;
   n = cmpp__strlenu(z, n);
   nKey = cmpp__strlenu(zKey, nKey);
   int rc = cmpp_json_check(pp, err, type, z, n);
@@ -17824,14 +17540,86 @@ CMPP__EXPORT(int, cmpp_json_get)(cmpp *pp, cmpp_errinfo *err, int type,
   sqlite3_stmt * q = 0;
   if( 0==(rc = cmpp__json_key(pp, err, type, zKey, nKey, bKey))
       && (q = cmpp__stmt(pp, CmppStmt_jsonGet, false)) ){
-    /* TRANSIENT because out may own z. */
+    /* TRANSIENT because the caller's output buffer may own z. */
     cmpp_stmt_bind_textx(pp, q, 1, z, n, SQLITE_TRANSIENT);
-    cmpp_stmt_bind_textx(pp, q, 2, bKey->z, bKey->n, SQLITE_STATIC);
-    rc = cmpp__json_step_to(pp, err, q, out);
+    cmpp_stmt_bind_textx(pp, q, 2, bKey->z, bKey->n, SQLITE_TRANSIENT);
+    if( SQLITE_ROW==cmpp__json_step(pp, err, q) ){
+      *pQ = q;
+    }else{
+      rc = ppCode ? ppCode : (err ? err->code : CMPP_RC_ERROR);
+      cmpp_stmt_reset(pp, q);
+    }
   }else if( !rc ){
     rc = ppCode;
   }
   cmpp_b_return(pp, bKey);
+  return rc;
+}
+
+CMPP__EXPORT(int, cmpp_json_get)(cmpp *pp, cmpp_errinfo *err, int type,
+                                 unsigned char const *z,
+                                 cmpp_strlen_t n,
+                                 unsigned char const *zKey,
+                                 cmpp_strlen_t nKey,
+                                 cmpp_b *out){
+  sqlite3_stmt * q = 0;
+  int rc = cmpp__json_lookup(pp, err, type, z, n, zKey, nKey, &q);
+  if( rc ) return rc;
+  if( SQLITE_NULL==sqlite3_column_type(q, 0) ){
+    nKey = cmpp__strlenu(zKey, nKey);
+    rc = cmpp__json_err(pp, err, CMPP_RC_NOT_FOUND,
+                        "No such %s: %.*s",
+                        cmpp_json_LIST==type ? "index" : "key",
+                        (int)nKey, zKey);
+  }else{
+    /* zV is SQLite's memory (z was bound TRANSIENT), so it's safe to
+       reuse out even if out owns z. */
+    unsigned char const * const zV = sqlite3_column_text(q, 1);
+    int const nV = sqlite3_column_bytes(q, 1);
+    cmpp_b_reuse(out);
+    rc = cmpp_b_append4(pp, out, zV, (cmpp_size_t)nV);
+  }
+  cmpp_stmt_reset(pp, q);
+  return rc;
+}
+
+CMPP__EXPORT(int, cmpp_json_has)(cmpp *pp, cmpp_errinfo *err, int type,
+                                 unsigned char const *z,
+                                 cmpp_strlen_t n,
+                                 unsigned char const *zKey,
+                                 cmpp_strlen_t nKey,
+                                 bool *pOut){
+  sqlite3_stmt * q = 0;
+  int const rc = cmpp__json_lookup(pp, err, type, z, n, zKey, nKey, &q);
+  if( 0==rc ){
+    *pOut = SQLITE_NULL!=sqlite3_column_type(q, 0);
+    cmpp_stmt_reset(pp, q);
+  }
+  return rc;
+}
+
+CMPP__EXPORT(int, cmpp_json_indexof)(cmpp *pp, cmpp_errinfo *err,
+                                     unsigned char const *z,
+                                     cmpp_strlen_t n,
+                                     unsigned char const *zVal,
+                                     cmpp_strlen_t nVal,
+                                     int64_t *pOut){
+  n = cmpp__strlenu(z, n);
+  int rc = cmpp_json_check(pp, err, cmpp_json_LIST, z, n);
+  if( rc ) return rc;
+  sqlite3_stmt * const q = cmpp__stmt(pp, CmppStmt_jsonIndexOf, false);
+  if( !q ) return ppCode;
+  cmpp_stmt_bind_textx(pp, q, 1, z, n, SQLITE_STATIC);
+  cmpp_stmt_bind_textx(pp, q, 2, zVal, cmpp__strlenu(zVal, nVal),
+                       SQLITE_STATIC);
+  switch( cmpp__json_step(pp, err, q) ){
+    case SQLITE_ROW:  *pOut = sqlite3_column_int64(q, 0); break;
+    case SQLITE_DONE: *pOut = -1; break;
+    default:
+      rc = ppCode ? ppCode : (err ? err->code : CMPP_RC_ERROR);
+      break;
+  }
+  cmpp_stmt_reset(pp, q);
   return rc;
 }
 
@@ -17929,7 +17717,7 @@ CMPP__EXPORT(int, cmpp_json_each)(cmpp *pp, cmpp_errinfo *err, int type,
     rc = callback(state, zK ? zK : ustr_c(""), nK,
                   zV ? zV : ustr_c(""), nV);
   }
-  sqlite3_finalize(q) /* see cmpp__json_reset() */;
+  cmpp_stmt_finalize(pp, q);
   return rc;
 }
 
@@ -19153,8 +18941,7 @@ int sqlite3_series_init(
 **  * May you share freely, never taking more than you give.
 **
 ************************************************************************
-** This file houses the low-level tokenizer used by cmpp directives
-** and cmpp_itch callbacks.
+** This file houses the low-level tokenizer used by cmpp directives.
 */
 
 #include <ctype.h>
@@ -19231,12 +19018,13 @@ static int cmpp_tizer_err_setv(cmpp_tizer * tz, int code,
 static bool cmpp_tizer_terminates_group(int groupType, int ch){
   switch(ch){
     case 0:
-    case ' ': case '\n': case '\r': case '\t': case ';': return true;
+    case ' ': case '\n': case '\r': case '\t': return true;
     case ']': case ')': case '}':
-      /* experiment 2026-08-31 to get {a b !!} to work */
-      //return cmpp_tt_shape_string==(cmpp_tt_mask_shape & groupType);
-      (void)groupType;
-      return true;
+      /* A closer terminates a run of '!' (groupType 0), as in
+         {a b !!} (experiment 2026-08-31). It does not terminate a
+         group or string token: that token's own closer has already
+         been consumed, so this one is stray, e.g. {a}} or "a"}. */
+      return 0==groupType;
     default: return false;
   }
 }
@@ -19494,23 +19282,6 @@ static int cmpp_tizer_next_impl(cmpp_tizer * const tz, cmpp_flag32_t flags){
         ++z;
         tz->atBOX = false;
         continue;
-      case ';':
-        if( zEsc ){
-          ++z;
-          maybeSetTtype(Word);
-          break;
-        }else if( tok->ttype ){
-          /* Don't consume this - keep the content before it and we'll
-             pick this up as an EOC on the next trip. */
-          keepGoing = false;
-          break;
-        }else{
-          tok->ttype = cmpp_tt_EOC;
-          ++z;
-          keepGoing = false;
-          tz->atBOX = true;
-          break;
-        }
       case '-':
       case '+':
       case '0': case '1': case '2': case '3': case '4':
@@ -19528,8 +19299,17 @@ static int cmpp_tizer_next_impl(cmpp_tizer * const tz, cmpp_flag32_t flags){
         assert( z==tok->z );
         //unsigned char const * const zLeft = z;
         if( *z < '0' /*signed*/ ) ++z;
-        while( z<zEnd && isdigit(*z) ) ++z;
-        if( z==zEnd || ';'==*z || '\n'==*z || cmpp_isspace(*z) ){
+        {
+          /* Decimal, 0x hex, or 0b binary. Out-of-range values are
+             still tagged as ints: range is checked where they're
+             used. */
+          unsigned char const * zIntEnd = 0;
+          if( cmpp__parse_int(tok->z, (cmpp_size_t)(zEnd - tok->z),
+                              0, &zIntEnd, 0) ){
+            z = zIntEnd;
+          }
+        }
+        if( z==zEnd || '\n'==*z || cmpp_isspace(*z) ){
           /* ^^^ reminder to self: we don't need to catch ')', '}', or
              end-of-string here for "{a + 1}" or similar because
              sub-tokenization of grouping constructs is limited to the
@@ -19581,6 +19361,10 @@ static int cmpp_tizer_next_impl(cmpp_tizer * const tz, cmpp_flag32_t flags){
             tz->atBOX = true;
             break;
           }
+          /* The comment runs to EOF, e.g. eval {# x}. Drop it so
+             that this becomes an EOF token. */
+          tok->z = z;
+          tok->ttype = 0;
           break;
         }
         goto do_word;
@@ -19653,7 +19437,9 @@ static int cmpp_tizer_next_impl(cmpp_tizer * const tz, cmpp_flag32_t flags){
                through its matching ']'. */
             unsigned char const * zClose = z;
             if( cmpp__find_closing(0, &zClose, zEnd) ){
-              tz->errToken = *tok;
+              /* Point at the '[', not the start of the word, for
+                 the error location. */
+              cmpp_tizer_errpos_set(tz, z);
               rc = cmpp_tizer_err_setf(tz, CMPP_RC_SYNTAX,
                                        "Did not find closing character "
                                        "for '['.");
@@ -19689,11 +19475,8 @@ static int cmpp_tizer_next_impl(cmpp_tizer * const tz, cmpp_flag32_t flags){
               tok->ttype = cmpp_tt_Word;
               tok->zInner = 0;
               tok->nInner = 0;
-            }else if( !cmpp_tizer_terminates_group(tty, *z) ){
-              /* We're eventually going to want to support a Tcl-like
-                 bellybutton operation, in which case this has to be
-                 patched. Or maybe we'll use JS syntax for that
-                 instead: ...$x vs. {*}$x. */
+            }
+            else if( !cmpp_tizer_terminates_group(tty, *z) ){
               tz->errToken = *tok;
               rc = cmpp_tizer_err_setf(tz, CMPP_RC_SYNTAX,
                                        "Trailing junk (char=%c) after "
@@ -19977,6 +19760,7 @@ CMPP__EXPORT(int, cmpp_token_strcmp)(cmpp_token const * t, char const *z,
   return (rc || nn==t->n) ? rc : (int)nn - (int)t->n;
 }
 
+
 #if defined(CMPP_MAIN) /* add main() */
 int main(int argc, char const * const * argv){
   int rc = 0;
@@ -20037,7 +19821,8 @@ int main(int argc, char const * const * argv){
   cmpp_b_clear(&bArgs);
   rc = cmpp_process_argv(pp, argc-1, argv+1);
   switch( rc ){
-    case 0: break;
+    case 0:
+      break;
     case CMPP_RC_HELP:
       rc = 0;
       cmpp_process_argv_usage(argv[0], stdout);

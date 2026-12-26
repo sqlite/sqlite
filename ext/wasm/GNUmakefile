@@ -55,6 +55,7 @@ MAKEFILE = $(lastword $(MAKEFILE_LIST))
 CLEAN_FILES =
 DISTCLEAN_FILES = config.make
 MAKING_CLEAN = $(if $(filter %clean,$(MAKECMDGOALS)),1,0)
+.DELETE_ON_ERROR:
 
 #
 # dir.X = various directory names.

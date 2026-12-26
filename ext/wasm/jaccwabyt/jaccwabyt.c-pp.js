@@ -17,6 +17,8 @@
   - https://fossil.wanderinghorse.net/r/jaccwabyt
   - https://sqlite.org/src/dir/ext/wasm/jaccwabyt
 
+  ACHTUNG: Contains solely human-written code. Likely contains bugs.
+
   This build was generated using:
 
 //#@ push policy error delimiter "@" "@"
@@ -72,7 +74,8 @@ const Jaccwabyt = function StructBinderFactory(config){
       error("The bothersome StructBinderFactory config:",config,
             "heap =",h?.());
       toss("config.heap must be WebAssembly.Memory instance or",
-           "a function which returns a Uint8Array/Int8Array view of one.");
+           "a function which returns a Uint8Array/Int8Array",
+           "view of one.");
     }
   }
   const SBF = StructBinderFactory;
@@ -160,12 +163,13 @@ const Jaccwabyt = function StructBinderFactory(config){
     SBF.debugFlags = SBF.__makeDebugFlags();
   }/*static init*/
 
-  const isLittleEndian = true || (function() {
+  const isLittleEndian = (()=>{
     const buffer = new ArrayBuffer(2);
     new DataView(buffer).setInt16(0, 256, true /* littleEndian */);
     // Int16Array uses the platform's endianness.
     return new Int16Array(buffer)[0] === 256;
-  })() /* WASM is, by definition, Little Endian */;
+  })() /* WASM is, by definition, Little Endian, but the JS
+          host might be BE. */;
 
   /**
      Some terms used in the internal docs:
@@ -184,7 +188,7 @@ const Jaccwabyt = function StructBinderFactory(config){
   /** True if SIG s is-a pointer-type signature. */
   const isPtrSig = (s)=>'p'===s || 'P'===s || 's'===s;
   const isAutoPtrSig = (s)=>'P'===s /*EXPERIMENTAL*/;
-  /** Returns p if SIG s is a function SIG, else returns s[0]. */
+  /** Returns 'p' if SIG s is a function SIG, else returns s[0]. */
   const sigLetter = (s)=>s ? (isFuncSig(s) ? 'p' : s[0]) : undefined;
 
   /** Returns the WASM IR form of the letter at SIG s[0]. Throws for
@@ -376,7 +380,7 @@ const Jaccwabyt = function StructBinderFactory(config){
     rmInstanceHandle(obj);
     delete obj.ondispose;
     if(ctor.debugFlags.__flags.dealloc){
-      log("debug.dealloc:"+(ii.ownsPointer?"":" EXTERNAL"),
+      log("debug.dealloc:"+(ii.ownsPointer?"":" (Unowned)"),
           ctor.structName,"instance:",
           ctor.structInfo.sizeof,"bytes @"+m);
     }
@@ -958,29 +962,32 @@ const Jaccwabyt = function StructBinderFactory(config){
       return makeMemberStructWrapper.call(this, ctor, name, si);
     }
 
-    if(!f.cache){
-      /* Cache all available getters/setters/set-wrappers for
-         direct reuse in each accessor function. */
-      f.cache = nu({getters: nu(), setters: nu(), sw:nu()});
-      const a = ['i','c','C','p','P','s','f','d'];
+    const shared = f.cache ??= Object.freeze(Object.seal((()=>{
+      /* Cache all available getters/setters/set-wrappers for reuse in
+         accessor functions across objects. */
+      const c = nu({
+        getters: nu(), setters: nu(), sw:nu(),
+        sigCheck: (obj, name, key,sig)=>{
+          if(Object.prototype.hasOwnProperty.call(obj, key)){
+            toss(obj.structName,'already has a property named',key+'.');
+          }
+          looksLikeASig(sig)
+            || toss("Malformed signature for",
+                    sPropName(obj.structName,name)+":",sig);
+        }
+      });
+      const a = ['i','c','C','p','P','s','f','d','v()'/*matches all func ptrs*/];
       if(bigIntEnabled) a.push('j');
       for(const v of a){
-        f.cache.getters[v] = sigDVGetter(v) /* DataView[MethodName] values for GETTERS */;
-        f.cache.setters[v] = sigDVSetter(v) /* DataView[MethodName] values for SETTERS */;
-        f.cache.sw[v] = sigDVSetWrapper(v)  /* BigInt or Number ctor to wrap around values
-                                           for conversion */;
+        c.getters[v] = sigDVGetter(v) /* DataView[MethodName] values for GETTERS */;
+        c.setters[v] = sigDVSetter(v) /* DataView[MethodName] values for SETTERS */;
+        c.sw[v] = sigDVSetWrapper(v)  /* BigInt or Number ctor to wrap around values
+                                               for conversion */;
       }
-      f.sigCheck = (obj, name, key,sig)=>{
-        if(Object.prototype.hasOwnProperty.call(obj, key)){
-          toss(obj.structName,'already has a property named',key+'.');
-        }
-        looksLikeASig(sig)
-          || toss("Malformed signature for",
-                  sPropName(obj.structName,name)+":",sig);
-      };
-    }
+      return c;
+    })()));
     const key = ctor.memberKey(name);
-    f.sigCheck(ctor.prototype, name, key, si.signature);
+    shared.sigCheck(ctor.prototype, name, key, si.signature);
     si.key = key;
     si.name = name;
     const sigGlyph = sigLetter(si.signature);
@@ -1003,12 +1010,12 @@ const Jaccwabyt = function StructBinderFactory(config){
          this.pointer, si.offset, and si.sizeof.
       */
       if(dbg.getter){
-        log("debug.getter:",f.cache.getters[sigGlyph],"for", sigIR(sigGlyph),
+        log("debug.getter:",shared.getters[sigGlyph],"for", sigIR(sigGlyph),
             xPropName,'@', this.pointer,'+',si.offset,'sz',si.sizeof);
       }
       let rc = (
         new DataView(heap().buffer, Number(this.pointer) + si.offset, si.sizeof)
-      )[f.cache.getters[sigGlyph]](0, isLittleEndian);
+      )[shared.getters[sigGlyph]](0, isLittleEndian);
 
       if(getterProxy){
         //warn("getterProxy",rc,name,key, xPropName);
@@ -1027,7 +1034,7 @@ const Jaccwabyt = function StructBinderFactory(config){
            spot in the WASM heap.
         */
         if(dbg.setter){
-          log("debug.setter:",f.cache.setters[sigGlyph],"for", sigIR(sigGlyph),
+          log("debug.setter:",shared.setters[sigGlyph],"for", sigIR(sigGlyph),
               xPropName,'@', this.pointer,'+',si.offset,'sz',si.sizeof, v);
         }
         if(!this.pointer){
@@ -1048,7 +1055,7 @@ const Jaccwabyt = function StructBinderFactory(config){
         (
           new DataView(heap().buffer, Number(this.pointer) + si.offset,
                        si.sizeof)
-        )[f.cache.setters[sigGlyph]](0, f.cache.sw[sigGlyph](v), isLittleEndian);
+        )[shared.setters[sigGlyph]](0, shared.sw[sigGlyph](v), isLittleEndian);
       };
     }
     Object.defineProperty(ctor.prototype, key, prop);
@@ -1300,7 +1307,7 @@ export {Jaccwabyt};
 export default Jaccwabyt;
 //#    /if
 //#  /if
-//#else if not lexical-scoped
+//#elif not lexical-scoped
 globalThis.Jaccwabyt = Jaccwabyt;
 //#  if 0
 /* ^^^^ it is recommended that clients move that object into wherever

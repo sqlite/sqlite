@@ -30,6 +30,9 @@
   @c-pp::argv@
 
   by libcmpp @cmpp::version@
+
+  ACHTUNG: all code in this file was written by a human, so it likely
+  contains bugs. LLMs have assisted in optimizing it.
 */
 //#savepoint begin
 //#define ? esm 0
@@ -2727,7 +2730,7 @@ export {WhWasmUtilInstaller};
 export default WhWasmUtilInstaller;
 //#    /if
 //#  /if
-//#else if not lexical-scoped
+//#elif not lexical-scoped
 globalThis.WhWasmUtilInstaller = WhWasmUtilInstaller;
 //#/if
 //#savepoint rollback
