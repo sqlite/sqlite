@@ -686,6 +686,16 @@ static int fts5BestIndexMethod(sqlite3_vtab *pVTab, sqlite3_index_info *pInfo){
         ** unusable plan. Return SQLITE_CONSTRAINT. */
         idxStr[iIdxStr] = 0;
         return SQLITE_CONSTRAINT;
+      }else if( sqlite3_vtab_in(pInfo, i, -1) ){
+        /* An IN(...), or "=" terms connected by OR. SQLite would 
+        ** invoke xFilter separately for each value, returning any row that 
+        ** matches more than one of them multiple times.  */
+        idxStr[iIdxStr] = 0;
+        pTab->base.zErrMsg = sqlite3_mprintf(
+            "fts5: IN(...) and OR-connected \"=\" are not supported by "
+            "full-text queries - use MATCH"
+        );
+        return SQLITE_ERROR;
       }else{
         if( iCol==nCol+1 ){
           if( bSeenRank ) continue;
