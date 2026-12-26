@@ -897,3 +897,21 @@ SELECT typeof(fts3_tokenizer(CAST(?1 AS BLOB)));
 .check null
 .parameter clear
 .endif /* capable('fts3') */
+
+-- 2026-12-26 https://sqlite.org/bugs/forumpost/4cd0b66843
+--
+-- A WHERE term must not be pushed down into the arms of an EXCEPT if it
+-- may evaluate differently in each arm because the arms have different
+-- affinities.  The subquery below is empty, so adding a WHERE clause to
+-- the outer query must not cause it to return a row.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE u(a INTEGER);
+INSERT INTO u VALUES(1);
+.testcase 1900
+SELECT count(*) FROM (SELECT a AS x FROM u EXCEPT SELECT 1);
+.check 0
+.testcase 1910
+SELECT count(*) FROM (SELECT a AS x FROM u EXCEPT SELECT 1) WHERE x='1';
+.check 0

@@ -5492,8 +5492,12 @@ static int pushDownIsEqualityInvariant(
 **       routine.)
 **
 **   (8) If the subquery is a compound that uses UNION, INTERSECT,
-**       or EXCEPT, then all of the result set columns for all arms of
-**       the compound must use the BINARY collating sequence.
+**       or EXCEPT, then:
+**
+**     (8a) all of the result set columns for all arms of the compound 
+**          must use the BINARY collating sequence.
+**
+**     (8b) the affinities of the result set of each subquery must match.
 **
 **   (9) All three of the following are true:
 **
@@ -5568,6 +5572,8 @@ static int pushDownWhereTerms(
 #endif
     }
     if( notUnionAll ){
+      if( compoundHasDifferentAffinities(pSubq) ) return 0;     /* (8b) */
+
       /* If any of the compound arms are connected using UNION, INTERSECT,
       ** or EXCEPT, then we must ensure that none of the columns use a
       ** non-BINARY collating sequence. */
@@ -5578,7 +5584,7 @@ static int pushDownWhereTerms(
         for(ii=0; ii<pList->nExpr; ii++){
           CollSeq *pColl = sqlite3ExprCollSeq(pParse, pList->a[ii].pExpr);
           if( !sqlite3IsBinary(pColl) ){
-            return 0;  /* Restriction (8) */
+            return 0;  /* Restriction (8a) */
           }
         }
       }
