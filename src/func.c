@@ -2905,7 +2905,7 @@ static int percentIsInfinity(double r){
 */
 static int percentSameValue(double a, double b){
   a -= b;
-  return a>=-0.001 && a<=0.001;
+  return a>=-0.00001 && a<=0.00001;
 }
 
 /*
