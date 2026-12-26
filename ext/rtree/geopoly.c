@@ -170,6 +170,7 @@ static int geopolyParseNumber(GeoParse *p, GeoCoord *pVal){
     j = 1;
     c = z[j];
   }
+  if( !safe_isdigit(c) && c!='.' ) return 0;
   if( c=='0' && z[j+1]>='0' && z[j+1]<='9' ) return 0;
   for(;; j++){
     c = z[j];

@@ -1216,4 +1216,38 @@ ifcapable geopoly {
   } {1 {} 2 1 3 {} 4 {} 5 {} 6 {} 7 {} 8 1}
 }
 
+# Bug 2026-12-25T22:54:27Z. A coordinate that has no digits before the
+# "," or before the exponent is not a number, even if it is the first
+# character after "[".
+ifcapable geopoly {
+  reset_db
+  foreach {tn coord expect} {
+    1  {[,1]}     NULL
+    2  {[ ,1]}    NULL
+    3  {[1,]}     NULL
+    4  {[e5,1]}   NULL
+    5  {[E5,1]}   NULL
+    6  {[1,e5]}   NULL
+    7  {[-,1]}    NULL
+    8  {[-e5,1]}  NULL
+    9  {[.,1]}    NULL
+    10 {[.e5,1]}  NULL
+    11 {[]}       NULL
+    12 {[2,1]}    {'[[0.0,0.0],[2.0,1.0],[1.0,1.0],[0.0,0.0]]'}
+    13 {[-2,1]}   {'[[0.0,0.0],[-2.0,1.0],[1.0,1.0],[0.0,0.0]]'}
+    14 {[.5,1]}   {'[[0.0,0.0],[0.5,1.0],[1.0,1.0],[0.0,0.0]]'}
+    15 {[2e1,1]}  {'[[0.0,0.0],[20.0,1.0],[1.0,1.0],[0.0,0.0]]'}
+  } {
+    do_execsql_test 33.1.$tn {
+      SELECT quote(geopoly_json('[[0,0],' || $coord || ',[1,1],[0,0]]'));
+    } [list $expect]
+  }
+  do_execsql_test 33.2 {
+    CREATE VIRTUAL TABLE g USING geopoly();
+  }
+  do_catchsql_test 33.3 {
+    INSERT INTO g(_shape) VALUES('[[0,0],[,1],[1,1],[0,1],[0,0]]');
+  } {1 {_shape does not contain a valid polygon}}
+}
+
 finish_test
