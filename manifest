@@ -1,5 +1,5 @@
-C FTS5:\sfix\sa\sheap\soverread\swhen\sdecoding\sa\smalformed\sdocsize\svarint\sand\sensure\sthat\sxColumnSize()\scontinues\sto\sreturn\san\serror\sif\sit\sis\scalled\sagain\safter\sfailing.\s[bugs:251a6ce62e|Bug\sreport\s2026-12-27T07:50:55Z].
-D 2026-12-27T15:35:34.043
+C Add\sALWAYS\son\stwo\sconditionals\sthat\sare\sbelieved\sto\salways\sbe\strue\nfollowing\senhancements\sat\s[206c53214fb4e4e0].
+D 2026-12-27T17:09:15.986
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -788,7 +788,7 @@ F src/date.c 1652ee933a8cf17d49c15527f0e00008bb8b6f2e41ec0b09af85fc66ee2a5c23
 F src/dbpage.c db7ea6943a4d5b85c08fbdc805152b698ef6e1c507637862755177932337b0c0
 F src/dbstat.c 87865b1d8493d1d39d537d55e32e0a5a81ab3aee753c0fa4a787e779341a4b7e
 F src/delete.c f3f07c1fb6ac87fac2425d48fd40ecb2f24a4495a9966f5a939668d3576916c8
-F src/expr.c b2df395479d63e931632ebe6104fb8f21283769a9fb937a8f49584127d913f5d
+F src/expr.c d871f2530858ea66dda856d45de1c310e4ef1639442f62870320c5def9412041
 F src/fault.c 460f3e55994363812d9d60844b2a6de88826e007
 F src/fkey.c da7d812abc5e5f2988679f968d4a7ef30a6f03e164238b666dbae5f86b5deef1
 F src/func.c fb174d75f21f69d2df206edae8b64706a489523a42aa709e54f8355ba10da339
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P dfca40bcdc4df518adf122b9d688e23257a0e3fb766cee9d5c29fd651d9fffa3
-R 6a7accb5fe523b39c2561f127ebda048
-U stephan
-Z c55f4754a58f3b7e12b6faa63a994fd3
+P 7386ba0af6949f066a8f5c279fcb351f57a051aac01bb7a31a100a7ff2e92995
+R d5a58e1e11651f793d47e0586e87224f
+U drh
+Z bf22ef61c17a536a352fa5f0e28b349a
 # Remove this line to create a well-formed Fossil manifest.
