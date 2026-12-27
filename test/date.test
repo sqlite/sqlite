@@ -908,4 +908,15 @@ datetest 26.23 {datetime('2024-02-29','+00001-00-00 00:00:00.000','floor')} \
 datetest 26.24 {date('2024-01-31','+1 month','-02:00','floor')} {2024-03-01}
 datetest 26.25 {date('2024-01-31','+1 month','02:00','floor')} {2024-03-02}
 
+
+# Bug d4ba225336: For a time-only value, apply the timezone before
+# "weekday N" or "start of ...".
+#
+datetest 27.1 {datetime('07:11:01+05:30','weekday 6')} {2000-01-01 01:41:01}
+datetest 27.2 {datetime('23:00-03:00','start of day')} {2000-01-02 00:00:00}
+datetest 27.3 {datetime('23:00-03:00','weekday 0')} {2000-01-02 02:00:00}
+datetest 27.4 {datetime('01:00+05:30','start of month')} {1999-12-01 00:00:00}
+datetest 27.5 {datetime('24:00','start of day')} {2000-01-02 00:00:00}
+datetest 27.6 {datetime('12:00','start of day')} {2000-01-01 00:00:00}
+
 finish_test

@@ -495,6 +495,10 @@ static int validJulianDay(sqlite3_int64 iJD){
 static void computeYMD(DateTime *p){
   int Z, alpha, A, B, C, D, E, X1;
   if( p->validYMD ) return;
+  if( !p->validJD && p->validHMS ){
+    /* Apply any timezone, or an hour of 24, to a time-only value */
+    computeJD(p);
+  }
   if( !p->validJD ){
     p->Y = 2000;
     p->M = 1;
