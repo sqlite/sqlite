@@ -193,7 +193,7 @@ endif
 #
 # logtag.X value for log context labeling. logtag.OTHERX can be
 # assigned to customize it for a given X. This tag is used by
-# b.call.X, b.eval.X, etc. for logging. There motivation for this is
+# b.call.X, b.eval.X, etc. for logging. The motivation for this is
 # adding a build-specific prefix to messages so that the output of
 # parallel builds is easier to sort through. We use emoji for the
 # prefixes because it's far easier for my eyes to sort through than
@@ -296,37 +296,6 @@ endef
 # advance.
 #
 pp.D.64bit = -Dbits64
-
-#
-# $(call b.strip-js-emcc-bindings)
-#
-# $1 = an optional log message prefix
-#
-# Our JS code installs bindings of each sqlite3_...() WASM export. The
-# generated Emscripten JS file does the same using its own framework,
-# but we don't use those results and can speed up lib init, and reduce
-# memory cost a bit, by stripping them out. Emscripten code-generation
-# changes can "break" this, causing this to be a no-op, but (probably)
-# the worst that can happen in that case is that it doesn't actually
-# strip anything, leading to slightly larger JS files.
-#
-# This is intended to be used in makefile targets which generate an
-# Emscripten module and where $@ is the module's .js/.mjs file.
-#
-# This is inherently fragile and has been broken by Emscripten updates
-# before.
-#
-ifeq (1,1)
-define b.strip-js-emcc-bindings
-echo "$(1) $(emo.garbage) Stripping export wrappers."; \
-sed -i -e '/var _sqlite3.*makeInvalidEarly.*;/d' \
--e '/assert.*sqlite3.*missing.*;/d' \
--e '/_sqlite.*createExportWrapper.*;/d' $@
-endef
-else
-b.strip-js-emcc-bindings = \
-  echo '$(1) $(emo.bug) (disabled because it breaks emsdk 4.0.16+)'
-endif
 
 #
 # Set up sqlite3.c and sqlite3.h...
@@ -683,13 +652,12 @@ $(bin.pp): libpitch-lite.h.c $(sqlite3.c) $(MAKEFILE)
 		-DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_OMIT_DEPRECATED -DSQLITE_OMIT_UTF16 \
 		-DSQLITE_OMIT_SHARED_CACHE -DSQLITE_OMIT_WAL -DSQLITE_THREADSAFE=0 \
 		-DSQLITE_TEMP_STORE=3 \
-		'-DPITCH_DEFAULT_DELIM="//#"' -DPITCH_MAIN -DPITCH_OMIT_D_MODULE \
-		-DPITCH_OMIT_D_PIPE -lm
+		'-DPITCH_DEFAULT_DELIM="//#"' -DPITCH_MAIN -lm
 DISTCLEAN_FILES += $(bin.pp)
 
 ifeq (0,$(MAKING_CLEAN))
-  # omit-api="feature names..." disables various features by name.
-  # Recognized names are:
+  # omit-api="feature names..." filters various features out of
+  # the build by name. Recognized names are:
   #
   #   kvvfs oo1 opfs opfs-sahpool opfs-wl vtab worker1
   #
@@ -1148,6 +1116,10 @@ define b.license-version
 	awk '/define SQLITE_VERSION/{$$1=""; print "**" $$0}' $(sqlite3.h); \
 	awk '/define SQLITE_SOURCE_ID/{$$1=""; print "**" $$0}' $(sqlite3.h); \
 	echo '**'; echo '** $(2)'; \
+	echo '*/'; \
+	echo '/*'; \
+	echo '** Amalgamated using libpitch:'; \
+	$(bin.pp) -@ -e '** @libpitch.version@'; echo; \
 	echo '*/'; \
 } > $@
 endef

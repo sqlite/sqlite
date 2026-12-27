@@ -13,11 +13,11 @@
 ************************************************************************
 **
 ** This is the auto-generated "amalgamation build" of libpitch's
-** libpitch.c. It was amalgamated using:
+** libpitch.c. It was amalgamated using libpitch:
+**
+** {"version":"0.5.0","hash":"e459e914b0b8e879411b29dde72064292d2f409776ae9b4bfdbe48267a832fa8","timestamp":"2026-12-27 04:59:50.334 UTC"}
 **
 ** ./pitch -I/home/stephan/f/pitch -DembedHeader ./tool/libpitch.pitch.c
-**
-** with libpitch 0.1.0 (2026-12-26 16:38:27.328 UTC)
 */
 #if !defined(_POSIX_C_SOURCE)
 #  define _POSIX_C_SOURCE 200809L /* for fdopen() in stdio.h */
@@ -26,16 +26,16 @@
 #if !defined(NET_WANDERINGHORSE_LIBPITCH_H_INCLUDED)
 #define NET_WANDERINGHORSE_LIBPITCH_H_INCLUDED
 #define PITCH_PACKAGE_NAME "libpitch"
-#define PITCH_LIB_VERSION "0.1.0"
-#define PITCH_LIB_VERSION_HASH "9756e8cc78ed7f308bcf352dc4585d109d75a30597ed34078167f8497490a01c"
-#define PITCH_LIB_VERSION_TIMESTAMP "2026-12-26 16:38:27.328 UTC"
-#define PITCH_LIB_CONFIG_TIMESTAMP "2026-12-26 16:41 GMT"
+#define PITCH_LIB_VERSION "0.5.0"
+#define PITCH_LIB_VERSION_HASH "e459e914b0b8e879411b29dde72064292d2f409776ae9b4bfdbe48267a832fa8"
+#define PITCH_LIB_VERSION_TIMESTAMP "2026-12-27 04:59:50.334 UTC"
+#define PITCH_LIB_CONFIG_TIMESTAMP "2026-12-27 04:59 GMT"
 /*
 ** Construct PITCH_VERSION as a single string, instead of macro
 ** concatenation, so that libpitch's own amalgamation build can do:
 ** ##include -delimiter '#' "VERSION.h"
 */
-#define PITCH_VERSION "0.1.0 9756e8cc78ed7f308bcf352dc4585d109d75a30597ed34078167f8497490a01c @ 2026-12-26 16:38:27.328 UTC"
+#define PITCH_VERSION "0.5.0 e459e914b0b8e879411b29dde72064292d2f409776ae9b4bfdbe48267a832fa8 @ 2026-12-27 04:59:50.334 UTC"
 #define PITCH_PLATFORM_EXT_DLL ".so"
 #define PITCH_MODULE_PATH ".:/usr/local/lib/pitch"
 /*
@@ -51,11 +51,11 @@
 ************************************************************************
 **
 ** This is the auto-generated "amalgamation build" of libpitch's
-** libpitch.h. It was amalgamated using:
+** libpitch.h. It was amalgamated using libpitch:
+**
+** {"version":"0.5.0","hash":"e459e914b0b8e879411b29dde72064292d2f409776ae9b4bfdbe48267a832fa8","timestamp":"2026-12-27 04:59:50.334 UTC"}
 **
 ** ./pitch -I/home/stephan/f/pitch ./tool/libpitch.pitch.h
-**
-** with libpitch 0.1.0 (2026-12-26 16:38:27.328 UTC)
 */
 #define PITCH_AMALGAMATION
 /* begin file: src/pitch.h */
@@ -323,12 +323,6 @@ PITCH_EXPORT char const * pitch_rc_cstr(int rc);
 PITCH_EXPORT bool pitch_rc_is_script(int rc);
 
 /**
-   Returns a string containing library version information in an
-   unspecified format. The returned bytes are static.
-*/
-PITCH_EXPORT char const * pitch_version(void);
-
-/**
    PITCH_BITNESS specifies whether the library should use 32- or 64-bit
    integer types for its size/length measurements. It's difficult to
    envision use cases for a preprocessor which would require counters
@@ -383,6 +377,30 @@ typedef int32_t pitch_strlen_t;
   typedef FILE pitch_FILE;
 #  define PITCH_PLATFORM_IS_WASM 0
 #endif
+
+
+/**
+   Returns a string containing library version information in an
+   unspecified format. The returned bytes are static.
+*/
+PITCH_EXPORT char const * pitch_version(void);
+
+/**
+   Returns a static string with a JSON object holding version
+   info about the library:
+
+   ```
+   {
+     version: "X.Y.Z",
+     hash: "COMMIT_HASH_ID",
+     timestamp: "YYYY-MM-DD HH:mm:ss[.sss] UTC"
+   }
+   ```
+
+   If n is not NULL then it is assigned to the byte length of the
+   returned string.
+*/
+PITCH_EXPORT char const * pitch_version_json(pitch_size_t *n);
 
 /**
    Generic interface for streaming in data. Implementations must read
@@ -3146,11 +3164,11 @@ PITCH_EXPORT int pitch_arg_err_if_sandboxed(pitch *pp, pitch_arg const * arg);
 
 /**
    The current pitch_api_thunk::apiVersion value.  See
-   pitch_api_thunk_map. Format: YYYYMMDDx where x is initially 0, but
-   sometimes LLM assistance gets us multiple version bumps in a single
-   day.
+   pitch_api_thunk_map. Format: YYYYMMDDxx+PITCH_BITNESS where xx is
+   initially 0, but sometimes LLM assistance gets us multiple version
+   bumps in a single day.
 */
-#define pitch_api_thunk_version 202611290 /* YYYYMMDDx (see docs above) */
+#define pitch_api_thunk_version (2026122700 + PITCH_BITNESS) /* YYYYMMDDxx (see docs above) */
 
 /**
    This stub object is provided for pitch interface compatibility with
@@ -13804,6 +13822,16 @@ PITCH__EXPORT(char const *,pitch_version)(void){
   return PITCH_VERSION;
 }
 
+PITCH__EXPORT(char const *,pitch_version_json)(pitch_size_t *n){
+  static char const * const j = "{"
+    "\"version\":\"" PITCH_LIB_VERSION "\","
+    "\"hash\":\"" PITCH_LIB_VERSION_HASH "\","
+    "\"timestamp\":\"" PITCH_LIB_VERSION_TIMESTAMP "\""
+    "}";
+  if( n ) *n = pitch__strlen(j, -1);
+  return j;
+}
+
 PITCH__EXPORT(int,pitch_ctor)(pitch **p, pitch_ctor_opt const * opt){
   static const pitch_ctor_opt dfltOpt = {0};
   static const pitch empty = {
@@ -15273,6 +15301,12 @@ static int main__pitch_init(pitch *pp, int argc, char const * const * argv,
   if( 0==rc ){
     rc = pitch_var_set(pp, "::argv", 6, (char*)b->mem,
                       (pitch_strlen_t)b->used);
+  }
+  if( 0==rc ){
+    pitch_size_t nv = 0;
+    char const * const zv = pitch_version_json(&nv);
+    rc = pitch_var_set(pp, "::libpitch.version", -1,
+                       zv, (pitch_strlen_t)nv);
   }
 #if defined(PITCH_MAIN_INIT)
   /**
