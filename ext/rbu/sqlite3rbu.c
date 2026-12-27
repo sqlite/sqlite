@@ -4950,14 +4950,15 @@ static int rbuVfsFileSize(sqlite3_file *pFile, sqlite_int64 *pSize){
   rc = p->pReal->pMethods->xFileSize(p->pReal, pSize);
 
   /* If this is an RBU vacuum operation and this is the target database,
-  ** pretend that it has at least one page. Otherwise, SQLite will not
-  ** check for the existence of a *-wal file. rbuVfsRead() contains 
-  ** similar logic.  */
+  ** pretend that it has exactly one page. Otherwise, SQLite will not
+  ** check for the existence of a *-wal file. The pager rounds a partial
+  ** page up, so the minimum page size works for all page sizes.
+  ** rbuVfsRead() contains similar logic.  */
   if( rc==SQLITE_OK && *pSize==0 
    && p->pRbu && rbuIsVacuum(p->pRbu) 
    && (p->openFlags & SQLITE_OPEN_MAIN_DB)
   ){
-    *pSize = 1024;
+    *pSize = 512;
   }
   return rc;
 }

@@ -532,5 +532,29 @@ do_execsql_test 6.4 {
 } {k INTEGER c1 VARCHAR(30) c2 {NATIVE CHARACTER(70)} c3 {DOUBLE PRECISION}
    c4 DECIMAL(10,5) c5 {UNSIGNED BIG INT} c6 BLOB c7 {} c8 {quoted type}}
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-26T20:54:38Z: Vacuuming a database with 512-byte pages left
+# an unused page in the new database, or failed if auto-vacuum was on.
+#
+foreach pgsz {512 1024 65536} {
+  foreach av {0 1 2} {
+    foreach step {0 1} {
+      set tn 7.$pgsz.$av.$step
+      reset_db
+      execsql "PRAGMA page_size = $pgsz; PRAGMA auto_vacuum = $av;"
+      do_execsql_test $tn.0 {
+        CREATE TABLE t1(a INTEGER PRIMARY KEY, b);
+        CREATE INDEX i1 ON t1(b);
+        INSERT INTO t1 VALUES(1, 'one'), (2, hex(zeroblob(1000)));
+      }
+      do_rbu_vacuum_test $tn.1 $step
+      do_execsql_test $tn.2 {
+        PRAGMA page_size;
+        PRAGMA auto_vacuum;
+        SELECT a, length(b) FROM t1;
+      } [list $pgsz $av 1 3 2 2000]
+    }
+  }
+}
 
 finish_test
