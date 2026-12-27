@@ -139,6 +139,7 @@ struct ReCompiled {
   unsigned nAlloc;            /* Slots allocated for aOp[] and aArg[] */
   unsigned mxAlloc;           /* Complexity limit */
   unsigned nDepth;            /* Current nesting depth of "(...)" */
+  int noCase;                 /* True for caseless comparisons */
 };
 
 /* Maximum nesting depth of "(...)" in a pattern.  This bounds the
@@ -185,10 +186,16 @@ static unsigned re_next_char(ReInput *p){
   }
   return c;
 }
-static unsigned re_next_char_nocase(ReInput *p){
-  unsigned c = re_next_char(p);
+
+/* Convert an ASCII upper-case letter to lower case.  Return any other
+** character unchanged.
+*/
+static unsigned re_fold(unsigned c){
   if( c>='A' && c<='Z' ) c += 'a' - 'A';
   return c;
+}
+static unsigned re_next_char_nocase(ReInput *p){
+  return re_fold(re_next_char(p));
 }
 
 /* Return true if c is a perl "word" character:  [A-Za-z0-9_] */
@@ -398,6 +405,29 @@ static int re_insert(ReCompiled *p, int iBefore, int op, int arg){
 */
 static int re_append(ReCompiled *p, int op, int arg){
   return re_insert(p, p->nState, op, arg);
+}
+
+/* Append the character class range c1-c2 to the RE under construction.
+** The end points must not have been case-folded.
+**
+** The input text is folded to lower case for a caseless match.  So if the
+** range includes upper-case letters, the corresponding lower-case letters
+** must also match.
+*/
+static void re_append_range(ReCompiled *p, unsigned c1, unsigned c2){
+  if( p->noCase ){
+    if( c1>c2 || (c1>='A' && c2<='Z') ){
+      /* Folding c1 and c2 is sufficient if both are upper case.  Also do
+      ** this if the range is backwards, so that [a-Z] matches any letter. */
+      c1 = re_fold(c1);
+      c2 = re_fold(c2);
+    }else if( c1<='Z' && c2>='A' ){
+      re_append(p, RE_OP_CC_RANGE, re_fold(c1<'A' ? 'A' : c1));
+      re_append(p, RE_OP_CC_RANGE, re_fold(c2>'Z' ? 'Z' : c2));
+    }
+  }
+  re_append(p, RE_OP_CC_RANGE, c1);
+  re_append(p, RE_OP_CC_RANGE, c2);
 }
 
 /* Make a copy of N opcodes starting at iStart onto the end of the RE
@@ -633,19 +663,19 @@ static const char *re_subcompile_string(ReCompiled *p){
         }else{
           re_append(p, RE_OP_CC_INC, 0);
         }
-        while( (c = p->xNextChar(&p->sIn))!=0 ){
+        while( (c = re_next_char(&p->sIn))!=0 ){
           if( c=='[' && rePeek(p)==':' ){
             return "POSIX character classes not supported";
           }
           if( c=='\\' ) c = re_esc_char(p);
           if( rePeek(p)=='-' ){
-            re_append(p, RE_OP_CC_RANGE, c);
+            unsigned c1 = c;        /* Start of the range */
             p->sIn.i++;
-            c = p->xNextChar(&p->sIn);
+            c = re_next_char(&p->sIn);
             if( c=='\\' ) c = re_esc_char(p);
-            re_append(p, RE_OP_CC_RANGE, c);
+            re_append_range(p, c1, c);
           }else{
-            re_append(p, RE_OP_CC_VALUE, c);
+            re_append(p, RE_OP_CC_VALUE, p->noCase ? re_fold(c) : c);
           }
           if( rePeek(p)==']' ){ p->sIn.i++; break; }
         }
@@ -669,7 +699,7 @@ static const char *re_subcompile_string(ReCompiled *p){
           re_append(p, specialOp, 0);
         }else{
           c = re_esc_char(p);
-          re_append(p, RE_OP_MATCH, c);
+          re_append(p, RE_OP_MATCH, p->noCase ? re_fold(c) : c);
         }
         break;
       }
@@ -726,6 +756,7 @@ static const char *re_compile(
     return "out of memory";
   }
   memset(pRe, 0, sizeof(*pRe));
+  pRe->noCase = noCase;
   pRe->xNextChar = noCase ? re_next_char_nocase : re_next_char;
   pRe->mxAlloc = mxRe;
   if( re_resize(pRe, 30) ){
