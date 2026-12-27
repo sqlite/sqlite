@@ -2631,7 +2631,7 @@ static int fts5ApiColumnSize(Fts5Context *pCtx, int iCol, int *pnToken){
         }
       }
     }
-    CsrFlagClear(pCsr, FTS5CSR_REQUIRE_DOCSIZE);
+    if( rc==SQLITE_OK ) CsrFlagClear(pCsr, FTS5CSR_REQUIRE_DOCSIZE);
   }
   if( iCol<0 ){
     int i;

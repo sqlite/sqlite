@@ -698,12 +698,20 @@ static int fts5StorageSaveTotals(Fts5Storage *p){
   return rc;
 }
 
+/*
+** Decode the nCol varints in %_docsize record aBlob[] into array aCol[].
+** Return 0 if successful, or non-zero if the record is corrupt.
+*/
 static int fts5StorageDecodeSizeArray(
   int *aCol, int nCol,            /* Array to populate */
   const u8 *aBlob, int nBlob      /* Record to read varints from */
 ){
   int i;
   int iOff = 0;
+
+  /* If the final varint is truncated, decoding it would read past the end
+  ** of the record. */
+  if( nBlob>0 && (aBlob[nBlob-1] & 0x80) ) return 1;
   for(i=0; i<nCol; i++){
     if( iOff>=nBlob ) return 1;
     iOff += fts5GetVarint32(&aBlob[iOff], aCol[i]);
