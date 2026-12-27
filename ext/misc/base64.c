@@ -34,8 +34,9 @@
 **
 ** This SQLite3 extension creates a function, base64(x), which
 ** either: converts text x containing base64 to a returned blob;
-** or converts a blob x to returned text containing base64. An
-** error will be thrown for other input argument types.
+** or converts a blob x to returned text containing base64. If x
+** is NULL then NULL is returned. An error will be thrown for other
+** input argument types.
 **
 ** This code relies on UTF-8 encoding only with respect to the
 ** meaning of the first 128 (7-bit) codes matching that of USASCII.
@@ -275,6 +276,9 @@ static void base64(sqlite3_context *context, int na, sqlite3_value *av[]){
     if( !bBuf ) goto memFail;
     nb = (int)(fromBase64(cBuf, nc, bBuf) - bBuf);
     sqlite3_result_blob(context, bBuf, nb, sqlite3_free);
+    break;
+  case SQLITE_NULL:
+    sqlite3_result_null(context);
     break;
   default:
     sqlite3_result_error(context, "base64 accepts only blob or text", -1);

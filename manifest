@@ -1,5 +1,5 @@
-C Fix\sALTER\sTABLE\sADD\sCOLUMN\son\sa\sSTRICT\stable\sso\sthat\san\sOOM\swhile\schecking\sthe\stype\sof\sthe\snew\scolumn's\sDEFAULT\svalue\sdoes\snot\sleave\sthe\sauthorizer\scallback\sdisabled.\s[bugs:60c15ba0b8|Bug\sreport\s2026-12-26T18:21:53Z].
-D 2026-12-27T01:19:44.883
+C base64\sand\sbase85\sextensions:\swhen\spassed\sNULL,\sreturn\sNULL\sinstead\sof\sraising\san\serror,\sas\sper\sthe\sdocs.\s[bugs:625036a4c4|Bug\sreport\s2026-12-26T20:56:14Z].
+D 2026-12-27T01:26:34.830
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -371,8 +371,8 @@ F ext/misc/README.md 9fd3ad4705a5cacc07477e872f5467c908dfb23d9d199e00f882130e358
 F ext/misc/amatch.c 3737ada6f138889322d3a06f906c5ae2a6dbb8040a5030f81e0960d38bea3777
 F ext/misc/anycollseq.c 5ffdfde9829eeac52219136ad6aa7cd9a4edb3b15f4f2532de52f4a22525eddb
 F ext/misc/appendvfs.c bb4500bca205570a5f4819060664bac249d5f64a0939e4375dab532510307323
-F ext/misc/base64.c 828e4580b6169a6193c4f2bf9b26916608f76a4288e0d966f415c4ec3669338c
-F ext/misc/base85.c c713c7c81b05558c488cbdd8c68d612d5a97f9f0b8adf1167148dd7c89ce3f96
+F ext/misc/base64.c b069607607d9e1ff94c12dc3bc0a2e03b5924d8f561f42cf0c5b59dc38829a2a
+F ext/misc/base85.c 968536540eff8394b6b529ef5f3c96978fd7d0f1fb30848c214b1d0214e8168c
 F ext/misc/basexx.c 89ad6b76558efbceb627afd5e2ef1d84b2e96d9aaf9b7ecb20e3d00b51be6fcf
 F ext/misc/btreeinfo.c 428375d85dc70413810393489f934c89208e7aaf2959035b28503e8a1630bec7
 F ext/misc/cksumvfs.c 3b6a4c927c590118f33cb817f8d36a32ed1330a2e94e41cd41265ee51a3d0d46
@@ -1008,7 +1008,7 @@ F test/backup_malloc.test 0c9abdf74c51e7bedb66d504cd684f28d4bd4027
 F test/backupnpage.test 9add224c20213302d3207cdc9e13f8cae6307d46ab8dc2e0779b8fb266ee3541
 F test/badutf.test cff75b714866a4ffa0cdda252eb8fe8765483f5872c0076223c92d52b4fffd1b
 F test/badutf2.test f310fd3b24a491b6b77bccdf14923b85d6ebcce751068c180d93a6b8ff854399
-F test/basexx1.test 6d176cb67100ec7b1f069bce4f68513f42d6bbcfc9d5c3cc241f3e01e6fb81c1
+F test/basexx1.test 1655f5c8d605fffd7735c0f43b5afe2e640234e43b486707e029298da3fdb655
 F test/bc_common.tcl c70b896d1d4ce72f769d2c7c1fc15b2cb07559eb2093f2736c8ca51664b29ff5
 F test/bestindex1.test 856a453dff8c68b4568601eed5a8b5e20b4763af9229f3947c215729ed878db0
 F test/bestindex2.test 394ff8fbf34703391247116d6a44e1c50ee7282236ee77909044573cefc37bc0
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P b3baaa567c0f32d26d1c991cf6df1b4a011debd4bd476924ea1107e2e057ccd0
-R 71a1c33f58d7b15d1d46175d11216f7f
+P c529159da36fa5d02c933fd96de98cee4f98de6a817aca4489e276a3fc72c0bc
+R a40b21a45d6fd71d6394850d1002d381
 U stephan
-Z 0b49d739dea3ee5302eadb871033bd33
+Z b28ff6bd152e5013e44ca8009da2f3e3
 # Remove this line to create a well-formed Fossil manifest.
