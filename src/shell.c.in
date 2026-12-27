@@ -10535,12 +10535,12 @@ static int dotCmdStats(ShellState *p){
       mNew |= CLISTAT_XMEM|CLISTAT_MEM;
     }else if( cli_strcmp(z,"io")==0 ){
       mNew |= CLISTAT_IO;
-    }else if( cli_strcmp(z,"all")==0 ){
-      mNew |= CLISTAT_ALL;
 #ifndef __linux__
       dotCmdError(p, ii, "available only on Linux", 0);
       return 1;
 #endif
+    }else if( cli_strcmp(z,"all")==0 ){
+      mNew |= CLISTAT_ALL;
 #ifdef SQLITE_ENABLE_ZIPVFS_VTAB
     }else if( cli_strcmp(z,"zipvfs")==0 ){
       mNew |= CLISTAT_ZIPVFS;
