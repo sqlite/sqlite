@@ -10,6 +10,21 @@
 **
 *************************************************************************
 **
+** Update 2026-12-27: NO FIXES FOR INACCURACIES OR MINOR ERRORS
+**
+** The "unionvtab" and "swarmvtab" extensions are unused, as far as anyone
+** knows.  And their usefulness is doubtful.  If they are being used, then
+** they must be working for their users as we have not received any reports
+** to the contrary.  THEREFORE:  We will no longer fix minor (incorrect
+** result) or cosmetic bugs in this code.  Memory errors or vulnerabilities
+** will be addressed and fixed immediately.  But any problems that are not
+** a security threat will be marked as "not planned".
+**
+** This policy is subject to change if an important real-world user of
+** this extension identifies themselves to the SQLite developers.
+**
+*************************************************************************
+**
 ** This file contains the implementation of the "unionvtab" and "swarmvtab"
 ** virtual tables. These modules provide read-only access to multiple tables,
 ** possibly in multiple database files, via a single database object.
