@@ -1,5 +1,5 @@
-C QRF:\squote\sblobs\slike\stext\sin\sthe\sSQL,\sJSON,\sand\sTcl\stext\sstyles\swhen\sthe\sblob\sformat\sis\s"text".\sFix\srendering\sof\sblobs\sin\sHTML\smode\sfor\sUTF-16\sdatabases.\s[bugs:f8a267b4b7|Bug\sreport\s2026-12-26T20:55:48Z].
-D 2026-12-27T01:45:07.274
+C CSV\sextension:\sfill\smissing\scolumns\swith\sNULL,\sas\sdocumented,\srather\sthan\swith\sempty\sstrings.\sAn\sempty\sfield\sfollowing\sa\scomma\sat\sthe\send\sof\sthe\sinput\sis\sstill\san\sempty\sstring.\sRefines\s[fc7692c39b].\s[bugs:2e50c85cab|Bug\sreport\s2026-12-26T20:59:20Z].
+D 2026-12-27T01:57:08.357
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -379,7 +379,7 @@ F ext/misc/cksumvfs.c 3b6a4c927c590118f33cb817f8d36a32ed1330a2e94e41cd41265ee51a
 F ext/misc/closure.c e1f115c369790512634db8d19ef4f1e45b6c1658c8fe8a9c362aa65805c8a900
 F ext/misc/completion.c 1207e7e0aeb0cdff8f23051df13f233d38835b259606bd21b871615774c20311
 F ext/misc/compress.c c4597f0e3c63a5f89af55486490f9d69896b0482898f2ddb8a46aa11e4d13016
-F ext/misc/csv.c 4c151eb61fe73f52111b3b7ac57e0795a29ebba51b7b24a5d8e6714ae290aafc
+F ext/misc/csv.c d72ea50fa6b2db3ba0ab1f1559171d3442123bca0135bb30e01b1c2bffc7098f
 F ext/misc/decimal.c 3ce07dab69846335d59269d7b2159e618e8dc26259275cbb75596e8bcac12c30
 F ext/misc/diskused.c d78e6b27180ab2bcdd83795dd4e818cd51ddd40b8a7eb8f0771b973357d10600
 F ext/misc/eval.c 72e9f5f6fdebde6a0dad2270073636a8a1b599dad4777d1e9198b080cf73862f
@@ -1144,7 +1144,7 @@ F test/crashM.test d95f59046fa749b0d0822edf18a717788c8f318d
 F test/crashtest1.c 09c1c7d728ccf4feb9e481671e29dda5669bbcc2
 F test/createtab.test 4983b8ee20788404c440444cbe16760162806676e799d97c45d8415245b456ff
 F test/cse.test 00b3aea44b16828833c94fbe92475fd6977583fcb064ae0bc590986812b38d0c
-F test/csv01.test d0e55ffc50848e8c93f414046c3bad0e676afa974062edc4cfda9eb55f383f46
+F test/csv01.test 39277463cfe0479720e62faffde78b8b282cd7830ed44a40b09a64bbb35799ac
 F test/ctime.test 340f362f41f92972bbd71f44e10569a5cc694062b692231bd08aa6fe6c1c4773
 F test/cursorhint.test d8b93ac48dfdb2cf4284142710d63e860b6497afff2e9c525daf752a229e5b97
 F test/cursorhint2.test a10f29c0c52d4d73c19cf639f3c33cccbf5024bcf950fa48f2a8cdc14628b985
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P b0f8643539b71d4a8696ecd5aca912be5935e92b7ca3f5b187b68506795f7443
-R 3c53f7fc7fb2cc7e699253f11985a48c
+P 2895c7237ec3511f34cdf6464e867caa2b83f69ca4c35cf2b215daae425ad6f4
+R c449d7a12d2f0b27e52837a62d14e2b2
 U stephan
-Z daba26e621bbff0255614752b20b882c
+Z fb2f8cd2ff8143922f26402b2132e8a0
 # Remove this line to create a well-formed Fossil manifest.
