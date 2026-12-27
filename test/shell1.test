@@ -201,6 +201,31 @@ do_test shell1-1.17.2 {
 } {0 T}
 forcedelete ./--db
 
+# Bug 2026-12-26T20:55:24Z: The option that follows any of these options
+# was ignored.
+#
+foreach {tn opt} {
+  1  {-nonce X}
+  2  {-cmdline-edit off}
+  3  {-threadsafe 1}
+  4  {-memtrace}
+  5  {-pcachetrace}
+  6  {-vfstrace}
+  7  {-mmap 0}
+  8  {-heap 1000000}
+  9  {-pagecache 512 10}
+  10 {-lookaside 100 10}
+} {
+  do_test shell1-1.18.$tn {
+    set res [catchcmd "$opt -csv :memory: {SELECT 1, 2}"]
+    regexp -line {^1,2$} [lindex $res 1]
+  } {1}
+}
+do_test shell1-1.19 {
+  catchcmd "-nonce X -cmd {SELECT 'cmd'} :memory: {SELECT 'sql'}"
+} {0 {cmd
+sql}}
+
 #----------------------------------------------------------------------------
 # Test cases shell1-2.*: Basic "dot" command token parsing.
 #

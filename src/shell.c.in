@@ -15929,15 +15929,15 @@ int SQLITE_CDECL main(int argc, char **argv){
     }else if( cli_strcmp(z,"-lookaside")==0 ){
       i+=2;
     }else if( cli_strcmp(z,"-threadsafe")==0 ){
-      i+=2;
+      i++;
     }else if( cli_strcmp(z,"-nonce")==0 ){
-      i += 2;
+      i++;
     }else if( cli_strcmp(z,"-mmap")==0 ){
       i++;
     }else if( cli_strcmp(z,"-memtrace")==0 ){
-      i++;
+      /* already handled */
     }else if( cli_strcmp(z,"-pcachetrace")==0 ){
-      i++;
+      /* already handled */
 #ifdef SQLITE_ENABLE_SORTER_REFERENCES
     }else if( cli_strcmp(z,"-sorterref")==0 ){
       i++;
@@ -15947,13 +15947,13 @@ int SQLITE_CDECL main(int argc, char **argv){
     }else if( cli_strcmp(z,"-vfs")==0 ){
       i++;
     }else if( cli_strcmp(z,"-vfstrace")==0 ){
-      i++;
+      /* already handled */
 #ifdef SQLITE_ENABLE_MULTIPLEX
     }else if( cli_strcmp(z,"-multiplex")==0 ){
-      i++;
+      /* already handled */
 #endif
     }else if( cli_strcmp(z,"-cmdline-edit")==0 ){
-      i+=2;
+      i++;
     }else if( cli_strcmp(z,"-help")==0 ){
       usage(1);
     }else if( cli_strcmp(z,"-cmd")==0 ){
