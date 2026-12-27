@@ -75,4 +75,34 @@ do_faultsim_test 2.e -faults oom* -prep {
       {1 {SQL logic error}}
 }
 
+# Bug 2026-12-26T18:21:53Z: An OOM while checking the type of the DEFAULT
+# value of a new column in a STRICT table must not disable the authorizer.
+#
+ifcapable auth {
+  proc xAuth {args} { incr ::nAuth ; return SQLITE_OK }
+  foreach {tn enc} {1 utf8 2 utf16} {
+    reset_db
+    execsql "PRAGMA encoding = $enc"
+    do_execsql_test 3.$tn.0 {
+      CREATE TABLE t1(a INT) STRICT;
+      INSERT INTO t1 VALUES(1);
+    }
+    faultsim_save_and_close
+
+    do_faultsim_test 3.$tn -faults oom* -prep {
+      faultsim_restore_and_reopen
+      db auth xAuth
+    } -body {
+      execsql {
+        ALTER TABLE t1 ADD COLUMN b INT DEFAULT 5
+      }
+    } -test {
+      faultsim_test_result {0 {}}
+      set ::nAuth 0
+      execsql { SELECT a FROM t1 }
+      if {$::nAuth==0} { error "authorizer is disabled" }
+    }
+  }
+}
+
 finish_test
