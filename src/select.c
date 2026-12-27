@@ -1395,7 +1395,7 @@ static void selectInnerLoop(
       testcase( eDest==SRT_Output );
       assert( eDest==SRT_Set || eDest==SRT_Mem
            || eDest==SRT_Coroutine || eDest==SRT_Output
-           || eDest==SRT_Upfrom );
+           || eDest==SRT_Upfrom || eDest==SRT_Discard );
     }
     sRowLoadInfo.regResult = regResult;
     sRowLoadInfo.ecelFlags = ecelFlags;
@@ -1642,6 +1642,10 @@ static void selectInnerLoop(
     */
     default: {
       assert( eDest==SRT_Discard );
+      if( pSort ){
+        pushOntoSorter(pParse, pSort, p, regResult, regOrig, nResultCol,
+                       nPrefixReg);
+      }
       break;
     }
 #endif
@@ -1994,6 +1998,9 @@ static void generateSortTail(
       }else{
         sqlite3VdbeAddOp4Int(v, OP_IdxInsert, iParm, r1, regRow, i2);
       }
+      break;
+    }
+    case SRT_Discard: {
       break;
     }
     default: {
@@ -8187,7 +8194,7 @@ int sqlite3Select(
   assert( p->pOrderBy==0 || pDest->eDest!=SRT_DistQueue );
   assert( p->pOrderBy==0 || pDest->eDest!=SRT_Queue );
   if( IgnorableDistinct(pDest) ){
-    assert(pDest->eDest==SRT_Exists     || pDest->eDest==SRT_Discard ||
+    assert(pDest->eDest==SRT_Exists     ||
            pDest->eDest==SRT_DistQueue  || pDest->eDest==SRT_DistFifo );
     /* All of these destinations are also able to ignore the ORDER BY clause */
     if( p->pOrderBy ){
@@ -8202,14 +8209,10 @@ int sqlite3Select(
     }
     /* Do not ignore DISTINCT for an EXISTS subquery with an OFFSET clause.
     ** In this case the OFFSET must be applied after duplicates are discarded,
-    ** so the DISTINCT is required.  Likewise, do not ignore DISTINCT for a
-    ** trigger step (SRT_Discard) with a LIMIT, since the DISTINCT then
-    ** determines which rows are computed, and computing a row can have
-    ** side effects such as RAISE(). */
-    if( (pDest->eDest!=SRT_Exists
-       || (ALWAYS(p->pLimit!=0) && p->pLimit->pRight==0))
-        /* ^^^^^^-- because tag-202611101908 and SRT_Exists set nowhere else */
-     && (pDest->eDest!=SRT_Discard || p->pLimit==0)
+    ** so the DISTINCT is required. */
+    if( pDest->eDest!=SRT_Exists
+     || (ALWAYS(p->pLimit!=0) && p->pLimit->pRight==0)
+      /* ^^^^^^-- because tag-202611101908 and SRT_Exists set nowhere else */
     ){
       p->selFlags &= ~(u32)SF_Distinct;
     }
