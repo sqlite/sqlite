@@ -1,5 +1,5 @@
-C Use\ssqlite3_result_pointer()/value_pointer()\sto\spass\sthe\sfts5\stable\spointer\sto\sthe\sfts5vocab\smodule.\sReport\s[bugs:/info/2026-12-28T19:17:12Z\s|\s2026-12-28T19:17:12Z].
-D 2026-12-28T21:17:03.929
+C rtree\sextension:\sdo\snot\sread\spast\sthe\send\sof\sthe\sxUpdate\sargs\sarray\sif\sa\scomment\sin\sthe\sCREATE\sVIRTUAL\sTABLE\shides\ssome\sof\sthe\sauxiliary\scolumns.\s[bugs:cb9ffe6b73|Bug\sreport\s2026-12-28T20:33:44Z].
+D 2026-12-28T21:27:27.533
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -505,9 +505,9 @@ F ext/recover/sqlite3recover.h 0f6d76b7fccd6cf05429e90007cb0d05bde488df1344b1e0a
 F ext/recover/test_recover.c 1cadc7c0561646624527755877b24f97af439af28375754b1f5c6e054beb0ec6
 F ext/rtree/README 734aa36238bcd2dee91db5dba107d5fcbdb02396612811377a8ad50f1272b1c1
 F ext/rtree/geopoly.c 9652fe9d728e27fabc2d7b6329a6706d1edbcf787b70bbfc9e9eda990c445265
-F ext/rtree/rtree.c 83480fdb1b60fd256e3c7e33f5a0c930ef5de92f8afad7f08d3b5de21a44b30b
+F ext/rtree/rtree.c 792d498298235c6ad44bd1a6d1f98ea926e13dbdb112fc0ab7074da4330b5dd7
 F ext/rtree/rtree.h 4a690463901cb5e6127cf05eb8e642f127012fd5003830dbc974eca5802d9412
-F ext/rtree/rtree1.test 8896d6123a80237dc743fb56c4564880f2a552d2aafbce9ccc9d5a73fbed8df9
+F ext/rtree/rtree1.test fadab8485634157dc5be8bbae9f4601e6b2e6e0847bba1e27c9881903dd07206
 F ext/rtree/rtree2.test 9d9deddbb16fd0c30c36e6b4fdc3ee3132d765567f0f9432ee71e1303d32603d
 F ext/rtree/rtree3.test 2750db182ad359193cd75d4c6f76a6c6da14701b913617af518f14371950477a
 F ext/rtree/rtree4.test 304de65d484540111b896827e4261815e5dca4ce28eeecd58be648cd73452c4b
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P a8ebd42853d66e972984ac47bc65ddcf3a70210a867234be2ae11374cdab8d6b
-R a7741d5bb69e9c9b1bb7cfdbfd86a1db
-U dan
-Z 20a1aa48048c7c303a6a0fdbf393e218
+P 3a2b8b0a09d0b44f17e5a62210d94cf1ef2f88eb1903193c98ade8cc84f1386e
+R 7738e582278218c45d6b9ec3bc619902
+U stephan
+Z 4a36331c1c0f5ff2e4d3277a5418be2c
 # Remove this line to create a well-formed Fossil manifest.

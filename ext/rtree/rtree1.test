@@ -1250,4 +1250,43 @@ ifcapable geopoly {
   } {1 {_shape does not contain a valid polygon}}
 }
 
+# Bug 2026-12-28T20:33:44Z. If a comment hides some of the auxiliary
+# columns from the declaration of the virtual table, xUpdate gets fewer
+# values than there are auxiliary columns in the %_rowid table.
+foreach {tn module} {1 rtree 2 rtree_i32} {
+  reset_db
+  do_execsql_test 34.$tn.1 "
+    CREATE VIRTUAL TABLE rt USING ${module}(id,x0,x1,+--\nq,+\"\nb --\",+\nx);
+    SELECT count(*) FROM pragma_table_xinfo('rt');
+  " {4}
+  do_execsql_test 34.$tn.2 {
+    INSERT INTO rt VALUES(1,0,1,'abc');
+    SELECT * FROM rt_rowid;
+  } {1 1 abc {} {}}
+  do_execsql_test 34.$tn.3 {
+    UPDATE rt SET x1=2;
+    SELECT * FROM rt_rowid;
+  } {1 1 abc {} {}}
+}
+
+# In this case there are no values for any auxiliary column, and too few
+# for the coordinates.
+do_test 34.3.1 {
+  reset_db
+  set c [string repeat "CONSTRAINT," 7]
+  execsql "
+    CREATE VIRTUAL TABLE rt USING rtree(
+      id,x0,${c}+--\nq,+\"\nCONSTRAINT z) --\");
+    CREATE TABLE t(a,b);
+    CREATE TRIGGER tg AFTER INSERT ON t BEGIN
+      INSERT INTO rt VALUES(new.a,new.b);
+    END;
+    SELECT count(*) FROM pragma_table_xinfo('rt');
+  "
+} {2}
+do_execsql_test 34.3.2 {
+  INSERT INTO t(rowid,a,b) VALUES(0x41414141,1,2);
+  SELECT * FROM rt_rowid;
+} {1 1 {} {}}
+
 finish_test
