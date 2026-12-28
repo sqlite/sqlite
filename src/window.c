@@ -1040,7 +1040,7 @@ int sqlite3WindowRewrite(Parse *pParse, Select *p){
     Select *pSub = 0;             /* The subquery */
     SrcList *pSrc = p->pSrc;
     Expr *pWhere = p->pWhere;
-    ExprList *pGroupBy = p->pGroupBy;
+    ExprList *pGroupBy = 0;       /* GROUP BY clause for sub-query */
     Expr *pHaving = p->pHaving;
     ExprList *pSort = 0;
 
@@ -1065,6 +1065,11 @@ int sqlite3WindowRewrite(Parse *pParse, Select *p){
       w.walkerDepth = 0;
       sqlite3WalkExprList(&w, p->pOrderBy);
     }
+
+    /* Create the GROUP BY clause for the sub-select using exprListAppendList()
+    ** so that integer constances are converted to NULL.  */
+    pGroupBy = exprListAppendList(pParse, 0, p->pGroupBy, 1);
+    sqlite3ExprListDelete(db, p->pGroupBy);
 
     p->pSrc = 0;
     p->pWhere = 0;

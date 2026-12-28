@@ -1050,3 +1050,30 @@ FROM t3 INDEXED BY i8 GROUP BY a;
 1|2|0
 2|1|1
 END
+
+-- 2026-12-28 https://sqlite.org/bugs/forumpost/0dfbe055ba
+--
+-- If a query with a window function has a GROUP BY term that resolves to
+-- an integer constant, that constant must not be mistaken for a column
+-- number when the GROUP BY is moved into a sub-query.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a, b);
+INSERT INTO t1 VALUES(2,0), (1,3);
+-- A text constant.  This works even without a fix.
+.testcase 2300
+SELECT 'x' AS k, count(a) OVER () FROM t1 GROUP BY k;
+.check x|1
+.testcase 2310
+SELECT 1 AS k, count(a) OVER () FROM t1 GROUP BY k;
+.check 1|1
+.testcase 2320
+SELECT 1 AS k, count(a) OVER () FROM t1 GROUP BY 1;
+.check 1|1
+.testcase 2330
+SELECT 5 AS k, count(*) OVER () FROM t1 GROUP BY k;
+.check 5|1
+.testcase 2340
+SELECT 1 AS k, sum(count(*)) OVER () FROM t1 GROUP BY k;
+.check 1|2
