@@ -1555,10 +1555,15 @@ int sqlite3Fts5StorageRowCount(Fts5Storage *p, i64 *pnRow){
 ** Flush any data currently held in-memory to disk.
 */
 int sqlite3Fts5StorageSync(Fts5Storage *p){
+  Fts5Config *pConfig = p->pConfig;
   int rc = SQLITE_OK;
-  i64 iLastRowid = sqlite3_last_insert_rowid(p->pConfig->db);
+  i64 iLastRowid = sqlite3_last_insert_rowid(pConfig->db);
+
+  if( pConfig->bInFlush ) return SQLITE_OK;
   if( p->bTotalsValid ){
+    pConfig->bInFlush = 1;
     rc = fts5StorageSaveTotals(p);
+    pConfig->bInFlush = 0;
     if( rc==SQLITE_OK ){
       p->bTotalsValid = 0;
     }
@@ -1566,7 +1571,7 @@ int sqlite3Fts5StorageSync(Fts5Storage *p){
   if( rc==SQLITE_OK ){
     rc = sqlite3Fts5IndexSync(p->pIndex);
   }
-  sqlite3_set_last_insert_rowid(p->pConfig->db, iLastRowid);
+  sqlite3_set_last_insert_rowid(pConfig->db, iLastRowid);
   return rc;
 }
 

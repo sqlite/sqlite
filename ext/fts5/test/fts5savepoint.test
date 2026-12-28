@@ -120,4 +120,132 @@ do_test 5.4 {
   sqlite3_finalize $::stmt
 } {SQLITE_OK}
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/b948537dab
+#
+# Check that an fts5 flush is not re-entered via xRelease or xSavepoint
+# callbacks made by the SQL statements that the flush itself runs against
+# the shadow tables.
+#
+# 6.*: nested flush via xRelease. Use-after-free.
+# 7.*: nested flush via xSavepoint. Use-after-free.
+# 8.*: nested flush reloads config during a merge. Buffer overflow.
+# 9.*: nested sync while writing the totals record. SQLITE_MISUSE.
+#
+reset_db
+do_execsql_test 6.0 {
+  PRAGMA foreign_keys = ON;
+  CREATE VIRTUAL TABLE t USING fts5(a);
+  INSERT INTO t(t, rank) VALUES('pgsz', 32), ('secure-delete', 1);
+  INSERT INTO t(rowid, a) VALUES(5, 
+      'aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii'
+  );
+  CREATE TABLE child(s, x, FOREIGN KEY(s, x) REFERENCES t_idx(segid, term));
+  BEGIN;
+    INSERT INTO t(rowid, a) VALUES(100, 'x');
+    SAVEPOINT a;
+    SAVEPOINT b;
+  COMMIT;
+}
+do_execsql_test 6.1 {
+  BEGIN;
+    DELETE FROM t WHERE rowid = 5;
+    INSERT INTO t(rowid, a) VALUES(1, 'zzz');
+  COMMIT;
+}
+do_execsql_test 6.2 {
+  INSERT INTO t(t) VALUES('integrity-check');
+  SELECT rowid, a FROM t;
+} {1 zzz 100 x}
+
+reset_db
+do_execsql_test 7.0 {
+  PRAGMA foreign_keys = ON;
+  PRAGMA recursive_triggers = ON;
+  CREATE VIRTUAL TABLE t USING fts5(a, tokendata=1);
+  INSERT INTO t(t, rank) VALUES('secure-delete', 1);
+  INSERT INTO t(rowid, a) VALUES(1, 'aaa w1'), (2, 'aaa w2'), (3, 'aaa w3');
+  CREATE TABLE log(x INTEGER PRIMARY KEY);
+  INSERT INTO log SELECT rowid FROM t;
+  CREATE TRIGGER trg BEFORE DELETE ON log BEGIN
+    DELETE FROM t WHERE rowid = old.x;
+  END;
+  CREATE TABLE fk_child(k REFERENCES t_config(k));
+}
+do_execsql_test 7.1 {
+  INSERT OR REPLACE INTO log SELECT rowid FROM t WHERE t MATCH 'aaa';
+}
+do_execsql_test 7.2 {
+  INSERT INTO t(t) VALUES('integrity-check');
+  SELECT count(*) FROM t;
+  SELECT x FROM log;
+} {0 1 2 3}
+
+reset_db
+do_execsql_test 8.0 {
+  CREATE VIRTUAL TABLE t USING fts5(a);
+  INSERT INTO t(t, rank) VALUES('pgsz', 32);
+  INSERT INTO t(t, rank) VALUES('automerge', 0);
+  INSERT INTO t(t, rank) VALUES('secure-delete', 1);
+}
+foreach {tn lo hi} {1 1 100   2 101 200   3 201 300} {
+  do_execsql_test 8.1.$tn "
+    WITH RECURSIVE s(i) AS (SELECT $lo UNION ALL SELECT i+1 FROM s WHERE i<$hi)
+    INSERT INTO t(rowid, a) SELECT i, 'aaa w'||i FROM s;
+  "
+}
+do_execsql_test 8.2 {
+  CREATE TRIGGER ti BEFORE INSERT ON t_idx BEGIN
+    SELECT RAISE(ABORT, 'x') WHERE 0;
+  END;
+  BEGIN;
+    INSERT INTO t(rowid, a) VALUES(1000, 'zzz');
+    SAVEPOINT a;
+    SAVEPOINT b;
+    SAVEPOINT c;
+    ROLLBACK TO a;
+    -- The upper and lower case versions are stored as separate entries in
+    -- t_config, so reloading the config changes the values in use.
+    INSERT INTO t(t, rank) VALUES('crisismerge', 1000);
+    INSERT INTO t(t, rank) VALUES('CRISISMERGE', 2);
+    INSERT INTO t(t, rank) VALUES('pgsz', 65000);
+    INSERT INTO t(t, rank) VALUES('PGSZ', 32);
+}
+do_execsql_test 8.3 {
+    DELETE FROM t WHERE rowid=2;
+    DELETE FROM t WHERE rowid=1;
+  COMMIT;
+}
+do_execsql_test 8.4 {
+  INSERT INTO t(t) VALUES('integrity-check');
+  SELECT count(*), min(rowid), max(rowid) FROM t;
+} {299 3 1000}
+
+foreach {tn sd} {1 0 2 1} {
+  reset_db
+  do_execsql_test 9.$tn.0 {
+    PRAGMA foreign_keys = ON;
+    CREATE VIRTUAL TABLE t USING fts5(a);
+    INSERT INTO t(t, rank) VALUES('secure-delete', $sd);
+    INSERT INTO t(rowid, a) VALUES(1, 'aaa'), (2, 'bbb');
+    CREATE TABLE child(s REFERENCES t_data(id));
+  }
+  do_execsql_test 9.$tn.1 {
+    BEGIN;
+      INSERT INTO t(rowid, a) VALUES(100, 'x');
+      SAVEPOINT a;
+        INSERT INTO t(rowid, a) VALUES(101, 'y');
+        SAVEPOINT b;
+          INSERT INTO t(rowid, a) VALUES(102, 'y');
+          DELETE FROM t WHERE rowid = 2;
+          INSERT INTO t(rowid, a) VALUES(50, 'z');
+      RELEASE a;
+    COMMIT;
+  }
+  do_execsql_test 9.$tn.2 {
+    INSERT INTO t(t) VALUES('integrity-check');
+    SELECT rowid FROM t;
+  } {1 50 100 101 102}
+}
+
 finish_test

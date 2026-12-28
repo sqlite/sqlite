@@ -257,6 +257,8 @@ struct Fts5Config {
   int bLock;                      /* True when table is preparing statement */
   int bInsttokenQuery;            /* Current query uses fts5_insttoken() */
 
+  int bInFlush;                   /* True while writing pending data to disk */
+
   /* Values loaded from the %_config table */
   int iVersion;                   /* fts5 file format 'version' */
   int iCookie;                    /* Incremented when %_config is modified */

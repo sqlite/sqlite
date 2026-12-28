@@ -358,7 +358,6 @@ struct Fts5Index {
   /* Error state. */
   int rc;                         /* Current error code */
   int flushRc;
-  int bInSync;                    /* True while inside sqlite3Fts5IndexSync() */
 
   /* State used by the fts5DataXXX() functions. */
   sqlite3_blob *pReader;          /* RO incr-blob open on %_data table */
@@ -6108,6 +6107,8 @@ static void fts5FlushOneHash(Fts5Index *p){
 ** Flush any data stored in the in-memory hash tables to the database.
 */
 static void fts5IndexFlush(Fts5Index *p){
+  if( p->pConfig->bInFlush ) return;
+
   /* Unless it is empty, flush the hash table to disk */
   if( p->flushRc ){
     p->rc = p->flushRc;
@@ -6115,7 +6116,9 @@ static void fts5IndexFlush(Fts5Index *p){
   }
   if( p->nPendingData || p->nContentlessDelete ){
     assert( p->pHash );
+    p->pConfig->bInFlush = 1;
     fts5FlushOneHash(p);
+    p->pConfig->bInFlush = 0;
     if( p->rc==SQLITE_OK ){
       sqlite3Fts5HashClear(p->pHash);
       p->nPendingData = 0;
@@ -7112,17 +7115,9 @@ int sqlite3Fts5IndexBeginWrite(Fts5Index *p, int bDelete, i64 iRowid){
 */
 int sqlite3Fts5IndexSync(Fts5Index *p){
   assert( p->rc==SQLITE_OK );
-  /* Flushing may run internal SQL statements (e.g. secure-delete updates of
-  ** the %_idx table). If such a statement opens a statement journal it
-  ** invokes the xSavepoint() method of this same table, which lands back
-  ** here before the outer flush has cleared the hash table. Without this
-  ** guard that recurses until the stack overflows. The outer flush is still
-  ** running and will write everything out, so the nested call is a no-op. */
-  if( p->bInSync ) return SQLITE_OK;
-  p->bInSync = 1;
+  assert( p->pConfig->bInFlush==0 );
   fts5IndexFlush(p);
   fts5IndexCloseReader(p);
-  p->bInSync = 0;
   return fts5IndexReturn(p);
 }
 
