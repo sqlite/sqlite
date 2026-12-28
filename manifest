@@ -1,5 +1,5 @@
-C Correctly\shandle\san\sSQLITE_IGNORE\sreturn\sfrom\sthe\sauthorizer\sfor\sa\nsubquery\swhen\sthe\souter\squery\sis\sallowed\sthrough.\n[bugs:/forumpost/2026-12-28T10:51:51Z|Bug\s2026-12-28T10:51:51Z]
-D 2026-12-28T12:40:15.191
+C Fix\sharmless\scompiler\swarnings\son\sWindows.\s\sFix\sthe\sjournal3.test\stest\smodule\nso\sthat\sit\sworks\son\sWindows.
+D 2026-12-28T12:56:02.427
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -425,7 +425,7 @@ F ext/misc/uuid.c 37297e61935c2d0c425b742100f904d02c866fdeabe0427fe59aed1543e7c0
 F ext/misc/vfslog.c ff30e90c76abe7ae2c6908e3b676abb4e48602288366f8f4321db03ee95b67aa
 F ext/misc/vfsstat.c 54ceaeaa5ebc3bdfbcebd0c72a85a4ba71c08ff32d952f932f91e08a49892355
 F ext/misc/vfstrace.c 0b6775d05f3e546b956a475d39c4e5fb58ad95d13cb354fe1a0ddc05d60a2047
-F ext/misc/vtablog.c 9a1992a5c7676d3eec05a6ae99661b7af4aa4a0a19ecacd7ac018c503f58a36f
+F ext/misc/vtablog.c d7038675fa8cc94f5e21d35f393fdb3a554bad58ceef599fa6b308c1a4ee8317
 F ext/misc/wholenumber.c e41953e078894e66a0ff05dd6c76a61f904828c9a4620c7255fac26754f30d3a
 F ext/misc/windirent.h 02211ce51f3034c675f2dbf4d228194d51b3ee05734678bad5106fff6292e60c
 F ext/misc/zipfile.c 7829a71132cb606389e68a88ac1423fd7d8529632463fd7798f328f6ccea4e19
@@ -1476,7 +1476,7 @@ F test/joinH.test 19fed5f335f75990a537612ad6ad2d2bfced58ff5cd458af17d83878a167e0
 F test/joinI.test a7bc696ad455d19c71286992ae915bf3d40bdd3e1cc4406b0979e09a6ac912a2
 F test/journal1.test bc61a4228db11bffca118bd358ba4b868524bf080f3532749de6c539656e20fa
 F test/journal2.test 9dac6b4ba0ca79c3b21446bbae993a462c2397c4
-F test/journal3.test 9d907f2998012860ea3c39f704452ecde16be9d91a97f45e89c6cadb661da4eb
+F test/journal3.test 41abe05f7bbd3025096d0b4cb401e8e1a5f78bf0f64c9707e3c6129c66a9bbe2
 F test/jrnlmode.test 9b5bc01dac22223cb60ec2d5f97acf568d73820794386de5634dcadbea9e1946
 F test/jrnlmode2.test 8759a1d4657c064637f8b079592651530db738419e1d649c6df7048cd724363d
 F test/jrnlmode3.test 556b447a05be0e0963f4311e95ab1632b11c9eaa
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 165d5b44f3cc2cfcf52562d87d55a0a786472a5478d5cdecd10eecfd42799cf2
-R 8685997c92c3952c68271d3eee1278ba
+P 94ccfb6a3034938509c3747992031ade852a67418354d4001765d4ab4c8420f6
+R 15eb037465aafe74748abd85cd6ab901
 U drh
-Z 02c65bb6495b1f1b18dc57e866f3d531
+Z ce39dc1182f480fb59881c543308c477
 # Remove this line to create a well-formed Fossil manifest.

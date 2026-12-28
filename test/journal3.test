@@ -74,6 +74,7 @@ if {$::tcl_platform(os) ne "Windows NT"
 # segment, and a second header with nRec set to either 0 or 0xffffffff.
 #
 proc journal3_hot_journal {nRec2} {
+  catch {db close}
   forcedelete test.db test.db-journal
   sqlite3 db test.db
   db eval {
