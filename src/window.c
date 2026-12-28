@@ -952,6 +952,20 @@ static void selectWindowRewriteEList(
 }
 
 /*
+** If pExpr, ignoring any COLLATE and likely() operators, is an integer
+** constant, change it into a NULL.
+*/
+static void windowIntToNull(Expr *pExpr){
+  int iDummy;
+  Expr *pSub = sqlite3ExprSkipCollateAndLikely(pExpr);
+  if( sqlite3ExprIsInteger(pSub, &iDummy, 0, 0) ){
+    pSub->op = TK_NULL;
+    pSub->flags &= ~(EP_IntValue|EP_IsTrue|EP_IsFalse);
+    pSub->u.zToken = 0;
+  }
+}
+
+/*
 ** Append a copy of each expression in expression-list pAppend to
 ** expression list pList. Return a pointer to the result list.
 */
@@ -971,16 +985,7 @@ static ExprList *exprListAppendList(
         sqlite3ExprDelete(db, pDup);
         break;
       }
-      if( bIntToNull ){
-        int iDummy;
-        Expr *pSub;
-        pSub = sqlite3ExprSkipCollateAndLikely(pDup);
-        if( sqlite3ExprIsInteger(pSub, &iDummy, 0, 0) ){
-          pSub->op = TK_NULL;
-          pSub->flags &= ~(EP_IntValue|EP_IsTrue|EP_IsFalse);
-          pSub->u.zToken = 0;
-        }
-      }
+      if( bIntToNull ) windowIntToNull(pDup);
       pList = sqlite3ExprListAppend(pParse, pList, pDup);
       if( pList ) pList->a[nInit+i].fg.sortFlags = pAppend->a[i].fg.sortFlags;
     }
@@ -1040,7 +1045,7 @@ int sqlite3WindowRewrite(Parse *pParse, Select *p){
     Select *pSub = 0;             /* The subquery */
     SrcList *pSrc = p->pSrc;
     Expr *pWhere = p->pWhere;
-    ExprList *pGroupBy = 0;       /* GROUP BY clause for sub-query */
+    ExprList *pGroupBy = p->pGroupBy;
     Expr *pHaving = p->pHaving;
     ExprList *pSort = 0;
 
@@ -1066,10 +1071,15 @@ int sqlite3WindowRewrite(Parse *pParse, Select *p){
       sqlite3WalkExprList(&w, p->pOrderBy);
     }
 
-    /* Create the GROUP BY clause for the sub-select using exprListAppendList()
-    ** so that integer constances are converted to NULL.  */
-    pGroupBy = exprListAppendList(pParse, 0, p->pGroupBy, 1);
-    sqlite3ExprListDelete(db, p->pGroupBy);
+    /* Change integer constants in the GROUP BY clause into NULLs, so that
+    ** they are not taken as column numbers when the GROUP BY is moved into
+    ** the sub-select.  */
+    if( pGroupBy ){
+      int i;
+      for(i=0; i<pGroupBy->nExpr; i++){
+        windowIntToNull(pGroupBy->a[i].pExpr);
+      }
+    }
 
     p->pSrc = 0;
     p->pWhere = 0;
