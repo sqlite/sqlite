@@ -430,5 +430,94 @@ if {$tcl_platform(platform)=="unix"} {
   forcedelete $SSH
 }
 
+#-------------------------------------------------------------------------
+# If the origin is rebuilt, its schema cookie can be one that the replica
+# has had before.  A connection that is open on the replica must notice
+# that the schema has changed all the same.
+#
+proc rebuild_origin {nRow tag {extra {}}} {
+  rsync_delete $::ODB
+  sqlite3 db2 $::ODB
+  db2 eval {
+    PRAGMA journal_mode=WAL;
+    CREATE TABLE t1(id INTEGER PRIMARY KEY, v);
+    WITH RECURSIVE c(i) AS (
+      VALUES(1) UNION ALL SELECT i+1 FROM c WHERE i<CAST($nRow AS INT)
+    )
+    INSERT INTO t1 SELECT i, 't1-' || $tag || hex(zeroblob(50)) FROM c;
+    CREATE TABLE t2(id INTEGER PRIMARY KEY, v);
+    INSERT INTO t2 SELECT id, 't2-' || $tag FROM t1;
+  }
+  db2 eval [string map [list \$nRow $nRow] $extra]
+  db2 close
+}
+rsync_delete $ODB $RDB
+do_test 12.1 {
+  rebuild_origin 30 a
+  set res [rsync_run $ODB $RDB]
+  sqlite3 db3 $RDB
+  lappend res [db3 one {SELECT v FROM t2 WHERE id=25}]
+} {0 {} t2-a}
+do_test 12.2 {
+  rebuild_origin 60 b
+  set res [rsync_run $ODB $RDB]
+  lappend res [db3 one {SELECT v FROM t2 WHERE id=25}]
+} {0 {} t2-b}
+do_test 12.3 {
+  db3 eval {INSERT INTO t2 VALUES(9001,'new')}
+  list [dbdo $RDB {SELECT v FROM t2 WHERE id=9001}] \
+       [dbdo $RDB {PRAGMA integrity_check}]
+} {new ok}
+
+# The cookie does not change if the schema does not.
+do_test 12.4 {
+  set c1 [db3 one {PRAGMA schema_version}]
+  set res [rsync_run $ODB $RDB]
+  lappend res [expr {[db3 one {PRAGMA schema_version}]-$c1}]
+  lappend res [db3 one {SELECT count(*) FROM t2}]
+} {0 {} 0 60}
+
+# The cookie of the origin goes up and then back down again.  Connection
+# db3 does not look at the replica in between.
+do_test 12.5 {
+  rebuild_origin 200 c {CREATE TABLE t3(x); CREATE TABLE t4(x);
+                        CREATE TABLE t5(x); CREATE TABLE t6(x);}
+  set res [rsync_run $ODB $RDB]
+  rebuild_origin 400 d
+  lappend res {*}[rsync_run $ODB $RDB]
+  lappend res [db3 one {SELECT v FROM t2 WHERE id=25}]
+  lappend res [db3 one {PRAGMA integrity_check}]
+} {0 {} 0 {} t2-d ok}
+db3 close
+
+# The replica still gets the cookie of an origin that is only modified.
+do_test 12.6 {
+  rsync_delete $RDB
+  set res [rsync_run $ODB $RDB]
+  dbdo $ODB {CREATE TABLE t7(x); INSERT INTO t1(v) VALUES('x');}
+  lappend res {*}[rsync_run $ODB $RDB]
+  lappend res [rsync_differ $ODB $RDB]
+} {0 {} 0 {} 0}
+
+# A schema that uses more than one page
+do_test 12.7 {
+  rsync_delete $RDB
+  set extra ""
+  for {set i 0} {$i<60} {incr i} {
+    append extra "CREATE TABLE x${i}(a, b /* [string repeat x 200] */);"
+    append extra "INSERT INTO x${i} VALUES($i, zeroblob(\$nRow*50));"
+  }
+  rebuild_origin 30 e $extra
+  set res [rsync_run $ODB $RDB]
+  sqlite3 db3 $RDB
+  lappend res [db3 one {SELECT a FROM x50}]
+  rebuild_origin 200 f $extra
+  lappend res {*}[rsync_run $ODB $RDB]
+  lappend res [db3 one {SELECT a FROM x50}]
+  lappend res [db3 one {SELECT length(b) FROM x50}]
+  lappend res [db3 one {PRAGMA integrity_check}]
+} {0 {} 50 0 {} 50 10000 ok}
+db3 close
+
 rsync_delete $ODB $RDB
 rsync_finish_test
