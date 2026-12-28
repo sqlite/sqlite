@@ -8152,6 +8152,7 @@ int sqlite3Select(
   SelectDest *pDest      /* What to do with the query results */
 ){
   int i, j;              /* Loop counters */
+  int rx;                /* Value returned by subroutine calls */
   WhereInfo *pWInfo;     /* Return from sqlite3WhereBegin() */
   Vdbe *v;               /* The virtual machine under construction */
   int isAgg;             /* True for select lists like "count(*)" */
@@ -8176,7 +8177,19 @@ int sqlite3Select(
     return 1;
   }
   assert( db->mallocFailed==0 );
-  if( sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0) ) return 1;
+  rx = sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0);
+  if( rx ){
+    if( rx==SQLITE_IGNORE ){
+      /* If authorizer disallows this SELECT, treat it as a SELECT that
+      ** returns no rows, so that callers still get a usable result. */
+      if( pDest->eDest==SRT_EphemTab ){
+        sqlite3VdbeAddOp2(v, OP_OpenEphemeral,pDest->iSDParm,p->pEList->nExpr);
+      }
+      return 0;
+    }else{
+      return 1;
+    }
+  }
 #if TREETRACE_ENABLED
   TREETRACE(0x1,pParse,p, ("begin processing:\n", pParse->addrExplain));
   if( sqlite3TreeTrace & 0x10000 ){
