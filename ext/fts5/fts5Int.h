@@ -666,7 +666,11 @@ struct Fts5Table {
 
 int sqlite3Fts5LoadTokenizer(Fts5Config *pConfig);
 
-Fts5Table *sqlite3Fts5TableFromCsrid(Fts5Global*, i64);
+/*
+** Pointer type used with sqlite3_result_pointer() and sqlite3_value_pointer()
+** to pass an (Fts5Table*) to the fts5vocab module.
+*/
+#define FTS5_TABLE_PTR "fts5table"
 
 int sqlite3Fts5FlushToDisk(Fts5Table*);
 

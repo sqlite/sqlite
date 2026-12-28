@@ -318,18 +318,21 @@ ifcapable fts3 {
     INSERT INTO u(rowid, a) SELECT id, a FROM base;
   }
 
-  # Populate f4 with the cursor id that the next query on "u" will use.
+  # At one point the '*id' query returned an integer cursor id, so this 
+  # populated f4 with the id that the next query on "u" would use. That caused 
+  # "tv" to read from "u", even though view "d" does not. Now, "tv" may not be
+  # opened, and so attempting to read from view "cv" is an error.
   do_execsql_test 11.1 {
     INSERT INTO f4(body) SELECT (u+1) || ' id' FROM u WHERE u MATCH '*id';
     BEGIN;
       INSERT INTO u(rowid, a) VALUES(1000, 'pending zzz');
   }
 
-  do_execsql_test 11.2 {
+  do_catchsql_test 11.2 {
     SELECT rowid FROM u 
     WHERE u MATCH 'aaa' AND rank MATCH 'highlight(0, ''['', '']'')' 
     ORDER BY rank LIMIT 3;
-  } {1 10 11}
+  } {1 {SQL logic error}}
   do_execsql_test 11.3 {
     COMMIT;
   }
