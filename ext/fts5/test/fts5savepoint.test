@@ -248,4 +248,91 @@ foreach {tn sd} {1 0 2 1} {
   } {1 50 100 101 102}
 }
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/bc5716bf14
+#
+# Check that flushing an fts5 table to disk while an "ORDER BY rank" query 
+# is reading from it does not leave the query using a stale iterator. This 
+# was causing a use-after-free, or a spurious SQLITE_CORRUPT error. In both
+# cases the flush occurs when the highlight() rank function reads from the 
+# external content view.
+#
+# 10.*: Flush of "u" via an xRelease callback.
+# 11.*: Flush of "u" by an fts5vocab table that identifies it by cursor id.
+#
+reset_db
+do_execsql_test 10.0 {
+  PRAGMA trusted_schema = on;
+  PRAGMA foreign_keys = ON;
+  CREATE TABLE base(id INTEGER PRIMARY KEY, a);
+  CREATE VIRTUAL TABLE t2 USING fts5(x);
+  CREATE VIRTUAL TABLE t2v USING fts5vocab(t2, row);
+  INSERT INTO t2(t2, rank) VALUES('secure-delete', 1);
+  INSERT INTO t2(rowid, x) VALUES(2, 'foo');
+  CREATE TABLE fk_child(k REFERENCES t2_config(k));
+
+  CREATE VIEW cv(id, a) AS 
+    SELECT id, a FROM base WHERE (SELECT count(*) FROM t2v)>=0;
+  CREATE VIRTUAL TABLE u USING fts5(a, content=cv, content_rowid=id);
+  INSERT INTO u(u, rank) VALUES('pgsz', 32);
+  WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<20)
+    INSERT INTO base SELECT i, 'aaa w' || i FROM c;
+  INSERT INTO u(rowid, a) SELECT id, a FROM base;
+}
+
+do_execsql_test 10.1 {
+  BEGIN;
+    INSERT INTO u(rowid, a) VALUES(999, 'first');
+    SAVEPOINT a;
+    SAVEPOINT b;
+    SAVEPOINT c;
+    ROLLBACK TO a;
+    INSERT INTO u(rowid, a) VALUES(1000, 'pending zzz');
+    DELETE FROM t2 WHERE rowid=2;
+}
+
+do_execsql_test 10.2 {
+  SELECT rowid FROM u 
+  WHERE u MATCH 'aaa' AND rank MATCH 'highlight(0, ''['', '']'')' 
+  ORDER BY rank LIMIT 3;
+} {1 10 11}
+do_execsql_test 10.3 {
+  COMMIT;
+}
+
+ifcapable fts3 {
+  reset_db
+  do_execsql_test 11.0 {
+    PRAGMA trusted_schema = on;
+    CREATE TABLE base(id INTEGER PRIMARY KEY, a);
+    CREATE VIRTUAL TABLE f4 USING fts4(body);
+    CREATE VIEW d(d) AS SELECT body FROM f4;
+    CREATE VIRTUAL TABLE tv USING fts5vocab(d, row);
+
+    CREATE VIEW cv(id, a) AS 
+      SELECT id, a FROM base WHERE (SELECT count(*) FROM tv)>=0;
+    CREATE VIRTUAL TABLE u USING fts5(a, content=cv, content_rowid=id);
+    INSERT INTO u(u, rank) VALUES('pgsz', 32);
+    WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<20)
+      INSERT INTO base SELECT i, 'aaa w' || i FROM c;
+    INSERT INTO u(rowid, a) SELECT id, a FROM base;
+  }
+
+  # Populate f4 with the cursor id that the next query on "u" will use.
+  do_execsql_test 11.1 {
+    INSERT INTO f4(body) SELECT (u+1) || ' id' FROM u WHERE u MATCH '*id';
+    BEGIN;
+      INSERT INTO u(rowid, a) VALUES(1000, 'pending zzz');
+  }
+
+  do_execsql_test 11.2 {
+    SELECT rowid FROM u 
+    WHERE u MATCH 'aaa' AND rank MATCH 'highlight(0, ''['', '']'')' 
+    ORDER BY rank LIMIT 3;
+  } {1 10 11}
+  do_execsql_test 11.3 {
+    COMMIT;
+  }
+}
+
 finish_test
