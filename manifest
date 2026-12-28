@@ -1,5 +1,5 @@
-C Fix\sharmless\scompiler\swarnings\son\sWindows.\s\sFix\sthe\sjournal3.test\stest\smodule\nso\sthat\sit\sworks\son\sWindows.
-D 2026-12-28T12:56:02.427
+C Fix\sGROUP\sBY\shandling\sfor\swindow-function\squeries,\sso\sthat\san\ninteger\sconstant\sis\snot\sconfused\sfor\sa\scolumn\sreference.
+D 2026-12-28T13:31:34.739
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -923,7 +923,7 @@ F src/where.c 90fa4bddd23b59c2c29179a9e78216ef23a6bbedc61a32363d3436e3c2efaa38
 F src/whereInt.h fc4b79205a5bd2428ddc7b3fe4d6bbeefa3f785a2dde6d1d7532e0dead5bf08d
 F src/wherecode.c 0cf23201973ac1652a0bcfeeda04599ee20e39c1f78160769293b57568f862ff
 F src/whereexpr.c cfb67f4436a315705653d3a7921805176a81f2045c5ed249e57be4ea50814c20
-F src/window.c 898593b44e425b16fa7b071c341a9c09a61d2fc7c23eea2b84287ba4ebef60d5
+F src/window.c bf543251d5b9fbf588dacb82405ceed9cb15e0b2a8adb57f27f94f2264ee73bd
 F test/8_3_names.test ebbb5cd36741350040fd28b432ceadf495be25b2
 F test/affinity2.test 4d7a34d328e58ca2a2d78fd76c27614a41ca7ddf4312ded9c68c04f430b3b47d
 F test/affinity3.test 9b7d1133e11d5edd7805573c4ab6f3ba73b0b74a1f280d5b130d4bf3506a93ff
@@ -1570,7 +1570,7 @@ F test/misc003.sql 9b5e2d019e6c56607fd25a98ea1d36c6d57b2d23ad2c4d3e72772586ce2f2
 F test/misc004.sql a250bb4e00a3867f9d301e66d047169431fca3546a394795bf5aece2573e5d38
 F test/misc005.sql 151b481ddd5a955e84c8a2163a3b1087cf0cdc274d3dab43c986827d025af2de
 F test/misc006.sql fcf2379ceaa19318e17c76785a7bb88f980d0bbc59440a2ae02f171bbf1f349e
-F test/misc007.sql 907eed36b052a562ff8aab62debe06b43c22b28cdac8bcc1a1f3505c93923c87
+F test/misc007.sql 60661b18c77c050ad14f7a15565a5fcdcbaebcb9a2809fd98a83b4ca1828da6f
 F test/misc1.test e3e36262aff1bd9b8b9bf1eeb3af04adb3fc1e23f0a92dbff708bba9e939ace1
 F test/misc2.test a1a3573cc02662becd967766021d6f16c54684d56df5f227481c7ef0d9df0bd0
 F test/misc3.test 252118219f59672835c93da66679500f251e474f43e6aaecdc59a0794bb9c65b
@@ -2368,8 +2368,9 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 94ccfb6a3034938509c3747992031ade852a67418354d4001765d4ab4c8420f6
-R 15eb037465aafe74748abd85cd6ab901
+P 38a768c2b5c370454646be1fe0681cf65d90453452b71c3a1f16b123f250593b bd73dbc24f4acc42f1842bac3f8f8133cf2bfbfe8129d75d56709d0bc16a4531
+R ae08cc2616a860a9b5bc331e7046dc96
+T +closed bd73dbc24f4acc42f1842bac3f8f8133cf2bfbfe8129d75d56709d0bc16a4531
 U drh
-Z ce39dc1182f480fb59881c543308c477
+Z 2638d5aa541b4e7f96528ef12531582a
 # Remove this line to create a well-formed Fossil manifest.
