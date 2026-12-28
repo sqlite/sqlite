@@ -919,4 +919,15 @@ datetest 27.4 {datetime('01:00+05:30','start of month')} {1999-12-01 00:00:00}
 datetest 27.5 {datetime('24:00','start of day')} {2000-01-02 00:00:00}
 datetest 27.6 {datetime('12:00','start of day')} {2000-01-01 00:00:00}
 
+# Bug 2026-12-28T14:10:21Z: The direction of "weekday N" depends on the
+# sign of N, not on a minus sign in its exponent.
+#
+datetest 28.1 {datetime('2024-01-03','weekday 1e-0')} {2024-01-08 00:00:00}
+datetest 28.2 {datetime('2024-01-03','weekday 0e-0')} {2024-01-07 00:00:00}
+datetest 28.3 {datetime('2024-01-03','weekday 2e-0')} {2024-01-09 00:00:00}
+datetest 28.4 {datetime('2024-01-03','weekday -1e0')} {2024-01-01 00:00:00}
+datetest 28.5 {datetime('2024-01-03','weekday -0e-0')} {2023-12-31 00:00:00}
+datetest 28.6 {datetime('2024-01-03','weekday  -0')} {2023-12-31 00:00:00}
+datetest 28.7 {datetime('2024-01-03','weekday 10e-1')} {2024-01-08 00:00:00}
+
 finish_test
