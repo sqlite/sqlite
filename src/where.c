@@ -5024,6 +5024,8 @@ static int whereLoopAddOr(
      && (pTerm->u.pOrInfo->indexable & pNew->maskSelf)!=0
      && (!ExprHasProperty(pTerm->pExpr, EP_OuterON)
           || pTerm->pExpr->w.iJoin==iCur)
+     && ((pItem->fg.jointype & JT_LTORJ)==0
+          || constraintCompatibleWithOuterJoin(pTerm, pItem))
     ){
       WhereClause * const pOrWC = &pTerm->u.pOrInfo->wc;
       WhereTerm * const pOrWCEnd = &pOrWC->a[pOrWC->nTerm];

@@ -1606,3 +1606,62 @@ INSERT INTO fire VALUES(1);
 INSERT INTO fire VALUES(4);
 SELECT y FROM fire;
 .check 4 4
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-28T10:00:27Z sqlite.org/bugs/forumpost/2026-12-28T10:00:27Z
+# The multi-index OR optimization must not use a WHERE-clause OR term,
+# or an OR term from the ON clause of some other join, on a table that is
+# to the left of a RIGHT JOIN.
+#
+.open :memory:
+.testcase 4400
+CREATE TABLE u(a INTEGER PRIMARY KEY, b);
+INSERT INTO u VALUES(1,1);
+SELECT y.b FROM u x JOIN u y ON y.a=x.a RIGHT JOIN u z
+ WHERE unlikely(y.b=2) OR unlikely(y.b IS NULL)
+ ORDER BY y.b;
+.check
+.testcase 4410
+INSERT INTO u VALUES(2,5);
+SELECT y.b FROM u x JOIN u y ON y.a=x.a RIGHT JOIN u z ON z.b=y.b
+ WHERE unlikely(y.b=2) OR unlikely(y.b IS NULL)
+ ORDER BY y.b;
+.check
+.testcase 4420
+SELECT y.b FROM u x JOIN u y ON y.a=x.a FULL JOIN u z ON z.b=y.b
+ WHERE unlikely(y.b=2) OR unlikely(y.b IS NULL)
+ ORDER BY y.b;
+.check
+.testcase 4430
+SELECT y.b FROM u x JOIN u y ON y.a=x.a
+  JOIN u w ON unlikely(y.b=2) OR unlikely(y.b IS NULL)
+  RIGHT JOIN u z
+ ORDER BY y.b;
+.check "" ""
+.testcase 4440
+CREATE TABLE t(a INTEGER PRIMARY KEY, b);
+INSERT INTO t VALUES(1,1),(2,1),(3,1);
+ANALYZE;
+SELECT DISTINCT y.b
+  FROM t x JOIN t y ON y.a>x.a RIGHT JOIN t z JOIN t w
+ WHERE y.b=2 OR y.b IS 3;
+.check
+.testcase 4450
+CREATE TABLE v(a INTEGER PRIMARY KEY, b);
+CREATE INDEX vb ON v(b);
+INSERT INTO v VALUES(1,1),(2,5),(3,2),(4,NULL);
+SELECT x.a, y.a, z.a FROM v x JOIN v y ON y.b=2 OR y.a=4
+  RIGHT JOIN v z ON z.a=y.a
+ ORDER BY 3, 1, 2;
+.check <<END
+||1
+||2
+1|3|3
+2|3|3
+3|3|3
+4|3|3
+1|4|4
+2|4|4
+3|4|4
+4|4|4
+END
