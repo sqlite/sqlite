@@ -1,5 +1,5 @@
-C Renumber\sSRT_Discard\sso\sthat\sa\strigger-step\nSELECT\shonors\sits\sORDER\sBY\sand\sDISTINCT\sclauses,\ssince\swith\sa\sLIMIT\sthey\ndetermine\swhich\srows\sare\scomputed\sand\shence\swhich\sRAISE()\scalls\shappen.\nSimplifies\sthe\sfix\sat\s[47477642663c].\sAlso\sfixes\n[bugs:/forumpost/2026-12-26T09:25:41Z|bug\s2026-12-26T09:25:41Z].
-D 2026-12-27T19:04:21.185
+C JS\sbuild:\sremove\ssome\sdead\scode.\sAdd\sa\sway\sfor\sa\suser\sto\soverride\sthe\swasm-opt\sflags,\sand\sonly\sadd\sEmscripten-specific\swasm-opt\sflags\swhen\stoolchain=emcc.
+D 2026-12-28T07:46:58.360
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -655,7 +655,7 @@ F ext/vec1/tool/vec1bench.tcl a117caee3cb99712f0477fe2fa85c94c260866951d3a9d667b
 F ext/vec1/tool/vec1bench_addcols.tcl 8c509253d07b179928f2ee32e3591a2c70d13c914217e1328c01afa148717051
 F ext/vec1/tool/vec1bench_vibe2db.py 84ddb0236bc3d02a0393abce41986a1b7dad7f0d83884576f8318c2883e3aed3
 F ext/vec1/vec1.c 1b0636d523588227ff2ff94992356635af1fdd41637b2a96c532aeac9d3e0763
-F ext/wasm/GNUmakefile 7e946de829e7c7958af360b159f977f22c38241fee11ab6d2152bf8e2730bfb5
+F ext/wasm/GNUmakefile c93b87f5a1be074ca8396216f678fb82f564cbb41b9ff51b3f8c7be6da5fb43d
 F ext/wasm/README-dist.txt f01081a850ce38a56706af6b481e3a7878e24e42b314cfcd4b129f0f8427066a
 F ext/wasm/README.md df756eb870d0cb9db77aef48e8444eecd64a082fe092621f4753bfe4bc683192
 F ext/wasm/SQLTester/GNUmakefile e0794f676d55819951bbfae45cc5e8d7818dc460492dc317ce7f0d2eca15caff
@@ -732,7 +732,7 @@ F ext/wasm/libc/wasm-libc.c ff52f596cea970ba42a287b10daa433320b579d982b4b77e892e
 F ext/wasm/libc/wasm-stdio.c c964c5838cafe7b568c6b6d5fb8a5e1e5168ba7b0cfc0907fc332cd414b8486d
 F ext/wasm/libpitch-lite.h.c 3e7b373d67631eb5aba21df984fd01da89413449f5af5f3d854220c31754d14b
 F ext/wasm/mkdist.sh 5d0e1db8c3777f497219c73ff16fc1db009448d8c64c1675f28f65d09986ae07 x
-F ext/wasm/mkwasmbuilds.c 5b5d360296fd6aff65adf803e0cbb0cdaf062d9e8586bab705bbccd61a282b84
+F ext/wasm/mkwasmbuilds.c a836b98ede778bc9a8d083d7a6f39194988a224463056593fd0500a84f150965
 F ext/wasm/module-symbols.html 74f3f6a52eb093a5dc8bd3db74822514a731c0028247957527df7d8ea9de1852
 F ext/wasm/scratchpad-wasmfs.html a3d7388f3c4b263676b58b526846e9d02dfcb4014ff29d3a5040935286af5b96
 F ext/wasm/scratchpad-wasmfs.mjs 66034b9256b218de59248aad796760a1584c1dd842231505895eff00dbd57c63
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 734b75bb4741cd80d3a1055c6ca834c59b12f34472354ddb95026ba3973309ca
-R 1fb1d34568a0e8116bc06bf3b2588eaf
-U drh
-Z fc022c0a8ef34ef7530c7edc92097a4c
+P 0bb36a21677a9028c2b2c1ea442e3503d4edfa675466461961b0471c93b8c0db
+R eb52a9cee8d7bb767d35213abd141f22
+U stephan
+Z 590f7fb39e2e769f4dc332822ff1283d
 # Remove this line to create a well-formed Fossil manifest.
