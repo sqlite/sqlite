@@ -254,8 +254,9 @@ static u8* fromBase85( char *pIn, int ncIn, u8 *pOut ){
 /* Say whether input char sequence is all (base85 and/or whitespace).*/
 static int allBase85( char *p, int len ){
   char c;
-  while( len-- > 0 && (c = *p++) != 0 ){
-    if( !IS_B85(c) && !isspace(c) ) return 0;
+  while( len-- > 0 ){
+    c = *p++;
+    if( !IS_B85(c) && !isspace((u8)c) ) return 0;
   }
   return 1;
 }

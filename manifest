@@ -1,5 +1,5 @@
-C JS:\smove\sext/wasm/jaccwabyt/*.*\sinto\sext/wasm/common/.,\swhere\sthey\sshould\shave\sbeen\sall\salong.\sDon't\sembed\sversion\sinfo\sin\sthose\sfiles\sfor\scanonical\sbuilds\sbecause\sit's\salready\srecorded\sin\sthe\scontaining\swrapper\sscript.
-D 2026-12-28T08:00:14.629
+C base85\sextension:\sdo\snot\streat\sa\sNUL\sbyte\sin\sthe\sinput\sas\sa\sterminator.\s[bugs:d8ee2d151f|Bug\sreport\s2026-12-28T08:00:42Z].
+D 2026-12-28T08:48:30.513
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -372,7 +372,7 @@ F ext/misc/amatch.c 3737ada6f138889322d3a06f906c5ae2a6dbb8040a5030f81e0960d38bea
 F ext/misc/anycollseq.c 5ffdfde9829eeac52219136ad6aa7cd9a4edb3b15f4f2532de52f4a22525eddb
 F ext/misc/appendvfs.c bb4500bca205570a5f4819060664bac249d5f64a0939e4375dab532510307323
 F ext/misc/base64.c b069607607d9e1ff94c12dc3bc0a2e03b5924d8f561f42cf0c5b59dc38829a2a
-F ext/misc/base85.c 968536540eff8394b6b529ef5f3c96978fd7d0f1fb30848c214b1d0214e8168c
+F ext/misc/base85.c 68b0f8ae3b734e79a04d37eb662b954ddf792b348046279dffbafda105772510
 F ext/misc/basexx.c 89ad6b76558efbceb627afd5e2ef1d84b2e96d9aaf9b7ecb20e3d00b51be6fcf
 F ext/misc/btreeinfo.c 428375d85dc70413810393489f934c89208e7aaf2959035b28503e8a1630bec7
 F ext/misc/cksumvfs.c 3b6a4c927c590118f33cb817f8d36a32ed1330a2e94e41cd41265ee51a3d0d46
@@ -693,8 +693,8 @@ F ext/wasm/api/sqlite3-worker1-promiser.pp.js f05bd912ea6cb8bf856c0d87050b3af4ec
 F ext/wasm/api/sqlite3-worker1.pp.js 6a666ba3bf6da09d4943fb9eb115b699e9797bf3bf34f9548709360c77d29146
 F ext/wasm/common/SqliteTestUtil.js dae753b95e72248c4395d8de8359e0d055cd9928488e8dd84aef89e46d23b32e
 F ext/wasm/common/emscripten.css 11bd104b6c0d597c67d40cc8ecc0a60dae2b965151e3b6a37fa5708bac3acd15
-F ext/wasm/common/jaccwabyt.md 4140e42e52b2108fb5b5e6e05f05d4609d42771943f86cd95969cf16457637de w ext/wasm/jaccwabyt/jaccwabyt.md
-F ext/wasm/common/jaccwabyt.pp.js 9e7f187ffa95e2b5bd135028805e2e0bc2fe4cdacee0d5f154d7a52a07bd8ee0 w ext/wasm/jaccwabyt/jaccwabyt.pp.js
+F ext/wasm/common/jaccwabyt.md 4140e42e52b2108fb5b5e6e05f05d4609d42771943f86cd95969cf16457637de
+F ext/wasm/common/jaccwabyt.pp.js 9e7f187ffa95e2b5bd135028805e2e0bc2fe4cdacee0d5f154d7a52a07bd8ee0
 F ext/wasm/common/testing.css e97549bab24126c24e0daabfe2de9bb478fb0a69fdb2ddd0a73a992c091aad6f
 F ext/wasm/common/whwasmutil.pp.js ad32ea4ae1ac7ced4e2016d7b41e13e4d3c3aa5d7874f202dbcfaac8eca1df6c
 F ext/wasm/config.make.in 468f2870f3e76fd3e690050fa957c04599a7a385135c2cb29cc65012d72e35e8
@@ -1008,7 +1008,7 @@ F test/backup_malloc.test 0c9abdf74c51e7bedb66d504cd684f28d4bd4027
 F test/backupnpage.test 9add224c20213302d3207cdc9e13f8cae6307d46ab8dc2e0779b8fb266ee3541
 F test/badutf.test cff75b714866a4ffa0cdda252eb8fe8765483f5872c0076223c92d52b4fffd1b
 F test/badutf2.test f310fd3b24a491b6b77bccdf14923b85d6ebcce751068c180d93a6b8ff854399
-F test/basexx1.test 1655f5c8d605fffd7735c0f43b5afe2e640234e43b486707e029298da3fdb655
+F test/basexx1.test ad17a2d7f7b1a6512007427d4bddacec7da80f324d703c8ae900bea94941d0a9
 F test/bc_common.tcl c70b896d1d4ce72f769d2c7c1fc15b2cb07559eb2093f2736c8ca51664b29ff5
 F test/bestindex1.test 856a453dff8c68b4568601eed5a8b5e20b4763af9229f3947c215729ed878db0
 F test/bestindex2.test 394ff8fbf34703391247116d6a44e1c50ee7282236ee77909044573cefc37bc0
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 67ed2c61664713fb9b7e908aaa76c3b468977877357288172cc6dfc0e2ab137c
-R a0b7ae48d8f7b2355abcfdeae53b2b2e
+P 04d12bedeea427a8b885630259560c3b70afbded5a83b045e2366bc296c0df2e
+R fc95c74bc28e81996dff717fe7012c7e
 U stephan
-Z bca477342de065195653bce1ea8e2e12
+Z 0aa1d2bc76834de1775578a2d8269a95
 # Remove this line to create a well-formed Fossil manifest.

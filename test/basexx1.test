@@ -219,4 +219,14 @@ do_catchsql_test 128 {
   SELECT base85(1.1);
 } {1 {base85 accepts only blob or text.}}
 
+# Bug 2026-12-28T08:00:42Z: is_base85() must examine the text following
+# a NUL, and a NUL is neither a base85 numeral nor whitespace.
+do_execsql_test 129 {
+  SELECT is_base85(CAST(x'00' AS TEXT)),
+         is_base85(CAST(x'6100ff' AS TEXT)),
+         is_base85(CAST(x'610062' AS TEXT)),
+         is_base85(CAST(x'61ff' AS TEXT)),
+         is_base85('');
+} {0 0 0 0 1}
+
 finish_test
