@@ -1077,3 +1077,63 @@ SELECT 5 AS k, count(*) OVER () FROM t1 GROUP BY k;
 .testcase 2340
 SELECT 1 AS k, sum(count(*)) OVER () FROM t1 GROUP BY k;
 .check 1|2
+
+-- 2026-12-28 https://sqlite.org/bugs/forumpost/5a8f01c389
+--
+-- An UPDATE that uses a partial index "WHERE a=1" to find the rows to
+-- modify must not assume that column "a" is still 1 when it evaluates the
+-- SET expressions.  A trigger or foreign key action fired for an earlier
+-- row may have changed it.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a INT, b INT, same INT);
+INSERT INTO t1 VALUES (1, 1, NULL), (1, 1, NULL);
+CREATE INDEX i1 ON t1(b) WHERE a = 1;
+CREATE TRIGGER r1 AFTER UPDATE OF same ON t1 BEGIN
+  UPDATE t1 SET a = 2, b = 2;
+END;
+.testcase 2500
+UPDATE t1 SET same = (a = b) WHERE a = 1;
+SELECT * FROM t1;
+.check <<END
+2|2|1
+2|2|1
+END
+
+-- As above, but using ON UPDATE CASCADE instead of a trigger.
+--
+.open :memory:
+PRAGMA foreign_keys = ON;
+CREATE TABLE t2(
+  k INT UNIQUE,
+  a INT REFERENCES t2(k) ON UPDATE CASCADE,
+  b INT REFERENCES t2(k) ON UPDATE CASCADE,
+  same INT
+);
+INSERT INTO t2 VALUES (1, 1, 1, NULL), (5, 1, 1, NULL);
+CREATE INDEX i2 ON t2(b) WHERE a = 1;
+.testcase 2510
+UPDATE t2 SET k = k + 1, same = (a = b) WHERE a = 1;
+SELECT a, b, same FROM t2;
+.check <<END
+2|2|1
+2|2|1
+END
+
+-- Column "a" is not replaced by a constant for this UPDATE, as there is a
+-- trigger.  So the planner must not treat i3 as a covering index.
+--
+.open :memory:
+CREATE TABLE t3(a INT, b INT, c INT);
+INSERT INTO t3 VALUES (1, 1, 0), (1, 5, 0), (2, 5, 0);
+CREATE INDEX i3 ON t3(b) WHERE a = 1;
+CREATE TRIGGER r3 AFTER UPDATE ON t3 BEGIN SELECT 1; END;
+.testcase 2520
+UPDATE t3 SET c = 7 WHERE a = 1 AND a+b > 3;
+SELECT * FROM t3;
+.check <<END
+1|1|0
+1|5|7
+2|5|0
+END

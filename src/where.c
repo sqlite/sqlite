@@ -4359,6 +4359,8 @@ static int whereLoopAddBtree(
         m = pSrc->colUsed & pProbe->colNotIdxed;
         if( pProbe->pPartIdxWhere 
          && (pWInfo->wctrlFlags & WHERE_OR_SUBCLAUSE)==0
+         && (pWInfo->wctrlFlags&(WHERE_ONEPASS_DESIRED|WHERE_ONEPASS_MULTIROW))
+                 !=WHERE_ONEPASS_DESIRED
         ){
           wherePartIdxExpr(
               pWInfo->pParse, pProbe, pProbe->pPartIdxWhere, &m, 0, 0
@@ -7578,7 +7580,11 @@ WhereInfo *sqlite3WhereBegin(
         if( pIx->bHasExpr && OptimizationEnabled(db, SQLITE_IndexedExpr) ){
           whereAddIndexedExpr(pParse, pIx, iIndexCur, pTabItem);
         }
-        if( pIx->pPartIdxWhere && (pTabItem->fg.jointype & JT_RIGHT)==0 ){
+        if( pIx->pPartIdxWhere
+         && (pTabItem->fg.jointype & JT_RIGHT)==0
+         && (wctrlFlags & (WHERE_ONEPASS_DESIRED|WHERE_ONEPASS_MULTIROW))
+                 !=WHERE_ONEPASS_DESIRED
+        ){
           wherePartIdxExpr(
               pParse, pIx, pIx->pPartIdxWhere, 0, iIndexCur, pTabItem
           );
