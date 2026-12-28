@@ -24,14 +24,10 @@
 
   This file is kept in sync between both of those trees.
 
-  This build was generated using:
-
-//#@ push on delimiter "@" "@"
-  @main().argv@
-
   ACHTUNG: all code in this file was written by a human, so it likely
   contains bugs. LLMs have assisted in optimizing it.
 */
+//#@ push on delimiter "<<<" ">>>"
 //#define -? esm 0
 //#define -? no-export 0
 //#define -? lexical-scoped 0
@@ -43,7 +39,16 @@
 //#    define esm 1
 //#  /if
 //#  define omit-yawl
-//#/if
+//#else
+/**
+  This build was generated using:
+
+  <<<main().argv>>>
+
+  with libpitch:
+  <<<libpitch.version>>>
+*/
+//#/if # sqlite or not
 //#if ${esm}
 //#  define lexical-scoped 1
 //#/if
@@ -285,7 +290,8 @@ const WhWasmUtilInstaller = function WhWasmUtilInstaller(target){
   if(undefined===target.bigIntEnabled){
     target.bigIntEnabled = !!globalThis['BigInt64Array'];
   }
-  const LOGPREFIX = "@[info script]@:";
+  const LOGPREFIX = "<<<[info script]>>>:";
+//#@ pop
 
   /** Throws a new Error, the message of which is the concatenation of
       a file-local prefix and all args with a space between each. */
@@ -2730,4 +2736,3 @@ export default WhWasmUtilInstaller;
 //#elif not ${lexical-scoped}
 globalThis.WhWasmUtilInstaller = WhWasmUtilInstaller;
 //#/if
-//#@ pop

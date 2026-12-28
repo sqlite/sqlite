@@ -1,5 +1,5 @@
-C JS\sbuild:\sremove\ssome\sdead\scode.\sAdd\sa\sway\sfor\sa\suser\sto\soverride\sthe\swasm-opt\sflags,\sand\sonly\sadd\sEmscripten-specific\swasm-opt\sflags\swhen\stoolchain=emcc.
-D 2026-12-28T07:46:58.360
+C JS:\smove\sext/wasm/jaccwabyt/*.*\sinto\sext/wasm/common/.,\swhere\sthey\sshould\shave\sbeen\sall\salong.\sDon't\sembed\sversion\sinfo\sin\sthose\sfiles\sfor\scanonical\sbuilds\sbecause\sit's\salready\srecorded\sin\sthe\scontaining\swrapper\sscript.
+D 2026-12-28T08:00:14.629
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -655,7 +655,7 @@ F ext/vec1/tool/vec1bench.tcl a117caee3cb99712f0477fe2fa85c94c260866951d3a9d667b
 F ext/vec1/tool/vec1bench_addcols.tcl 8c509253d07b179928f2ee32e3591a2c70d13c914217e1328c01afa148717051
 F ext/vec1/tool/vec1bench_vibe2db.py 84ddb0236bc3d02a0393abce41986a1b7dad7f0d83884576f8318c2883e3aed3
 F ext/vec1/vec1.c 1b0636d523588227ff2ff94992356635af1fdd41637b2a96c532aeac9d3e0763
-F ext/wasm/GNUmakefile c93b87f5a1be074ca8396216f678fb82f564cbb41b9ff51b3f8c7be6da5fb43d
+F ext/wasm/GNUmakefile cc5beb9d3d1b6add0bccc86d845ec874613daf6a23c51c9e0111a2346ba8dfb9
 F ext/wasm/README-dist.txt f01081a850ce38a56706af6b481e3a7878e24e42b314cfcd4b129f0f8427066a
 F ext/wasm/README.md df756eb870d0cb9db77aef48e8444eecd64a082fe092621f4753bfe4bc683192
 F ext/wasm/SQLTester/GNUmakefile e0794f676d55819951bbfae45cc5e8d7818dc460492dc317ce7f0d2eca15caff
@@ -693,8 +693,10 @@ F ext/wasm/api/sqlite3-worker1-promiser.pp.js f05bd912ea6cb8bf856c0d87050b3af4ec
 F ext/wasm/api/sqlite3-worker1.pp.js 6a666ba3bf6da09d4943fb9eb115b699e9797bf3bf34f9548709360c77d29146
 F ext/wasm/common/SqliteTestUtil.js dae753b95e72248c4395d8de8359e0d055cd9928488e8dd84aef89e46d23b32e
 F ext/wasm/common/emscripten.css 11bd104b6c0d597c67d40cc8ecc0a60dae2b965151e3b6a37fa5708bac3acd15
+F ext/wasm/common/jaccwabyt.md 4140e42e52b2108fb5b5e6e05f05d4609d42771943f86cd95969cf16457637de w ext/wasm/jaccwabyt/jaccwabyt.md
+F ext/wasm/common/jaccwabyt.pp.js 9e7f187ffa95e2b5bd135028805e2e0bc2fe4cdacee0d5f154d7a52a07bd8ee0 w ext/wasm/jaccwabyt/jaccwabyt.pp.js
 F ext/wasm/common/testing.css e97549bab24126c24e0daabfe2de9bb478fb0a69fdb2ddd0a73a992c091aad6f
-F ext/wasm/common/whwasmutil.pp.js 5b5e83764c2d3b35d070965ad88e75d4a2c3bcbd7f13a9214b508e1dd85a0a5c
+F ext/wasm/common/whwasmutil.pp.js ad32ea4ae1ac7ced4e2016d7b41e13e4d3c3aa5d7874f202dbcfaac8eca1df6c
 F ext/wasm/config.make.in 468f2870f3e76fd3e690050fa957c04599a7a385135c2cb29cc65012d72e35e8
 F ext/wasm/demo-123-worker.html a0b58d9caef098a626a1a1db567076fca4245e8d60ba94557ede8684350a81ed
 F ext/wasm/demo-123.html 8c70a412ce386bd3796534257935eb1e3ea5c581e5d5aea0490b8232e570a508
@@ -711,8 +713,6 @@ F ext/wasm/fiddle/fiddle.js 90b4027c80d7c5f94a1a53b989a34cd928cc14ac1302699321b2
 F ext/wasm/fiddle/index.pp.html 79bf46af52797a31232a87ce9b9f49e9cf32f1466bc4a8fb24a6e675ef508d43
 F ext/wasm/index-dist.html db23748044e286773f2768eec287669501703b5d5f72755e8db73607dc54d290
 F ext/wasm/index.html 7b27bb7518558c58c518ac3b47220226f635fa11331bac98f4aaf0d63fc4b283
-F ext/wasm/jaccwabyt/jaccwabyt.md 4140e42e52b2108fb5b5e6e05f05d4609d42771943f86cd95969cf16457637de
-F ext/wasm/jaccwabyt/jaccwabyt.pp.js 5d95901a4fbc9d10defc41249f83531532f02ede7d8fabfc616ac251d26e2ba3
 F ext/wasm/libc/include/assert.h 6d7de1bdf7124c71b6e9fcf56102bbcfa14b68f5dbd366346300c81f5d8600ee
 F ext/wasm/libc/include/ctype.h ebacea97859da5a9a5dd79f24622c52a36edaf4e5aa43a7626cc7696f84698fc
 F ext/wasm/libc/include/math.h c95f5fee49293ee0b4e0a991eddc59130e2ccd994dbc201e19c751c2c47d0cac
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 0bb36a21677a9028c2b2c1ea442e3503d4edfa675466461961b0471c93b8c0db
-R eb52a9cee8d7bb767d35213abd141f22
+P 67ed2c61664713fb9b7e908aaa76c3b468977877357288172cc6dfc0e2ab137c
+R a0b7ae48d8f7b2355abcfdeae53b2b2e
 U stephan
-Z 590f7fb39e2e769f4dc332822ff1283d
+Z bca477342de065195653bce1ea8e2e12
 # Remove this line to create a well-formed Fossil manifest.

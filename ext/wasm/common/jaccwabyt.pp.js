@@ -15,15 +15,11 @@
 
   Project homes:
   - https://fossil.wanderinghorse.net/r/jaccwabyt
-  - https://sqlite.org/src/dir/ext/wasm/jaccwabyt
+  - https://sqlite.org/src/dir/ext/wasm/common
 
   ACHTUNG: Contains solely human-written code. Likely contains bugs.
-
-  This build was generated using:
-
-//#@ push on delimiter "@" "@"
-  @main().argv@
 */
+//#@ push on delimiter "<<<" ">>>"
 //#define -? esm 0
 //#define -? no-export 0
 //#define -? lexical-scoped 0
@@ -34,7 +30,15 @@
 //#  if defined "target:es6-module"
 //#    define esm 1
 //#  /if
-//#/if
+//#else
+/**
+  This build was generated using:
+  <<<main().argv>>>
+
+  with libpitch:
+  <<<libpitch.version>>>
+*/
+//#/if # sqlite or not
 //#if ${esm}
 //#  define lexical-scoped 1
 //#/if
@@ -43,7 +47,9 @@ const Jaccwabyt = function StructBinderFactory(config){
   'use strict';
 //#/if
 
-  const LOGPREFIX = '@[info script]@:';
+  const LOGPREFIX = '<<<[info script]>>>:';
+//#@ pop
+
   /** Throws a new Error, the message of which is the concatenation of
       a file-local prefix and all args with a space between each. */
   const toss = (...args)=>{
@@ -1315,4 +1321,3 @@ globalThis.Jaccwabyt = Jaccwabyt;
 */
 //#  /if
 //#/if
-//#@ pop

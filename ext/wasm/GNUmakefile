@@ -66,7 +66,6 @@ MAKING_CLEAN = $(if $(filter %clean,$(MAKECMDGOALS)),1,0)
 dir.top = ../..
 dir.wasm = $(patsubst %/,%,$(dir $(MAKEFILE)))
 dir.api = api
-dir.jacc = jaccwabyt
 dir.common = common
 dir.fiddle = fiddle
 dir.fiddle.debug = fiddle.debug
@@ -1151,7 +1150,7 @@ sqlite3-api.jses = $(sqlite3-license-version.js)
 sqlite3-api.jses += $(dir.api)/sqlite3-api-prologue.pp.js
 sqlite3-api.jses += $(sqlite3-api-build-version.js)
 sqlite3-api.jses += $(dir.common)/whwasmutil.pp.js
-sqlite3-api.jses += $(dir.jacc)/jaccwabyt.pp.js
+sqlite3-api.jses += $(dir.common)/jaccwabyt.pp.js
 sqlite3-api.jses += $(dir.api)/sqlite3-api-glue.pp.js
 sqlite3-api.jses += $(dir.api)/sqlite3-api-oo1.pp.js
 sqlite3-api.jses += $(dir.api)/sqlite3-api-worker1.pp.js
@@ -1733,7 +1732,7 @@ oz: clean
 #
 wasm-testing.include = *.js *.mjs *.html \
   ./tests \
-  $(dir.dout) $(dir.common) $(dir.fiddle) $(dir.fiddle.debug) $(dir.jacc)
+  $(dir.dout) $(dir.common) $(dir.fiddle) $(dir.fiddle.debug)
 wasm-testing.exclude = sql/speedtest1.sql jswasm/*/*
 wasm-testing.dir     = /jail/sites/wasm-testing
 wasm-testing.dest   ?= wasm-testing:$(wasm-testing.dir)
@@ -1832,7 +1831,7 @@ clean:
 distclean: clean
 	-rm -f $(DISTCLEAN_FILES)
 
-CLEAN_FILES += *~ $(dir.jacc)/*~ $(dir.api)/*~ $(dir.common)/*~ $(dir.fiddle)/*~ \
+CLEAN_FILES += *~ $(dir.api)/*~ $(dir.common)/*~ $(dir.fiddle)/*~
 
 ########################################################################
 # Create main client downloadable zip file:
