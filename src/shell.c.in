@@ -6552,9 +6552,11 @@ static void output_reset(ShellState *p){
 #endif
       char *zCmd;
 #ifdef __linux__
-      zCmd = sqlite3_mprintf("%s %s 2>/dev/null", zXdgOpenCmd, p->zTempFile);
+      zCmd = sqlite3_mprintf("%s \"%s\" 2>/dev/null", zXdgOpenCmd, p->zTempFile);
+#elif defined(_WIN32)
+      zCmd = sqlite3_mprintf("%s \"\" \"%s\"", zXdgOpenCmd, p->zTempFile);
 #else
-      zCmd = sqlite3_mprintf("%s %s", zXdgOpenCmd, p->zTempFile);
+      zCmd = sqlite3_mprintf("%s \"%s\"", zXdgOpenCmd, p->zTempFile);
 #endif
       if( system(zCmd) ){
         cli_printf(stderr,"Failed: [%s]\n", zCmd);
