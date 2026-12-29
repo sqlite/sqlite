@@ -267,12 +267,12 @@ do_test sqldiff-4.32 {
 UPDATE c SET qty=5.0 WHERE id=2;
 UPDATE c SET name='Z', qty=7.0 WHERE id=4;
 DELETE FROM k WHERE name='jean';
-INSERT INTO k(name,v) VALUES('Jean',1);
 DELETE FROM k WHERE name='Marie';
+INSERT INTO k(name,v) VALUES('Jean',1);
 INSERT INTO k(name,v) VALUES('marie',1);
 DELETE FROM n WHERE a=1 AND b=2;
-INSERT INTO n(a,b,v) VALUES(1,2.0,1);
 DELETE FROM n WHERE a=3 AND b=4.0;
+INSERT INTO n(a,b,v) VALUES(1,2.0,1);
 INSERT INTO n(a,b,v) VALUES(3,4,1);}
 do_test sqldiff-4.33 {
   exec $PROG --summary test.db test2.db
@@ -344,6 +344,44 @@ do_test sqldiff-4.43 {
 } {t: 2 changes, 0 inserts, 0 deletes, 1 unchanged
 w: 1 changes, 0 inserts, 0 deletes, 1 unchanged}
 sqldiff_apply_test sqldiff-4.44
+
+# The output must not violate a UNIQUE or PRIMARY KEY constraint when a
+# value moves from one row to another.
+#
+forcedelete test.db test2.db
+set schema {
+  CREATE TABLE t(id INTEGER PRIMARY KEY, k TEXT UNIQUE);
+  CREATE TABLE w(k TEXT, v, PRIMARY KEY(k COLLATE NOCASE)) WITHOUT ROWID;
+}
+sqlite3 db test.db
+do_test sqldiff-4.50 {
+  db eval $schema
+  db eval {
+    INSERT INTO t VALUES(1,'a'), (5,'b'), (6,'c'), (9,'d');
+    INSERT INTO w VALUES('jean',1);
+  }
+} {}
+db close
+sqlite3 db test2.db
+do_test sqldiff-4.51 {
+  db eval $schema
+  db eval {
+    INSERT INTO t VALUES(1,'b'), (2,'c'), (6,'x'), (7,'d');
+    INSERT INTO w VALUES('Jean',1);
+  }
+} {}
+db close
+do_test sqldiff-4.52 {
+  exec $PROG test.db test2.db
+} {DELETE FROM t WHERE id=5;
+DELETE FROM t WHERE id=9;
+UPDATE t SET k='b' WHERE id=1;
+UPDATE t SET k='x' WHERE id=6;
+INSERT INTO t(id,k) VALUES(2,'c');
+INSERT INTO t(id,k) VALUES(7,'d');
+DELETE FROM w WHERE k='jean';
+INSERT INTO w(k,v) VALUES('Jean',1);}
+sqldiff_apply_test sqldiff-4.53
 
 # The following test cases demonstrate that if the source table contains
 # an AUTOINCREMENT table but there is no corresponding entry in the

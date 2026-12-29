@@ -1,5 +1,5 @@
-C sqldiff:\sdetect\schanges\sthat\sare\sequal\sunder\sthe\scolumn's\scollating\ssequence\sor\sthat\sdiffer\sonly\sin\snumeric\stype,\sconsistent\swith\s[cf8838b3d1].\s[bugs:638d672a0d|Bug\sreport\s2026-12-29T14:05:03Z].
-D 2026-12-29T15:22:50.671
+C sqldiff:\s(A)\s--rbu:\sfix\sthe\shandling\sof\sPRIMARY\sKEY\scolumn\snames\sthat\srequire\squoting.\s[bugs:76207f349a|Bug\sreport\s2026-12-29T14:14:51Z].\s(B)\sfor\seach\stable,\soutput\sall\sDELETEs,\sthen\sUPDATEs,\sthen\sINSERTs,\sso\sthat\sthe\sscript\sdoes\snot\sviolate\sa\sUNIQUE\sconstraint\swhen\sa\svalue\smoves\sfrom\sone\srow\sto\sanother.
+D 2026-12-29T15:33:51.106
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -456,7 +456,7 @@ F ext/rbu/rbucollate.test 9852ec5e5ba7f3b04ce849a24ef7298e03ae0f16e58e6031d0f845
 F ext/rbu/rbucorrupt.test dfdaed551dda8559e5c3a3348b46a43706ad2a27946304abf0c52ac80b6fe3a7
 F ext/rbu/rbucrash.test d2b5d619d9281c89cad74401b73b46172daa89906940b1d739c813ddc0cd2cf5
 F ext/rbu/rbucrash2.test 0a1a72223d880215ce2893a3260320c31a9358d23cb124c610e4f0d984a93285
-F ext/rbu/rbudiff.test 6b56d8453e9242f83b8c54fb8db9277b4c9eb5f4b49a73769c90df083a67b1ed
+F ext/rbu/rbudiff.test 9aedb76c9dd074478b696fb74901b664fe344f3c9b3947a3b1645386cd0edd07
 F ext/rbu/rbudor.test 293a192e668bb8e9c7c9704b080c1086ee17496f768e0f1823049e7d02651d1b
 F ext/rbu/rbuexlock.test e07a0875d0b72f7c007e5d5dcf424e9d48a4752a1a9bcee8ee36947e6add6d5b
 F ext/rbu/rbuexpr.test 2c91617509c88b6e9030f7bf6ff720df26032fcd801adc25533feae726a57382
@@ -1830,7 +1830,7 @@ F test/spellfix.test 361f3449b61f2bf36979271400b7309a8d08f6a37928218ba7859b65e5b
 F test/spellfix2.test e1581e4f9b2bbccaaa5a0b2fb79bf19461c945cd57abef923cfd7dcf428cf2e6
 F test/spellfix3.test e11f927068c5ffd392aa5a85db787f8b4a52e061693f2705c7ab2aad6d31769e
 F test/spellfix4.test bed38f119a5d96e55d6e388c7943d909f308c9ef00e55bcb7cfddf6ce7e13964
-F test/sqldiff1.test 1ca03018b6ecba9b9159abd099a4ba4154c67e4bcad22bf3c938a58af8460d93
+F test/sqldiff1.test 71678fa2bb561bfce2c83816f1b50ac531158dd33406ae12200d283119d92f90
 F test/sqllimits1.test d7e7db5dc658bad755738deff23a3ee9713a75967bc61b97f72776721a86e2c6
 F test/sqllog.test 6af6cb0b09f4e44e1917e06ce85be7670302517a
 F test/starschema1.test f5388cd32527ab18d3f98f9e3402ec780f6a186e04e0d9c8531d7568ee734e11
@@ -2346,7 +2346,7 @@ F tool/soak1.tcl a3892082ed1079671565c044e93b55c3c7f38829aedf53cc597c65d23ffdadd
 F tool/spaceanal.tcl cf693cae76f88cf4e378ccb9de1a6c84dcb9762b336ade56cd3206d10a446db1
 F tool/spellsift.tcl 52b4b04dc4333c7ab024f09d9d66ed6b6f7c6eb00b38497a09f338fa55d40618 x
 F tool/split-sqlite3c.tcl fca49ffd65f54b2d219200ed6b199433a9e6a0a397835045e478601c4c0ea89c
-F tool/sqldiff.c ff99a80488c17a3ea1912063dab914af14c17a1a7b128f50160686867ceedc71
+F tool/sqldiff.c 771eccd2582020582f4ac2992afecb756587090fab90f5f03d385714c80f2763
 F tool/sqlite3_analyzer.c.in 14f02cb5ec3c264cd6107d1f1dad77092b1cf440fc196c30b69ae87b56a1a43b
 F tool/sqlite3_rsync.c 63cd94b06ee41e6dae39718ce4c6d2e4c8f2f392d6de129a3f9753983bfca6bf
 F tool/sqltclsh.c.in c103c6fc7d42bce611f9d4596774d60b7ef3d0b291a1f58c9e6184e458b89296
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P e43bfb4ea2c109b1f1d17d165f066336c910c62eb163d695a32552b8a6126547
-R 83a0f2519ca4e240c5a929dd58f144c2
+P 47e0fdeb7d9f88b20dba43ce15569b0d11014bc5583eee3482109bf4bb3207f6
+R 716ffaa71258fb4bb77c3cb8898c0d4a
 U stephan
-Z 432b652d2e1b647c601c2197c266eabc
+Z e36c1dcee85c50d2a94c84223ebb8bd4
 # Remove this line to create a well-formed Fossil manifest.

@@ -628,7 +628,7 @@ static void diff_one_table(const char *zTab, FILE *out){
       sqlite3_str_appendf(pSql, "%sB.%s", zSep, az[i]);
       zSep = ", ";
     }
-    sqlite3_str_appendf(pSql, ", 1 /* changed row */");
+    sqlite3_str_appendf(pSql, ", 2 /* changed row */");
     while( az[i] ){
       sqlite3_str_appendf(pSql, ", ");
       appendIsChanged(pSql, zId, az[i]);
@@ -668,7 +668,7 @@ static void diff_one_table(const char *zTab, FILE *out){
     sqlite3_str_appendf(pSql, "%sA.%s", zSep, az[i]);
     zSep = ", ";
   }
-  sqlite3_str_appendf(pSql, ", 2 /* deleted row */");
+  sqlite3_str_appendf(pSql, ", 1 /* deleted row */");
   while( az2[i] ){
     sqlite3_str_appendf(pSql, ", NULL, NULL");
     i++;
@@ -700,15 +700,14 @@ static void diff_one_table(const char *zTab, FILE *out){
     appendSameKey(pSql, zId, az[i]);
     zSep = " AND";
   }
-  sqlite3_str_appendf(pSql, ")\n ORDER BY");
-  zSep = " ";
+  /* Output all deletes first, then all updates, then all inserts.  Any other
+  ** order might violate a UNIQUE or PRIMARY KEY constraint if a value moves
+  ** from one row to another. */
+  sqlite3_str_appendf(pSql, ")\n ORDER BY %d", nPk+1);
   for(i=1; i<=nPk; i++){
-    sqlite3_str_appendf(pSql, "%s%d", zSep, i);
-    zSep = ", ";
+    sqlite3_str_appendf(pSql, ", %d", i);
   }
-  /* Two keys that are not the same can still be equal according to the
-  ** PRIMARY KEY.  Delete the old row before inserting the new one. */
-  sqlite3_str_appendf(pSql, ", %d;\n", nPk+1);
+  sqlite3_str_appendf(pSql, ";\n");
 
   if( g.fDebug & DEBUG_DIFF_SQL ){ 
     printf("SQL for %s:\n%s\n", zId, sqlite3_str_value(pSql));
@@ -737,7 +736,7 @@ static void diff_one_table(const char *zTab, FILE *out){
     while( SQLITE_ROW==sqlite3_step(pStmt) ){
       int iType = sqlite3_column_int(pStmt, nPk);
       if( iType==1 || iType==2 ){
-        if( iType==1 ){       /* Change the content of a row */
+        if( iType==2 ){       /* Change the content of a row */
           sqlite3_fprintf(out, "%sUPDATE %s", zLead, zId);
           zSep = " SET";
           for(i=nPk+1; i<nQ; i+=2){
@@ -1224,8 +1223,8 @@ static void getRbudiffQuery(
   int i;
   /* True if a key column has the same type and content in both tables */
   const char *zSameKey =
-      "(n.%Q = o.%Q AND n.%Q = o.%Q COLLATE BINARY"
-      " AND typeof(n.%Q) = typeof(o.%Q))";
+      "(n.%s = o.%s AND n.%s = o.%s COLLATE BINARY"
+      " AND typeof(n.%s) = typeof(o.%s))";
 
   /* First the newly inserted rows: **/ 
   sqlite3_str_appendf(pSql, "SELECT ");
@@ -1237,7 +1236,7 @@ static void getRbudiffQuery(
   sqlite3_str_appendf(pSql, " main.%Q AS o WHERE ", zTab);
   strPrintfArray(pSql, " AND ", zSameKey, azCol, nPK);
   sqlite3_str_appendf(pSql, "\n) AND ");
-  strPrintfArray(pSql, " AND ", "(n.%Q IS NOT NULL)", azCol, nPK);
+  strPrintfArray(pSql, " AND ", "(n.%s IS NOT NULL)", azCol, nPK);
 
   /* Deleted rows: */
   sqlite3_str_appendf(pSql, "\nUNION ALL\nSELECT ");
@@ -1253,7 +1252,7 @@ static void getRbudiffQuery(
   sqlite3_str_appendf(pSql, " aux.%Q AS o WHERE ", zTab);
   strPrintfArray(pSql, " AND ", zSameKey, azCol, nPK);
   sqlite3_str_appendf(pSql, "\n) AND ");
-  strPrintfArray(pSql, " AND ", "(n.%Q IS NOT NULL)", azCol, nPK);
+  strPrintfArray(pSql, " AND ", "(n.%s IS NOT NULL)", azCol, nPK);
 
   /* Updated rows. If all table columns are part of the primary key, there 
   ** can be no updates. In this case this part of the compound SELECT can
