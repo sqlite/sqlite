@@ -5780,8 +5780,13 @@ static int getPageMMap(
   /* It is acceptable to use a read-only (mmap) page for any page except
   ** page 1 if there is no write-transaction open or the ACQUIRE_READONLY
   ** flag was specified by the caller. And so long as the db is not a
-  ** temporary or in-memory database.  */
-  const int bMmapOk = (pgno>1
+  ** temporary or in-memory database.
+  **
+  ** The last page of the database is never memory mapped either.  Another
+  ** connection might have truncated the file since it was mapped, so the
+  ** bytes past the last page might no longer be readable, and code that
+  ** reads a few bytes past the end of a page would then crash.  */
+  const int bMmapOk = (pgno>1 && pgno<pPager->dbSize
    && (pPager->eState==PAGER_READER || (flags & PAGER_GET_READONLY))
   );
 

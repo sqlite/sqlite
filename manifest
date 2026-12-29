@@ -1,5 +1,5 @@
-C When\severy\sterm\sof\sa\scompound\sSELECT\shas\sthe\ssame\snumeric\saffinity,\suse\sthat\naffinity\sfor\sthe\sresult\scolumn\sinstead\sof\sFLEXNUM,\sso\sthat\sCREATE\sTABLE\sAS\s\nkeeps\sREAL\svalues\sREAL.\sFix\sfor\sa\sregression\sin\s[4046b1825f].\n[bugs:/info/b870d8dad8ad0fbf|Bug\sb870d8dad8ad0fbf].
-D 2026-12-29T17:36:43.050
+C Do\snot\smemory-map\sthe\slast\spage\sof\sthe\sdatabase\sfile\sas\sanother\sconnection\s\nmight\shave\struncated\sthe\sfile\ssince\sit\swas\smapped.\s\n[bugs:/forumpost/2026-12-27T07:16:53Z|Bug\s2026-12-27T07:16:53Z].
+D 2026-12-29T18:06:15.024
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -825,7 +825,7 @@ F src/os_setup.h 8efc64eda6a6c2f221387eefc2e7e45fd5a3d5c8337a7a83519ba4fbd2957ae
 F src/os_unix.c 581f37ec97802f9e2ca2f272225df68f492d0c8fecacef1621cc310585727a9d
 F src/os_win.c fed2d8891c559feb141d39d3bcdd2dfffbf899b3f9ac1ef284edf64b0954a990
 F src/os_win.h bc7792c60f1d990f651b6bc9e2f417738f49586de7b06ab64644c48fb653f352
-F src/pager.c 3ce090447c5afc6937f8df34939c5de9093948d81f49c6c5132c726357f195f6
+F src/pager.c 3cc67b6d270ce9b8405f824bfa95565b3096b2b626133fe244f2e19c62a8954c
 F src/pager.h 53cabc1fd881a9c078eab7db6c233bc0ed29d8938fc05585f0e75e80d905d308
 F src/parse.y bcbb2984456a806d0324809fc74a14bd3da9a1d856fed59116f8940a7b4ebee4
 F src/pcache.c 588cc3c5ccaaadde689ed35ce5c5c891a1f7b1f4d1f56f6cf0143b74d8ee6484
@@ -1581,7 +1581,7 @@ F test/misc7.test 8ba10fb360710619acfc8f9f8e79766c6faab09a8f07e4be3ae3a888e3c040
 F test/misc8.test bbf3cbcf8967ef3142338998cee0ca7c061b3263e1e138979ccc00b0ca6c896a
 F test/misuse.test 859f37014d9824ca66bd90c36372c08c80c51c9593a7cfa8a31d4f92cd4d5b7f
 F test/mjournal.test 8d32cb4efedf986cba3f598d093a570bd326cf173b192c13e1104d4f61b76347
-F test/mmap1.test b6a0e5907d695b818ecd1d22126972bf24571f9e9be2b7b67ba1c8e18ddb0125
+F test/mmap1.test 84eeb450f328ed6d1d8b8f0f1c33e1bd852cbd3544a7a9aff35f0edf1546dcde
 F test/mmap2.test dba452dc7db91e9df10f70bdd73dc4190c7b8ee7b5133b4684f04277ada0b9ac
 F test/mmap3.test b3c297e78e6a8520aafcc1a8f140535594c9086e
 F test/mmap4.test 2e2b4e32555b58da15176e6fe750f17c9dcf7f93
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 6382cfad2bbd892b0827e807caa46b344976a95663aa560d441b087549db7cce
-R 26e17c1a6de83010570be575fb792f4f
+P ce76b396c19ec94e2c6d583d5825a8c4537aa047a6581d7dfb83efde831bf6b7
+R c30e0be8f39267094c2206a7c6a1942c
 U drh
-Z 27f98811cb564e64112950bfa06342c5
+Z 7143896d30c43fea50668d60bcadb108
 # Remove this line to create a well-formed Fossil manifest.
