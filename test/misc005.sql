@@ -1084,6 +1084,8 @@ SELECT json_parse(jsonb('[[[1]]]')) LIKE '%ERROR%';
 # Bug 2026-12-04T11:39:08Z sqlite.org/bugs/info/05a52a4a1bca77a3
 # A chain of generated columns, each computed from the one before, is
 # limited to SQLITE_LIMIT_EXPR_DEPTH levels to avoid a stack overflow.
+# Each column counts as one level plus the height of its expression, so
+# each column below counts as 3 levels.
 #
 .if NOT capable('MAX_EXPR_DEPTH=0')
 .open :memory:
@@ -1092,14 +1094,14 @@ CREATE TABLE t1(c0 INT,
 INSERT INTO t1(c0) VALUES(0);
 CREATE TABLE t2(c0 INT,
   g5 AS (g4+1) STORED, g4 AS (g3+1), g3 AS (g2+1), g2 AS (g1+1), g1 AS (c0+1));
-.limit expr_depth 5
+.limit expr_depth 15
 .testcase 3000
 SELECT g5 FROM t1;
 .check 5
 .testcase 3010
 INSERT INTO t2(c0) VALUES(0) RETURNING g5;
 .check 5
-.limit expr_depth 4
+.limit expr_depth 14
 .testcase 3020
 SELECT g5 FROM t1;
 .check -glob "*rror near line *: generated columns nested too deep*"
@@ -1110,6 +1112,33 @@ SELECT g4 FROM t1;
 .testcase 3040
 INSERT INTO t2(c0) VALUES(1) RETURNING g5;
 .check 6
+.limit expr_depth 1000
+.endif /* NOT capable('MAX_EXPR_DEPTH=0') */
+
+#-----------------------------------------------------------------------------
+# Bug c911be48b5 https://sqlite.org/bugs/forumpost/c911be48b5
+#
+# A short chain of generated columns with deep expressions also counts
+# against SQLITE_LIMIT_EXPR_DEPTH.  Each column below has an expression
+# of height 5, and so counts as 6 levels.
+#
+.if NOT capable('MAX_EXPR_DEPTH=0')
+.open :memory:
+CREATE TABLE t1(c0 INT,
+  g1 AS (abs(abs(abs(abs(c0))))),
+  g2 AS (abs(abs(abs(abs(g1))))));
+INSERT INTO t1(c0) VALUES(-7);
+.limit expr_depth 12
+.testcase 3100
+SELECT g2 FROM t1;
+.check 7
+.limit expr_depth 11
+.testcase 3110
+SELECT g2 FROM t1;
+.check -glob "*rror near line *: generated columns nested too deep*"
+.testcase 3120
+SELECT g1 FROM t1;
+.check 7
 .limit expr_depth 1000
 .endif /* NOT capable('MAX_EXPR_DEPTH=0') */
 

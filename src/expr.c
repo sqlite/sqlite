@@ -4797,17 +4797,22 @@ void sqlite3ExprCodeGeneratedColumn(
   Vdbe *v = pParse->pVdbe;
   u32 nErr = pParse->nErr;
   u8 bClrSubtype = pParse->bClrSubtype;
+  Expr *pExpr = sqlite3ColumnExpr(pTab,pCol);
+#if SQLITE_MAX_EXPR_DEPTH>0
+  int nDepth = 1 + (ALWAYS(pExpr!=0) ? pExpr->nHeight : 0);
+#endif
   assert( v!=0 );
   assert( pParse->iSelfTab!=0 );
 #if SQLITE_MAX_EXPR_DEPTH>0
   /* Limit the depth of generated columns that depend on other generated
-  ** columns, to avoid a stack overflow. */
-  if( pParse->nNestSel >= pParse->db->aLimit[SQLITE_LIMIT_EXPR_DEPTH] ){
+  ** columns, to avoid a stack overflow.  Each column counts for the
+  ** height of its expression, since coding it recurses that deep. */
+  if( pParse->nNestSel+nDepth > pParse->db->aLimit[SQLITE_LIMIT_EXPR_DEPTH] ){
     sqlite3ErrorMsg(pParse, "generated columns nested too deep");
     pParse->db->errByteOffset = -1;
     return;
   }
-  pParse->nNestSel++;
+  pParse->nNestSel += nDepth;
 #endif
   if( pParse->iSelfTab>0 ){
     iAddr = sqlite3VdbeAddOp3(v, OP_IfNullRow, pParse->iSelfTab-1, 0, regOut);
@@ -4817,7 +4822,7 @@ void sqlite3ExprCodeGeneratedColumn(
   /* If the generated column is a copy of some other column of a new row, it
   ** must not inherit a subtype that will not be there when it is read back. */
   pParse->bClrSubtype = (pParse->iSelfTab<0);
-  sqlite3ExprCodeCopy(pParse, sqlite3ColumnExpr(pTab,pCol), regOut);
+  sqlite3ExprCodeCopy(pParse, pExpr, regOut);
   pParse->bClrSubtype = bClrSubtype;
   if( (pCol->colFlags & COLFLAG_VIRTUAL)!=0
    && (pTab->tabFlags & TF_Strict)!=0
@@ -4831,7 +4836,7 @@ void sqlite3ExprCodeGeneratedColumn(
   if( iAddr ) sqlite3VdbeJumpHere(v, iAddr);
   if( pParse->nErr>nErr ) pParse->db->errByteOffset = -1;
 #if SQLITE_MAX_EXPR_DEPTH>0
-  pParse->nNestSel--;
+  pParse->nNestSel -= nDepth;
   assert( pParse->nNestSel>=0 );
 #endif
 }
