@@ -102,14 +102,14 @@ do_test 2.5 {
 do_test 2.6 { rsync_differ $ODB $RDB } {0}
 do_test 2.7 { rsync_check $RDB } {ok}
 
-# Running it again when nothing has changed sends no pages, except
-# perhaps page 1 once, to bring the file change counter level.
+# Running it again when nothing has changed sends only page 1, which always
+# differs because the replica has a schema cookie of its own.
 do_test 2.8 {
   rsync_run $ODB $RDB
   set res [rsync_run $ODB $RDB -vvv]
   regexp {page updates: (\d+)} [lindex $res 1] all n
   list [lindex $res 0] $n
-} {0 0}
+} {0 1}
 
 # The origin becomes much smaller.
 do_test 2.9 {
@@ -469,13 +469,16 @@ do_test 12.3 {
        [dbdo $RDB {PRAGMA integrity_check}]
 } {new ok}
 
-# The cookie does not change if the schema does not.
+# The cookie does not change if there is nothing to sync.
 do_test 12.4 {
-  set c1 [db3 one {PRAGMA schema_version}]
   set res [rsync_run $ODB $RDB]
-  lappend res [expr {[db3 one {PRAGMA schema_version}]-$c1}]
+  set c1 [db3 one {PRAGMA schema_version}]
+  for {set i 0} {$i<3} {incr i} {
+    lappend res {*}[rsync_run $ODB $RDB]
+    lappend res [expr {[db3 one {PRAGMA schema_version}]-$c1}]
+  }
   lappend res [db3 one {SELECT count(*) FROM t2}]
-} {0 {} 0 60}
+} {0 {} 0 {} 0 0 {} 0 0 {} 0 60}
 
 # The cookie of the origin goes up and then back down again.  Connection
 # db3 does not look at the replica in between.
@@ -490,14 +493,18 @@ do_test 12.5 {
 } {0 {} 0 {} t2-d ok}
 db3 close
 
-# The replica still gets the cookie of an origin that is only modified.
+# A change that leaves page 1 as it was, apart from the change counter
 do_test 12.6 {
   rsync_delete $RDB
   set res [rsync_run $ODB $RDB]
-  dbdo $ODB {CREATE TABLE t7(x); INSERT INTO t1(v) VALUES('x');}
+  set c1 [dbdo $RDB {PRAGMA schema_version}]
+  dbdo $ODB {UPDATE t2 SET v='t2-x' WHERE id=25}
   lappend res {*}[rsync_run $ODB $RDB]
+  lappend res [expr {[dbdo $RDB {PRAGMA schema_version}]-$c1}]
+  lappend res [dbdo $RDB {SELECT v FROM t2 WHERE id=25}]
   lappend res [rsync_differ $ODB $RDB]
-} {0 {} 0 {} 0}
+  lappend res [dbdo $RDB {PRAGMA integrity_check}]
+} {0 {} 0 {} 1 t2-x 0 ok}
 
 # A schema that uses more than one page
 do_test 12.7 {
@@ -517,6 +524,22 @@ do_test 12.7 {
   lappend res [db3 one {SELECT length(b) FROM x50}]
   lappend res [db3 one {PRAGMA integrity_check}]
 } {0 {} 50 0 {} 50 10000 ok}
+db3 close
+
+# The cookie of the origin goes from 0 to its largest value and back to 0.
+do_test 12.8 {
+  rsync_delete $RDB
+  rebuild_origin 30 g {PRAGMA schema_version=0}
+  set res [rsync_run $ODB $RDB]
+  dbdo $RDB {PRAGMA schema_version=0}
+  sqlite3 db3 $RDB
+  lappend res [db3 one {SELECT v FROM t2 WHERE id=25}]
+  rebuild_origin 200 h {PRAGMA schema_version=-1}
+  lappend res {*}[rsync_run $ODB $RDB]
+  rebuild_origin 400 i {PRAGMA schema_version=0}
+  lappend res {*}[rsync_run $ODB $RDB]
+  lappend res [db3 one {SELECT v FROM t2 WHERE id=25}]
+} {0 {} t2-g 0 {} 0 {} t2-i}
 db3 close
 
 rsync_delete $ODB $RDB

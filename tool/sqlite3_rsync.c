@@ -2768,130 +2768,122 @@ static int replicaChanged(SQLiteRsync *p, unsigned int iDataVersion){
 }
 
 /*
-** The schema cookie of the replica normally comes from the origin, as part
-** of page 1.  But if the origin has been rebuilt, its cookie might be one
-** that the replica has had before with a different schema.  A connection
-** that is open on the replica would then continue to use its old schema,
-** with the wrong root pages.  To prevent that, the cookie of the replica
-** never decreases, and it always changes if the schema changes.
+** The schema cookie of the replica cannot be a copy of the cookie of the
+** origin.  If the origin has been rebuilt, its cookie might be one that the
+** replica has had before with a different schema.  A connection that is open
+** on the replica would then continue to use its old schema, with the wrong
+** root pages.  So, like the backup API, add one to the prior cookie of the
+** replica instead.
 **
-** An instance of the following object keeps track of this.  Everything is
-** worked out from the raw pages, and no SQL is prepared after the first
-** page has been written, because the b-tree layer does not know about
-** changes made using sqlite_dbpage and could not read the new schema.
+** An instance of the following object keeps track of this.
 */
 typedef struct SchemaCookie SchemaCookie;
 struct SchemaCookie {
-  unsigned int iReplica;    /* Cookie of the replica after the last COMMIT */
-  unsigned int iOrigin;     /* Cookie most recently seen from the origin */
-  int bChanged;             /* True if this transaction changes the schema */
-  sqlite3_stmt *pIsSchema;  /* Is page ?1 used by sqlite_schema? */
-  unsigned char aPg1[65536];  /* Current content of page 1 */
+  unsigned int iReplica;      /* Cookie of the replica */
+  unsigned int iOrigin;       /* Cookie most recently seen from the origin */
+  int bDone;                  /* True if the new cookie has been written */
+  unsigned char aPg1[65536];  /* Page 1 of the replica before the sync */
 };
 
 /* Offset of the schema cookie in page 1 */
 #define COOKIE_OFFSET 40
 
 /*
-** Read a 4-byte big-endian integer.
+** Read or write the schema cookie of the page 1 image in a[].
 */
 static unsigned int cookieGet(const unsigned char *a){
+  a += COOKIE_OFFSET;
   return ((unsigned int)a[0]<<24) | (a[1]<<16) | (a[2]<<8) | a[3];
+}
+static void cookiePut(unsigned char *a, unsigned int iCookie){
+  a += COOKIE_OFFSET;
+  a[0] = (iCookie>>24)&0xff;
+  a[1] = (iCookie>>16)&0xff;
+  a[2] = (iCookie>>8)&0xff;
+  a[3] = iCookie&0xff;
 }
 
 /*
 ** Initialize pCk at the start of the first transaction, before anything
-** has been written into the replica.
+** has been written into the replica.  The replica has nPage pages.
 */
-static void cookieInit(SQLiteRsync *p, SchemaCookie *pCk){
+static void cookieInit(SQLiteRsync *p, SchemaCookie *pCk, unsigned int nPage){
   sqlite3_stmt *pStmt;
   memset(pCk, 0, sizeof(*pCk));
-  if( p->nErr ) return;
+  if( p->nErr || nPage==0 ) return;
   pStmt = prepareStmt(p,
      "SELECT data FROM sqlite_dbpage('replica') WHERE pgno=1");
-  if( pStmt
-   && sqlite3_step(pStmt)==SQLITE_ROW
+  if( pStmt==0 ) return;
+  if( sqlite3_step(pStmt)==SQLITE_ROW
    && sqlite3_column_bytes(pStmt, 0)==(int)p->szPage
   ){
     memcpy(pCk->aPg1, sqlite3_column_blob(pStmt, 0), p->szPage);
+  }else{
+    reportError(p, "cannot read page 1 of the replica: %s",
+                sqlite3_errmsg(p->db));
   }
   sqlite3_finalize(pStmt);
-  pCk->iReplica = pCk->iOrigin = cookieGet(&pCk->aPg1[COOKIE_OFFSET]);
-  runSql(p, "CREATE TABLE schemaPage(pgno INTEGER PRIMARY KEY)");
-  if( sqlite3_exec(p->db,
-        "INSERT OR IGNORE INTO schemaPage"
-        " SELECT pageno FROM dbstat('replica') WHERE name='sqlite_schema'",
-        0, 0, 0)!=SQLITE_OK
-  ){
-    /* The replica is corrupt.  Assume that its schema will change. */
-    pCk->bChanged = 1;
-  }
-  pCk->pIsSchema = prepareStmt(p, "SELECT 1 FROM schemaPage WHERE pgno=?1");
+  pCk->iReplica = pCk->iOrigin = cookieGet(pCk->aPg1);
 }
 
 /*
-** Page pgno with content aNew[] is about to be written into the replica.
-**
-** After the first transaction, the origin is a live database that changes
-** its cookie whenever its schema changes.  In the first transaction, the
-** origin might be unrelated to the replica, so look for changes to any of
-** the pages of the old schema.
+** Return true if page 1 images a[] and b[], both n bytes in size, differ at
+** most in the fields that always differ between an origin and its replica.
+** Those are the change counter, the schema cookie, and the version-valid-for
+** and version number fields.
 */
-static void cookiePage(
+static int samePageOne(
+  const unsigned char *a,
+  const unsigned char *b,
+  unsigned int n
+){
+  return memcmp(a, b, 24)==0
+      && memcmp(&a[28], &b[28], COOKIE_OFFSET-28)==0
+      && memcmp(&a[COOKIE_OFFSET+4], &b[COOKIE_OFFSET+4],
+                92-(COOKIE_OFFSET+4))==0
+      && memcmp(&a[100], &b[100], n-100)==0;
+}
+
+/*
+** Set the schema cookie in aNew[], which is the content of page 1 that is
+** about to be written into the replica.
+**
+** In the first transaction, the origin might be unrelated to the replica,
+** so always use a new cookie.  After that, the origin is a live database
+** that changes its own cookie whenever its schema changes.
+*/
+static void cookieUpdate(
   SQLiteRsync *p,
   SchemaCookie *pCk,
-  unsigned int pgno,
-  const unsigned char *aNew
+  unsigned char *aNew
 ){
-  if( pgno==1 ){
-    unsigned int iNew = cookieGet(&aNew[COOKIE_OFFSET]);
-    if( p->bSynced ){
-      if( iNew!=pCk->iOrigin ) pCk->bChanged = 1;
-    }else if( memcmp(&pCk->aPg1[100], &aNew[100], p->szPage-100)!=0 ){
-      pCk->bChanged = 1;
-    }
-    pCk->iOrigin = iNew;
-    memcpy(pCk->aPg1, aNew, p->szPage);
-  }else if( !p->bSynced && !pCk->bChanged && pCk->pIsSchema ){
-    sqlite3_bind_int64(pCk->pIsSchema, 1, pgno);
-    if( sqlite3_step(pCk->pIsSchema)==SQLITE_ROW ) pCk->bChanged = 1;
-    sqlite3_reset(pCk->pIsSchema);
-  }
+  unsigned int iNew = cookieGet(aNew);
+  if( p->bSynced ? iNew!=pCk->iOrigin : !pCk->bDone ) pCk->iReplica++;
+  pCk->iOrigin = iNew;
+  pCk->bDone = 1;
+  cookiePut(aNew, pCk->iReplica);
 }
 
 /*
-** All pages of a transaction have been written using pIns.  Correct the
-** schema cookie in page 1, if necessary.  This must be done before pIns is
-** used to truncate the replica, as another write cancels the truncation.
+** Pages have been written by the first transaction, but page 1 is not one
+** of them.  Use pIns to write page 1 with a new schema cookie.  This must
+** be done before pIns is used to truncate the replica, as another write
+** cancels the truncation.
 */
 static void cookieFinish(
   SQLiteRsync *p,
   SchemaCookie *pCk,
   sqlite3_stmt *pIns
 ){
-  unsigned int iWant = pCk->iReplica;
-  unsigned char *a = &pCk->aPg1[COOKIE_OFFSET];
-  if( pCk->iOrigin>iWant ){
-    iWant = pCk->iOrigin;
-  }else if( pCk->bChanged ){
-    iWant++;
+  pCk->bDone = 1;
+  cookiePut(pCk->aPg1, ++pCk->iReplica);
+  sqlite3_bind_int64(pIns, 1, 1);
+  sqlite3_bind_blob(pIns, 2, pCk->aPg1, p->szPage, SQLITE_STATIC);
+  if( sqlite3_step(pIns)!=SQLITE_DONE ){
+    reportError(p, "cannot update the schema cookie: %s",
+                sqlite3_errmsg(p->db));
   }
-  pCk->bChanged = 0;
-  pCk->iReplica = iWant;
-  if( cookieGet(a)!=iWant ){
-    a[0] = (iWant>>24)&0xff;
-    a[1] = (iWant>>16)&0xff;
-    a[2] = (iWant>>8)&0xff;
-    a[3] = iWant&0xff;
-    sqlite3_bind_int64(pIns, 1, 1);
-    sqlite3_bind_blob(pIns, 2, pCk->aPg1, p->szPage, SQLITE_STATIC);
-    if( sqlite3_step(pIns)!=SQLITE_DONE ){
-      reportError(p, "cannot update the schema cookie: %s",
-                  sqlite3_errmsg(p->db));
-    }
-    sqlite3_reset(pIns);
-    sqlite3_bind_null(pIns, 2);
-  }
+  sqlite3_reset(pIns);
 }
 
 /*
@@ -3099,7 +3091,8 @@ static void replicaSide(SQLiteRsync *p){
                          "replica is %d bytes", szOPage, szRPage);
           break;
         }
-        cookieInit(p, &ck);
+        cookieInit(p, &ck, nRPage);
+        if( p->nErr ) break;
         if( p->iProtocol<2 || nRPage<=100 ){
           runSql(p,
             "WITH RECURSIVE c(n) AS"
@@ -3164,7 +3157,9 @@ static void replicaSide(SQLiteRsync *p){
         }else if( p->nErr ){
           runSql(p, "ROLLBACK");
         }else{
-          cookieFinish(p, &ck, pIns);
+          if( !p->bSynced && !ck.bDone && nReplicaPage>0 ){
+            cookieFinish(p, &ck, pIns);
+          }
           if( nOPage<0xffffffff ){
             int rc;
             sqlite3_bind_int64(pIns, 1, nOPage+1);
@@ -3216,12 +3211,6 @@ static void replicaSide(SQLiteRsync *p){
           if( replicaChanged(p, iDataVersion) ) break;
           replicaDeadline(p, 1);
         }
-        if( pIns==0 ){
-          pIns = prepareStmt(p,
-            "INSERT INTO sqlite_dbpage(pgno,data,schema)VALUES(?1,?2,'replica')"
-          );
-          if( pIns==0 ) break;
-        }
         readBytes(p, p->szPage, buf);
         if( p->nErr ) break;
         if( pgno==1 &&  eJMode==2 && buf[18]==1 ){
@@ -3230,7 +3219,22 @@ static void replicaSide(SQLiteRsync *p){
           buf[18] = buf[19] = 2;
         }
         p->nPageSent++;
-        cookiePage(p, &ck, pgno, (unsigned char*)buf);
+        if( pgno==1 ){
+          if( !p->bSynced && p->nPage==nReplicaPage
+           && samePageOne(ck.aPg1, (unsigned char*)buf, p->szPage)
+          ){
+            /* Do not write page 1 unless some other page changes too */
+            ck.iOrigin = cookieGet((unsigned char*)buf);
+            break;
+          }
+          cookieUpdate(p, &ck, (unsigned char*)buf);
+        }
+        if( pIns==0 ){
+          pIns = prepareStmt(p,
+            "INSERT INTO sqlite_dbpage(pgno,data,schema)VALUES(?1,?2,'replica')"
+          );
+          if( pIns==0 ) break;
+        }
         sqlite3_bind_int64(pIns, 1, pgno);
         sqlite3_bind_blob(pIns, 2, buf, p->szPage, SQLITE_STATIC);
         rc = sqlite3_step(pIns);
