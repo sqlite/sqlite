@@ -48,7 +48,6 @@ struct Fts5VocabTable {
   char *zFts5Tbl;                 /* Name of fts5 table */
   char *zFts5Db;                  /* Db containing fts5 table */
   sqlite3 *db;                    /* Database handle */
-  Fts5Global *pGlobal;            /* FTS5 global object for this database */
   int eType;                      /* FTS5_VOCAB_COL, ROW or INSTANCE */
   unsigned bBusy;                 /* True if busy */
   int bUtf8;                      /* True if the database encoding is UTF-8 */
@@ -194,7 +193,7 @@ static int fts5VocabDestroyMethod(sqlite3_vtab *pVtab){
 */
 static int fts5VocabInitVtab(
   sqlite3 *db,                    /* The SQLite database connection */
-  void *pAux,                     /* Pointer to Fts5Global object */
+  void *pAux,                     /* Pointer to Fts5Global object (unused) */
   int argc,                       /* Number of elements in argv array */
   const char * const *argv,       /* xCreate/xConnect argument array */
   sqlite3_vtab **ppVTab,          /* Write the resulting vtab structure here */
@@ -210,6 +209,7 @@ static int fts5VocabInitVtab(
   int rc = SQLITE_OK;             /* Return code */
   int bDb;
 
+  UNUSED_PARAM(pAux);
   bDb = (argc==6 && strlen(argv[1])==4 && memcmp("temp", argv[1], 4)==0);
 
   if( argc!=5 && bDb==0 ){
@@ -233,7 +233,6 @@ static int fts5VocabInitVtab(
     nByte = sizeof(Fts5VocabTable) + nDb + nTab;
     pRet = sqlite3Fts5MallocZero(&rc, nByte);
     if( pRet ){
-      pRet->pGlobal = (Fts5Global*)pAux;
       pRet->eType = eType;
       pRet->db = db;
       pRet->bUtf8 = fts5VocabIsUtf8(db);
@@ -408,8 +407,12 @@ static int fts5VocabOpenMethod(
 
   pTab->bBusy = 1;
   if( pStmt && sqlite3_step(pStmt)==SQLITE_ROW ){
-    i64 iId = sqlite3_column_int64(pStmt, 0);
-    pFts5 = sqlite3Fts5TableFromCsrid(pTab->pGlobal, iId);
+    /* If zFts5Tbl is not really an fts5 table, then the value returned by the
+    ** query is not an FTS5_TABLE_PTR pointer and pFts5 is set to NULL. If it 
+    ** is, then pStmt holds a reference to the fts5 table.  */
+    pFts5 = (Fts5Table*)sqlite3_value_pointer(
+        sqlite3_column_value(pStmt, 0), FTS5_TABLE_PTR
+    );
   }
   pTab->bBusy = 0;
 
