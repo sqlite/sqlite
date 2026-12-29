@@ -386,6 +386,7 @@ struct JsonParse {
   u8 bJsonIsRCStr;   /* True if zJson is an RCStr */
   u8 hasNonstd;      /* True if input uses non-standard features like JSON5 */
   u8 bReadOnly;      /* Do not modify. */
+  u8 bEdited;        /* aBlob might differ from a fresh parse of zJson */
   /* Search and edit information.  See jsonLookupStep() */
   u8 eEdit;          /* Edit operation to apply */
   int delta;         /* Size change due to the edit */
@@ -506,6 +507,10 @@ static int jsonCacheInsert(
 ** The JsonParse object returned still belongs to the Cache and might
 ** be deleted at any moment.  If the caller wants the JsonParse to
 ** linger, it needs to increment the nPJRef reference counter.
+**
+** A function that returns JSONB does not use an entry made from the
+** result of an edit, since its JSONB might differ from what a fresh parse
+** of the same text gives.  The JSONB result must depend only on the text.
 */
 static JsonParse *jsonCacheSearch(
   sqlite3_context *ctx,    /* The SQL statement context holding the cache */
@@ -515,6 +520,7 @@ static JsonParse *jsonCacheSearch(
   int i;
   const char *zJson;
   int nJson;
+  u8 bBlob;      /* True if the result of the function is JSONB */
 
   if( sqlite3_value_type(pArg)!=SQLITE_TEXT ){
     return 0;
@@ -527,12 +533,14 @@ static JsonParse *jsonCacheSearch(
   if( p==0 ){
     return 0;
   }
+  bBlob = (SQLITE_PTR_TO_INT(sqlite3_user_data(ctx)) & JSON_BLOB)!=0;
   for(i=0; i<p->nUsed; i++){
-    if( p->a[i]->zJson==zJson ) break;
+    if( p->a[i]->zJson==zJson && (p->a[i]->bEdited & bBlob)==0 ) break;
   }
   if( i>=p->nUsed ){
     for(i=0; i<p->nUsed; i++){
       if( p->a[i]->nJson!=nJson ) continue;
+      if( p->a[i]->bEdited & bBlob ) continue;
       if( memcmp(p->a[i]->zJson, zJson, nJson)==0 ) break;
     }
   }
@@ -921,6 +929,7 @@ static void jsonReturnString(
         pParse->zJson = sqlite3RCStrRef(p->zBuf);
         pParse->nJson = p->nUsed;
         pParse->bJsonIsRCStr = 1;
+        pParse->bEdited = 1;
         rc = jsonCacheInsert(ctx, pParse);
         if( rc==SQLITE_NOMEM ){
           sqlite3_result_error_nomem(ctx);

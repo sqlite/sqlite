@@ -1,5 +1,5 @@
-C Early\sdetection\sof\sOOM\sin\sjsonEach()/jsonTree()\swith\slarger\sroot\spath\nvalues\sthat\sneed\sto\sbe\scopied.\n[bugs:/forumpost/2026-12-28T20:32:50Z|Bug\s2026-12-28T20:32:50Z].
-D 2026-12-29T23:09:31.029
+C A\sfunction\sthat\sreturns\sJSONB\smust\snot\suse\sa\sJSON\scache\sentry\smade\sfrom\sthe\s\nresult\sof\sjson_set()\sor\sa\ssimilar\sedit,\ssince\sthat\sJSONB\scan\sdiffer\sfrom\s\nwhat\sa\sfresh\sparse\sof\sthe\ssame\stext\sgives.\sOtherwise\sjsonb()\sand\sthe\sother\s\nJSONB\sfunctions\scould\sreturn\sdifferent\sbytes\sfor\sthe\ssame\sinput,\sand\san\s\nindex\son\ssuch\sa\sfunction\swould\sno\slonger\smatch\sits\stable.\n[bugs:/forumpost/2026-12-29T14:22:14Z|Bug\s2026-12-29T14:22:14Z].
+D 2026-12-29T23:31:35.909
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -797,7 +797,7 @@ F src/hash.h 46b92795a95bfefb210f52f0c316e9d7cdbcdd7e7fcfb0d8be796d3a5767cddf
 F src/hwtime.h 5cb15147c8583d0fc4748e1c12ea6f38c9deaeefa147a4d8d379fd9bc81fee9a
 F src/in-operator.md 10cd8f4bcd225a32518407c2fb2484089112fd71
 F src/insert.c ac58f49803b8beea7fbd191544cdc4ccd9ff3496b5a79828befb09e0dca76047
-F src/json.c f43645c4584e899a49ea9064bf9c0991a23d5960347b36671bed4b429f55f2f3
+F src/json.c 4c634819f1ba8bbd95a19ecbfb3aeba974ef5e153d565701debb6925366b0060
 F src/legacy.c d7874bc885906868cd51e6c2156698f2754f02d9eee1bae2d687323c3ca8e5aa
 F src/loadext.c d18bc3502dd6ae009766d177ca7c1fc90fe48225640011aaee282ee02bc9f03b
 F src/main.c b8e16e56b759cc6facb56163ba8747f36c4e1420e221621b66154b5d7d78d0f1
@@ -1496,7 +1496,7 @@ F test/json108.test eab1859b19138ee03acd4415751308fc3849943c669a06b515bba658b96b
 F test/json109.test 441cea5d73c24a1a34d284101740dfae5a082237c048c8a66b03aeebe5e3643e
 F test/json501.test 278c636a2600ade099b0d078e42999d5b36a6de5a4dc93fd0ce44a9a051f8e22
 F test/json502.test f767b154d339f7c7ffe166f5549c6e159ac0acb10ce01bb4b90251af4dbb5d07
-F test/jsonb01.test bf2f3137dab368971c52f474ee3dad8f5f8e1a6db891f3c800ce293799c654df
+F test/jsonb01.test d4796b0252ae2b18646407ba7aba2b6f02d4767e17374f26ac4b66ec4d52eb68
 F test/keyword1.test 37ef6bba5d2ed5b07ecdd6810571de2956599dff
 F test/kvtest.c 6e0228409ea7ca0497dad503fbd109badb5e59545d131014b6aaac68b56f484a
 F test/lastinsert.test 42e948fd6442f07d60acbd15d33fb86473e0ef63
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 1fc8b4edc728f9fec1350bba037fa117b0781780fed485e9b0f4491582325ae3
-R 144c9685a9f25ce5e9e660e08a37a30a
+P 338ac7843fa075d3d2dfe21ce9ad5954213cf1259da99fa9340371caa8fc9b21
+R 54f4f79b1c422ec607f56da8a00066a4
 U drh
-Z c4bb12ee8acec3eca32fb568426066ac
+Z 3afe6e45263233bcb630edc0a13ad1d1
 # Remove this line to create a well-formed Fossil manifest.
