@@ -10617,6 +10617,13 @@ static int vec1WriterVector(
       }
       vec1StmtReset(&rc, pSearch);
     }
+
+    /* If an error occurred, return the builder to its uninitialized state. */
+    assert( pTab->pWriter==0 || pTab->pWriter==p );
+    if( rc!=SQLITE_OK && pTab->pWriter!=0 ){
+      vec1ListBuilderFree(pBld);
+      memset(pBld, 0, sizeof(*pBld));
+    }
   }
 
   if( rc==SQLITE_OK ){

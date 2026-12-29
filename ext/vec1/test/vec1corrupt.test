@@ -754,4 +754,34 @@ do_execsql_test 15.2 {
   SELECT rowid, distance FROM t;
 } {1 {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000, code: null}}}
 
+#-------------------------------------------------------------------------
+# An INSERT that fails because the entry count in a %_meta record is corrupt,
+# followed by a second INSERT and a COMMIT in the same transaction. This was
+# causing a heap buffer overflow in vec1WriteMeta().
+#
+# https://sqlite.org/bugs/forumpost/681575cd1a
+#
+reset_db
+vec1_load db
+do_execsql_test 16.0 {
+  CREATE VIRTUAL TABLE t USING vec1(v, m);
+  INSERT INTO t(rowid,v,m) VALUES(1, x'0000803f00000040', 5);
+  INSERT INTO t(rowid,v,m) VALUES(2, x'0000803f00000040', 5);
+  INSERT INTO t(cmd,arg) VALUES('rebuild','{"index":"flat"}');
+  UPDATE t_meta SET val = unhex(
+    '00000001' || 'FFFFFFFF' || replace(printf('%.*c', 300, 'x'), 'x', '0141')
+  ) WHERE id=256;
+  SELECT changes();
+  BEGIN;
+} {1}
+do_catchsql_test 16.1 {
+  INSERT INTO t(rowid,v,m) VALUES(3, x'0000803f00000040', 7);
+} {1 {database disk image is malformed}}
+do_catchsql_test 16.2 {
+  INSERT INTO t(rowid,v,m) VALUES(4, x'0000803f00000040', 7);
+} {1 {database disk image is malformed}}
+do_execsql_test 16.3 {
+  COMMIT;
+}
+
 finish_test
