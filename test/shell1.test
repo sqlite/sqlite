@@ -736,6 +736,62 @@ CREATE TABLE other(y);
 }
 } [list 0 [string trim [string repeat "CREATE TABLE Orders(x);\n" 6]]]
 
+# Bug a6689684c84e0853, 2026-12-29: .schema --indent moved the line that
+# follows a "--" comment into the comment, and changed white space inside
+# of quoted strings.
+#
+do_test shell1-3.21.10 {
+  catchcmd ":memory:" {CREATE TABLE t(
+  id INTEGER PRIMARY KEY, -- the key 
+  name TEXT NOT NULL,
+  created TEXT DEFAULT CURRENT_TIMESTAMP
+);
+.schema --indent
+}
+} {0 {CREATE TABLE t(
+  id INTEGER PRIMARY KEY, -- the key
+  name TEXT NOT NULL,
+  created TEXT DEFAULT CURRENT_TIMESTAMP
+);}}
+do_test shell1-3.21.11 {
+  catchcmd ":memory:" {CREATE TABLE u(
+  status TEXT CHECK(status IN (
+    'a', -- active
+    'b'  -- blocked
+  )),
+  name TEXT DEFAULT 'xyzzy' -- the name
+);
+.schema --indent
+}
+} {0 {CREATE TABLE u(
+  status TEXT CHECK(status IN('a', -- active
+'b' -- blocked
+)),
+  name TEXT DEFAULT 'xyzzy' -- the name
+);}}
+do_test shell1-3.21.12 {
+  catchcmd ":memory:" {CREATE TABLE v(a DEFAULT 'p (q  r', /* don't (split */ b DEFAULT 'x, y',
+  "c  (d" INT, [e  (f] INT, `g  (h` INT);
+.schema --indent
+}
+} {0 {CREATE TABLE v(
+  a DEFAULT 'p (q  r',
+  /* don't (split */ b DEFAULT 'x, y',
+  "c  (d" INT,
+  [e  (f] INT,
+  `g  (h` INT
+);}}
+do_test shell1-3.21.13 {
+  catchcmd ":memory:" {CREATE TABLE w(a);
+CREATE INDEX w1 ON w(a) -- comment
+;
+.fullschema --indent
+}
+} {0 {CREATE TABLE w(a);
+CREATE INDEX w1 ON w(a) -- comment
+;
+/* No STAT tables available */}}
+
 # .separator STRING  Change column separator used by output and .import
 do_test shell1-3.22.1 {
   catchcmd "test.db" ".separator"
