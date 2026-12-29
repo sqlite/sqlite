@@ -1,5 +1,5 @@
-C Have\svec1\sreject\scorrupt\smodels\swith\s(nElem==0\s&&\snBucket>0).\sReport\s[bugs:/info/2026-12-28T20:49:36Z\s|\s2026-12-28T20:49:36Z].
-D 2026-12-29T11:46:14.829
+C On\san\sINSERT\sinto\sa\sview\swith\sa\sRETURNING\sclause,\napply\sthe\sview\scolumn\saffinities\sto\sthe\svalues\sseen\sby\sRETURNING,\sas\sis\sdone\nfor\stables\sand\sfor\sUPDATE,\sso\sthat\sall\sRETURNING\sexpressions\ssee\sthe\ssame\nvalue.\sThe\sINSTEAD\sOF\strigger\sstill\ssees\sthe\sunconverted\svalues.\n[bugs:/forumpost/2026-12-26T12:07:27Z|Bug\s2026-12-26T12:07:27Z].\nSee\salso\s[docsrc:/info/b6d1db54fa848a3cf8|documentation\schange\sb6d1db54fa848].
+D 2026-12-29T12:15:05.668
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -797,7 +797,7 @@ F src/hash.c f8166b6914672d85a83b6be6e019f4f75168e43a2083244a3c6987e63f55ac09
 F src/hash.h 46b92795a95bfefb210f52f0c316e9d7cdbcdd7e7fcfb0d8be796d3a5767cddf
 F src/hwtime.h 5cb15147c8583d0fc4748e1c12ea6f38c9deaeefa147a4d8d379fd9bc81fee9a
 F src/in-operator.md 10cd8f4bcd225a32518407c2fb2484089112fd71
-F src/insert.c 33f918c499c9bebba08aac48fedb2897854f21b02143953dc03799e82dc5d368
+F src/insert.c ac58f49803b8beea7fbd191544cdc4ccd9ff3496b5a79828befb09e0dca76047
 F src/json.c ce9c083af5536fa911d31782ea05bea3c8c27c69e8e16e32b35fa9edaf438bc5
 F src/legacy.c d7874bc885906868cd51e6c2156698f2754f02d9eee1bae2d687323c3ca8e5aa
 F src/loadext.c d18bc3502dd6ae009766d177ca7c1fc90fe48225640011aaee282ee02bc9f03b
@@ -1691,7 +1691,7 @@ F test/reprepare.test 7030be57204c9c81edbc728f9609c744ddf481b23a0a5fd685a0c783d3
 F test/reservebytes.test 6163640b5a5120c0dee6591481e673a0fa0bf0d12d4da7513bad692c1a49a162
 F test/resetdb.test 54c06f18bc832ac6d6319e5ab23d5c8dd49fdbeec7c696d791682a8006bd5fc3
 F test/resolver01.test f4022acafda7f4d40eca94dbf16bc5fc4ac30ceb
-F test/returning1.test 2b545e2fb8c8f856ccd8d6072227be37e5851828da449c83f3d1e4538c306912
+F test/returning1.test 67ae1687aa111ea2d984e58c9f4004e137a10dba774517a093a34e58600e5862
 F test/returningfault.test 5f9649d05680357ab077fa6bad574a3eb3f6e4858a6880b25171be516a4efcda
 F test/rollback.test 952c4d805bca96adc2be76f621ea22115fe40b330015af36fcc8028c8547fcee
 F test/rollback2.test 3f3a4e20401825017df7e7671e9f31b6de5fae5620c2b9b49917f52f8c160a8f
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 6caeb3ec741419a52667c0a612e085daa43668e6da56a1258534fa43c7e57f25
-R df6ac80d74ee25a75886bb8fa7b04e83
-U dan
-Z 9724bd4a69352a7c6251ad3fcb1100cb
+P 514f6d3f7e9c85bc3ed4d42cd608decff5d55942ec5acbacf7b4469928ec0686
+R 2bd70d175d1d1d507bbf4b56f964b1fb
+U drh
+Z f77987489988d590ddedf171b4a7bd01
 # Remove this line to create a well-formed Fossil manifest.

@@ -633,5 +633,35 @@ do_execsql_test 25.7 {
   SELECT count(*) FROM t;
 } {3}
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-26T12:07:27Z: RETURNING on an INSERT into a view sees the
+# values after the view column affinities are applied, as for a table
+# and for an UPDATE of the view.  The INSTEAD OF trigger is unchanged.
+#
+reset_db
+do_execsql_test 26.0 {
+  CREATE TABLE t(a REAL, b TEXT, c INT);
+  CREATE VIEW v AS SELECT a, b, c FROM t;
+  CREATE TABLE log(x);
+  CREATE TRIGGER vi INSTEAD OF INSERT ON v BEGIN
+    INSERT INTO log VALUES(typeof(new.b)||' '||typeof(new.c));
+  END;
+  CREATE TRIGGER vu INSTEAD OF UPDATE ON v BEGIN
+    INSERT INTO t VALUES(new.a, new.b, new.c);
+  END;
+}
+do_execsql_test 26.1 {
+  INSERT INTO v VALUES(3, 5, '7') RETURNING a, a/2, typeof(a), b, typeof(c);
+} {3.0 1.5 real 5 integer}
+do_execsql_test 26.2 {
+  INSERT INTO v SELECT 4, 6, '8.0' RETURNING a/2, typeof(b), typeof(c);
+} {2.0 text integer}
+do_execsql_test 26.3 {
+  SELECT x FROM log;
+} {{integer text} {integer text}}
+do_execsql_test 26.4 {
+  INSERT INTO t VALUES(1, 1, 1);
+  UPDATE v SET a=5 RETURNING a, a/2, typeof(a);
+} {5.0 2.5 real}
 
 finish_test
