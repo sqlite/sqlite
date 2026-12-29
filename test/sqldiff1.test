@@ -231,6 +231,120 @@ ifcapable session {
   forcedelete test.changeset
 }
 
+# Bug 638d672a0d: Values that are equal according to the collating sequence
+# of the column, or that differ only in numeric type, are still different.
+# The DELETE for a changed key must come before the INSERT.
+#
+forcedelete test.db test2.db
+set schema {
+  CREATE TABLE c(id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE, qty);
+  CREATE TABLE k(v, name TEXT COLLATE NOCASE PRIMARY KEY) WITHOUT ROWID;
+  CREATE TABLE n(v, a, b, PRIMARY KEY(b,a)) WITHOUT ROWID;
+}
+sqlite3 db test.db
+do_test sqldiff-4.30 {
+  db eval $schema
+  db eval {
+    INSERT INTO c VALUES(1,'jean',5), (2,'x',5), (3,'y',6), (4,'z',7);
+    INSERT INTO k VALUES(9,'jean'), (9,'Marie'), (9,'same');
+    INSERT INTO n VALUES(9,1,2), (9,3,4.0), (9,5,6);
+  }
+} {}
+db close
+sqlite3 db test2.db
+do_test sqldiff-4.31 {
+  db eval $schema
+  db eval {
+    INSERT INTO c VALUES(1,'Jean',5), (2,'x',5.0), (3,'y',6), (4,'Z',7.0);
+    INSERT INTO k VALUES(1,'Jean'), (1,'marie'), (9,'same');
+    INSERT INTO n VALUES(1,1,2.0), (1,3,4), (9,5,6);
+  }
+} {}
+db close
+do_test sqldiff-4.32 {
+  exec $PROG test.db test2.db
+} {UPDATE c SET name='Jean' WHERE id=1;
+UPDATE c SET qty=5.0 WHERE id=2;
+UPDATE c SET name='Z', qty=7.0 WHERE id=4;
+DELETE FROM k WHERE name='jean';
+INSERT INTO k(name,v) VALUES('Jean',1);
+DELETE FROM k WHERE name='Marie';
+INSERT INTO k(name,v) VALUES('marie',1);
+DELETE FROM n WHERE a=1 AND b=2;
+INSERT INTO n(a,b,v) VALUES(1,2.0,1);
+DELETE FROM n WHERE a=3 AND b=4.0;
+INSERT INTO n(a,b,v) VALUES(3,4,1);}
+do_test sqldiff-4.33 {
+  exec $PROG --summary test.db test2.db
+} {c: 3 changes, 0 inserts, 0 deletes, 1 unchanged
+k: 0 changes, 2 inserts, 2 deletes, 1 unchanged
+n: 0 changes, 2 inserts, 2 deletes, 1 unchanged}
+proc sqldiff_content {file} {
+  sqlite3 db $file
+  set res [db eval {
+    SELECT id, name, quote(qty) FROM c ORDER BY id;
+    SELECT quote(v), name FROM k ORDER BY name;
+    SELECT quote(v), quote(a), quote(b) FROM n ORDER BY a;
+  }]
+  db close
+  set res
+}
+ifcapable session {
+  forcedelete test3.db test.changeset
+  forcecopy test.db test3.db
+  do_test sqldiff-4.34 {
+    exec $PROG --changeset test.changeset test3.db test2.db
+    set fd [open test.changeset rb]
+    set changeset [read $fd]
+    close $fd
+    set nConflict 0
+    proc xConflict {args} { incr ::nConflict ; return "ABORT" }
+    sqlite3 db test3.db
+    sqlite3changeset_apply db $changeset xConflict
+    db close
+    set nConflict
+  } {0}
+  do_test sqldiff-4.35 {
+    sqldiff_content test3.db
+  } [sqldiff_content test2.db]
+  forcedelete test3.db test.changeset
+}
+sqldiff_apply_test sqldiff-4.36
+do_test sqldiff-4.37 {
+  sqldiff_content test.db
+} [sqldiff_content test2.db]
+
+# If the declared types of a column differ, then ignore a difference in type
+# only, as the affinity of the column can prevent it from being changed.
+#
+forcedelete test.db test2.db
+sqlite3 db test.db
+do_execsql_test sqldiff-4.40 {
+  CREATE TABLE t(id INTEGER PRIMARY KEY, q INT, r TEXT COLLATE NOCASE);
+  INSERT INTO t VALUES(1,5,'a'), (2,6,'b'), (3,7,'c');
+  CREATE TABLE w(k INT PRIMARY KEY, v) WITHOUT ROWID;
+  INSERT INTO w VALUES(1,1), (2,2);
+}
+db close
+sqlite3 db test2.db
+do_execsql_test sqldiff-4.41 {
+  CREATE TABLE t(id INTEGER PRIMARY KEY, q REAL, r VARCHAR COLLATE NOCASE);
+  INSERT INTO t VALUES(1,5,'a'), (2,6.5,'b'), (3,7,'C');
+  CREATE TABLE w(k TEXT PRIMARY KEY, v) WITHOUT ROWID;
+  INSERT INTO w VALUES(1,1), (2,2.0);
+}
+db close
+do_test sqldiff-4.42 {
+  exec $PROG test.db test2.db
+} {UPDATE t SET q=6.5 WHERE id=2;
+UPDATE t SET r='C' WHERE id=3;
+UPDATE w SET v=2.0 WHERE k='2';}
+do_test sqldiff-4.43 {
+  exec $PROG --summary test.db test2.db
+} {t: 2 changes, 0 inserts, 0 deletes, 1 unchanged
+w: 1 changes, 0 inserts, 0 deletes, 1 unchanged}
+sqldiff_apply_test sqldiff-4.44
+
 # The following test cases demonstrate that if the source table contains
 # an AUTOINCREMENT table but there is no corresponding entry in the
 # sqlite_sequence table, then the sqlite_sequence table is not updated
