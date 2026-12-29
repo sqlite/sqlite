@@ -24,6 +24,7 @@ struct EvalResult {
   char *z;               /* Accumulated output */
   const char *zSep;      /* Separator */
   int szSep;             /* Size of the separator string */
+  int bSep;              /* True if zSep goes before the next value */
   sqlite3_int64 nAlloc;  /* Number of bytes allocated for z[] */
   sqlite3_int64 nUsed;   /* Number of bytes of z[] actually used */
 };
@@ -52,10 +53,11 @@ static int callback(void *pCtx, int argc, char **argv, char **colnames){
       }
       p->z = zNew;
     }
-    if( p->nUsed>0 ){
+    if( p->bSep ){
       memcpy(&p->z[p->nUsed], p->zSep, p->szSep);
       p->nUsed += p->szSep;
     }
+    p->bSep = 1;
     memcpy(&p->z[p->nUsed], z, sz);
     p->nUsed += sz;
   }

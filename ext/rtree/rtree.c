@@ -3330,8 +3330,13 @@ static int rtreeUpdate(
     if( rc==SQLITE_OK && pRtree->nAux ){
       sqlite3_stmt *pUp = pRtree->pWriteAux;
       int jj;
+      int nn = nData - (pRtree->nDim2+3);
+      /* As with the coordinates above, there can be fewer values than
+      ** expected if the rtree is mis-declared.  Any missing auxiliary
+      ** columns are left as NULL. */
+      if( nn>pRtree->nAux ) nn = pRtree->nAux;
       sqlite3_bind_int64(pUp, 1, *pRowid);
-      for(jj=0; jj<pRtree->nAux; jj++){
+      for(jj=0; jj<nn; jj++){
         sqlite3_bind_value(pUp, jj+2, aData[pRtree->nDim2+3+jj]);
       }
       sqlite3_step(pUp);

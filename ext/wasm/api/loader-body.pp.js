@@ -1,9 +1,9 @@
-/* BEGIN FILE: loader-body.c-pp.js (see loader-head.c-pp.js) */
+/* BEGIN FILE: loader-body.pp.js (see loader-head.pp.js) */
     /* The directory, with trailing '/', from which to load sqlite3.wasm
        if neither Module.locateFile() nor Module.instantiateWasm() is
        set. */
     let scriptDirectory = '';
-//#if target:es6-module
+//#if defined "target:es6-module"
     scriptDirectory = new URL('.', import.meta.url).href;
 //#else
     if( globalThis.WorkerGlobalScope && globalThis.self?.location ){
@@ -104,8 +104,8 @@
           }
         });
       }else{
-//#@ push policy error delimiter "<<<" ">>>"
-//#if target:es6-bundler-friendly
+//#@ push on delimiter "<<<" ">>>"
+//#if defined "target:es6-bundler-friendly"
         /* Bundlers look for this exact form, with a string literal. */
         const uri = new URL('<<<sqlite3.wasm>>>', import.meta.url).href;
 //#else
@@ -114,8 +114,8 @@
               : scriptDirectory + path;
         const uri = locate('<<<sqlite3.wasm>>>');
 //#/if
-//#@ pop policy delimiter
-//#if target:node
+//#@ pop
+//#if defined target:node
         const fs = await import('node:fs');
         const bytes = fs.readFileSync(
           uri.startsWith('file:') ? new URL(uri) : uri
@@ -147,4 +147,4 @@
       Module['wasmExports'] = wasmExports;
       wasmExports.__wasm_call_ctors?.();
     }
-/* END FILE: loader-body.c-pp.js */
+/* END FILE: loader-body.pp.js */

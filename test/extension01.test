@@ -118,4 +118,28 @@ if {[file writable /dev/full]} {
   } {NULL}
 }
 
+# Bug 2026-12-26T21:00:33Z: The second argument to fsdir() must be ignored
+# if the first argument is an absolute path.
+#
+forcedelete ext01dir
+file mkdir ext01dir/sub
+close [open ext01dir/sub/f1.txt w]
+set absdir [file normalize ext01dir/sub]
+do_execsql_test 4.1 {
+  SELECT name, level FROM fsdir('sub', 'ext01dir') ORDER BY name;
+} {sub 1 sub/f1.txt 2}
+do_execsql_test 4.2 {
+  SELECT name, level FROM fsdir($absdir, 'ext01dir') ORDER BY name;
+} [list $absdir 1 $absdir/f1.txt 2]
+do_execsql_test 4.3 {
+  SELECT name, level FROM fsdir($absdir, NULL) ORDER BY name;
+} [list $absdir 1 $absdir/f1.txt 2]
+if {$tcl_platform(platform)=="windows"} {
+  set absdir [file nativename $absdir]
+  do_execsql_test 4.4 {
+    SELECT count(*) FROM fsdir($absdir, 'ext01dir');
+  } {2}
+}
+forcedelete ext01dir
+
 finish_test

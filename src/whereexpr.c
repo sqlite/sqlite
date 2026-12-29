@@ -522,7 +522,9 @@ static int isAuxiliaryVtabOperator(
       assert( !ExprHasProperty(pExpr, EP_IntValue) );
       pMod = (sqlite3_module *)pVtab->pModule;
       if( pMod->xFindFunction!=0 ){
+        db->nSchemaLock++;
         i = pMod->xFindFunction(pVtab,2, pExpr->u.zToken, &xNotUsed, &pNotUsed);
+        db->nSchemaLock--;
         if( i>=SQLITE_INDEX_CONSTRAINT_FUNCTION ){
           *peOp2 = i;
           *ppRight = pList->a[1].pExpr;

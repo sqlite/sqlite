@@ -2977,10 +2977,14 @@ static int pager_playback(Pager *pPager, int isHot){
     ** working in no-sync mode. This means that the rest of the journal
     ** file consists of pages, there are no more journal headers. Compute
     ** the value of nRec based on this assumption.
+    **
+    ** Such a header is normally the first in the journal, but a corrupt
+    ** hot journal might hold one later, so count only the pages that
+    ** follow this header.
     */
     if( nRec==0xffffffff ){
-      assert( pPager->journalOff==JOURNAL_HDR_SZ(pPager) );
-      nRec = (int)((szJ - JOURNAL_HDR_SZ(pPager))/JOURNAL_PG_SZ(pPager));
+      testcase( pPager->journalOff!=JOURNAL_HDR_SZ(pPager) );
+      nRec = (int)((szJ - pPager->journalOff)/JOURNAL_PG_SZ(pPager));
     }
 
     /* If nRec is 0 and this rollback is of a transaction created by this

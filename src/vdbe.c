@@ -8791,6 +8791,7 @@ case OP_VOpen: {             /* ncycle */
 */
 case OP_VCheck: {             /* out2 */
   Table *pTab;
+  VTable *pVTable;
   sqlite3_vtab *pVtab;
   const sqlite3_module *pModule;
   char *zErr = 0;
@@ -8802,20 +8803,23 @@ case OP_VCheck: {             /* out2 */
   assert( pTab!=0 );
   assert( pTab->nTabRef>0 );
   assert( IsVirtual(pTab) );
-  if( pTab->u.vtab.p==0 ) break;
-  pVtab = pTab->u.vtab.p->pVtab;
+  /* Use the VTable that belongs to this connection. In shared-cache mode
+  ** the pTab->u.vtab.p list may also contain those of other connections. */
+  pVTable = sqlite3GetVTable(db, pTab);
+  if( pVTable==0 ) break;
+  pVtab = pVTable->pVtab;
   assert( pVtab!=0 );
   pModule = pVtab->pModule;
   assert( pModule!=0 );
   assert( pModule->iVersion>=4 );
   assert( pModule->xIntegrity!=0 );
-  sqlite3VtabLock(pTab->u.vtab.p);
+  sqlite3VtabLock(pVTable);
   assert( pOp->p1>=0 && pOp->p1<db->nDb );
   pVtab->nRef++;  /* Do not let xIntegrity drop the table */
   rc = pModule->xIntegrity(pVtab, db->aDb[pOp->p1].zDbSName, pTab->zName,
                            pOp->p3, &zErr);
   pVtab->nRef--;
-  sqlite3VtabUnlock(pTab->u.vtab.p);
+  sqlite3VtabUnlock(pVTable);
   if( rc ){
     sqlite3_free(zErr);
     goto abort_due_to_error;

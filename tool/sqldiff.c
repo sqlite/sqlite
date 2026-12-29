@@ -1559,6 +1559,9 @@ static void putValue(FILE *out, sqlite3_stmt *pStmt, int k){
 
 /*
 ** Generate a CHANGESET for all differences from main.zTab to aux.zTab.
+**
+** Rows that have a NULL in any PRIMARY KEY column are ignored, as they are
+** by the session extension.
 */
 static void changeset_one_table(const char *zTab, FILE *out){
   sqlite3_stmt *pStmt;          /* SQL statment */
@@ -1637,7 +1640,11 @@ static void changeset_one_table(const char *zTab, FILE *out){
                         zSep, azCol[aiPk[i]], azCol[aiPk[i]]);
     zSep = " AND";
   }
-  sqlite3_str_appendf(pSql, ")\n UNION ALL\n");
+  sqlite3_str_appendf(pSql, ")");
+  for(i=0; i<nPk; i++){
+    sqlite3_str_appendf(pSql, "\n   AND A.%s IS NOT NULL", azCol[aiPk[i]]);
+  }
+  sqlite3_str_appendf(pSql, "\n UNION ALL\n");
   sqlite3_str_appendf(pSql, "SELECT %d", SQLITE_INSERT);
   for(i=0; i<nCol; i++){
     if( aiFlg[i] ){
@@ -1654,8 +1661,11 @@ static void changeset_one_table(const char *zTab, FILE *out){
                         zSep, azCol[aiPk[i]], azCol[aiPk[i]]);
     zSep = " AND";
   }
-  sqlite3_str_appendf(pSql, ")\n");
-  sqlite3_str_appendf(pSql, " ORDER BY");
+  sqlite3_str_appendf(pSql, ")");
+  for(i=0; i<nPk; i++){
+    sqlite3_str_appendf(pSql, "\n   AND B.%s IS NOT NULL", azCol[aiPk[i]]);
+  }
+  sqlite3_str_appendf(pSql, "\n ORDER BY");
   zSep = " ";
   for(i=0; i<nPk; i++){
     sqlite3_str_appendf(pSql, "%s %d", zSep, aiPk[i]+2);

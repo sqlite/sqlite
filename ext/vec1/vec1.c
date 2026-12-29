@@ -7661,12 +7661,21 @@ static int vec1FilterToIntOp(
       /* All text and blob values are greater than all 1-byte ints */
       iVal = iMax+10;
     }else if( pFilter->eType==SQLITE_FLOAT ){
-      iVal = (i64)pFilter->fVal;
-      if( (double)iVal!=pFilter->fVal ){
-        if( pFilter->vop==VEC1_OP_EQ || pFilter->vop==VEC1_OP_IS ){
-          iVal = iMin-10;
-        }else if( pFilter->vop==VEC1_OP_LT || pFilter->vop==VEC1_OP_GE ){
-          iVal = iVal+1;
+      if( pFilter->fVal<(double)iMin ){
+        iVal = iMin-10;
+      }else if( pFilter->fVal>(double)iMax ){
+        iVal = iMax+10;
+      }else{
+        iVal = (i64)pFilter->fVal;
+        if( (double)iVal!=pFilter->fVal ){
+          if( pFilter->vop==VEC1_OP_EQ || pFilter->vop==VEC1_OP_IS ){
+            iVal = iMin-10;
+          }else{
+            /* The cast above rounds towards zero. Adjust iVal so that it is
+            ** fVal rounded down for GT and LE, or rounded up for LT and GE. */
+            if( (double)iVal>pFilter->fVal ) iVal--;
+            if( pFilter->vop==VEC1_OP_LT || pFilter->vop==VEC1_OP_GE ) iVal++;
+          }
         }
       }
     }

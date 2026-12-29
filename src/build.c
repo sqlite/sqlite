@@ -2297,12 +2297,11 @@ static char *createTableStmt(sqlite3 *db, Table *p){
     testcase( pCol->affinity==SQLITE_AFF_NUMERIC );
     testcase( pCol->affinity==SQLITE_AFF_INTEGER );
     testcase( pCol->affinity==SQLITE_AFF_REAL );
-    testcase( pCol->affinity==SQLITE_AFF_FLEXNUM );
+    assert( pCol->affinity!=SQLITE_AFF_FLEXNUM );
    
     zType = azType[pCol->affinity - SQLITE_AFF_BLOB];
     len = sqlite3Strlen30(zType);
     assert( pCol->affinity==SQLITE_AFF_BLOB
-            || pCol->affinity==SQLITE_AFF_FLEXNUM
             || pCol->affinity==sqlite3AffinityType(zType, 0) );
     assert( k+len<n );
     memcpy(&zStmt[k], zType, len);
@@ -3011,6 +3010,7 @@ void sqlite3EndTable(
       int addrInsLoop;    /* Top of the loop for inserting rows */
       Table *pSelTab;     /* A table that describes the SELECT results */
       int iCsr;           /* Write cursor on the new table */
+      int i;              /* Loop counter */
 
       if( IN_SPECIAL_PARSE ){
         pParse->rc = SQLITE_ERROR;
@@ -3036,6 +3036,11 @@ void sqlite3EndTable(
       pSelTab->nCol = 0;
       pSelTab->aCol = 0;
       sqlite3DeleteTable(db, pSelTab);
+      for(i=0; i<p->nCol; i++){
+        if( p->aCol[i].affinity==SQLITE_AFF_FLEXNUM ){
+          p->aCol[i].affinity = SQLITE_AFF_NUMERIC; /* Bug 20261225114814 */
+        }
+      }
       sqlite3SelectDestInit(&dest, SRT_Coroutine, regYield);
       sqlite3Select(pParse, pSelect, &dest);
       if( pParse->nErr ) return;

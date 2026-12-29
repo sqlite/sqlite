@@ -389,6 +389,50 @@ foreach {tn expr} {
   " $res
 }
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/54379f51f4
+#
+# Range constraints that compare an integer metadata column with a negative,
+# non-integer real value. Column "a" contains negative values, "b" does not.
+#
+reset_db
+vec1_load db
 
+do_execsql_test 6.0 {
+  CREATE VIRTUAL TABLE v1 USING vec1(v, a, b);
+  INSERT INTO v1(rowid, v, a, b) VALUES
+    (1, vec1_from_json('[1,1]'), -2, 0),
+    (2, vec1_from_json('[2,1]'), -1, 1),
+    (3, vec1_from_json('[3,1]'),  0, 2),
+    (4, vec1_from_json('[4,1]'),  1, 3);
+}
+
+foreach {tn2 sql} {
+  1 {}
+  2 { INSERT INTO v1(cmd, arg) VALUES('rebuild', '{index:"flat"}') }
+} {
+  do_execsql_test 6.$tn2.0 $sql
+  foreach {tn where res} {
+    1 "a >  -1.5"   {2 3 4}
+    2 "a >= -1.5"   {2 3 4}
+    3 "a <  -0.5"   {1 2}
+    4 "a <= -0.5"   {1 2}
+    5 "b >  -0.5"   {1 2 3 4}
+    6 "b >= -0.5"   {1 2 3 4}
+    7 "b <  -0.5"   {}
+    8 "b <= -0.5"   {}
+    9 "a <  1e30"   {1 2 3 4}
+   10 "a >  1e30"   {}
+   11 "a <  -1e30"  {}
+   12 "a >  -1e30"  {1 2 3 4}
+   13 "b <  1e30"   {1 2 3 4}
+   14 "b >  -1e30"  {1 2 3 4}
+  } {
+    do_execsql_test 6.$tn2.$tn "
+      SELECT rowid FROM v1(vec1_from_json('\[1,1\]'), 10)
+      WHERE $where ORDER BY 1
+    " $res
+  }
+}
 
 finish_test

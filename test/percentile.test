@@ -145,6 +145,12 @@ do_test percentile-1.4.2 {
 do_test percentile-1.4.3 {
   catchsql {SELECT percentile_disc(x, (15+0.000001*rowid)*0.01) FROM t1}
 } {0 4.0}
+do_test percentile-1.4.4 {
+  catchsql {SELECT round(percentile(x, 15+0.00001*rowid),1) FROM t1}
+} {0 4.4}
+do_test percentile-1.4.5 {
+  catchsql {SELECT round(percentile(x, 15+0.0001*rowid),1) FROM t1}
+} {1 {the fraction argument to percentile() is not the same for all input rows}}
 do_test percentile-1.5.1 {
   catchsql {SELECT percentile(x, 15+0.1*rowid) FROM t1}
 } {1 {the fraction argument to percentile() is not the same for all input rows}}

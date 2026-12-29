@@ -931,6 +931,21 @@ static int fsdirEof(sqlite3_vtab_cursor *cur){
 }
 
 /*
+** Return true if zPath is an absolute pathname.
+*/
+static int fsdirIsAbsolute(const char *zPath){
+#if defined(_WIN32) || defined(WIN32)
+  if( zPath[0]=='\\' ) return 1;
+  if( ((zPath[0]>='a' && zPath[0]<='z') || (zPath[0]>='A' && zPath[0]<='Z'))
+   && zPath[1]==':'
+  ){
+    return 1;
+  }
+#endif
+  return zPath[0]=='/';
+}
+
+/*
 ** xFilter callback.
 **
 ** idxNum bit      Meaning
@@ -999,7 +1014,7 @@ static int fsdirFilter(
       }
     }
   }
-  if( pCur->zBase ){
+  if( pCur->zBase && !fsdirIsAbsolute(zDir) ){
     pCur->nBase = (int)strlen(pCur->zBase)+1;
     pCur->zPath = sqlite3_mprintf("%s/%s", pCur->zBase, zDir);
   }else{

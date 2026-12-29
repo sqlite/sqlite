@@ -764,9 +764,17 @@ static int csvtabNext(sqlite3_vtab_cursor *cur){
     pCur->iRowid = -1;
   }else{
     pCur->iRowid++;
-    while( i<pTab->nCol ){
+    if( z==0 && i<pTab->nCol ){
+      /* The input ends with a ",", so the last field is an empty string. */
       sqlite3_free(pCur->azVal[i]);
       pCur->azVal[i] = sqlite3_mprintf("");
+      pCur->aLen[i] = 0;
+      i++;
+    }
+    /* NULL-fill any missing columns. */
+    while( i<pTab->nCol ){
+      sqlite3_free(pCur->azVal[i]);
+      pCur->azVal[i] = 0;
       pCur->aLen[i] = 0;
       i++;
     }

@@ -162,7 +162,7 @@ _sqlite3_vtab_in_next
 _sqlite3_vtab_nochange
 _sqlite3_vtab_on_conflict
 _sqlite3_vtab_rhs_value
-//#if not bare-bones
+//#if not defined "bare-bones"
 _sqlite3_column_database_name
 _sqlite3_column_origin_name
 _sqlite3_column_table_name
@@ -232,14 +232,14 @@ _sqlite3session_patchset
 _sqlite3session_patchset_strm
 _sqlite3session_table_filter
 //#/if not bare-bones
-//#if enable-see
+//#if defined "enable-see"
 _sqlite3_key
 _sqlite3_key_v2
 _sqlite3_rekey
 _sqlite3_rekey_v2
 _sqlite3_activate_see
 //#/if enable-see
-//#if fiddle
+//#if defined fiddle
 _fiddle_db_arg
 _fiddle_db_filename
 _fiddle_exec

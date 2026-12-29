@@ -1548,3 +1548,120 @@ WINDOW w0 AS (), w1 AS (w2), w2 AS (w3), w3 AS (w1);
 .testcase 4130
 SELECT sum(a) OVER w1 FROM t1 WINDOW w1 AS (w2), w2 AS (w3), w3 AS ();
 .check 3 3
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-26T09:25:41Z sqlite.org/bugs/forumpost/2026-12-26T09:25:41Z
+# The ORDER BY on a SELECT statement that is a trigger step is not
+# ignored if the SELECT has a LIMIT, since the ORDER BY then determines
+# which rows are computed.
+#
+.open :memory:
+.testcase 4200
+CREATE TABLE state(at INTEGER, status TEXT);
+INSERT INTO state VALUES(1,'open'),(2,'closed');
+CREATE TABLE fire(y);
+CREATE TRIGGER tr1 BEFORE INSERT ON fire WHEN new.y=1 BEGIN
+  SELECT CASE WHEN status='closed' THEN RAISE(ABORT,'orderby_limit') END
+    FROM state ORDER BY at DESC LIMIT 1;
+END;
+CREATE TRIGGER tr2 BEFORE INSERT ON fire WHEN new.y=2 BEGIN
+  SELECT CASE WHEN status='closed' THEN RAISE(ABORT,'orderby_subquery') END
+    FROM (SELECT * FROM state ORDER BY at DESC LIMIT 1);
+END;
+CREATE TRIGGER tr3 BEFORE INSERT ON fire WHEN new.y=3 BEGIN
+  WITH c AS (SELECT * FROM state ORDER BY at DESC LIMIT 1)
+  SELECT CASE WHEN status='closed' THEN RAISE(ABORT,'orderby_cte') END
+    FROM c;
+END;
+CREATE TRIGGER tr4 BEFORE INSERT ON fire WHEN new.y=4 BEGIN
+  SELECT CASE WHEN status='closed' THEN RAISE(ABORT,'orderby_asc') END
+    FROM state ORDER BY at LIMIT 1;
+END;
+CREATE TRIGGER tr5 BEFORE INSERT ON fire WHEN new.y=5 BEGIN
+  SELECT CASE WHEN status='closed' THEN RAISE(ABORT,'orderby_offset') END
+    FROM state ORDER BY at LIMIT 1 OFFSET 1;
+END;
+.check
+.testcase 4210
+INSERT INTO fire VALUES(1);
+.check --glob *orderby_limit*
+.testcase 4220
+INSERT INTO fire VALUES(2);
+.check --glob *orderby_subquery*
+.testcase 4230
+INSERT INTO fire VALUES(3);
+.check --glob *orderby_cte*
+.testcase 4240
+INSERT INTO fire VALUES(4);
+SELECT y FROM fire;
+.check 4
+.testcase 4250
+INSERT INTO fire VALUES(5);
+.check --glob *orderby_offset*
+.testcase 4260
+CREATE INDEX state_at ON state(at);
+INSERT INTO fire VALUES(1);
+.check --glob *orderby_limit*
+.testcase 4270
+INSERT INTO fire VALUES(4);
+SELECT y FROM fire;
+.check 4 4
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-28T10:00:27Z sqlite.org/bugs/forumpost/2026-12-28T10:00:27Z
+# The multi-index OR optimization must not use a WHERE-clause OR term,
+# or an OR term from the ON clause of some other join, on a table that is
+# to the left of a RIGHT JOIN.
+#
+.open :memory:
+.testcase 4400
+CREATE TABLE u(a INTEGER PRIMARY KEY, b);
+INSERT INTO u VALUES(1,1);
+SELECT y.b FROM u x JOIN u y ON y.a=x.a RIGHT JOIN u z
+ WHERE unlikely(y.b=2) OR unlikely(y.b IS NULL)
+ ORDER BY y.b;
+.check
+.testcase 4410
+INSERT INTO u VALUES(2,5);
+SELECT y.b FROM u x JOIN u y ON y.a=x.a RIGHT JOIN u z ON z.b=y.b
+ WHERE unlikely(y.b=2) OR unlikely(y.b IS NULL)
+ ORDER BY y.b;
+.check
+.testcase 4420
+SELECT y.b FROM u x JOIN u y ON y.a=x.a FULL JOIN u z ON z.b=y.b
+ WHERE unlikely(y.b=2) OR unlikely(y.b IS NULL)
+ ORDER BY y.b;
+.check
+.testcase 4430
+SELECT y.b FROM u x JOIN u y ON y.a=x.a
+  JOIN u w ON unlikely(y.b=2) OR unlikely(y.b IS NULL)
+  RIGHT JOIN u z
+ ORDER BY y.b;
+.check "" ""
+.testcase 4440
+CREATE TABLE t(a INTEGER PRIMARY KEY, b);
+INSERT INTO t VALUES(1,1),(2,1),(3,1);
+ANALYZE;
+SELECT DISTINCT y.b
+  FROM t x JOIN t y ON y.a>x.a RIGHT JOIN t z JOIN t w
+ WHERE y.b=2 OR y.b IS 3;
+.check
+.testcase 4450
+CREATE TABLE v(a INTEGER PRIMARY KEY, b);
+CREATE INDEX vb ON v(b);
+INSERT INTO v VALUES(1,1),(2,5),(3,2),(4,NULL);
+SELECT x.a, y.a, z.a FROM v x JOIN v y ON y.b=2 OR y.a=4
+  RIGHT JOIN v z ON z.a=y.a
+ ORDER BY 3, 1, 2;
+.check <<END
+||1
+||2
+1|3|3
+2|3|3
+3|3|3
+4|3|3
+1|4|4
+2|4|4
+3|4|4
+4|4|4
+END

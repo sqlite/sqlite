@@ -453,6 +453,33 @@ ifcapable altertable {
     INSERT INTO t3 VALUES(1),(2);
     SELECT * FROM t3 ORDER BY rowid NULLS LAST;
   } {1 2}
-}  
+}
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-24T14:05:43Z
+# A loop that uses the IN seek-scan optimization does not also use the
+# NULLS LAST sort, so it does not satisfy a NULLS LAST order (as used by
+# min()).
+#
+reset_db
+do_execsql_test 14.0 {
+  CREATE TABLE task(project INT, status TEXT, due TEXT);
+  INSERT INTO task VALUES
+    (1,'open','2026-03-01'), (1,'waiting',NULL), (1,'waiting','2026-01-01'),
+    (2,'open',NULL), (2,'done','2025-01-01'), (3,'open','2026-02-02');
+  CREATE INDEX task1 ON task(project, status, due);
+  ANALYZE;
+}
+do_execsql_test 14.1 {
+  SELECT min(due) FROM task WHERE project=1 AND status IN ('open','waiting');
+} {2026-01-01}
+do_execsql_test 14.2 {
+  SELECT due FROM task WHERE project=1 AND status IN ('open','waiting')
+   ORDER BY due NULLS LAST;
+} {2026-01-01 2026-03-01 {}}
+do_execsql_test 14.3 {
+  SELECT due FROM task WHERE project=1 AND status IN ('open','waiting')
+   ORDER BY due DESC NULLS FIRST;
+} {{} 2026-03-01 2026-01-01}
 
 finish_test

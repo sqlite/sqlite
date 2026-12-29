@@ -4359,6 +4359,8 @@ static int whereLoopAddBtree(
         m = pSrc->colUsed & pProbe->colNotIdxed;
         if( pProbe->pPartIdxWhere 
          && (pWInfo->wctrlFlags & WHERE_OR_SUBCLAUSE)==0
+         && (pWInfo->wctrlFlags&(WHERE_ONEPASS_DESIRED|WHERE_ONEPASS_MULTIROW))
+                 !=WHERE_ONEPASS_DESIRED
         ){
           wherePartIdxExpr(
               pWInfo->pParse, pProbe, pProbe->pPartIdxWhere, &m, 0, 0
@@ -5024,6 +5026,8 @@ static int whereLoopAddOr(
      && (pTerm->u.pOrInfo->indexable & pNew->maskSelf)!=0
      && (!ExprHasProperty(pTerm->pExpr, EP_OuterON)
           || pTerm->pExpr->w.iJoin==iCur)
+     && ((pItem->fg.jointype & JT_LTORJ)==0
+          || constraintCompatibleWithOuterJoin(pTerm, pItem))
     ){
       WhereClause * const pOrWC = &pTerm->u.pOrInfo->wc;
       WhereTerm * const pOrWCEnd = &pOrWC->a[pOrWC->nTerm];
@@ -5621,12 +5625,16 @@ static i8 wherePathSatisfiesOrderBy(
         if( isMatch && (pOrderBy->a[i].fg.sortFlags & KEYINFO_ORDER_BIGNULL) ){
           if( j==pLoop->u.btree.nEq 
            && (j<nKeyCol||HasRowid(pIndex->pTable)||!IsPrimaryKeyIndex(pIndex))
+           && (pLoop->wsFlags & WHERE_IN_SEEKSCAN)==0
           ){
             /* If this is the PK of a WITHOUT ROWID table, do not use any
             ** field past nKeyCol for a NULLS LAST sort. If ALTER TABLE has
             ** been used to add columns to the table, this field may not
             ** be present in all records, which causes problems for the seeks
-            ** used by NULLS LAST sorts.  */
+            ** used by NULLS LAST sorts.
+            **
+            ** The NULLS LAST sort is not used together with the IN seek-scan
+            ** optimization.  See bug 2026-12-24T14:05:43Z. */
             pLoop->wsFlags |= WHERE_BIGNULL_SORT;
           }else{
             isMatch = 0;
@@ -7572,7 +7580,11 @@ WhereInfo *sqlite3WhereBegin(
         if( pIx->bHasExpr && OptimizationEnabled(db, SQLITE_IndexedExpr) ){
           whereAddIndexedExpr(pParse, pIx, iIndexCur, pTabItem);
         }
-        if( pIx->pPartIdxWhere && (pTabItem->fg.jointype & JT_RIGHT)==0 ){
+        if( pIx->pPartIdxWhere
+         && (pTabItem->fg.jointype & JT_RIGHT)==0
+         && (wctrlFlags & (WHERE_ONEPASS_DESIRED|WHERE_ONEPASS_MULTIROW))
+                 !=WHERE_ONEPASS_DESIRED
+        ){
           wherePartIdxExpr(
               pParse, pIx, pIx->pPartIdxWhere, 0, iIndexCur, pTabItem
           );

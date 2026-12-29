@@ -10535,12 +10535,12 @@ static int dotCmdStats(ShellState *p){
       mNew |= CLISTAT_XMEM|CLISTAT_MEM;
     }else if( cli_strcmp(z,"io")==0 ){
       mNew |= CLISTAT_IO;
-    }else if( cli_strcmp(z,"all")==0 ){
-      mNew |= CLISTAT_ALL;
 #ifndef __linux__
       dotCmdError(p, ii, "available only on Linux", 0);
       return 1;
 #endif
+    }else if( cli_strcmp(z,"all")==0 ){
+      mNew |= CLISTAT_ALL;
 #ifdef SQLITE_ENABLE_ZIPVFS_VTAB
     }else if( cli_strcmp(z,"zipvfs")==0 ){
       mNew |= CLISTAT_ZIPVFS;
@@ -12687,7 +12687,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
       rc = 1;
       goto meta_command_exit;
     }
-    rc = sqlite3_open(zSrcFile, &pSrc);
+    rc = sqlite3_open_v2(zSrcFile, &pSrc, SQLITE_OPEN_READWRITE, 0);
     if( rc!=SQLITE_OK ){
       cli_printf(stderr,"Error: cannot open \"%s\"\n", zSrcFile);
       close_db(pSrc);
@@ -15929,15 +15929,15 @@ int SQLITE_CDECL main(int argc, char **argv){
     }else if( cli_strcmp(z,"-lookaside")==0 ){
       i+=2;
     }else if( cli_strcmp(z,"-threadsafe")==0 ){
-      i+=2;
+      i++;
     }else if( cli_strcmp(z,"-nonce")==0 ){
-      i += 2;
+      i++;
     }else if( cli_strcmp(z,"-mmap")==0 ){
       i++;
     }else if( cli_strcmp(z,"-memtrace")==0 ){
-      i++;
+      /* already handled */
     }else if( cli_strcmp(z,"-pcachetrace")==0 ){
-      i++;
+      /* already handled */
 #ifdef SQLITE_ENABLE_SORTER_REFERENCES
     }else if( cli_strcmp(z,"-sorterref")==0 ){
       i++;
@@ -15947,13 +15947,13 @@ int SQLITE_CDECL main(int argc, char **argv){
     }else if( cli_strcmp(z,"-vfs")==0 ){
       i++;
     }else if( cli_strcmp(z,"-vfstrace")==0 ){
-      i++;
+      /* already handled */
 #ifdef SQLITE_ENABLE_MULTIPLEX
     }else if( cli_strcmp(z,"-multiplex")==0 ){
-      i++;
+      /* already handled */
 #endif
     }else if( cli_strcmp(z,"-cmdline-edit")==0 ){
-      i+=2;
+      i++;
     }else if( cli_strcmp(z,"-help")==0 ){
       usage(1);
     }else if( cli_strcmp(z,"-cmd")==0 ){

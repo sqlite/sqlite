@@ -32,19 +32,19 @@
   namespace object as its only argument.
 */
 /*
-   This file is intended to be processed by c-pp to inject (or not)
+   This file is intended to be preprocessed to inject (or not)
    code specific to ES6 modules which is illegal in non-module code.
 
    Non-ES6 module build and ES6 module for the main-thread:
 
-     ./c-pp -f tester1.c-pp.js -o tester1.js
+     ./pitch -@ -Dsqlite3.js=... -o tester1.js tester1.pp.js
 
    ES6 worker module build:
 
-     ./c-pp -f tester1.c-pp.js -o tester1-esm.mjs -Dtarget:es6-module
+     ./pitch -@ -Dsqlite3.js=... -Dtarget:es6-module -o tester1.mjs tester1.pp.js
 */
-//#@ policy error
-//#if target:es6-module
+//#@ on
+//#if defined "target:es6-module"
 import {default as sqlite3InitModule} from "@sqlite3.js@";
 globalThis.sqlite3InitModule = sqlite3InitModule;
 //#else
@@ -373,7 +373,7 @@ const sahPoolConfig = {
   initialCapacity: 6
 };
 
-//#if enable-see
+//#if defined "enable-see"
 /**
    Code consolidator for SEE sanity checks for various VFSes. ctor
    is the VFS's oo1.DB-type constructor.  ctorOptFunc(bool) is a
@@ -3355,7 +3355,7 @@ T.g('"memfs" VFS',
 
 ////////////////////////////////////////////////////////////////////////
 T.g('kvvfs')
-//#if omit-kvvfs
+//#if defined "omit-kvvfs"
   .t({
     name: 'kvvfs',
     predicate: ()=>'kvvfs disabled by omit-kvvfs',
@@ -4042,7 +4042,7 @@ T.g('kvvfs')
       kvvfs.clear(src); kvvfs.clear(dest);
     }
   })
-//#if enable-see
+//#if defined "enable-see"
   .t({
     name: 'kvvfs SEE encryption in sessionStorage',
     predicate: ()=>(!!globalThis.sessionStorage
@@ -4381,40 +4381,39 @@ T.g('Backup API')
   });
 ////////////////////////////////////////////////////////////////////////
 // Tests for "opfs" and "opfs-wl" are essentially identical, so...
-//#query {
-select 'opfs' vfsName, 'OPFS: Origin-Private File System' label, 'OpfsDb' oo1Ctor
-UNION ALL
-select 'opfs-wl', 'OPFS with Web Locks', 'OpfsWlDb'
-}
-T.g('@vfsName@: @label@',
-    (sqlite3)=>(!!capi.sqlite3_vfs_find("@vfsName@") || 'requires "@vfsName@" VFS'))
-  .t({
-    name: '@vfsName@ db sanity checks',
-    test: async (sqlite3)=>{
-      await T.opfsCommon.sanityChecks('@vfsName@', sqlite3.oo1.@oo1Ctor@, sqlite3);
-    }
-  })
-  .t({
-    name: '@vfsName@ import/export',
-    test: async (sqlite3)=>{
-      await T.opfsCommon.importer('@vfsName@', sqlite3.oo1.@oo1Ctor@, sqlite3);
-    }
-  })
-//#if vfsName = "opfs"
-//#// This is independent of the VFS, so only test this once
-  .t({
-    name: '(Internal-use) OPFS utility APIs',
-    test: async (sqlite3)=>{
-      await T.opfsCommon.opfsUtil("@vfsName@", sqlite3.oo1.@oo1Ctor@, sqlite3);
-    }
-  })
-//#/if
-//#if enable-see
-  .t({
-    name: '@vfsName@ with SEE encryption',
-    predicate: (sqlite3)=>!!sqlite3.oo1.@oo1Ctor@,
+for(const [vfsName, label, oo1Ctor] of [
+  ['opfs', 'OPFS: Origin-Private File System', 'OpfsDb'],
+  ['opfs-wl', 'OPFS with Web Locks', 'OpfsWlDb']
+]){
+  T.g(vfsName+': '+label,
+      (sqlite3)=>(!!capi.sqlite3_vfs_find(vfsName) || 'requires "'+vfsName+'" VFS'))
+    .t({
+      name: vfsName+' db sanity checks',
+      test: async (sqlite3)=>{
+        await T.opfsCommon.sanityChecks(vfsName, sqlite3.oo1[oo1Ctor], sqlite3);
+      }
+    })
+    .t({
+      name: vfsName+' import/export',
+      test: async (sqlite3)=>{
+        await T.opfsCommon.importer(vfsName, sqlite3.oo1[oo1Ctor], sqlite3);
+      }
+    });
+  if( 'opfs'===vfsName ){
+    // This is independent of the VFS, so only test this once
+    T.t({
+      name: '(Internal-use) OPFS utility APIs',
+      test: async (sqlite3)=>{
+        await T.opfsCommon.opfsUtil(vfsName, sqlite3.oo1[oo1Ctor], sqlite3);
+      }
+    });
+  }
+//#if defined "enable-see"
+  T.t({
+    name: vfsName+' with SEE encryption',
+    predicate: (sqlite3)=>!!sqlite3.oo1[oo1Ctor],
     test: async function(sqlite3){
-      const ctor = sqlite3.oo1.@oo1Ctor@;
+      const ctor = sqlite3.oo1[oo1Ctor];
       const filename = 'sqlite3-see.edb';
       const ctorOpt = {filename: 'file:///'+filename};
       const opfs = sqlite3.opfs;
@@ -4447,10 +4446,9 @@ T.g('@vfsName@: @label@',
         await opfs.unlink(filename);
       }
     }
-  })
+  });
 //#/if enable-see
-;/* end OPFS tests */
-//#/query
+}/* end OPFS tests */
 ////////////////////////////////////////////////////////////////////////
 T.g('"opfs-sahpool" VFS',
     (sqlite3)=>((isWorker() && !!sqlite3.installOpfsSAHPoolVfs)
@@ -4632,7 +4630,7 @@ T.g('"opfs-sahpool" VFS',
         .assert(false === await P3b.removeVfs());
     }
   }/*OPFS SAH Pool sanity checks*/)
-//#if enable-see
+//#if defined "enable-see"
   .t({
     name: '"opfs-sahpool" VFS with SEE encryption',
     test: async function(sqlite3){
@@ -5121,7 +5119,7 @@ if(1){
     }
   }
 }
-//#if not target:es6-module
+//#if not defined "target:es6-module"
 if(!globalThis.sqlite3InitModule && !isUIThread()){
   /* Vanilla worker, as opposed to an ES6 module worker */
   /*

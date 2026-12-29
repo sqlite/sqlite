@@ -184,6 +184,53 @@ do_test sqldiff-4.12 {
   exec $PROG --summary test.db test2.db
 } {t: 1 changes, 0 inserts, 0 deletes, 1 unchanged}
 
+# Bug dcb10dc6b1: The --changeset option must ignore rows that have a NULL
+# in any PRIMARY KEY column, as the session extension does.
+#
+ifcapable session {
+  forcedelete test.db test2.db test.changeset
+  sqlite3 db test.db
+  do_execsql_test sqldiff-4.20 {
+    CREATE TABLE t(a TEXT, b TEXT, c TEXT, PRIMARY KEY(a,b));
+    INSERT INTO t VALUES(NULL,'x','same'), ('x',NULL,'old'),
+                        ('k1','x','to-null'), (NULL,'k2','from-null'),
+                        ('k3','x','old'), ('k4','x','deleted');
+  }
+  db close
+  sqlite3 db test2.db
+  do_execsql_test sqldiff-4.21 {
+    CREATE TABLE t(a TEXT, b TEXT, c TEXT, PRIMARY KEY(a,b));
+    INSERT INTO t VALUES(NULL,'x','same'), ('x',NULL,'new'),
+                        (NULL,'k1','to-null'), ('k2','x','from-null'),
+                        ('k3','x','new'), ('k5','x','inserted');
+  }
+  db close
+  do_test sqldiff-4.22 {
+    exec $PROG --changeset test.changeset test.db test2.db
+    set fd [open test.changeset rb]
+    set changeset [read $fd]
+    close $fd
+    set res [list]
+    sqlite3session_foreach c $changeset {
+      lappend res [lindex $c 0]
+    }
+    set res
+  } {DELETE INSERT UPDATE DELETE INSERT}
+  sqlite3 db test.db
+  do_test sqldiff-4.23 {
+    set nConflict 0
+    proc xConflict {args} { incr ::nConflict ; return "ABORT" }
+    sqlite3changeset_apply db $changeset xConflict
+    set nConflict
+  } {0}
+  do_execsql_test sqldiff-4.24 {
+    SELECT a, c FROM t WHERE a IS NOT NULL AND b IS NOT NULL ORDER BY a;
+    SELECT count(*) FROM t WHERE a IS NULL OR b IS NULL;
+  } {k2 from-null k3 new k5 inserted 3}
+  db close
+  forcedelete test.changeset
+}
+
 # The following test cases demonstrate that if the source table contains
 # an AUTOINCREMENT table but there is no corresponding entry in the
 # sqlite_sequence table, then the sqlite_sequence table is not updated

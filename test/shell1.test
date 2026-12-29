@@ -201,6 +201,31 @@ do_test shell1-1.17.2 {
 } {0 T}
 forcedelete ./--db
 
+# Bug 2026-12-26T20:55:24Z: The option that follows any of these options
+# was ignored.
+#
+foreach {tn opt} {
+  1  {-nonce X}
+  2  {-cmdline-edit off}
+  3  {-threadsafe 1}
+  4  {-memtrace}
+  5  {-pcachetrace}
+  6  {-vfstrace}
+  7  {-mmap 0}
+  8  {-heap 1000000}
+  9  {-pagecache 512 10}
+  10 {-lookaside 100 10}
+} {
+  do_test shell1-1.18.$tn {
+    set res [catchcmd "$opt -csv :memory: {SELECT 1, 2}"]
+    regexp -line {^1,2$} [lindex $res 1]
+  } {1}
+}
+do_test shell1-1.19 {
+  catchcmd "-nonce X -cmd {SELECT 'cmd'} :memory: {SELECT 'sql'}"
+} {0 {cmd
+sql}}
+
 #----------------------------------------------------------------------------
 # Test cases shell1-2.*: Basic "dot" command token parsing.
 #
@@ -596,6 +621,9 @@ do_test shell1-3.20.1 {
   catchcmd "test.db" ".restore"
 } {1 {Usage: .restore ?DB? FILE}}
 do_test shell1-3.20.2 {
+  # An existing zero-byte file is a valid, empty database.
+  forcedelete FOO
+  close [open FOO w]
   catchcmd "test.db" ".restore FOO"
 } {0 {}}
 do_test shell1-3.20.3 {
@@ -605,6 +633,18 @@ do_test shell1-3.20.4 {
   # too many arguments
   catchcmd "test.db" ".restore FOO BAR BAD"
 } {1 {Usage: .restore ?DB? FILE}}
+
+# Forum post 4788d8bbd0: .restore from a file that does not exist is an
+# error.  It neither changes the database nor creates the file.
+do_test shell1-3.20.5 {
+  forcedelete test2.db nosuchfile.db
+  catchcmd "test2.db" {CREATE TABLE t1(x); INSERT INTO t1 VALUES(1),(2),(3);}
+  catchcmd "test2.db" ".restore nosuchfile.db"
+} {1 {Error: cannot open "nosuchfile.db"}}
+do_test shell1-3.20.6 {
+  list [file exists nosuchfile.db] \
+       [catchcmd "test2.db" "SELECT count(*) FROM t1;"]
+} {0 {0 3}}
 
 ifcapable vtab {
 # .schema ?TABLE?        Show the CREATE statements

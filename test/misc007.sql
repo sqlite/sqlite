@@ -897,3 +897,243 @@ SELECT typeof(fts3_tokenizer(CAST(?1 AS BLOB)));
 .check null
 .parameter clear
 .endif /* capable('fts3') */
+
+-- 2026-12-26 https://sqlite.org/bugs/forumpost/4cd0b66843
+--
+-- A WHERE term must not be pushed down into the arms of an EXCEPT if it
+-- may evaluate differently in each arm because the arms have different
+-- affinities.  The subquery below is empty, so adding a WHERE clause to
+-- the outer query must not cause it to return a row.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE u(a INTEGER);
+INSERT INTO u VALUES(1);
+.testcase 1900
+SELECT count(*) FROM (SELECT a AS x FROM u EXCEPT SELECT 1);
+.check 0
+.testcase 1910
+SELECT count(*) FROM (SELECT a AS x FROM u EXCEPT SELECT 1) WHERE x='1';
+.check 0
+
+-- 2026-12-26 https://sqlite.org/bugs/forumpost/075ebafbbb
+--
+-- A COLLATE on the ORDER BY of a compound SELECT must not affect which rows
+-- the compound operator considers distinct, even if the compound SELECT is
+-- part of a trigger program.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a TEXT);
+CREATE TABLE t2(b TEXT);
+CREATE TABLE lg(id INTEGER PRIMARY KEY, x TEXT);
+CREATE TABLE s1(z INT);
+INSERT INTO t1 VALUES('a'), ('B'), ('c');
+INSERT INTO t2 VALUES('A'), ('b'), ('D');
+CREATE TRIGGER tr1 AFTER INSERT ON s1 BEGIN
+  INSERT INTO lg(x)
+    SELECT a FROM t1 UNION SELECT b FROM t2 ORDER BY 1 COLLATE nocase;
+END;
+.testcase 2000
+SELECT group_concat(a) FROM (
+  SELECT a FROM t1 UNION SELECT b FROM t2 ORDER BY 1 COLLATE nocase
+);
+.check A,a,B,b,c,D
+.testcase 2010
+INSERT INTO s1 VALUES(1);
+SELECT group_concat(x) FROM (SELECT x FROM lg ORDER BY id);
+.check A,a,B,b,c,D
+
+-- 2026-12-26 https://sqlite.org/bugs/forumpost/bd7e0dfb3d
+--
+-- If an aggregate query with a GROUP BY clause reads the value of an
+-- expression from an index, the collation sequence and affinity of the
+-- original expression must still be used.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a INT, b TEXT);
+INSERT INTO t1 VALUES(1,'open'), (1,'Open'), (1,'paid'), (2,'OPEN');
+CREATE INDEX i1 ON t1(a, (b||'') COLLATE nocase);
+.testcase 2100
+SELECT a, sum((b||'') COLLATE nocase = 'open') FROM t1 GROUP BY a;
+.check <<END
+1|2
+2|1
+END
+.testcase 2110
+SELECT a, count(DISTINCT (b||'') COLLATE nocase) FROM t1 GROUP BY a;
+.check <<END
+1|2
+2|1
+END
+CREATE TABLE t2(a INT, b);
+INSERT INTO t2 VALUES(1,'10'), (1,10);
+CREATE INDEX i2 ON t2(a, CAST(b AS INT));
+.testcase 2120
+SELECT a, sum(CAST(b AS INT) = '10') FROM t2 GROUP BY a;
+.check 1|2
+CREATE TABLE t3(a INT, b TEXT, d);
+INSERT INTO t3 VALUES
+  (1,'open','10'), (1,'Open',10), (1,'paid',10.5), (1,NULL,NULL),
+  (2,'OPEN','010'), (2,'10','x');
+CREATE INDEX i3 ON t3(a, (b||'') COLLATE nocase);
+CREATE INDEX i4 ON t3(a, (b||'') COLLATE rtrim COLLATE nocase);
+CREATE INDEX i5 ON t3(a, CAST(d AS INT));
+CREATE INDEX i6 ON t3(CAST(d AS INT), a);
+CREATE INDEX i7 ON t3(a, CAST(d AS TEXT));
+CREATE INDEX i8 ON t3(a, CAST(b AS TEXT) COLLATE nocase);
+-- Explicit collation sequence
+.testcase 2130
+SELECT a,
+  sum((b||'') COLLATE nocase IN ('open', 'x')),
+  sum((b||'') COLLATE nocase BETWEEN 'open' AND 'open'),
+  sum(CASE (b||'') COLLATE nocase WHEN 'open' THEN 1 ELSE 0 END),
+  sum(((b||'') COLLATE nocase, 1) = ('open', 1)),
+  sum(1) FILTER (WHERE (b||'') COLLATE nocase = 'open')
+FROM t3 INDEXED BY i3 GROUP BY a;
+.check <<END
+1|2|2|2|2|2
+2|1|1|1|1|1
+END
+-- Two COLLATE operators. The outermost is used.
+.testcase 2140
+SELECT a,
+  sum((b||'') COLLATE rtrim COLLATE nocase = 'open')
+FROM t3 INDEXED BY i4 GROUP BY a;
+.check <<END
+1|2
+2|1
+END
+-- Numeric affinity
+.testcase 2150
+SELECT a,
+  sum(CAST(d AS INT) = '10'),
+  sum('10' = CAST(d AS INT)),
+  sum(CAST(d AS INT) IN ('10', 'x')),
+  sum(CAST(d AS INT) BETWEEN '10' AND '11'),
+  sum(CASE CAST(d AS INT) WHEN '10' THEN 1 ELSE 0 END)
+FROM t3 INDEXED BY i5 GROUP BY a;
+.check <<END
+1|3|3|3|3|3
+2|1|1|1|1|1
+END
+-- Numeric affinity, with a sorter used for the GROUP BY
+.testcase 2160
+SELECT a,
+  sum(CAST(d AS INT) = '10'),
+  sum('10' = CAST(d AS INT)),
+  sum(CAST(d AS INT) IN ('10', 'x')),
+  sum(CAST(d AS INT) BETWEEN '10' AND '11'),
+  sum(CASE CAST(d AS INT) WHEN '10' THEN 1 ELSE 0 END)
+FROM t3 INDEXED BY i6 GROUP BY a;
+.check <<END
+1|3|3|3|3|3
+2|1|1|1|1|1
+END
+-- Text affinity
+.testcase 2170
+SELECT a,
+  sum(CAST(d AS TEXT) = 10)
+FROM t3 INDEXED BY i7 GROUP BY a;
+.check <<END
+1|2
+2|0
+END
+-- Both a collation sequence and an affinity
+.testcase 2180
+SELECT a,
+  sum(CAST(b AS TEXT) COLLATE nocase = 'open'),
+  sum(CAST(b AS TEXT) COLLATE nocase = 10)
+FROM t3 INDEXED BY i8 GROUP BY a;
+.check <<END
+1|2|0
+2|1|1
+END
+
+-- 2026-12-28 https://sqlite.org/bugs/forumpost/0dfbe055ba
+--
+-- If a query with a window function has a GROUP BY term that resolves to
+-- an integer constant, that constant must not be mistaken for a column
+-- number when the GROUP BY is moved into a sub-query.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a, b);
+INSERT INTO t1 VALUES(2,0), (1,3);
+-- A text constant.  This works even without a fix.
+.testcase 2300
+SELECT 'x' AS k, count(a) OVER () FROM t1 GROUP BY k;
+.check x|1
+.testcase 2310
+SELECT 1 AS k, count(a) OVER () FROM t1 GROUP BY k;
+.check 1|1
+.testcase 2320
+SELECT 1 AS k, count(a) OVER () FROM t1 GROUP BY 1;
+.check 1|1
+.testcase 2330
+SELECT 5 AS k, count(*) OVER () FROM t1 GROUP BY k;
+.check 5|1
+.testcase 2340
+SELECT 1 AS k, sum(count(*)) OVER () FROM t1 GROUP BY k;
+.check 1|2
+
+-- 2026-12-28 https://sqlite.org/bugs/forumpost/5a8f01c389
+--
+-- An UPDATE that uses a partial index "WHERE a=1" to find the rows to
+-- modify must not assume that column "a" is still 1 when it evaluates the
+-- SET expressions.  A trigger or foreign key action fired for an earlier
+-- row may have changed it.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a INT, b INT, same INT);
+INSERT INTO t1 VALUES (1, 1, NULL), (1, 1, NULL);
+CREATE INDEX i1 ON t1(b) WHERE a = 1;
+CREATE TRIGGER r1 AFTER UPDATE OF same ON t1 BEGIN
+  UPDATE t1 SET a = 2, b = 2;
+END;
+.testcase 2500
+UPDATE t1 SET same = (a = b) WHERE a = 1;
+SELECT * FROM t1;
+.check <<END
+2|2|1
+2|2|1
+END
+
+-- As above, but using ON UPDATE CASCADE instead of a trigger.
+--
+.open :memory:
+PRAGMA foreign_keys = ON;
+CREATE TABLE t2(
+  k INT UNIQUE,
+  a INT REFERENCES t2(k) ON UPDATE CASCADE,
+  b INT REFERENCES t2(k) ON UPDATE CASCADE,
+  same INT
+);
+INSERT INTO t2 VALUES (1, 1, 1, NULL), (5, 1, 1, NULL);
+CREATE INDEX i2 ON t2(b) WHERE a = 1;
+.testcase 2510
+UPDATE t2 SET k = k + 1, same = (a = b) WHERE a = 1;
+SELECT a, b, same FROM t2;
+.check <<END
+2|2|1
+2|2|1
+END
+
+-- Column "a" is not replaced by a constant for this UPDATE, as there is a
+-- trigger.  So the planner must not treat i3 as a covering index.
+--
+.open :memory:
+CREATE TABLE t3(a INT, b INT, c INT);
+INSERT INTO t3 VALUES (1, 1, 0), (1, 5, 0), (2, 5, 0);
+CREATE INDEX i3 ON t3(b) WHERE a = 1;
+CREATE TRIGGER r3 AFTER UPDATE ON t3 BEGIN SELECT 1; END;
+.testcase 2520
+UPDATE t3 SET c = 7 WHERE a = 1 AND a+b > 3;
+SELECT * FROM t3;
+.check <<END
+1|1|0
+1|5|7
+2|5|0
+END

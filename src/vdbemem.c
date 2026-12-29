@@ -681,8 +681,12 @@ static SQLITE_NOINLINE int sqlite3MemRealValueRCSlowPath(
   int rc = SQLITE_OK;
   *pValue = 0.0;
   if( pMem->enc==SQLITE_UTF8 ){
-    char *zCopy = sqlite3DbStrNDup(pMem->db, pMem->z, pMem->n);
+    /* Avoid sqlite3DbStrNDup() here because it requires a db pointer, and
+    ** sometimes pMem->db is NULL.  */
+    char *zCopy = sqlite3DbMallocRaw(pMem->db, pMem->n + 1);
     if( zCopy ){
+      memcpy(zCopy, pMem->z, pMem->n);
+      zCopy[pMem->n] = '\0';
       rc = sqlite3AtoF(zCopy, pValue);
       sqlite3DbFree(pMem->db, zCopy);
     }
@@ -725,8 +729,7 @@ static SQLITE_NOINLINE int sqlite3MemRealValueRCSlowPath(
 ** Invoke sqlite3AtoF() on the text value of pMem.  Write the
 ** translation of the text input into *pValue.
 **
-** The caller must ensure that pMem->db!=0 and that pMem is in
-** mode MEM_Str or MEM_Blob.
+** The caller must ensure that pMem is in mode MEM_Str or MEM_Blob.
 **
 ** Result code invariants:
 **

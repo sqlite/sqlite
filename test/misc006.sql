@@ -336,3 +336,60 @@ SELECT opcode, p4 FROM bytecode('SELECT * FROM json_each(''[1]'')')
  WHERE opcode='VOpen';
 .check VOpen|vtab:json_each
 .endif
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-25T11:48:14Z https://sqlite.org/bugs/forumpost/2026-12-25T11:48:14Z
+#
+# CREATE TABLE AS uses the affinity that the declared type of each new
+# column gives, so that the stored values are the same as if they had
+# been inserted later.  A column of a compound SELECT whose first arm is
+# a CAST gets the declared type "NUM", and hence NUMERIC affinity.
+#
+.open :memory:
+CREATE TABLE t AS
+  SELECT CAST(0 AS INT) AS a, 0 AS b WHERE 0
+  UNION ALL SELECT 1.0, 0;
+.testcase 800
+SELECT sql FROM sqlite_schema WHERE name='t';
+.check CREATE TABLE t(a NUM,b)
+.testcase 810
+SELECT a, typeof(a) FROM t;
+.check 1|integer
+CREATE INDEX i ON t(a);
+UPDATE t SET b=b;
+.testcase 820
+SELECT count(*) FROM t INDEXED BY i WHERE a/2>0;
+.check 0
+.testcase 830
+SELECT count(*) FROM t NOT INDEXED WHERE a/2>0;
+.check 0
+.testcase 840
+SELECT a, typeof(a) FROM (
+  SELECT CAST(0 AS INT) AS a WHERE 0 UNION ALL SELECT 1.0
+);
+.check 1.0|real
+
+# A FLEXNUM column of a subquery on the right of IN gives FLEXNUM affinity
+# to the IN comparison.  The REAL value 44.0 then has FLEXNUM affinity
+# applied to it, both as the left operand and as an entry of the IN list,
+# and stays REAL.
+#
+.testcase 850
+SELECT 44.0+0 IN (SELECT m FROM (
+  SELECT CAST(44 AS REAL) AS m UNION ALL SELECT 55
+));
+.check 1
+
+# The NEW row of an INSTEAD OF UPDATE trigger on a view gets the column
+# affinities of the view.  FLEXNUM affinity leaves a REAL value as REAL,
+# even when it could be an integer.
+#
+.testcase 860
+CREATE VIEW v1 AS SELECT CAST(44 AS REAL) AS m UNION ALL SELECT 55;
+CREATE TABLE log(a, b);
+CREATE TRIGGER v1u INSTEAD OF UPDATE ON v1 BEGIN
+  INSERT INTO log VALUES(NEW.m, typeof(NEW.m));
+END;
+UPDATE v1 SET m=m+0.0 WHERE m=44.0;
+SELECT * FROM log;
+.check 44.0|real
