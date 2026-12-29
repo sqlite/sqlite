@@ -10,6 +10,22 @@
 **
 *************************************************************************
 **
+**      >>>>>  LEGACY ONLY <<<<<<
+**
+** This module is not maintained, other than to fix memory errors and/or
+** other vulnerabilities.  Claimed errors in the result will not be
+** addressed, unless the complainant can demonstrate that they are
+** actually using this code in a real-world application.  Corner-case
+** errors from AI-generated test cases will not be addressed.
+**
+** This code was originally written for NDS many years ago.  There are
+** no plans to use it or deliver it in any official public release of
+** SQLite.  Anyone actually using this module has had no problem with
+** it (to judge by the absence of bug reports from real-world use cases)
+** and so we are not going to risk breaking something by fixing AI-bugs.
+**
+************************************************************************
+**
 ** This module implements the spellfix1 VIRTUAL TABLE that can be used
 ** to search a large vocabulary for close matches.  See separate
 ** documentation (http://sqlite.org/spellfix1.html) for details.
