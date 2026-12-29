@@ -9587,42 +9587,27 @@ static int vec1GetVector(
 static int vec1QuantizeReconstructionError2(
   Vec1Model *pMod,                /* Model to use for quantization */
   const float *aIn,               /* Input vector */
-  char **pzEnc,
   double *prError                 /* OUT: Round trip error */
 ){
   const int nElem = (int)pMod->hdr.nElem;
   float *aRound = 0;
   u8 *aCode = 0;
   int nCode = vec1EncodedVectorSize(pMod);
-  char *zEnc = 0;
-  int iEnc = 0;
-  int ii;
 
-  zEnc = (char*)vec1MallocZero(
-      nElem * 8 +
+  aRound = (float*)vec1MallocZero(
       nElem * sizeof_f32 +             /* aRound[] */
       nCode                            /* aCode[] */
   );
-  if( zEnc==0 ){
+  if( aRound==0 ){
     return SQLITE_NOMEM;
   }
-  aRound = (float*)&zEnc[nElem * 8];
   aCode = (u8*)&aRound[nElem];
 
   vec1EncodeVector(pMod, aIn, aCode);
   vec1DecodeVector(pMod, aCode, aRound);
 
   *prError = vec1L2Dist(aIn, aRound, nElem);
-  zEnc[iEnc++] = '[';
-  for(ii=0; ii<nCode; ii++){
-    if( ii!=0 ) zEnc[iEnc++] = ',';
-    if( aCode[ii]>=100 ) zEnc[iEnc++] = (aCode[ii] / 100) + '0';
-    if( aCode[ii]>=10 ) zEnc[iEnc++] = ((aCode[ii] / 10) % 10) + '0';
-    zEnc[iEnc++] = (aCode[ii] % 10) + '0';
-  }
-  zEnc[iEnc++] = ']';
-
-  *pzEnc = zEnc;
+  sqlite3_free(aRound);
   return SQLITE_OK;
 }
 
@@ -9645,13 +9630,10 @@ static void vec1DistanceStats(sqlite3_context *ctx, Vec1Csr *pCsr){
         int iBucket = 0;
         double fCoarseError = 0.0;
         double fReconError = 0.0;
-        double fNorm = 0.0;
         const float *aTransform = 0;
-        char *zEnc = 0;
   
         if( pMod->hdr.nBucket>1 || pMod->hdr.nCodebook>0 ){
           aTransform = vec1TransformInputVector(pMod, pTab->aTmpVec, aVec); 
-          fNorm = vec1VectorNorm2(aTransform, nElem);
         }
 
         /* Find bucket and coarse error if applicable. */
@@ -9672,18 +9654,14 @@ static void vec1DistanceStats(sqlite3_context *ctx, Vec1Csr *pCsr){
         /* Find reconstruction error if applicable. */
         if( pMod->hdr.nCodebook>0 ){
           rc = vec1QuantizeReconstructionError2(
-              pMod, aTransform, &zEnc, &fReconError
+              pMod, aTransform, &fReconError
           );
         }
 
         pCsr->zDistance = vec1MPrintf(&rc, 
-            "{bucket:%d, coarse_error:%f, reconstruction_error:%f, code: %s}",
-            iBucket, 
-            fNorm==0.0 ? 0.0 : sqrt(fCoarseError/fNorm), 
-            fNorm==0.0 ? 0.0 : sqrt(fReconError/fNorm),
-            zEnc ? zEnc : "null"
-            );
-        sqlite3_free(zEnc);
+            "{bucket:%d, coarse_error:%f, reconstruction_error:%f}",
+            iBucket, fCoarseError, fReconError
+        );
       }
     }
     sqlite3_free(pFree);

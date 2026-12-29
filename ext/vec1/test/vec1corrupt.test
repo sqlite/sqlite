@@ -722,7 +722,7 @@ do_catchsql_test 13.1 {
 } {1 {vec1: model is corrupt}}
 do_execsql_test 13.2 {
   SELECT rowid, distance FROM t;
-} {1 {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000, code: null}}}
+} {1 {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000}}}
 
 reset_db
 vec1_load db
@@ -738,7 +738,7 @@ do_catchsql_test 14.1 {
 } {1 {vec1: model is corrupt}}
 do_execsql_test 14.2 {
   SELECT rowid, distance FROM t;
-} {1 {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000, code: null}}}
+} {1 {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000}}}
 
 reset_db
 vec1_load db
@@ -752,7 +752,7 @@ do_catchsql_test 15.1 {
 } {1 {vec1: model is corrupt}}
 do_execsql_test 15.2 {
   SELECT rowid, distance FROM t;
-} {1 {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000, code: null}}}
+} {1 {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000}}}
 
 #-------------------------------------------------------------------------
 # An INSERT that fails because the entry count in a %_meta record is corrupt,
