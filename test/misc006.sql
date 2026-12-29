@@ -393,3 +393,32 @@ END;
 UPDATE v1 SET m=m+0.0 WHERE m=44.0;
 SELECT * FROM log;
 .check 44.0|real
+
+#-----------------------------------------------------------------------------
+# Bug b870d8dad8ad0fbf https://sqlite.org/bugs/info/b870d8dad8ad0fbf
+#
+# When every term of a compound SELECT casts a column to the same type,
+# the result column gets that type and its affinity.  Values stay REAL.
+#
+.open :memory:
+CREATE TABLE north(amount INT);
+INSERT INTO north VALUES(3);
+CREATE TABLE south(amount INT);
+INSERT INTO south VALUES(7);
+CREATE TABLE r AS
+  SELECT CAST(amount AS REAL) AS amount FROM north
+  UNION ALL
+  SELECT CAST(amount AS REAL) FROM south;
+.testcase 900
+SELECT sql FROM sqlite_schema WHERE name='r';
+.check CREATE TABLE r(amount REAL)
+.testcase 910
+SELECT amount, typeof(amount), amount/2 FROM r ORDER BY amount;
+.check 3.0|real|1.5 7.0|real|3.5
+CREATE TABLE r2 AS VALUES(CAST(3 AS REAL)),(CAST(7 AS REAL));
+.testcase 920
+SELECT sql FROM sqlite_schema WHERE name='r2';
+.check CREATE TABLE r2(column1 REAL)
+.testcase 930
+SELECT column1, typeof(column1) FROM r2 ORDER BY 1;
+.check 3.0|real 7.0|real

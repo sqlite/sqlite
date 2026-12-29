@@ -2530,8 +2530,11 @@ void sqlite3SubqueryColumnTypes(
       pCol->affinity = aff;
     }
     if( pCol->affinity>=SQLITE_AFF_TEXT && (pS2->pNext || pS2!=pSelect) ){
+      int bSame = 1;   /* True if all terms have the same affinity */
       for(pS2=pS2->pNext; pS2; pS2=pS2->pNext){
-        m |= sqlite3ExprDataType(pS2->pEList->a[i].pExpr);
+        Expr *pX = pS2->pEList->a[i].pExpr;
+        m |= sqlite3ExprDataType(pX);
+        if( sqlite3ExprAffinity(pX)!=pCol->affinity ) bSame = 0;
       }
       if( pCol->affinity==SQLITE_AFF_TEXT && (m&0x01)!=0 ){
         pCol->affinity = SQLITE_AFF_BLOB;
@@ -2539,7 +2542,7 @@ void sqlite3SubqueryColumnTypes(
       if( pCol->affinity>=SQLITE_AFF_NUMERIC && (m&0x02)!=0 ){
         pCol->affinity = SQLITE_AFF_BLOB;
       }
-      if( pCol->affinity>=SQLITE_AFF_NUMERIC && p->op==TK_CAST ){
+      if( pCol->affinity>=SQLITE_AFF_NUMERIC && p->op==TK_CAST && !bSame ){
         pCol->affinity = SQLITE_AFF_FLEXNUM;
       }
     }
