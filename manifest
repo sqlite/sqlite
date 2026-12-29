@@ -1,5 +1,5 @@
-C Fix\sRBU\supdate\sand\svacuum\sfor\stables\swith\sa\scolumn\sDEFAULT\sthat\sis\san\sexpression\sin\sparentheses,\sintroduced\sin\s[2deabdd391].\s[bugs:e39a18c4bf|Bug\sreport\s2026-12-29T14:10:42Z].
-D 2026-12-29T15:57:40.201
+C Adjust\sthe\sREGEXP\sextensions\sprocessing\sof\s"-"\s(character\srange)\sto\salign\nwith\sPosix.\n[bugs:/forumpost/2026-12-26T21:23:34Z|Bug\s2026-12-26T21:23:34Z].
+D 2026-12-29T15:59:44.632
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -400,7 +400,7 @@ F ext/misc/percentile.c b6b9c740f0dc42838efd776eec0f68a93bc5ac86524c71337a709508
 F ext/misc/prefixes.c f1b2409c5d3d54614ba73aec862518fdd360dc458e55dd21b51ee093734af4e8
 F ext/misc/qpvtab.c 45a6eb3d810b9b09838ccc5cd593c56a0bce87c4781f31ad409f600d1a449952
 F ext/misc/randomjson.c ef835fc64289e76ac4873b85fe12f9463a036168d7683cf2b773e36e6262c4ed
-F ext/misc/regexp.c 28ef34d3b24079859321d79e905be450093cdbf0a507f3df91421e9dd240d015
+F ext/misc/regexp.c ca6b1b4a1f6732738a3d554e37f5b8195f8743b1d385651c5bb256cb764831ed
 F ext/misc/remember.c add730f0f7e7436cd15ea3fd6a90fd83c3f706ab44169f7f048438b7d6baa69c
 F ext/misc/rot13.c 51ac5f51e9d5fd811db58a9c23c628ad5f333c173f1fc53c8491a3603d38556c
 F ext/misc/series.c 5557e87b61b8cf28027ca9a050c5e100639ddcbc604a2d68734dde6ed2d57e45
@@ -1684,8 +1684,8 @@ F test/rdonly.test 64e2696c322e3538df0b1ed624e21f9a23ed9ff8
 F test/readonly.test 0d307c335b3421898cfe64a783a376138aa003849b6bff61ee2d21e805bc0051
 F test/recover.test a0227fc93da4d9276a3e96703a32695a8cbaaa530e94140979ee586cd63118bb
 F test/regexp1.sql fffe1e081b9e7f6984d7a1a0f1e582b62d7b882d301d9c9ce9aa00c0432991ab
-F test/regexp1.test 2c14423e74d8d9ed0719540abb7ccacda97b51fc880d9ad1dc64c3e254018502
-F test/regexp2.test 8d1145e2f442b6391075239f60f4928cc1882f1324e266f15c7bb3661da5582d
+F test/regexp1.test a6e2a275ba5edc6cbddd04f5ea24ab4254a1bfc2f3b4eb4eb5b0bd9666794468
+F test/regexp2.test 6a40894637d9e8f75c50b252b808a17006042ed0bc28a1a23b27a980cca6a8c6
 F test/reindex.test cd9d6021729910ece82267b4f5e1b5ac2911a7566c43b43c176a6a4732e2118d
 F test/reprepare.test 7030be57204c9c81edbc728f9609c744ddf481b23a0a5fd685a0c783d3470c81
 F test/reservebytes.test 6163640b5a5120c0dee6591481e673a0fa0bf0d12d4da7513bad692c1a49a162
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P ae1000eb9269d138d2c6a24b53b805e5405991dba17305eb8ac3359a6b170382
-R 9881fa0f7f8c87153f45ed3c0207dd4c
-U stephan
-Z df92162489e6dbc056ab152d9b47cc5a
+P 3aff8161c408f9e50b3e04df92d4ad82b92c33f382efd72d33d895bed3c348a6
+R e3f884154ee3bf8f086f046ef8ebf313
+U drh
+Z 5963660b572686af0affa848d61efbdd
 # Remove this line to create a well-formed Fossil manifest.

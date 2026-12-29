@@ -287,4 +287,41 @@ do_catchsql_test 10.11 {
   SELECT 'a' REGEXP 'a{200}{200}';
 } {1 {REGEXP pattern too big}}
 
+#----------------------------------------------------------------------------
+# Bug 2026-12-29T14:11:45Z
+#
+# Adjust the built-in REGEXP processing of '-' to align with Posix behavior.
+#
+do_execsql_test 11.1 {
+  SELECT 'a-b' REGEXP '^[a-z_-]+$';
+} 1
+do_execsql_test 11.2 {
+  SELECT 'abc' REGEXP '^[a-z_-]+@[a-z]+$';
+} 0
+do_execsql_test 11.3 {
+  SELECT 'abc' REGEXP '^[a-z_-]+$';
+} 1
+do_execsql_test 11.4 {
+  SELECT '-' REGEXP '[a-z_-]';
+} 1
+do_execsql_test 11.5 {
+  SELECT '_' REGEXP '[a-z_-]';
+} 1
+do_execsql_test 11.6 {
+  SELECT '@' REGEXP '[a-z_-]';
+} 0
+do_execsql_test 11.7 {
+  SELECT '-' REGEXP '[-a-z]';
+} 1
+do_execsql_test 11.8 {
+  SELECT 'm' REGEXP '[a-z]';
+} 1
+do_execsql_test 11.9 {
+  SELECT '-' REGEXP '[^a-z_-]';
+} 0
+do_execsql_test 11.10 {
+  SELECT '@' REGEXP '[^a-z_-]';
+} 1
+
+
 finish_test
