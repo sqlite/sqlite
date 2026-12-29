@@ -818,11 +818,12 @@ static void vec1InfoFunc(
 
 
 /*
-** Return true if character c counts as whitespace. This is used
+** Return true if character c counts as whitespace according to the JSON
+** specification (space, tab, newline or carriage return). This is used
 ** by vec1_from_json().
 */
 static int vec1_isspace(char c){
-  return (c==' ');
+  return (c==' ' || c=='\t' || c=='\n' || c=='\r');
 }
 
 /*

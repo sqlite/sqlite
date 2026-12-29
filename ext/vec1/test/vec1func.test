@@ -111,5 +111,34 @@ foreach {tn a2 bErr} {
 do_execsql_test 6.0 { SELECT vec1_from_json(NULL) } {{}}
 do_execsql_test 6.1 { SELECT vec1_from_json(NULL) IS NULL } {1}
 
+#-------------------------------------------------------------------------
+# Test that vec1_from_json() accepts all JSON whitespace characters (tab,
+# newline and carriage return, as well as space) anywhere that whitespace
+# is allowed.
+#
+foreach {tn ws} {
+  1 "\t"
+  2 "\n"
+  3 "\r"
+  4 " "
+} {
+  foreach {tn2 json} [list    \
+    1 "${ws}\[1,2\]"          \
+    2 "\[${ws}1,2\]"          \
+    3 "\[1${ws},2\]"          \
+    4 "\[1,${ws}2\]"          \
+    5 "\[1,2${ws}\]"          \
+    6 "\[1,2\]${ws}"          \
+  ] {
+    do_catchsql_test 7.$tn.$tn2 {
+      SELECT vec1_to_json( vec1_from_json($json) )
+    } {0 {{[1,2]}}}
+  }
+}
+
+do_catchsql_test 7.5 {
+  SELECT vec1_to_json( vec1_from_json( json_pretty('[1,2]') ) )
+} {0 {{[1,2]}}}
+
 finish_test
 
