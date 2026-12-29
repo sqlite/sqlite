@@ -1137,3 +1137,42 @@ SELECT * FROM t3;
 1|5|7
 2|5|0
 END
+
+------------------------------------------------------------------------------
+-- https://sqlite.org/bugs/forumpost/c0666aaa54
+--
+-- An FTS4 incremental merge must not read or write past the end of a buffer
+-- if the root node of a segment ends part way through the child pointer
+-- varint.  The %_segdir table is replaced by a view that uses unhex(), as
+-- a blob read directly from a table is always followed by zero bytes.
+--
+.if capable('fts4')
+.open :memory:
+.mode list
+.testcase 2600
+.dbconfig defensive off
+.check defensive off
+PRAGMA page_size = 512;
+CREATE VIRTUAL TABLE t USING fts4(a);
+CREATE TABLE doc(s);
+WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<150)
+INSERT INTO doc SELECT group_concat(format('w%05d',i), ' ') FROM c;
+INSERT INTO t(a) SELECT s FROM doc;
+INSERT INTO t(a) SELECT s FROM doc;
+CREATE TABLE sd AS
+  SELECT level, idx, start_block, leaves_end_block, end_block,
+         hex(root) AS r FROM t_segdir;
+DROP TABLE t_segdir;
+CREATE VIEW t_segdir AS
+  SELECT level, idx, start_block, leaves_end_block, end_block,
+         unhex(r) AS root FROM sd;
+UPDATE sd SET r = '01FFFFFFFFFFFFFF';
+.testcase 2610
+INSERT INTO t(t) VALUES('merge=1,2');
+.check --glob '*rror near line *: database disk image is malformed*'
+
+UPDATE sd SET r = '01';
+.testcase 2620
+INSERT INTO t(t) VALUES('merge=1,2');
+.check --glob '*rror near line *: database disk image is malformed*'
+.endif /* capable('fts4') */
