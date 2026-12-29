@@ -784,4 +784,55 @@ do_execsql_test 16.3 {
   COMMIT;
 }
 
+#-------------------------------------------------------------------------
+# Replace the model by writing directly to the shadow tables while there is
+# an active index writer, then reload it by reading the "distance" column.
+# The next INSERT was using the old writer object with the new model,
+# causing a heap buffer overflow in either vec1TransformInputVector() 
+# (17.1.*) or vec1ListBuilderInit() (17.2.*).
+#
+# The INSERT statements must be single row "VALUES" inserts, as opening a
+# statement transaction flushes the active writer.
+#
+# https://sqlite.org/bugs/forumpost/5d758ce942
+#
+foreach {tn cfg res} {
+  1 {{quantizer:"bq"}}              {0 {}}
+  2 {{quantizer:"none", nbucket:2}} {0 {}}
+} {
+  reset_db
+  vec1_load db
+  do_execsql_test 17.$tn.0 {
+    CREATE TABLE src(v);
+    WITH s(i) AS (
+      SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<8
+    )
+    INSERT INTO src SELECT 
+      unhex(replace(printf('%.*c', 64, 'x'), 'x', format('%02d00803f', i))) 
+    FROM s;
+    INSERT INTO src SELECT 
+      unhex(replace(printf('%.*c', 64, 'x'), 'x', '000080bf')) 
+    FROM src;
+    CREATE TABLE trained AS SELECT vec1_train(v, $cfg) AS model FROM src;
+
+    CREATE VIRTUAL TABLE t USING vec1(v);
+    INSERT INTO t(rowid, v) SELECT 1, v FROM src WHERE rowid=1;
+    INSERT INTO t(cmd, arg) VALUES('rebuild', '{index:"flat"}');
+  }
+  do_execsql_test 17.$tn.1 {
+    BEGIN;
+      INSERT INTO t(rowid, v) VALUES(2, (SELECT v FROM src WHERE rowid=1));
+      UPDATE t_model SET val=(SELECT model FROM trained) WHERE id=1;
+      UPDATE t_config SET val=val+1 WHERE id=0;
+      SELECT distance FROM t WHERE rowid=-1;
+  }
+  do_catchsql_test 17.$tn.2 {
+    INSERT INTO t(rowid, v) VALUES(3, (SELECT v FROM src WHERE rowid=1));
+    INSERT INTO t(rowid, v) VALUES(4, (SELECT v FROM src WHERE rowid=16));
+  } $res
+  do_execsql_test 17.$tn.3 {
+    COMMIT;
+  }
+}
+
 finish_test

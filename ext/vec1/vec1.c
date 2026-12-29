@@ -8704,6 +8704,10 @@ static int vec1LoadConfig(Vec1Tab *pTab){
   int rc = SQLITE_OK;
   int nReq = 0;
 
+  /* If there is an active writer, then the config and model were loaded
+  ** earlier in the current transaction. They cannot have changed. */
+  if( pTab->pWriter ) return SQLITE_OK;
+
   pTab->cfg.nBlocksize = VEC1_BLOCKSIZE_DEFAULT;
   pTab->cfg.nBlocksizeMin = VEC1_BLOCKSIZE_MIN_DEFAULT;
   pTab->cfg.nElem = 0;
