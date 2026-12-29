@@ -1607,4 +1607,40 @@ do_test shell1-15.11 {
 } {{0 {}} 0 {0 {}} 0}
 forcedelete .shell1dir .x.db .tup {.tup;} .tab .q
 
+# Bug 39c2bc923a, 2026-12-29.
+# A UTF-8 BOM at the start of a script is ignored, even if the first line
+# is a dot-command or a "#" comment.
+#
+set bom "\xef\xbb\xbf"
+do_test shell1-16.1 {
+  catchcmdex :memory: "$bom.print hello\nSELECT 'ok';\n"
+} "0 {hello\nok\n}"
+do_test shell1-16.2 {
+  catchcmdex :memory: "$bom# comment\nSELECT 'ok';\n"
+} "0 {ok\n}"
+do_test shell1-16.3 {
+  catchcmdex :memory: "$bom\n.print hello\n"
+} "0 {hello\n}"
+do_test shell1-16.4 {
+  catchcmdex :memory: "${bom}SELECT 'ok';\n"
+} "0 {ok\n}"
+do_test shell1-16.5 {
+  forcedelete shell1bom.sql
+  set out [open shell1bom.sql wb]
+  puts $out "$bom.print hello\nSELECT 'ok';"
+  close $out
+  catchcmd :memory: ".read shell1bom.sql"
+} "0 {hello\nok}"
+do_test shell1-16.6 {
+  catchcmd "-init shell1bom.sql :memory:" ".print done"
+} "0 {hello\nok\ndone}"
+
+# A BOM is only removed from the first line.
+#
+do_test shell1-16.7 {
+  set res [catchcmdex :memory: ".print hello\n$bom.print bad\n"]
+  list [lindex $res 0] [string match "hello*syntax error*" [lindex $res 1]]
+} {1 1}
+forcedelete shell1bom.sql
+
 finish_test

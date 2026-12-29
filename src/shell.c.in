@@ -14701,6 +14701,10 @@ static int process_input(ShellState *p, const char *zSrc){
       seenInterrupt = 0;
     }
     p->lineno++;
+    if( p->lineno==1 && strncmp(zLine,"\xef\xbb\xbf",3)==0 ){
+      /* Remove a UTF-8 BOM from the start of the input. */
+      memmove(zLine, zLine+3, strlen(zLine+3)+1);
+    }
     if( nSql==0 && line_is_all_whitespace(zLine) ){
       /* Just swallow single-line whitespace */
       echo_group_input(p, zLine);
