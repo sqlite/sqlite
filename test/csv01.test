@@ -334,4 +334,35 @@ do_execsql_test 9.3 {
   SELECT * FROM temp.t4;
 } {1 2}
 
+# Bug 2026-12-29T19:21:45Z: Report malformed quoted fields as errors, rather
+# than silently returning incorrect rows.
+#
+do_catchsql_test 10.1 {
+  CREATE VIRTUAL TABLE temp.t5 USING csv(header=yes, data=
+'a,b
+1,"ok"
+2,"5 inch
+3,c
+4,d
+');
+  SELECT * FROM temp.t5;
+} {1 {line 3: unterminated "-quoted field}}
+do_execsql_test 10.2 {
+  SELECT * FROM temp.t5 LIMIT 1;
+} {1 ok}
+do_catchsql_test 10.3 {
+  CREATE VIRTUAL TABLE temp.t6 USING csv(columns=3, data=
+'1,2,3
+4,"x"y,5
+6,7,8
+');
+  SELECT * FROM temp.t6;
+} {1 {line 2: unescaped " character}}
+do_catchsql_test 10.4 {
+  CREATE VIRTUAL TABLE temp.t7 USING csv(header=yes, data=
+'a,"b
+1,2
+');
+} {1 {line 1: unterminated "-quoted field}}
+
 finish_test
