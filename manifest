@@ -1,5 +1,5 @@
-C Fix\sproblems\swith\sthe\svalue\sreturned\svia\sthe\s"distance"\scolumn\sfor\svec1\stables\sthat\suse\scosine\sdistance.\sReport\s[bugs:/info/2026-12-29T14:13:11Z\s|\s2026-12-29T14:13:11Z].
-D 2026-12-29T18:55:11.513
+C When\sa\scheckpoint\sfinds\sthat\sthe\sWAL\sis\snot\syet\sopen\sbecause\sno\stransaction\s\nhas\srun\ssince\sthe\sswitch\sinto\sWAL\smode,\sopen\sit\swith\sa\sbrief\sread\s\ntransaction\son\sthat\sone\sdatabase,\sinstead\sof\srunning\s"PRAGMA\stable_list".\s\nBugs\s[bugs:/info/2026-12-26T18:16:53Z|2026-12-26T18:16:53Z]\sand\n[bugs:/info/2026-12-28T07:49:29Z|2026-12-28T07:49:29Z].
+D 2026-12-29T19:19:13.080
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -777,7 +777,7 @@ F src/auth.c b5ece4e1edccad082c0332fa0087df225473bae0feea9269f824312201377185
 F src/backup.c 3e6a9b182897b73025a4a2e8a153c8d2f0855fd0c2234c7ede2560e0f9f0ab66
 F src/bitvec.c e242d4496774dfc88fa278177dd23b607dce369ccafb3f61b41638eea2c9b399
 F src/btmutex.c 8a6878fcbb95b37021e4ec20d72efeb197d1b114915af73239f1b1f638b3b844
-F src/btree.c c10b6a307a81ba7e1fdbef51eae54544aa720cad7c0267ab5fa93e4c84337002
+F src/btree.c 73189dcd13a8ee30eaa4e118d5210a58f90b65e7623b966b938c921b8c4a4ddf
 F src/btree.h 2ee0ddfdf4f8530ad1d46afffd7da21a0e243bfab10973011ac6f6b7fb4109a1
 F src/btreeInt.h df956bca48cd49d2a38886bc3b02045c039e8a16353f86fccd116c6487f79d82
 F src/build.c 2c162b27646864c82628f5fd5f29c962177a3eb43240c06e03c2a5d576b233b5
@@ -825,8 +825,8 @@ F src/os_setup.h 8efc64eda6a6c2f221387eefc2e7e45fd5a3d5c8337a7a83519ba4fbd2957ae
 F src/os_unix.c 581f37ec97802f9e2ca2f272225df68f492d0c8fecacef1621cc310585727a9d
 F src/os_win.c fed2d8891c559feb141d39d3bcdd2dfffbf899b3f9ac1ef284edf64b0954a990
 F src/os_win.h bc7792c60f1d990f651b6bc9e2f417738f49586de7b06ab64644c48fb653f352
-F src/pager.c 3cc67b6d270ce9b8405f824bfa95565b3096b2b626133fe244f2e19c62a8954c
-F src/pager.h 53cabc1fd881a9c078eab7db6c233bc0ed29d8938fc05585f0e75e80d905d308
+F src/pager.c f89cd96aa66fe74d254c59eed66905ad05a4d05051e23135b2ac434f1c81aa14
+F src/pager.h c588fa89c1791d1322269ce2d243df557f82882975b0e4c7243d7bf1f11b201a
 F src/parse.y bcbb2984456a806d0324809fc74a14bd3da9a1d856fed59116f8940a7b4ebee4
 F src/pcache.c 588cc3c5ccaaadde689ed35ce5c5c891a1f7b1f4d1f56f6cf0143b74d8ee6484
 F src/pcache.h 00c5797ddf546ee0fe2828d7f75d1afbf1b40ba054f362905326c5ccca15e60c
@@ -2170,7 +2170,7 @@ F test/walfault.test 09b8ad7e52d2f54bce50e31aa7ea51412bb9f70ac13c74e669ddcd8b48b
 F test/walfault2.test e039ac66c78d5561683cacde04097213cdad3b58e2b3f3fe1112862217bfd915
 F test/walhook.test ed00a40ba7255da22d6b66433ab61fab16a63483
 F test/waliter.test 9f28ec73c38148852558257d1bbe4c43f2ff49b9a651d860d09dac9067e5b0dd
-F test/walmode.test b777f0962b9040328a262a6bee4f72a63e4cf84c3b2b04ee4d3da6f9c6c7d676
+F test/walmode.test a8a2877528dc5cf0a51b3d4028b44d4d4f9fdb11528c1d2a046db0f377b0d27f
 F test/walnoshm.test 844b3eb7d8e8ee76c834ef723babec57b0be51fa52ef7e321c289ed0fe3cddc2
 F test/waloverwrite.test 649e1252906954f3f8b6463a7e08be3f4c7510ef7d66c7262fec746ad9151d51
 F test/walpersist.test 8d78a1ec91299163451417b451a2bac3481f8eb9f455b1ca507a6625c927ca6e
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P e3092c91aa027624686faf44bb01ffc11c8eb764fe95fb89454662313b9c609a
-R af25108e8f2a518668a23881fcd21950
-U dan
-Z 845f3ed63122900e712f666eefedf68f
+P f16299d7b361c28310e6dc0a8ccca47fa9b95a6eee7a720aee510ef538f6717d
+R 1ccdb53c7ad116981109d1faffc2671d
+U drh
+Z 9d30ad62b9e35e4ba1c5eb3c322ced80
 # Remove this line to create a well-formed Fossil manifest.
