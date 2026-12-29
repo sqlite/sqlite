@@ -5845,6 +5845,7 @@ struct Vec1Tab {
   Vec1Config cfg;                 /* Values read from %_config table */
   Vec1Model mod;                  /* Model read from %_model table */
   Vec1Writer *pWriter;            /* Writer within active transaction */
+  int bInUpdate;                  /* True while in vec1UpdateRow() */
 
   float *aTmpVec;                 /* Temp buffer for transformed vector */
   int nTmpVec;                    /* Size of aTmpVector in elements */
@@ -11536,6 +11537,23 @@ static int vec1FinishWriter(Vec1Tab *pTab, int bDiscard){
 }
 
 /*
+** Triggers or foreign keys that the user has added to the shadow tables may
+** cause vec1 methods to be invoked recursively from within xUpdate. This is
+** not supported. If vec1UpdateRow() is running, leave an error message in
+** pTab and return SQLITE_CORRUPT_VTAB. Otherwise, return SQLITE_OK.
+*/
+static int vec1CheckRecursion(Vec1Tab *pTab){
+  if( pTab->bInUpdate ){
+    vec1VtabError(pTab,
+        "vec1: unsupported trigger or foreign key on shadow table of \"%s\"",
+        pTab->zName
+    );
+    return SQLITE_CORRUPT_VTAB;
+  }
+  return SQLITE_OK;
+}
+
+/*
 ** There are three basic query plans supported by xBestIndex:
 **
 **   0: Full table scan.
@@ -11559,6 +11577,7 @@ static int vec1FilterMethod(
        || (idxNum==5 && argc>=1)
   );
   vec1ResetCsr(pCsr);
+  if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
   pTab->bHwTimer = pTab->pTabList->bHwTimer;
 
   if( pCsr->bLoadConfig==0 && (idxNum & 0x01) ){
@@ -11965,7 +11984,7 @@ static int vec1DeleteByRowid(Vec1Tab *pTab, i64 iRowid){
 }
 
 /*
-** xUpdate
+** Do the work of an xUpdate call that is not a special INSERT command.
 **
 ** argc/argv meanings:
 **   argc==1                 DELETE
@@ -11976,36 +11995,20 @@ static int vec1DeleteByRowid(Vec1Tab *pTab, i64 iRowid){
 ** argv[1]  = new rowid (or NULL to auto-assign)
 ** argv[2+] = column values
 */
-static int vec1UpdateMethod(
-  sqlite3_vtab *pVtab,
+static int vec1UpdateRow(
+  Vec1Tab *pTab,
   int argc,
   sqlite3_value **argv,
   sqlite3_int64 *pRowid
 ){
   int rc = SQLITE_OK;
-  Vec1Tab *pTab = (Vec1Tab*)pVtab;
-  const int iCmd = 2 + VEC1_COLUMN_CMD;
   int bDeleteRow = (argc==1);     /* Delete row at end of this function */
   i64 iLastRowid = sqlite3_last_insert_rowid(pTab->db);
-
-  /* Ensure the configuration has been loaded. */
-  if( (rc = vec1LoadConfigIfRequired(pTab))!=SQLITE_OK ) return rc;
 
   if( argc>1 ){
     int nVec = sqlite3_value_bytes(argv[2+VEC1_COLUMN_VECTOR]);
     const void *aVec = sqlite3_value_blob(argv[2+VEC1_COLUMN_VECTOR]);
     int eType = sqlite3_value_type(argv[2+VEC1_COLUMN_VECTOR]);
-
-    /* Check for a special INSERT. Handle these separately. */
-    if( sqlite3_value_type(argv[iCmd])!=SQLITE_NULL ){
-      const char *zCmd = (char*)sqlite3_value_text(argv[iCmd]);
-      sqlite3_value *pVal = argv[2+VEC1_COLUMN_ARG];
-      if( sqlite3_value_type(pVal)==SQLITE_NULL ){
-        pVal = argv[2+VEC1_COLUMN_VECTOR];
-      }
-      *pRowid = iLastRowid;
-      return vec1SpecialInsert(pTab, zCmd, pVal);
-    }
 
     /* Check that the supplied vector is the right type and size. If this
     ** is the first vector written to this table, fix the vector size
@@ -12109,6 +12112,44 @@ static int vec1UpdateMethod(
   return rc;
 }
 
+/*
+** xUpdate method. Special INSERT commands are passed to vec1SpecialInsert(),
+** all other writes to vec1UpdateRow().
+**
+** Vec1Tab.bInUpdate is set while vec1UpdateRow() is running, so that
+** recursive calls may be detected. It is not set for special commands, as
+** the SQL run by some of those (e.g. 'rebuild') opens statement transactions,
+** and so legitimately causes xSavepoint and xRelease to be invoked.
+*/
+static int vec1UpdateMethod(
+  sqlite3_vtab *pVtab,
+  int argc,
+  sqlite3_value **argv,
+  sqlite3_int64 *pRowid
+){
+  const int iCmd = 2 + VEC1_COLUMN_CMD;
+  Vec1Tab *pTab = (Vec1Tab*)pVtab;
+  int rc = SQLITE_OK;
+
+  if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
+  if( (rc = vec1LoadConfigIfRequired(pTab))!=SQLITE_OK ) return rc;
+
+  if( argc>1 && sqlite3_value_type(argv[iCmd])!=SQLITE_NULL ){
+    const char *zCmd = (const char*)sqlite3_value_text(argv[iCmd]);
+    sqlite3_value *pVal = argv[2+VEC1_COLUMN_ARG];
+    if( sqlite3_value_type(pVal)==SQLITE_NULL ){
+      pVal = argv[2+VEC1_COLUMN_VECTOR];
+    }
+    *pRowid = sqlite3_last_insert_rowid(pTab->db);
+    rc = vec1SpecialInsert(pTab, zCmd, pVal);
+  }else{
+    pTab->bInUpdate = 1;
+    rc = vec1UpdateRow(pTab, argc, argv, pRowid);
+    pTab->bInUpdate = 0;
+  }
+  return rc;
+}
+
 static int vec1SyncMethod(sqlite3_vtab *pVtab){
   int rc = SQLITE_OK;
   Vec1Tab *pTab = (Vec1Tab*)pVtab;
@@ -12186,6 +12227,7 @@ static int vec1SavepointMethod(sqlite3_vtab *pVtab, int iSavepoint){
   Vec1Tab *pTab = (Vec1Tab*)pVtab;
   int rc = SQLITE_OK;
   UNUSED_PARAMETER(iSavepoint);
+  if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
   if( (rc = vec1LoadConfigIfRequired(pTab))!=SQLITE_OK ) return rc;
   return vec1FinishWriter(pTab, 0);
 }
@@ -12193,12 +12235,14 @@ static int vec1ReleaseMethod(sqlite3_vtab *pVtab, int iSavepoint){
   Vec1Tab *pTab = (Vec1Tab*)pVtab;
   int rc = SQLITE_OK;
   UNUSED_PARAMETER(iSavepoint);
+  if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
   if( (rc = vec1LoadConfigIfRequired(pTab))!=SQLITE_OK ) return rc;
   return vec1FinishWriter(pTab, 0);
 }
 static int vec1RollbackToMethod(sqlite3_vtab *pVtab, int iSavepoint){
   Vec1Tab *pTab = (Vec1Tab*)pVtab;
   UNUSED_PARAMETER(iSavepoint);
+  if( vec1CheckRecursion(pTab) ) return SQLITE_CORRUPT_VTAB;
 
   /* Discard any cached writes */
   vec1FinishWriter(pTab, 1);
