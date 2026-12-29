@@ -1,5 +1,5 @@
-C When\sa\scheckpoint\sfinds\sthat\sthe\sWAL\sis\snot\syet\sopen\sbecause\sno\stransaction\s\nhas\srun\ssince\sthe\sswitch\sinto\sWAL\smode,\sopen\sit\swith\sa\sbrief\sread\s\ntransaction\son\sthat\sone\sdatabase,\sinstead\sof\srunning\s"PRAGMA\stable_list".\s\nBugs\s[bugs:/info/2026-12-26T18:16:53Z|2026-12-26T18:16:53Z]\sand\n[bugs:/info/2026-12-28T07:49:29Z|2026-12-28T07:49:29Z].
-D 2026-12-29T19:19:13.080
+C Omit\sthe\spercentile\sextension,\sas\sit\sis\snow\sa\sbuilt-in\sfunction.\n[bugs:/info/2026-12-29T19:23:41Z|Bug\s2026-12-29T19:23:41Z].
+D 2026-12-29T19:34:35.780
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -396,7 +396,6 @@ F ext/misc/noop.c 9d13ea10abab57811cbf2b731fd39b0a7dab46eb34cb95d102a8436cb12f4c
 F ext/misc/normalize.c 2887c895f7c23b80cd0671af77acc57a88429d95d05ba2ce5c477e736c477a17
 F ext/misc/optname.c 57cd442a91c44e1da988087d5d8e5129643dbb18dcf414139516e8f6a6c82370
 F ext/misc/pcachetrace.c f4227ce03fb16aa8d6f321b72dd051097419d7a028a9853af048bee7645cb405
-F ext/misc/percentile.c b6b9c740f0dc42838efd776eec0f68a93bc5ac86524c71337a70950860bf6c4d
 F ext/misc/prefixes.c f1b2409c5d3d54614ba73aec862518fdd360dc458e55dd21b51ee093734af4e8
 F ext/misc/qpvtab.c 45a6eb3d810b9b09838ccc5cd593c56a0bce87c4781f31ad409f600d1a449952
 F ext/misc/randomjson.c ef835fc64289e76ac4873b85fe12f9463a036168d7683cf2b773e36e6262c4ed
@@ -1648,7 +1647,7 @@ F test/pcache.test c8acbedd3b6fd0f9a7ca887a83b11d24a007972b
 F test/pcache2.test f62e34e2028ac6c7257c62affb0d6ca460dbb058aa4b40ba7c8b74b044723ab5
 F test/pcacheleak.test 5af85094f565d7e8248fb68aabc1a91f0b6bf7687d655af7dbf16ea83561803a
 F test/pendingrace.test e99efc5ab3584da3dfc8cd6a0ec4e5a42214820574f5ea24ee93f1d84655f463
-F test/percentile.test 4f5afea9546b682f836afa050c6adc6cbab620d43883806401aa27829ca68dd5
+F test/percentile.test e17d70aad77662428ac51bf410a0e2f9999c754968b54453bf2c63ade131b89b
 F test/permutations.test 4fb0a783ef03477601c6de9a45ae1e6632b5c6d2fc37632e50402b854bf31fd9
 F test/pg_common.tcl 3b27542224db1e713ae387459b5d117c836a5f6e328846922993b6d2b7640d9f
 F test/pragma.test 316304a9baf68b4810f7825b3d56dd0d94dd8d11ff1d00111096cf132bf12612
@@ -2078,8 +2077,8 @@ F test/unionall.test 04d30726c5056f84f92b3a12bf8d8a1dbbe807d1ddc8af95def09e6ef2d
 F test/unionall2.test 144d4ba2da748e798eba64f109be3c69bbf35a74454c6d4db3176a4967df29a8
 F test/unionall3.test 6908184d7fdf681c32b863cef5cc8e3d5dd5424326b4e2a25e1a905fbfb621dc
 F test/unionallfault.test 652bfbb630e6c43135965dc1e8f0a9a791da83aec885d626a632fe1909c56f73
-F test/unionvtab.test bc8f1d5807583dfc9b715da0d570766528fb5a878b0620e23af32a6b55cb437e
-F test/unionvtabfault.test e8759f3d14fb938ce9657e2342db34aeac0fb9bc1692b0d1ebb0069630151d06
+F test/unionvtab.test 681a3513397840aaebe467f9eca1472b6c11ce230f6cadcd664dc374475e7cfd
+F test/unionvtabfault.test 0081a5495a1a83e7f111c75e010abfaf591852fd73b78bb0303eefa77fa089f4
 F test/unique.test 93f8b2ef5ea51b9495f8d6493429b1fd0f465264
 F test/unique2.test 3674e9f2a3f1fbbfd4772ac74b7a97090d0f77d2
 F test/unixexcl.test d2366ef2d3d95249314307861d748924d9ab4f24305541159a08be61ccd4a9ee
@@ -2368,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P f16299d7b361c28310e6dc0a8ccca47fa9b95a6eee7a720aee510ef538f6717d
-R 1ccdb53c7ad116981109d1faffc2671d
+P d36dd8b034618144bc4c9d067b392322d318023d0ebe941ee6c5dd43bb578478
+R b5e20af05dcd4f7ca11a64f1529ae443
 U drh
-Z 9d30ad62b9e35e4ba1c5eb3c322ced80
+Z 05f096597bea430cb04a29e0659037cf
 # Remove this line to create a well-formed Fossil manifest.

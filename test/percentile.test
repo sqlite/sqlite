@@ -9,7 +9,7 @@
 #
 #***********************************************************************
 # This file implements regression tests for SQLite library.  The
-# focus of this file is percentile.c extension.  This also tests
+# focus of this file is percentile() function.  This also tests
 # the SQLITE_ENABLE_ORDERED_SET_AGGREGATES compile-time option.
 #
 
