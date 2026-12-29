@@ -1,5 +1,5 @@
-C Adjust\sthe\sREGEXP\sextensions\sprocessing\sof\s"-"\s(character\srange)\sto\salign\nwith\sPosix.\n[bugs:/forumpost/2026-12-26T21:23:34Z|Bug\s2026-12-26T21:23:34Z].
-D 2026-12-29T15:59:44.632
+C Session\sextension:\suse\sthe\scorrect\sdefault\svalue\sfor\sa\scolumn\sadded\sby\sALTER\sTABLE\sif\sthe\sDEFAULT\sis\san\sidentifier,\sor\sif\sit\sends\swith\sa\scomment.
+D 2026-12-29T16:09:35.400
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -564,7 +564,7 @@ F ext/session/sessionI.test 11e7b6729fc942982a5104a40132f70a2e964d64d60dc5809b82
 F ext/session/session_common.tcl a31f537a929a695a852d241c9434f2847cadf329856401921139fbb03a5a7697
 F ext/session/session_gen.test 942a0002df10da53c45b40b581cc3ed25e7ff42bda1e7ba497273dc2887aa8e6
 F ext/session/session_speed_test.c dcf0ef58d76b70c8fbd9eab3be77cf9deb8bc1638fed8be518b62d6cbdef88b3
-F ext/session/sessionalter.test e852acb3d2357aac7d0b920a2109da758c4331bfdf85b41d39aa3a8c18914f65
+F ext/session/sessionalter.test 1031d727a4e21c48a422f09f647c0eee5f19bef5a8917c9e96b23ce2724b1921
 F ext/session/sessionat.test 00c8badb35e43a2f12a716d2734a44d614ff62361979b6b85419035bc04b45ee
 F ext/session/sessionbig.test 47c381e7acfabeef17d98519a3080d69151723354d220afa2053852182ca7adf
 F ext/session/sessionbig2.test 89b330d35339a5c533c81cbbbaf34221125b99cc87adf9e21a49296ca76b9200
@@ -577,7 +577,7 @@ F ext/session/sessioncorrupt.test c2ca2d579ca42f4176bb97d5b32c747ce19a580eef8548
 F ext/session/sessiondiff.test e89f7aedcdd89e5ebac3a455224eb553a171e9586fc3e1e6a7b3388d2648ba8d
 F ext/session/sessionfault.test c2b43d01213b389a3f518e90775fca2120812ba51e50444c4066962263e45c11
 F ext/session/sessionfault2.test 0c050779bc8daa21d1b9233dfd36b84716d51fad750b7b460cee12e21eb3f59c
-F ext/session/sessionfault3.test 92216ef24abf8712643fb448c43a65fba336ae1896e5725308e5aa87f4ffe82b
+F ext/session/sessionfault3.test 97633f978624dc51d4a7c775ecee40b99ee17a7b2363a4449f1f922c1058f8f8
 F ext/session/sessioninvert.test 7ccb7609a2c11e4e13e606df439bf3d484ba8e455d0bd3aa8d4828a940e1a242 x
 F ext/session/sessionmem.test f2a735db84a3e9e19f571033b725b0b2daf847f3f28b1da55a0c1a4e74f1de09
 F ext/session/sessionnoact.test f4fa89217ee7758a4cc99d636bdd9a4071bcd332cfc7b403062c9dc76f763aaa
@@ -589,7 +589,7 @@ F ext/session/sessionrowid.test d30e5f3d8cd5814c2992c12d269234920d1c992a04281fa3
 F ext/session/sessionsize.test 8fcf4685993c3dbaa46a24183940ab9f5aa9ed0d23e5fb63bfffbdb56134b795
 F ext/session/sessionstat1.test 5e718d5888c0c49bbb33a7a4f816366db85f59f6a4f97544a806421b85dc2dec
 F ext/session/sessionwor.test 6fd9a2256442cebde5b2284936ae9e0d54bde692d0f5fd009ecef8511f4cf3fc
-F ext/session/sqlite3session.c 1351751253c4fa1fbd137bcabf8021f7027923f5601f367b89d50f53de06fa99
+F ext/session/sqlite3session.c 1441040d81c55c1036a9c2f0df88107a7e6e2b7102babbc42ee1014cf18a9dfc
 F ext/session/sqlite3session.h e9a27401716dd6dc85b254d0d9e8c5c92fb5c5da9cc2ed2c76c5890c3419ce48
 F ext/session/test_session.c df6ee9a41cc8b89e6237fae46c047e7d48a13d9ce50ca346c1a17a1b8e21af01
 F ext/vec1/Makefile 791bd52e40d5b65026c63c8778dbdfc6d66083457ee50cf873d6483d98f43437
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 3aff8161c408f9e50b3e04df92d4ad82b92c33f382efd72d33d895bed3c348a6
-R e3f884154ee3bf8f086f046ef8ebf313
-U drh
-Z 5963660b572686af0affa848d61efbdd
+P 1d73a9fe49eac9734b5c9289d80ef9094370e921d9417a6a124b6c149156f088
+R 7efcd379391eee520bd6e0e55afe2aac
+U stephan
+Z 01af5cd9250b784f409e7f3a6ad759c9
 # Remove this line to create a well-formed Fossil manifest.

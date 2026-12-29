@@ -1529,6 +1529,52 @@ static void sessionAppendPrintf(
 }
 
 /*
+** Argument zDflt is the text of a column default value, as returned by
+** "PRAGMA table_xinfo". Append an SQL expression with the same value to
+** buffer p.
+**
+** This is usually just a copy of zDflt. The exception is an identifier, as
+** in "DEFAULT abc" or "DEFAULT [abc]". A DEFAULT clause interprets it as a
+** string, but an expression would interpret it as a column name.
+*/
+static void sessionAppendDflt(
+  SessionBuffer *p,               /* Buffer to append to */
+  const char *zDflt,              /* Text of default value */
+  int *pRc                        /* IN/OUT: Error code */
+){
+  /* Unquoted words that are not interpreted as strings */
+  static const char *azWord[] = {
+    "null", "true", "false", "current_date", "current_time",
+    "current_timestamp"
+  };
+  int bId;                        /* True if zDflt is an identifier */
+  int ii;
+
+  if( zDflt[0]=='"' || zDflt[0]=='[' || zDflt[0]=='`' ){
+    bId = 1;
+  }else{
+    for(ii=0; sqlite3IsIdChar((u8)zDflt[ii]); ii++){}
+    bId = (zDflt[ii]=='\0' && !sqlite3Isdigit(zDflt[0]));
+    for(ii=0; bId && ii<ArraySize(azWord); ii++){
+      if( sqlite3_stricmp(zDflt, azWord[ii])==0 ) bId = 0;
+    }
+  }
+
+  if( bId ){
+    char *zId = sqlite3_mprintf("%s", zDflt);
+    if( zId==0 ){
+      if( *pRc==SQLITE_OK ) *pRc = SQLITE_NOMEM;
+    }else{
+      sqlite3Dequote(zId);
+      sessionAppendPrintf(p, pRc, "%Q", zId);
+      sqlite3_free(zId);
+    }
+  }else{
+    sessionAppendStr(p, zDflt, pRc);
+  }
+}
+
+/*
 ** Prepare a statement against database handle db that SELECTs a single
 ** row containing the default values for each column in table pTab. For
 ** example, if pTab is declared as:
@@ -1553,8 +1599,11 @@ static int sessionPrepareDfltStmt(
   sessionAppendPrintf(&sql, &rc, "SELECT");
   for(ii=0; ii<pTab->nCol; ii++){
     const char *zDflt = pTab->azDflt[ii] ? pTab->azDflt[ii] : "NULL";
-    sessionAppendPrintf(&sql, &rc, "%s%s", zSep, zDflt);
-    zSep = ", ";
+    sessionAppendStr(&sql, zSep, &rc);
+    sessionAppendDflt(&sql, zDflt, &rc);
+
+    /* The newline is required in case zDflt ends with a "--" comment. */
+    zSep = "\n, ";
   }
   if( rc==SQLITE_OK ){
     rc = sqlite3_prepare_v2(db, (const char*)sql.aBuf, -1, ppStmt, 0);
