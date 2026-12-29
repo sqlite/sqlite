@@ -212,19 +212,19 @@ The "-I." names the directory that holds "sqlite3.h".  SEE variants that
 use an external library need that library too, for example "-lcrypto" for
 sqlite3-see-aes256-openssl.c.  With MSVC, also compile `tool/winmain.c`.
 
-The --key, --hexkey, and --textkey options work like those of the SEE
-command-line shell, and apply to both databases:
+The --key option gives the encryption key of both databases, in the form of
+the query string of an SEE URI:
 
-        sqlite3_rsync --textkey SECRET local.db user@host:remote.db
+        sqlite3_rsync --key textkey=SECRET local.db user@host:remote.db
 
-To give the databases different keys, or to encrypt only one of them, use
---origin-textkey and --replica-textkey, or the corresponding "-key" and
-"-hexkey" options.  If the SEE build supports more than one encryption
-algorithm, name it with --alg, --origin-alg, or --replica-alg.  If the
-remote database is encrypted, then the sqlite3_rsync on the remote
-machine must also be built with SEE.  The key is sent to it through the
-SSH connection, not on its command-line.  Keys are, however, visible in
-the process list of the local machine.
+The other forms are "hexkey=HEX" and "key=RAW".  To name an encryption
+algorithm, add "&alg=NAME" to the end, and quote the argument for the shell.
+Any "%", "&", or "#" in the key itself must be written as "%25", "%26", or
+"%23".  To give the databases different keys, or to encrypt only one of them,
+use --origin-key and --replica-key.  If the remote database is encrypted,
+then the sqlite3_rsync on the remote machine must also be built with SEE.
+The key is sent to it through the SSH connection, not on its command-line.
+Keys are, however, visible in the process list of the local machine.
 
 SEE stores a nonce in bytes that are reserved at the end of each page, and
 the origin must reserve at least as many as SEE needs for the replica.  An

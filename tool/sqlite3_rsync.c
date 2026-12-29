@@ -45,14 +45,13 @@ static const char zUsage[] =
   "\n"
   "ENCRYPTION OPTIONS:\n"
   "\n"
-  "   --key KEY       Raw binary encryption key\n"
-  "   --hexkey HEX    Encryption key as hexadecimal\n"
-  "   --textkey TEXT  Use a hash of TEXT as the encryption key\n"
-  "   --alg NAME      Encryption algorithm, if SEE needs one\n"
+  "   --key KEY          Encryption key for both databases\n"
+  "   --origin-key KEY   Encryption key for the origin only\n"
+  "   --replica-key KEY  Encryption key for the replica only\n"
   "\n"
-  "These apply to both databases.  Use --origin-key, --origin-hexkey,\n"
-  "--origin-textkey, --origin-alg, --replica-key, --replica-hexkey,\n"
-  "--replica-textkey, or --replica-alg to set them for only one.\n"
+  "KEY is like the query string of an SEE URI: \"textkey=TEXT\",\n"
+  "\"hexkey=HEX\", or \"key=RAW\", with an optional \"&alg=NAME\" at the\n"
+  "end.  Write any of \"%\", \"&\", or \"#\" in TEXT or RAW as %HH.\n"
 #endif
 ;
 
@@ -60,14 +59,6 @@ typedef unsigned char u8;
 typedef sqlite3_uint64 u64;
 
 #ifdef SQLITE_HAS_CODEC
-/* An encryption key for use with the SQLite Encryption Extension (SEE) */
-typedef struct RsyncKey RsyncKey;
-struct RsyncKey {
-  const char *zPragma;     /* "key", "hexkey", "textkey", or NULL for none */
-  const char *zKey;        /* Argument to the zPragma pragma */
-  const char *zAlg;        /* SEE algorithm name, or NULL for the default */
-};
-
 /* SEE's sqlite3_key_v3() is not declared in the public sqlite3.h */
 extern int sqlite3_key_v3(sqlite3*, const char*, const void*, int, const char*);
 #endif
@@ -77,7 +68,8 @@ typedef struct SQLiteRsync SQLiteRsync;
 struct SQLiteRsync {
   const char *zOrigin;     /* Name of the origin */
   const char *zReplica;    /* Name of the replica */
-  const char *zAttach;     /* ATTACH this to open zReplica.  Might hold a key */
+  const char *zUri;        /* Open this side's database using this name.  It
+                           ** might contain an encryption key. */
   const char *zErrFile;    /* Append error messages to this file */
   const char *zDebugFile;  /* Append debugging messages to this file */
   FILE *pOut;              /* Transmit to the other side */
@@ -114,8 +106,8 @@ struct SQLiteRsync {
   u8 bStallHash;           /* Testing: replica sends no hashes */
   u8 bStallOrigin;         /* Testing: origin stops in the first copy */
 #ifdef SQLITE_HAS_CODEC
-  RsyncKey originKey;      /* Encryption key for the origin */
-  RsyncKey replicaKey;     /* Encryption key for the replica */
+  const char *zOriginKey;  /* Encryption key for the origin, or NULL */
+  const char *zReplicaKey; /* Encryption key for the replica, or NULL */
   u8 bSkipReserve;         /* True to omit reserved bytes from page hashes */
   int nSkip;               /* Bytes at the end of each page not to hash */
 #endif
@@ -1383,7 +1375,7 @@ static void runSql(SQLiteRsync *p, char *zSql, ...){
       ){
         p->wrongEncoding = 1;
       }else if( sqlite3_strnicmp(zSql,"ATTACH ",7)==0 ){
-        /* Omit zErr, since it can contain p->zAttach */
+        /* Omit zErr, since it can contain p->zUri */
         reportError(p, "cannot attach replica \"%s\": %s", p->zReplica,
                     sqlite3_errstr(sqlite3_extended_errcode(p->db)));
       }else{
@@ -1396,180 +1388,95 @@ static void runSql(SQLiteRsync *p, char *zSql, ...){
 }
 
 #ifdef SQLITE_HAS_CODEC
-/* The names of the pragmas that set an encryption key.  The index into
-** this array identifies the kind of key in sendKey() and receiveKey().
-*/
-static const char *const azKeyPragma[] = { "key", "hexkey", "textkey" };
-
-/* Longest key or algorithm name accepted, in bytes, as written on the
-** command-line */
-#define MX_KEY_TEXT 4096
-
-/* The hexkey pragma ignores any digits beyond this many */
-#define MX_HEXKEY_DIGIT 80
+/* Size of the buffer that holds an encryption key */
+#define SZ_KEY 4096
 
 /*
-** If z is a command-line option that sets an encryption key or algorithm,
-** store zVal for the databases that the option applies to and return 1.
-** Return 0 if z is some other option.  zVal may be NULL, in which case
-** nothing is stored.  Exit if zVal is not a valid key.
+** Return true if z is a valid argument to --key.  SEE ignores a key that it
+** does not understand and leaves the database unencrypted, and an unescaped
+** delimiter would cut a key short, so be strict.
 */
-static int keyOption(SQLiteRsync *p, const char *z, const char *zVal){
-  RsyncKey *aKey[2];
-  int i, j;
-  aKey[0] = &p->originKey;
-  aKey[1] = &p->replicaKey;
-  if( strncmp(z, "-origin-", 8)==0 ){
-    aKey[1] = 0;
+static int keyIsValid(const char *z){
+  int bHex = 0;
+  int n;
+  if( strlen(z)>SZ_KEY-2 ) return 0;
+  if( strncmp(z, "textkey=", 8)==0 ){
     z += 8;
-  }else if( strncmp(z, "-replica-", 9)==0 ){
-    aKey[0] = 0;
-    z += 9;
-  }else if( z[0]=='-' ){
-    z++;
-  }
-  for(i=0; i<3 && strcmp(z, azKeyPragma[i])!=0; i++){}
-  if( i==3 && strcmp(z, "alg")!=0 ) return 0;
-  if( zVal ){
-    size_t n = strlen(zVal);
-    if( n>MX_KEY_TEXT
-     || (i==1 && (n>MX_HEXKEY_DIGIT || (n&1)!=0
-                  || strspn(zVal, "0123456789abcdefABCDEF")!=n))
-    ){
-      fprintf(stderr, "invalid %s\n", z);
-      exit(1);
-    }
-    for(j=0; j<2; j++){
-      if( aKey[j]==0 ) continue;
-      if( i==3 ){
-        aKey[j]->zAlg = n ? zVal : 0;
-      }else{
-        /* An empty key means no encryption */
-        aKey[j]->zPragma = n ? azKeyPragma[i] : 0;
-        aKey[j]->zKey = zVal;
-      }
-    }
-  }
-  return 1;
-}
-
-/*
-** Send string z to the other side, or an empty string if z is NULL.
-** Bypass writeBytes() so that keys do not show up in the --logfile.
-*/
-static void sendKeyText(SQLiteRsync *p, const char *z){
-  unsigned int n = z ? (unsigned int)strlen(z) : 0;
-  putc((n>>8)&0xff, p->pOut);
-  putc(n&0xff, p->pOut);
-  if( n ) fwrite(z, 1, n, p->pOut);
-}
-
-/*
-** Read a string sent by sendKeyText().  Return it in memory obtained from
-** sqlite3_malloc64(), or return NULL if anything goes wrong.
-*/
-static char *receiveKeyText(SQLiteRsync *p){
-  int n1 = getc(p->pIn);
-  int n2 = getc(p->pIn);
-  size_t n;
-  char *z;
-  if( n1<0 || n2<0 ) return 0;
-  n = (n1<<8) + n2;
-  if( n>MX_KEY_TEXT ) return 0;
-  z = sqlite3_malloc64( n+1 );
-  if( z==0 ) return 0;
-  if( fread(z, 1, n, p->pIn)!=n ){
-    sqlite3_free(z);
+  }else if( strncmp(z, "hexkey=", 7)==0 ){
+    z += 7;
+    bHex = 1;
+  }else if( strncmp(z, "key=", 4)==0 ){
+    z += 4;
+  }else{
     return 0;
   }
-  z[n] = 0;
-  return z;
+  for(n=0; z[0] && z[0]!='&'; n++, z++){
+    if( z[0]=='#' || z[0]=='\n' ) return 0;
+    if( bHex && !isxdigit((u8)z[0]) ) return 0;
+    if( z[0]=='%' ){
+      if( !isxdigit((u8)z[1]) || !isxdigit((u8)z[2]) ) return 0;
+      if( z[1]=='0' && z[2]=='0' ) return 0;
+      z += 2;
+    }
+  }
+  /* SEE ignores any hexadecimal digits after the first 80 */
+  if( n==0 || (bHex && (n>80 || (n&1)!=0)) ) return 0;
+  if( z[0]==0 ) return 1;
+  if( strncmp(z, "&alg=", 5)!=0 || z[5]==0 ) return 0;
+  for(z+=5; isalnum((u8)z[0]) || z[0]=='-' || z[0]=='_'; z++){}
+  return z[0]==0;
 }
 
 /*
-** Send encryption key pKey to the other side, which must have been started
-** with the --key-from-stdin option.  The key goes over the pipe because
-** command-line arguments are visible to other users of the remote machine.
+** Read a key that was sent by the other side as a line of text.  It goes
+** over the pipe because command-line arguments are visible to other users
+** of the remote machine.  Bypass readBytes() so that it does not show up in
+** the --logfile.  Return NULL if there is no valid key.
 */
-static void sendKey(SQLiteRsync *p, const RsyncKey *pKey){
-  int i;
-  for(i=0; i<2 && strcmp(pKey->zPragma, azKeyPragma[i])!=0; i++){}
-  putc(i, p->pOut);
-  sendKeyText(p, pKey->zKey);
-  sendKeyText(p, pKey->zAlg);
+static const char *receiveKey(SQLiteRsync *p){
+  static char zKey[SZ_KEY];
+  if( fgets(zKey, sizeof(zKey), p->pIn)==0 ) return 0;
+  zKey[strcspn(zKey, "\n")] = 0;
+  return keyIsValid(zKey) ? zKey : 0;
+}
+static void sendKey(SQLiteRsync *p, const char *zKey){
+  fprintf(p->pOut, "%s\n", zKey);
   fflush(p->pOut);
 }
 
 /*
-** Read a key sent by sendKey() into *pKey.  Return 0 on success or 1 if
-** the input is not a valid key.
+** Set p->zUri to a URI that opens database zFile using key zKey.
+**
+** If SEE does not support the algorithm, or if the key has the wrong size for
+** it, then SEE ignores the key in a URI and leaves the database unencrypted.
+** So report an error if a key of the same kind and size is not accepted.
 */
-static int receiveKey(SQLiteRsync *p, RsyncKey *pKey){
-  int eType = getc(p->pIn);
-  if( eType<0 || eType>2 ) return 1;
-  pKey->zPragma = azKeyPragma[eType];
-  pKey->zKey = receiveKeyText(p);
-  if( pKey->zKey==0 ) return 1;
-  pKey->zAlg = receiveKeyText(p);
-  if( pKey->zAlg==0 ) return 1;
-  if( pKey->zAlg[0]==0 ) pKey->zAlg = 0;
-  return 0;
-}
-
-/*
-** Set the encryption key on the main database of connection db.  This is
-** a no-op if pKey holds no key.  Return 0 on success.  Report an error and
-** return 1 if the key is not accepted.  A key that is merely wrong is not
-** detected until the database is first read.
-*/
-static int setKey(SQLiteRsync *p, sqlite3 *db, const RsyncKey *pKey){
-  const char *zKey = pKey->zKey;
-  char aBin[MX_HEXKEY_DIGIT/2];
-  int nKey;
-  if( pKey->zPragma==0 ) return 0;
-  if( strcmp(pKey->zPragma, "textkey")==0 ){
-    nKey = -1;
-  }else if( strcmp(pKey->zPragma, "hexkey")==0 ){
-    unsigned int x = 0;
-    for(nKey=0; nKey<(int)sizeof(aBin) && zKey[0] && zKey[1]; nKey++){
-      sscanf(zKey, "%2x", &x);
-      aBin[nKey] = (char)x;
-      zKey += 2;
-    }
-    zKey = aBin;
-  }else{
-    nKey = (int)strlen(zKey);
-  }
-  if( sqlite3_key_v3(db, "main", zKey, nKey, pKey->zAlg)!=SQLITE_OK ){
-    reportError(p, "unable to set the %s encryption key",
-                p->isReplica ? "replica" : "origin");
-    return 1;
-  }
-  return 0;
-}
-
-/*
-** Append zIn to pStr with every byte percent-encoded, for use in a URI.
-*/
-static void uriEncode(sqlite3_str *pStr, const char *zIn){
-  for(; zIn[0]; zIn++){
-    sqlite3_str_appendf(pStr, "%%%02x", (unsigned char)zIn[0]);
-  }
-}
-
-/*
-** Return a URI for the replica that includes its key and algorithm, in
-** memory obtained from sqlite3_malloc64().  Return NULL if out of memory.
-*/
-static char *replicaUri(SQLiteRsync *p){
+static void setKeyUri(SQLiteRsync *p, const char *zFile, const char *zKey){
+  sqlite3 *db = 0;
+  const char *zAlg = strstr(zKey, "&alg=");
+  const char *zVal = strchr(zKey, '=') + 1;
+  int nKey = -1;               /* Size of the key.  -1 for a textkey */
   sqlite3_str *pStr = sqlite3_str_new(0);
   sqlite3_str_appendall(pStr, "file:");
-  uriEncode(pStr, p->zReplica);
-  sqlite3_str_appendf(pStr, "?%s=", p->replicaKey.zPragma);
-  uriEncode(pStr, p->replicaKey.zKey);
-  sqlite3_str_appendall(pStr, "&alg=");
-  uriEncode(pStr, p->replicaKey.zAlg);
-  return sqlite3_str_finish(pStr);
+  for(; zFile[0]; zFile++){
+    sqlite3_str_appendf(pStr, "%%%02x", (u8)zFile[0]);
+  }
+  sqlite3_str_appendf(pStr, "?%s", zKey);
+  p->zUri = sqlite3_str_finish(pStr);
+  if( zKey[0]!='t' ){
+    int i;
+    for(i=nKey=0; zVal[i] && zVal[i]!='&'; i++, nKey++){
+      if( zVal[i]=='%' ) i += 2;
+    }
+    if( zKey[0]=='h' ) nKey /= 2;
+  }
+  if( p->zUri==0 || sqlite3_open(":memory:", &db)!=SQLITE_OK ){
+    reportError(p, "out of memory");
+  }else if( sqlite3_key_v3(db, "main", zVal, nKey, zAlg ? zAlg+5 : 0) ){
+    reportError(p, "SEE does not accept the %s encryption key or its algorithm",
+                p->isReplica ? "replica" : "origin");
+  }
+  sqlite3_close(db);
 }
 
 /*
@@ -1604,7 +1511,7 @@ static int matchReserve(SQLiteRsync *p, int nReserve, int bNew){
     int n = nReserve;
     runSql(p, "ROLLBACK");
     runSql(p, "DETACH replica");
-    runSql(p, "ATTACH %Q AS 'replica'", p->zAttach);
+    runSql(p, "ATTACH %Q AS 'replica'", p->zUri);
     runSql(p, "PRAGMA replica.page_size=%u", p->szPage);
     runSql(p, "SELECT * FROM replica.sqlite_schema");
     if( p->nErr ) return 1;
@@ -2266,7 +2173,7 @@ static void originWatch(SQLiteRsync *p){
   if( p->nErr || p->nWrErr ) return;
   if( walPosition(p, &nFrame, aSalt) ) return;
   runSql(p, "CREATE TEMP TABLE newPage(pgno INTEGER PRIMARY KEY)");
-  rc = sqlite3_open_v2(p->zOrigin, &dbAlt, SQLITE_OPEN_READWRITE, 0);
+  rc = sqlite3_open_v2(p->zUri, &dbAlt, SQLITE_OPEN_READWRITE, 0);
   if( rc==SQLITE_OK ) sqlite3_busy_timeout(dbAlt, 5000);
   if( rc ){
     reportError(p, "cannot open origin \"%s\": %s",
@@ -2274,12 +2181,6 @@ static void originWatch(SQLiteRsync *p){
     sqlite3_close(dbAlt);
     return;
   }
-#ifdef SQLITE_HAS_CODEC
-  if( setKey(p, dbAlt, &p->originKey) ){
-    sqlite3_close(dbAlt);
-    return;
-  }
-#endif
   dbOld = p->db;
   p->db = dbAlt;
   runSql(p, "CREATE TEMP TABLE newPage(pgno INTEGER PRIMARY KEY)");
@@ -2539,19 +2440,18 @@ static void originSide(SQLiteRsync *p){
     fflush(p->pOut);
   }else{
     /* Open the ORIGIN database. */
-    rc = sqlite3_open_v2(p->zOrigin, &p->db, SQLITE_OPEN_READWRITE, 0);
+    p->zUri = p->zOrigin;
+#ifdef SQLITE_HAS_CODEC
+    if( p->zOriginKey ) setKeyUri(p, p->zOrigin, p->zOriginKey);
+    if( p->nErr ) return;
+#endif
+    rc = sqlite3_open_v2(p->zUri, &p->db, SQLITE_OPEN_READWRITE, 0);
     if( rc ){
       reportError(p, "cannot open origin \"%s\": %s",
                   p->zOrigin, sqlite3_errmsg(p->db));
       closeDb(p);
       return;
     }
-#ifdef SQLITE_HAS_CODEC
-    if( setKey(p, p->db, &p->originKey) ){
-      closeDb(p);
-      return;
-    }
-#endif
     /* Wait out a lock held for a moment by another connection */
     sqlite3_busy_timeout(p->db, 5000);
     hashRegister(p);
@@ -2575,7 +2475,7 @@ static void originSide(SQLiteRsync *p){
 #ifdef SQLITE_HAS_CODEC
     /* An encrypted replica has a nonce of its own in the reserved bytes of
     ** each page, so leave those bytes out of the comparison */
-    if( p->nErr==0 && (p->bSkipReserve || p->replicaKey.zPragma) ){
+    if( p->nErr==0 && (p->bSkipReserve || p->zReplicaKey) ){
       p->nSkip = reservedBytes(p, "main");
     }
 #endif
@@ -3127,13 +3027,9 @@ static void replicaSide(SQLiteRsync *p){
     fflush(p->pOut);
   }
   if( p->iProtocol<=0 ) p->iProtocol = PROTOCOL_VERSION;
-  p->zAttach = p->zReplica;
+  p->zUri = p->zReplica;
 #ifdef SQLITE_HAS_CODEC
-  if( p->replicaKey.zAlg ){
-    /* An attached database inherits the main key but not its algorithm */
-    p->zAttach = replicaUri(p);
-    if( p->zAttach==0 ) reportError(p, "out-of-memory");
-  }
+  if( p->zReplicaKey ) setKeyUri(p, p->zReplica, p->zReplicaKey);
 #endif
 
   /* Respond to message from the origin.  The origin will initiate the
@@ -3220,27 +3116,18 @@ static void replicaSide(SQLiteRsync *p){
           pIns = 0;
           break;
         }
-#ifdef SQLITE_HAS_CODEC
-        /* The ATTACH below gives the replica the key of the main database,
-        ** unless zAttach has a key of its own */
-        if( setKey(p, p->db, &p->replicaKey) ){
-          closeDb(p);
-          pIns = 0;
-          break;
-        }
-#endif
         sqlite3_db_config(p->db, SQLITE_DBCONFIG_WRITABLE_SCHEMA, 1, 0);
         /* Wait out a reader of the replica that holds a lock for a moment */
         sqlite3_busy_timeout(p->db, 5000);
-        runSql(p, "ATTACH %Q AS 'replica'", p->zAttach);
+        runSql(p, "ATTACH %Q AS 'replica'", p->zUri);
         if( p->wrongEncoding ){
           p->wrongEncoding = 0;
           runSql(p, "PRAGMA encoding=utf16le");
-          runSql(p, "ATTACH %Q AS 'replica'", p->zAttach);
+          runSql(p, "ATTACH %Q AS 'replica'", p->zUri);
           if( p->wrongEncoding ){
             p->wrongEncoding = 0;
             runSql(p, "PRAGMA encoding=utf16be");
-            runSql(p, "Attach %Q AS 'replica'", p->zAttach);
+            runSql(p, "Attach %Q AS 'replica'", p->zUri);
           }
         }
         if( p->nErr ){
@@ -3280,7 +3167,7 @@ static void replicaSide(SQLiteRsync *p){
         runSqlReturnUInt(p, &szRPage, "PRAGMA replica.page_size");
         nReplicaPage = nRPage;
 #ifdef SQLITE_HAS_CODEC
-        if( p->replicaKey.zPragma ) p->nSkip = reservedBytes(p, "replica");
+        if( p->zReplicaKey ) p->nSkip = reservedBytes(p, "replica");
 #endif
         if( szRPage!=szOPage ){
           reportError(p, "page size mismatch; origin is %d bytes and "
@@ -3405,7 +3292,7 @@ static void replicaSide(SQLiteRsync *p){
         readBytes(p, p->szPage, buf);
         if( p->nErr ) break;
 #ifdef SQLITE_HAS_CODEC
-        if( pgno==1 && p->replicaKey.zPragma
+        if( pgno==1 && p->zReplicaKey
          && matchReserve(p, (u8)buf[20], bNew && p->nPageSent==0)
         ){
           break;
@@ -3577,7 +3464,7 @@ int main(int argc, char const * const *argv){
   memset(&ctx, 0, sizeof(ctx));
   ctx.iProtocol = PROTOCOL_VERSION;
 #ifdef SQLITE_HAS_CODEC
-  /* ATTACH of a replica that uses a non-default algorithm needs a URI */
+  /* Encryption keys are part of a URI.  See setKeyUri(). */
   sqlite3_config(SQLITE_CONFIG_URI, 1);
 #endif
   sqlite3_initialize();
@@ -3727,8 +3614,17 @@ int main(int argc, char const * const *argv){
       continue;
     }
 #ifdef SQLITE_HAS_CODEC
-    if( keyOption(&ctx, z, 0) ){
-      keyOption(&ctx, z, cli_opt_val);
+    if( strcmp(z, "-key")==0
+     || strcmp(z, "-origin-key")==0
+     || strcmp(z, "-replica-key")==0
+    ){
+      const char *zKey = cli_opt_val;
+      if( !keyIsValid(zKey) ){
+        fprintf(stderr, "invalid argument to %s\n", argv[i-1]);
+        return 1;
+      }
+      if( z[1]!='r' ) ctx.zOriginKey = zKey;
+      if( z[1]!='o' ) ctx.zReplicaKey = zKey;
       continue;
     }
     if( strcmp(z, "-key-from-stdin")==0 ){
@@ -3862,14 +3758,6 @@ int main(int argc, char const * const *argv){
     fprintf(stderr, "--continuous requires protocol 3 or later\n");
     return 1;
   }
-#ifdef SQLITE_HAS_CODEC
-  if( (ctx.originKey.zAlg && ctx.originKey.zPragma==0)
-   || (ctx.replicaKey.zAlg && ctx.replicaKey.zPragma==0)
-  ){
-    fprintf(stderr, "--alg requires an encryption key\n");
-    return 1;
-  }
-#endif
   if( isOrigin || isReplica ){
     if( isOrigin && isReplica ){
       fprintf(stderr, "bad option combination\n");
@@ -3898,7 +3786,7 @@ int main(int argc, char const * const *argv){
     _setmode(_fileno(ctx.pOut), _O_BINARY);
 #endif
 #ifdef SQLITE_HAS_CODEC
-    if( bReadKey && receiveKey(&ctx, &ctx.originKey) ){
+    if( bReadKey && (ctx.zOriginKey = receiveKey(&ctx))==0 ){
       ctx.isReplica = 0;
       reportError(&ctx, "unable to read the encryption key");
       return 1;
@@ -3916,7 +3804,7 @@ int main(int argc, char const * const *argv){
     _setmode(_fileno(ctx.pOut), _O_BINARY);
 #endif
 #ifdef SQLITE_HAS_CODEC
-    if( bReadKey && receiveKey(&ctx, &ctx.replicaKey) ){
+    if( bReadKey && (ctx.zReplicaKey = receiveKey(&ctx))==0 ){
       ctx.isReplica = 1;
       reportError(&ctx, "unable to read the encryption key");
       return 1;
@@ -3981,11 +3869,11 @@ int main(int argc, char const * const *argv){
         sqlite3_str_appendf(pStr, " --max-wal %lld", ctx.mxWal);
       }
 #ifdef SQLITE_HAS_CODEC
-      if( ctx.originKey.zPragma ){
+      if( ctx.zOriginKey ){
         append_escaped_arg(pStr, "--key-from-stdin", 0);
         /* An origin without a key might not be an SEE build, and so might
         ** not know this option.  All pages are sent in that case. */
-        if( ctx.replicaKey.zPragma ){
+        if( ctx.zReplicaKey ){
           append_escaped_arg(pStr, "--skip-reserve", 0);
         }
       }
@@ -4022,7 +3910,7 @@ int main(int argc, char const * const *argv){
         continue;
       }
 #ifdef SQLITE_HAS_CODEC
-      if( ctx.originKey.zPragma ) sendKey(&ctx, &ctx.originKey);
+      if( ctx.zOriginKey ) sendKey(&ctx, ctx.zOriginKey);
 #endif
       replicaSide(&ctx);
       /* Try again with PATH= only if nothing at all came back.  If the
@@ -4084,7 +3972,7 @@ int main(int argc, char const * const *argv){
         append_escaped_arg(pStr, "--flood-replica", 0);
       }
 #ifdef SQLITE_HAS_CODEC
-      if( ctx.replicaKey.zPragma ){
+      if( ctx.zReplicaKey ){
         append_escaped_arg(pStr, "--key-from-stdin", 0);
       }
 #endif
@@ -4120,7 +4008,7 @@ int main(int argc, char const * const *argv){
       }
       if( ctx.bWatch ) watchIgnoreCtrlC(0);
 #ifdef SQLITE_HAS_CODEC
-      if( ctx.replicaKey.zPragma ) sendKey(&ctx, &ctx.replicaKey);
+      if( ctx.zReplicaKey ) sendKey(&ctx, ctx.zReplicaKey);
 #endif
       originSide(&ctx);
       if( ctx.nHashSent==0 && ctx.nIn==0 && iRetry==0 ){
@@ -4161,7 +4049,7 @@ int main(int argc, char const * const *argv){
       append_escaped_arg(pStr, "--flood-replica", 0);
     }
 #ifdef SQLITE_HAS_CODEC
-    if( ctx.replicaKey.zPragma ){
+    if( ctx.zReplicaKey ){
       append_escaped_arg(pStr, "--key-from-stdin", 0);
     }
 #endif
@@ -4180,7 +4068,7 @@ int main(int argc, char const * const *argv){
     }
     if( ctx.bWatch ) watchIgnoreCtrlC(0);
 #ifdef SQLITE_HAS_CODEC
-    if( ctx.replicaKey.zPragma ) sendKey(&ctx, &ctx.replicaKey);
+    if( ctx.zReplicaKey ) sendKey(&ctx, ctx.zReplicaKey);
 #endif
     originSide(&ctx);
   }
