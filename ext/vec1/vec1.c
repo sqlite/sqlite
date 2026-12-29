@@ -5331,6 +5331,23 @@ struct Vec1Model {
 #endif
 };
 
+/*
+** Inspect the model header fields. Return non-zero if they are internally
+** inconsistent (making the model corrupt), or zero otherwise.
+*/
+static int vec1ModelIsCorrupt(Vec1Model *pMod){
+  u32 f = pMod->hdr.flags;
+  
+  if( pMod->hdr.nElem>VEC1_VECSIZE_MAX ) return 1;
+  if( pMod->hdr.nBucket>VEC1_MAX_BUCKET ) return 1;
+  if( pMod->hdr.nCodebook>pMod->hdr.nElem ) return 1;
+  if( (f & VEC1_MODEL_RESIDUAL) && pMod->hdr.nBucket==0 ) return 1;
+  if( (f & VEC1_MODEL_ROTATE) && (f & VEC1_MODEL_WHT) ) return 1;
+  if( pMod->hdr.nElem==0 && pMod->hdr.nBucket>0 ) return 1;
+
+  return 0;
+}
+
 static int vec1DecodeModel(
   const u8 *aBlob,
   int nByte,
@@ -5362,19 +5379,10 @@ static int vec1DecodeModel(
     return SQLITE_ERROR;
   }
 
-  /* Check header fields are within the acceptable ranges. This also serves
-  ** to ensure that the 32-bit arithmetic used to calculate offsets below
-  ** does not overflow. 
-  **
-  ** Also check that if the residual flag is set there must be a non-zero
-  ** number of buckets used by the coarse quanitizer.  */
-  if( pMod->hdr.nElem>VEC1_VECSIZE_MAX 
-   || pMod->hdr.nBucket>VEC1_MAX_BUCKET 
-   || pMod->hdr.nCodebook>pMod->hdr.nElem
-   || ((pMod->hdr.flags & VEC1_MODEL_RESIDUAL) && pMod->hdr.nBucket==0)
-   || ((pMod->hdr.flags & VEC1_MODEL_ROTATE)
-    && (pMod->hdr.flags & VEC1_MODEL_WHT))
-  ){
+  /* Check various header fields are within the acceptable ranges. This also
+  ** serves to ensure that the 32-bit arithmetic used to calculate offsets
+  ** below does not overflow.  */
+  if( vec1ModelIsCorrupt(pMod) ){
     *pzErr = sqlite3_mprintf("vec1: model is corrupt");
     return SQLITE_ERROR;
   }

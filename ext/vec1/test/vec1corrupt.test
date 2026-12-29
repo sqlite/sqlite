@@ -697,4 +697,61 @@ do_catchsql_test 12.1 {
   INSERT INTO v1(rowid, v, m1) VALUES (2, vec1_from_json('[1,2,3,4]'), 'b');
 } {1 {database disk image is malformed}}
 
+#-------------------------------------------------------------------------
+# A model with nBucket=2 but nElem=0, so that the centroids occupy zero
+# bytes. Reading the distance column with such a model loaded caused
+# vec1DistanceStats() to overflow the Vec1Tab.aTmpVec buffer (13.*), to
+# read past the end of the model (14.*), or to write to a NULL aTmpVec
+# pointer (15.*).
+#
+# https://sqlite.org/bugs/forumpost/d7d14e1022
+#
+reset_db
+vec1_load db
+do_execsql_test 13.0 {
+  CREATE VIRTUAL TABLE t USING vec1(v);
+  BEGIN;
+    INSERT INTO t(cmd,arg) VALUES('rebuild',
+      x'000000040000000000000002000000000000000000000001');
+  ROLLBACK;
+  INSERT INTO t(rowid,v) VALUES(1, zeroblob(256));
+}
+do_catchsql_test 13.1 {
+  INSERT INTO t(cmd,arg) VALUES('rebuild',
+    x'000000040000000000000000000000000000000200000001');
+} {1 {vec1: model is corrupt}}
+do_execsql_test 13.2 {
+  SELECT rowid, distance FROM t;
+} {1 {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000, code: null}}}
+
+reset_db
+vec1_load db
+do_execsql_test 14.0 {
+  CREATE VIRTUAL TABLE t USING vec1(v);
+  INSERT INTO t(rowid,v) VALUES(1, x'0000803f00000040');
+  INSERT INTO t(cmd,arg) VALUES('rebuild',
+    x'000000040000000000000002000000000000000000000001');
+}
+do_catchsql_test 14.1 {
+  INSERT INTO t(cmd,arg) VALUES('rebuild',
+    x'000000040000000000000000000000000000000200000001');
+} {1 {vec1: model is corrupt}}
+do_execsql_test 14.2 {
+  SELECT rowid, distance FROM t;
+} {1 {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000, code: null}}}
+
+reset_db
+vec1_load db
+do_execsql_test 15.0 {
+  CREATE VIRTUAL TABLE t USING vec1(v);
+  INSERT INTO t(rowid,v) VALUES(1, x'0000803f00000040');
+}
+do_catchsql_test 15.1 {
+  INSERT INTO t(cmd,arg) VALUES('rebuild',
+    x'000000040000000000000000000000000000000200000001');
+} {1 {vec1: model is corrupt}}
+do_execsql_test 15.2 {
+  SELECT rowid, distance FROM t;
+} {1 {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000, code: null}}}
+
 finish_test
