@@ -9848,6 +9848,7 @@ int sqlite3BtreeInsert(
           memcpy(pCur->pKey, pX->pKey, pX->nKey);
         }
       }
+      pCur->skipNext = 0;
       pCur->eState = CURSOR_REQUIRESEEK;
       pCur->nKey = pX->nKey;
     }
@@ -10197,6 +10198,7 @@ int sqlite3BtreeDelete(BtCursor *pCur, u8 flags){
       rc = moveToRoot(pCur);
       if( bPreserve ){
         btreeReleaseAllCursorPages(pCur);
+        pCur->skipNext = 0;
         pCur->eState = CURSOR_REQUIRESEEK;
       }
       if( rc==SQLITE_EMPTY ) rc = SQLITE_OK;
