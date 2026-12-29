@@ -581,7 +581,7 @@ static const char *qrfQuoteNames[] =
 #define SHFLG_DumpNoSys      0x00000200 /* .dump omits system tables */
 #define SHFLG_TestingMode    0x00000400 /* allow unsafe testing features */
 #define SHFLG_Verbose        0x00000800 /* The -v option is used */
-#define SHFLG_SchemaUnsafe   0x00001000 /* Schema lines may start with "." */
+#define SHFLG_SchemaUnsafe   0x00001000 /* .dump/.schema --unsafe option */
 
 /*
 ** Macros for testing and setting shellFlgs
@@ -1359,22 +1359,136 @@ static void noDotAtLineStart(sqlite3_context *pCtx, sqlite3_str *pOut){
 }
 
 /*
+** Skip over whitespace and comments at the start of z[], then find the
+** length of the SQL token that follows.  Write that length into *pnToken
+** and return a pointer to the first byte of the token.  The length is zero
+** at the end of input.  Only words and quoted names are recognized as tokens
+** of more than one byte.
+*/
+static const char *nextSchemaToken(const char *z, int *pnToken){
+  int n = 0;
+  while( 1 ){
+    if( IsSpace(z[0]) ){
+      z++;
+    }else if( z[0]=='-' && z[1]=='-' ){
+      while( z[0] && z[0]!='\n' ) z++;
+    }else if( z[0]=='/' && z[1]=='*' ){
+      const char *zEnd = strstr(z+2, "*/");
+      z = zEnd ? zEnd+2 : z+strlen(z);
+    }else{
+      break;
+    }
+  }
+  if( z[0]=='"' || z[0]=='\'' || z[0]=='`' || z[0]=='[' ){
+    char cEnd = z[0]=='[' ? ']' : z[0];
+    for(n=1; z[n]; n++){
+      if( z[n]!=cEnd ) continue;
+      if( cEnd==']' || z[n+1]!=cEnd ) break;
+      n++;
+    }
+    if( z[n] ) n++;
+  }else{
+    while( IsAlnum(z[n]) || z[n]=='_' || z[n]=='$' || (z[n]&0x80)!=0 ) n++;
+    if( n==0 && z[0] ) n = 1;
+  }
+  *pnToken = n;
+  return z;
+}
+
+/*
+** Return true if the n-byte token z[] is the keyword zKeyword.
+*/
+static int isSchemaKeyword(const char *z, int n, const char *zKeyword){
+  return n==strlen30(zKeyword) && sqlite3_strnicmp(z, zKeyword, n)==0;
+}
+
+/*
+** The text in z[] comes from the sql column of sqlite_schema.  Return true
+** if it is a statement that SQLite might have stored there:  a CREATE
+** statement that is not CREATE TABLE AS SELECT.
+**
+** SQLite converts CREATE TABLE AS SELECT into an ordinary CREATE TABLE
+** before storing it.  If the original form, or any other kind of statement,
+** is found in the sqlite_schema table then the database file is corrupt.
+** That text must not become part of a script, because running the script
+** would also run a query chosen by whoever made the database file.
+*/
+static int isSchemaSql(const char *z){
+  int n;
+  int isVirtual = 0;
+  z = nextSchemaToken(z, &n);
+  if( !isSchemaKeyword(z, n, "CREATE") ) return 0;
+  z = nextSchemaToken(z+n, &n);
+  if( isSchemaKeyword(z, n, "TEMP")
+   || isSchemaKeyword(z, n, "TEMPORARY")
+   || isSchemaKeyword(z, n, "UNIQUE")
+  ){
+    z = nextSchemaToken(z+n, &n);
+  }else if( isSchemaKeyword(z, n, "VIRTUAL") ){
+    isVirtual = 1;
+    z = nextSchemaToken(z+n, &n);
+  }
+  if( isSchemaKeyword(z, n, "INDEX")
+   || isSchemaKeyword(z, n, "TRIGGER")
+   || isSchemaKeyword(z, n, "VIEW")
+  ){
+    return 1;
+  }
+  if( !isSchemaKeyword(z, n, "TABLE") ) return 0;
+  if( isVirtual ) return 1;
+
+  /* The table name must be followed by "(".  Otherwise this is a
+  ** CREATE TABLE AS SELECT or a syntax error. */
+  z = nextSchemaToken(z+n, &n);
+  if( isSchemaKeyword(z, n, "IF") ){
+    int n2;
+    const char *z2 = nextSchemaToken(z+n, &n2);
+    if( isSchemaKeyword(z2, n2, "NOT") ){
+      z = nextSchemaToken(z2+n2, &n);       /* EXISTS */
+      z = nextSchemaToken(z+n, &n);         /* The table name */
+    }
+  }
+  z = nextSchemaToken(z+n, &n);
+  if( z[0]=='.' ){
+    z = nextSchemaToken(z+n, &n);
+    z = nextSchemaToken(z+n, &n);
+  }
+  return z[0]=='(';
+}
+
+/*
+** This text replaces entries of sqlite_schema for which isSchemaSql() is
+** false in the output of .dump, .schema, and .fullschema.
+*/
+#define CORRUPT_SCHEMA_ENTRY  "/****** CORRUPT SCHEMA ENTRY OMITTED ******/"
+
+/*
 ** Truncate the SQL text held in pOut so that it contains at most one
 ** SQL statement.  See firstStatementLen().  If bSemi is false and the
 ** statement was cut off at a ";" then the ";" is also removed, on the
 ** assumption that the caller will add its own statement terminator.
 ** Also make sure that no line of the result begins with ".".
 ** pCtx is the context of the calling SQL function.
+**
+** If bCheck is true and the text is not a valid sqlite_schema entry, replace
+** all of it with a comment, unless the --unsafe option is in effect.
 */
 static void truncateToOneStatement(
   sqlite3_context *pCtx,  /* Context of the calling SQL function */
   sqlite3_str *pOut,      /* SQL text to be truncated */
-  int bSemi               /* True to keep the final ";" */
+  int bSemi,              /* True to keep the final ";" */
+  int bCheck              /* True to omit corrupt entries */
 ){
+  ShellState *p = (ShellState*)sqlite3_user_data(pCtx);
   char *z = sqlite3_str_value(pOut);
   int bComplete;
   int n;
   if( z==0 ) return;
+  if( bCheck && !ShellHasFlag(p, SHFLG_SchemaUnsafe) && !isSchemaSql(z) ){
+    sqlite3_str_reset(pOut);
+    sqlite3_str_appendall(pOut, CORRUPT_SCHEMA_ENTRY);
+    return;
+  }
   n = firstStatementLen(z, &bComplete);
   if( bComplete && !bSemi ) n--;
   if( n<sqlite3_str_length(pOut) ) sqlite3_str_truncate(pOut, n);
@@ -1399,6 +1513,9 @@ static void truncateToOneStatement(
 **   0x08        If SQL contains more than one statement, keep only the
 **               first.  Unless 0x01 is also set, the ";" at the end
 **               of that first statement is omitted.
+**   0x10        In combination with 0x08, if SQL is not a statement that
+**               SQLite might have stored in the sqlite_schema table then
+**               return a comment that says so instead.
 **
 ** The /C substitution in the CLI prompt is computed using the
 ** equivalent of shell_complete_sql(SQL,3);
@@ -1414,7 +1531,7 @@ static void shell_complete_sql(
 
   if( nVal!=1 && nVal!=2 ) return;
   if( nVal==2 ){
-    flags = 0xf & sqlite3_value_int64(apVal[1]);
+    flags = 0x1f & sqlite3_value_int64(apVal[1]);
   }else{
     flags = 0;
   }
@@ -1423,7 +1540,7 @@ static void shell_complete_sql(
   pOut = sqlite3_str_new(sqlite3_context_db_handle(pCtx));
   if( (flags & 0x08)!=0 ){
     sqlite3_str_appendall(pOut, zSql);
-    truncateToOneStatement(pCtx, pOut, (flags & 0x01)!=0);
+    truncateToOneStatement(pCtx, pOut, (flags&0x01)!=0, (flags&0x10)!=0);
     zSql = sqlite3_str_value(pOut);
     if( flags & 0x02 ){
       sqlite3_str *pCompletion = sqlite3_str_new(sqlite3_context_db_handle(pCtx));
@@ -2218,7 +2335,7 @@ static void shellAddSchemaName(
         }else{
           sqlite3_str_appendall(pOut, zIn);
         }
-        truncateToOneStatement(pCtx, pOut, 1);
+        truncateToOneStatement(pCtx, pOut, 1, 1);
         appendCompletion(pOut, sqlite3_str_value(pOut), 1);
         if( zName
          && aPrefix[i][0]=='V'
@@ -2238,7 +2355,7 @@ static void shellAddSchemaName(
     ** single statement, so that it cannot carry a dot-command. */
     sqlite3_str *pOut = sqlite3_str_new(db);
     sqlite3_str_appendall(pOut, zIn);
-    truncateToOneStatement(pCtx, pOut, 1);
+    truncateToOneStatement(pCtx, pOut, 1, 1);
     appendCompletion(pOut, sqlite3_str_value(pOut), 1);
     sqlite3_result_str(pCtx, pOut, SQLITE_FINISH);
     return;
@@ -4717,6 +4834,7 @@ static int dump_callback(void *pArg, int nArg, char **azArg, char **azNotUsed){
     return 0;
   }else{
     printSchemaLine(p->out, zSql, ";\n");
+    if( cli_strcmp(zSql, CORRUPT_SCHEMA_ENTRY)==0 ) return 0;
   }
 
   if( cli_strcmp(zType, "table")==0 ){
@@ -4906,7 +5024,7 @@ static const char *(azHelp[]) = {
   "     --data-only            Output only INSERT statements",
   "     --nosys                Omit system tables (ex: \"sqlite_stat1\")",
   "     --preserve-rowids      Include ROWID values in the output",
-  "     --unsafe               Allow schema lines that begin with \".\"",
+  "     --unsafe               Omit safety checks. Output might be malicious.",
   "   OBJECTS is a LIKE pattern for tables, indexes, triggers or views to dump",
   "   Additional LIKE patterns can be given in subsequent arguments",
   ".echo on|off             Turn command echo on or off",
@@ -4937,7 +5055,7 @@ static const char *(azHelp[]) = {
   ".fullschema ?OPTIONS?    Show schema and the content of sqlite_stat tables",
   "   Options:",
   "      --indent             Try to pretty-print the schema",
-  "      --unsafe             Allow schema lines that begin with \".\"",
+  "      --unsafe             Omit safety checks. Output might be malicious.",
   ".headers on|off          Turn display of headers on or off",
   ".help ?-all? ?PATTERN?   Show help text for PATTERN",
   ".if EXPR                 Process subsubsquent lines if EXPR is true",
@@ -5049,7 +5167,7 @@ static const char *(azHelp[]) = {
   "   Options:",
   "      --indent             Try to pretty-print the schema",
   "      --nosys              Omit objects whose names start with \"sqlite_\"",
-  "      --unsafe             Allow schema lines that begin with \".\"",
+  "      --unsafe             Omit safety checks. Output might be malicious.",
   ",selftest ?OPTIONS?      Run tests defined in the SELFTEST table",
   "    Options:",
   "       --init               Create a new SELFTEST table",
@@ -11486,7 +11604,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
     p->nErr = 0;
     if( zLike==0 ) zLike = sqlite3_mprintf("true");
     zSql = sqlite3_mprintf(
-      "SELECT name, type, shell_complete_sql(sql,8) FROM sqlite_schema AS o "
+      "SELECT name, type, shell_complete_sql(sql,24) FROM sqlite_schema AS o "
       "WHERE (%s) AND type=='table'"
       "  AND sql NOT NULL"
       " ORDER BY tbl_name='sqlite_sequence', rowid",
@@ -11496,7 +11614,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
     sqlite3_free(zSql);
     if( (p->shellFlgs & SHFLG_DumpDataOnly)==0 ){
       zSql = sqlite3_mprintf(
-        "SELECT shell_complete_sql(sql,8) FROM sqlite_schema AS o "
+        "SELECT shell_complete_sql(sql,24) FROM sqlite_schema AS o "
         "WHERE (%s) AND sql NOT NULL"
         "  AND type IN ('index','trigger','view') "
         "ORDER BY type COLLATE NOCASE DESC",
@@ -11754,7 +11872,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
     }
     open_db(p, 0);
     zSql = sqlite3_mprintf(
-       "SELECT shell_format_schema(shell_complete_sql(sql,8),%d) FROM"
+       "SELECT shell_format_schema(shell_complete_sql(sql,24),%d) FROM"
        "  (SELECT sql sql, type type, tbl_name tbl_name, name name, rowid x"
        "     FROM sqlite_schema UNION ALL"
        "   SELECT sql, type, tbl_name, name, rowid FROM sqlite_temp_schema) "

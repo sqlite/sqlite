@@ -235,3 +235,66 @@ CREATE VIEW v1 AS SELECT 'a
  .b' AS x;
 COMMIT;
 END
+
+# Flag 0x10 omits any statement that SQLite would not store in the
+# sqlite_schema table.  Bug 001a304074.
+#
+CREATE TABLE ok(id INTEGER PRIMARY KEY, x TEXT);
+INSERT INTO ok(x) VALUES
+  ('CREATE TABLE t1(a)'),
+  ('create table t1 (a)'),
+  ('CREATE TABLE "a b"(a)'),
+  ('CREATE TABLE "a""("(a)'),
+  ('CREATE TABLE [a b](a)'),
+  ('CREATE TABLE `a``b`(a)'),
+  ('CREATE TABLE ''a''''b''(a)'),
+  ('CREATE TABLE $t_1 /* ( */ -- AS' || char(10) || '(a AS (1))'),
+  ('CREATE TABLE main.t1(a)'),
+  ('CREATE TABLE if(a)'),
+  ('CREATE TABLE IF NOT EXISTS t1(a)'),
+  ('CREATE TABLE IF NOT EXISTS main.t1(a)'),
+  ('CREATE TEMP TABLE t1(a)'),
+  ('CREATE TEMPORARY TABLE t1(a)'),
+  ('CREATE TABLE ' || char(0xfc) || '(a)'),
+  ('CREATE VIRTUAL TABLE t1 USING fts5'),
+  ('CREATE INDEX i1 ON t1(a)'),
+  ('CREATE UNIQUE INDEX i1 ON t1(a)'),
+  ('CREATE VIEW v1 AS SELECT 1'),
+  ('CREATE TRIGGER r1 AFTER INSERT ON t1 BEGIN SELECT 1; END');
+CREATE TABLE bad(id INTEGER PRIMARY KEY, x TEXT);
+INSERT INTO bad(x) VALUES
+  ('SELECT 1'),
+  ('CREATE'),
+  ('CREATE TABLE'),
+  ('CREATE TABLE t1'),
+  ('CREATE TABLE t1 AS SELECT (1)'),
+  ('CREATE TABLE main.t1 AS SELECT (1)'),
+  ('CREATE TABLE "t1("AS SELECT (1)'),
+  ('CREATE TABLE "t""1(" AS SELECT (1)'),
+  ('CREATE TABLE [t1(]AS SELECT (1)'),
+  ('CREATE TABLE t1/*(*/AS SELECT (1)'),
+  ('CREATE TABLE t1--(' || char(10) || 'AS SELECT (1)'),
+  ('CREATE TABLE t1 ' || char(0xfeff) || 'AS SELECT (1)'),
+  ('CREATE TABLE IF NOT EXISTS t1 AS SELECT (1)'),
+  ('create/**/temp/**/table/**/if/**/not/**/exists/**/t1/**/as select(1)'),
+  ('CREATE TABLE IF NOT EXISTS main.t1 AS SELECT (1)'),
+  ('CREATE TABLE "t1'),
+  ('CREATE TABLE t1 /* (a)'),
+  ('DROP TABLE t1');
+.testcase 510
+SELECT id, x FROM ok WHERE shell_complete_sql(x,24)<>x;
+SELECT id, x FROM bad
+ WHERE shell_complete_sql(x,24) NOT GLOB '/[*]*OMITTED*[*]/';
+.check ''
+
+.testcase 520
+SELECT shell_complete_sql('SELECT 1; SELECT 2',8) AS out;
+.check <<END
+out: SELECT 1
+END
+
+.testcase 530
+SELECT shell_add_schema('CREATE TABLE t1 AS SELECT 1','main','t1') AS out;
+.check <<END
+out: /****** CORRUPT SCHEMA ENTRY OMITTED ******/
+END
