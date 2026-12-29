@@ -720,6 +720,22 @@ CREATE TABLE t8(x);
 CREATE TABLE aux.t9(y);}}
 forcedelete test8.db test8b.db
 
+# Bug 59838650975f4382, 2026-12-29: .schema with a GLOB pattern that contains
+# upper-case letters matched nothing.  Matching is not case-sensitive.
+#
+do_test shell1-3.21.9 {
+  catchcmd ":memory:" {CREATE TABLE Orders(x);
+CREATE TABLE other(y);
+.schema Ord*
+.schema ord*
+.schema ORDER?
+.schema [O]rders
+.schema [N-P]RD*
+.schema Main.Ord*
+.schema Orx*
+}
+} [list 0 [string trim [string repeat "CREATE TABLE Orders(x);\n" 6]]]
+
 # .separator STRING  Change column separator used by output and .import
 do_test shell1-3.22.1 {
   catchcmd "test.db" ".separator"

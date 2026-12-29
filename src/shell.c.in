@@ -12869,7 +12869,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
         sqlite3_str_appendall(pSql, "lower(tbl_name)");
       }
       if( bGlob ){
-        sqlite3_str_appendf(pSql, " GLOB %Q AND ", zName);
+        sqlite3_str_appendf(pSql, " GLOB lower(%Q) AND ", zName);
       }else{
         sqlite3_str_appendf(pSql, " LIKE %Q ESCAPE '\\' AND ", zName);
       }
