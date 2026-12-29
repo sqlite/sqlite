@@ -5105,9 +5105,10 @@ static int vec1IsPow2(int n) {
 
 /*
 ** Apply Walsh-Hadamard Transform to n element vector x. n must
-** be a power of 2.
+** be a power of 2. 
 */
 static void vec1WHT(float *x, int n){
+  const float fScale = (float)(1.0 / sqrt((double)n));
   int stride, i, j;
   assert( vec1IsPow2(n) );
   for (stride = 1; stride < n; stride <<= 1) {
@@ -5120,6 +5121,7 @@ static void vec1WHT(float *x, int n){
       }
     }
   }
+  for(i=0; i<n; i++) x[i] *= fScale;
 }
 
 /*
@@ -7094,10 +7096,8 @@ static const float *vec1TransformInputVector(
     ){
       memcpy(aTmp, aRet, pMod->hdr.nElem * sizeof_f32);
       /* If distance=cos, normalize the vector before applying the WHT
-      ** transform. This is because the WHT transform scales the vector
-      ** by sqrt(nElem). But so long as training, building and querying
-      ** all do the normalization first, and not after WHT, things work
-      ** out fine.  */
+      ** transform. The WHT does not change the magnitude of the vector, 
+      ** so there is no need to normalize it again afterwards.  */
       if( pMod->hdr.eDistance==VEC1_DISTANCE_COS ){
         vec1NormalizeVector(aTmp, pMod->hdr.nElem);
       }
@@ -9706,7 +9706,14 @@ static int vec1ColumnMethod(
   int rc = SQLITE_OK;
   if( iCol==VEC1_COLUMN_DISTANCE ){
     if( pCsr->pQuery ){
+      Vec1Model *pMod = &((Vec1Tab*)(cur->pVtab))->mod;
       double fDist = pCsr->pQuery->heap.aRes[pCsr->iCurrentRes].fDist;
+      if( pMod->hdr.eDistance==VEC1_DISTANCE_COS && pMod->hdr.nCodebook>0 ){
+        /* Distances calculated using quantized vectors are always squared 
+        ** L2 distances. For the normalized vectors used by distance=cos 
+        ** models, this is twice the cosine distance.  */
+        fDist = fDist / 2.0;
+      }
       sqlite3_result_double(ctx, fDist);
     }else if( pCsr->bSqlNNQuery ){
       int ii = sqlite3_column_count(pCsr->pStmt)-1;
