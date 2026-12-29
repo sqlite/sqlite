@@ -6844,9 +6844,11 @@ void sqlite3_result_subtype(sqlite3_context*,unsigned int);
 ** application data pointer and with two strings in the encoding specified
 ** by the eTextRep argument.  The two integer parameters to the collating
 ** function callback are the length of the two strings, in bytes. The collating
-** function must return an integer that is negative, zero, or positive
-** if the first string is less than, equal to, or greater than the second,
-** respectively.  A collating function must always return the same answer
+** function must return an integer that is negative but greater than
+** INT_MIN, zero, or positive if the first string is less than, equal to,
+** or greater than the second, respectively.  If the collating function
+** returns INT_MIN (-2147483648) then the behavior is undefined.
+** A collating function must always return the same answer
 ** given the same inputs.  If two or more collating functions are registered
 ** to the same collation name (using different eTextRep values) then all
 ** must give an equivalent answer when invoked with equivalent strings.
