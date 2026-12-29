@@ -1,5 +1,5 @@
-C On\san\sINSERT\sinto\sa\sview\swith\sa\sRETURNING\sclause,\napply\sthe\sview\scolumn\saffinities\sto\sthe\svalues\sseen\sby\sRETURNING,\sas\sis\sdone\nfor\stables\sand\sfor\sUPDATE,\sso\sthat\sall\sRETURNING\sexpressions\ssee\sthe\ssame\nvalue.\sThe\sINSTEAD\sOF\strigger\sstill\ssees\sthe\sunconverted\svalues.\n[bugs:/forumpost/2026-12-26T12:07:27Z|Bug\s2026-12-26T12:07:27Z].\nSee\salso\s[docsrc:/info/b6d1db54fa848a3cf8|documentation\schange\sb6d1db54fa848].
-D 2026-12-29T12:15:05.668
+C The\s'dump'\sand\s'sql'\scommands\sof\sthe\schangeset\nprogram\sreport\san\serror\sand\sexit\swith\sa\snon-zero\scode\sif\sthe\schangeset\sis\ntruncated\sor\scorrupt.\n[bugs:/forumpost/2026-12-26T17:22:38Z|Bug\s2026-12-26T17:22:38Z]
+D 2026-12-29T12:44:11.820
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -541,7 +541,7 @@ F ext/rtree/tkt3363.test 142ab96eded44a3615ec79fba98c7bde7d0f96de
 F ext/rtree/util/randomshape.tcl 05bde8cc357b3020b22a4b12afc5d24b35f12ca3ea080edf6db5bec7803060c1
 F ext/rtree/viewrtree.tcl eea6224b3553599ae665b239bd827e182b466024
 F ext/rtree/visual01.txt e9c2564083bcd30ec51b07f881bffbf0e12b50a3f6fced0c222c5c1d2f94ac66
-F ext/session/changeset.c 7cbfc2fff110620b4f55199393fea7f9046eea1c4f89193d3a0cde51ed49a408
+F ext/session/changeset.c 2cf7caa553ff50d27e7e8ddaef62c47b9423ccda18c23eabc4c30fce2f7f62af
 F ext/session/changesetfuzz.c 227076ab0ae4447d742c01ee88a564da6478bbf26b65108bf8fac9cd8b0b24aa
 F ext/session/changesetfuzz1.test 15b629004e58d5ffcc852e6842a603775bb64b1ce51254831f3d12b113b616cd
 F ext/session/session1.test e588e15654e61cea145d4eebca8a61543b9c5bdebb4427068aa05179c198b524 x
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 514f6d3f7e9c85bc3ed4d42cd608decff5d55942ec5acbacf7b4469928ec0686
-R 2bd70d175d1d1d507bbf4b56f964b1fb
+P 71f9252b2fd6c126ffe05b0e83eeb007a8574a2771b496378100a449463d4223
+R 2ee9719d5527700a94e0b8be41df2648
 U drh
-Z f77987489988d590ddedf171b4a7bd01
+Z 8972526119b656632abb443d6c51f8b8
 # Remove this line to create a well-formed Fossil manifest.
