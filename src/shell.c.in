@@ -11468,8 +11468,8 @@ static int do_meta_command(const char *zLine, ShellState *p){
     open_db(p, 0);
 
     modeDup(&saved_mode, &p->mode);
-    outputDumpWarning(p, zLike);
     if( (p->shellFlgs & SHFLG_DumpDataOnly)==0 ){
+      outputDumpWarning(p, zLike);
       /* When playing back a "dump", the content might appear in an order
       ** which causes immediate foreign key constraints to be violated.
       ** So disable foreign-key constraint enforcement to prevent problems. */
@@ -11485,6 +11485,17 @@ static int do_meta_command(const char *zLine, ShellState *p){
     sqlite3_exec(p->db, "SAVEPOINT dump; PRAGMA writable_schema=ON", 0, 0, 0);
     p->nErr = 0;
     if( zLike==0 ) zLike = sqlite3_mprintf("true");
+#ifndef SQLITE_OMIT_VIRTUALTABLE
+    if( p->shellFlgs & SHFLG_DumpDataOnly ){
+      /* Omit shadow tables.  Inserting into the virtual table populates
+      ** them, so inserting their content as well would corrupt them. */
+      zLike = sqlite3_mprintf(
+        "(%z) AND name NOT IN (SELECT name FROM pragma_table_list"
+        " WHERE schema='main' AND type='shadow')", zLike
+      );
+      shell_check_oom(zLike);
+    }
+#endif
     zSql = sqlite3_mprintf(
       "SELECT name, type, shell_complete_sql(sql,8) FROM sqlite_schema AS o "
       "WHERE (%s) AND type=='table'"
