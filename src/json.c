@@ -5581,6 +5581,7 @@ static int jsonEachOpen(sqlite3_vtab *p, sqlite3_vtab_cursor **ppCursor){
 static void jsonEachCursorReset(JsonEachCursor *p){
   jsonParseReset(&p->sParse);
   jsonStringReset(&p->path);
+  p->path.eErr = 0;
   sqlite3DbFree(p->db, p->aParent);
   p->iRowid = 0;
   p->i = 0;
@@ -6022,6 +6023,7 @@ static int jsonEachFilter(
     p->nRoot = 1;
     jsonAppendRaw(&p->path, "$", 1);
   }
+  if( p->path.eErr ) return SQLITE_NOMEM;
   p->nParent = 0;
   n = jsonbPayloadSize(&p->sParse, i, &sz);
   p->iEnd = i+n+sz;
