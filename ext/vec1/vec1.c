@@ -5840,12 +5840,12 @@ struct Vec1Tab {
   char *zTrainTbl;                /* Name of %_model table */
   char *zIdxTbl;                  /* Name of %_idx table */
   int nMeta;                      /* Number of meta columns */
-  sqlite3_stmt *aStmt[21];
+  sqlite3_stmt *aStmt[20];
 
   Vec1Config cfg;                 /* Values read from %_config table */
   Vec1Model mod;                  /* Model read from %_model table */
   Vec1Writer *pWriter;            /* Writer within active transaction */
-  int bInUpdate;                  /* True while in vec1UpdateRow() */
+  int bBusy;                      /* See vec1CheckRecursion() */
 
   float *aTmpVec;                 /* Temp buffer for transformed vector */
   int nTmpVec;                    /* Size of aTmpVector in elements */
@@ -6095,22 +6095,19 @@ static int vec1GetSql(Vec1Tab *pTab, int eSql, sqlite3_stmt **ppStmt){
 #define VEC1_SQL_UPDATE_BASE   14
     "UPDATE %Q.'%q_base' SET vector = ? WHERE id=?",
 
-#define VEC1_SQL_ZERO_BASE_RANGE 15
-    "UPDATE %Q.'%q_base' SET vector = 0, id=id WHERE id BETWEEN ? AND ?",
-
-#define VEC1_SQL_DELETE_FROM_IDX 16
+#define VEC1_SQL_DELETE_FROM_IDX 15
     "DELETE FROM %Q.'%q_idx' WHERE id = ?",
 
-#define VEC1_SQL_UPDATE_BASE2   17
+#define VEC1_SQL_UPDATE_BASE2   16
     "UPDATE %Q.'%q_base' SET vector = ?, id=id WHERE id=?",
 
-#define VEC1_SQL_READ_META   18
+#define VEC1_SQL_READ_META   17
     "SELECT val FROM %Q.'%q_meta' WHERE id=?",
 
-#define VEC1_SQL_WRITE_META   19
+#define VEC1_SQL_WRITE_META   18
     "REPLACE INTO %Q.'%q_meta' VALUES(?, ?)",
 
-#define VEC1_SQL_DELETE_FROM_META 20
+#define VEC1_SQL_DELETE_FROM_META 19
     "DELETE FROM %Q.'%q_meta' WHERE id BETWEEN (?1<<8) AND (?1<<8)+255",
   };
   int rc = SQLITE_OK;
@@ -6685,6 +6682,22 @@ static int vec1AnnResultSort(Vec1AnnResult *a, i64 n){
   return rc;
 }
 
+/*
+** Triggers, views or foreign keys that the user has added to the shadow 
+** tables may cause vec1 methods to be invoked recursively from within SQL 
+** run by another method of the same table. This is not supported.
+*/
+static int vec1CheckRecursion(Vec1Tab *pTab){
+  if( pTab->bBusy ){
+    vec1VtabError(pTab,
+        "vec1: unsupported trigger, view or foreign key on shadow table of \"%s\"",
+        pTab->zName
+    );
+    return SQLITE_CORRUPT_VTAB;
+  }
+  return SQLITE_OK;
+}
+
 static int vec1DoKANNBucket(Vec1Query*,int,Vec1Buffer*,Vec1Buffer*,Vec1Buffer*);
 
 static int vec1StreamingNext(Vec1Csr *pCsr){
@@ -6747,6 +6760,10 @@ static int vec1StreamingNext(Vec1Csr *pCsr){
 static int vec1NextMethod(sqlite3_vtab_cursor *cur){
   int rc = SQLITE_OK;
   Vec1Csr *pCsr = (Vec1Csr *)cur;
+  Vec1Tab *pTab = (Vec1Tab*)(cur->pVtab);
+
+  if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
+  pTab->bBusy = 1;
 
   if( pCsr->zDistance ){
     sqlite3_free(pCsr->zDistance );
@@ -6779,6 +6796,8 @@ static int vec1NextMethod(sqlite3_vtab_cursor *cur){
       rc = SQLITE_OK;
     }
   }
+
+  pTab->bBusy = 0;
   return rc;
 }
 
@@ -11214,25 +11233,6 @@ static int vec1QuantizeJobFinish(void *pCtx, int rcin){
   return rc;
 }
 
-static int vec1UpdateBaseRows(
-  Vec1Tab *pTab,
-  i64 iFirst,
-  i64 iLast
-){
-  sqlite3_stmt *pStmt = 0;
-  int rc = vec1GetSql(pTab, VEC1_SQL_ZERO_BASE_RANGE, &pStmt);
-  if( rc==SQLITE_OK ){
-    sqlite3_bind_int64(pStmt, 1, iFirst);
-    sqlite3_bind_int64(pStmt, 2, iLast);
-    sqlite3_step(pStmt);
-    vec1StmtReset(&rc, pStmt);
-  }
-  return rc;
-}
-
-
-#define VEC1_ROWS_PER_BASE_UPDATE 64
-
 /*
 ** Rebuild the entire ANN index from scratch, based on the current contents 
 ** of the %_base table.
@@ -11246,8 +11246,6 @@ static int vec1RebuildIndex(Vec1Tab *pTab, int nThread){
   Vec1Writer *p = 0;              /* Write buffer object */
   Vec1JobQueue *pQueue = 0;       /* Job queue for multi-threaded rebuilds */
   Vec1QuantizeJob *pQJ = 0;
-  int nRow = 0;
-  i64 iFirstInRange = VEC1_SMALLEST_INT64;
 
   assert( pTab->cfg.nElem==(int)pTab->mod.hdr.nElem || pTab->mod.hdr.nElem==0 );
 
@@ -11289,14 +11287,6 @@ static int vec1RebuildIndex(Vec1Tab *pTab, int nThread){
     int nVec = 0;
     const float *aVec = 0;
 
-    nRow++;
-    if( bZeroBase && nRow==VEC1_ROWS_PER_BASE_UPDATE ){
-      rc = vec1UpdateBaseRows(pTab, iFirstInRange, id);
-      if( rc!=SQLITE_OK ) break;
-      iFirstInRange = id+1;
-      nRow = 0;
-    }
-
     nVec = sqlite3_column_bytes(pStmt, 1);
     aVec = (const float*)sqlite3_column_blob(pStmt, 1);
 
@@ -11311,6 +11301,9 @@ static int vec1RebuildIndex(Vec1Tab *pTab, int nThread){
         rc = vec1WriterVector(p, id, aVec, &iBucket);
         if( rc==SQLITE_OK ){
           rc = vec1WriterMetaFromStmt(p, iBucket, pStmt);
+        }
+        if( rc==SQLITE_OK ){
+          rc = vec1UpdateBase(pTab, id, 0);
         }
       }else{
         if( pQJ==0 ){
@@ -11353,10 +11346,6 @@ static int vec1RebuildIndex(Vec1Tab *pTab, int nThread){
         }
       }
     }
-  }
-
-  if( rc==SQLITE_OK && bZeroBase ){
-    rc = vec1UpdateBaseRows(pTab, iFirstInRange, VEC1_LARGEST_INT64);
   }
 
   if( pQJ ){
@@ -11526,23 +11515,6 @@ static int vec1FinishWriter(Vec1Tab *pTab, int bDiscard){
 }
 
 /*
-** Triggers or foreign keys that the user has added to the shadow tables may
-** cause vec1 methods to be invoked recursively from within xUpdate. This is
-** not supported. If vec1UpdateRow() is running, leave an error message in
-** pTab and return SQLITE_CORRUPT_VTAB. Otherwise, return SQLITE_OK.
-*/
-static int vec1CheckRecursion(Vec1Tab *pTab){
-  if( pTab->bInUpdate ){
-    vec1VtabError(pTab,
-        "vec1: unsupported trigger or foreign key on shadow table of \"%s\"",
-        pTab->zName
-    );
-    return SQLITE_CORRUPT_VTAB;
-  }
-  return SQLITE_OK;
-}
-
-/*
 ** There are three basic query plans supported by xBestIndex:
 **
 **   0: Full table scan.
@@ -11567,15 +11539,17 @@ static int vec1FilterMethod(
   );
   vec1ResetCsr(pCsr);
   if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
+  pTab->bBusy = 1;
   pTab->bHwTimer = pTab->pTabList->bHwTimer;
 
   if( pCsr->bLoadConfig==0 && (idxNum & 0x01) ){
     rc = vec1LoadConfig(pTab);
-    if( rc!=SQLITE_OK ) return rc;
-    pCsr->bLoadConfig = 1;
+    if( rc==SQLITE_OK ) pCsr->bLoadConfig = 1;
   }
 
-  if( idxNum==0 || idxNum==1 ){
+  if( rc!=SQLITE_OK ){
+    /* no-op */
+  }else if( idxNum==0 || idxNum==1 ){
     /* Full-table scan. */
     rc = vec1PrepareSql(pTab, &pCsr->pStmt,
         "SELECT * FROM %Q.'%q_base'", pTab->zDb, pTab->zName
@@ -11633,6 +11607,8 @@ static int vec1FilterMethod(
     VEC1_QINSTR_STOP(pTab, VEC1_QINSTR_TOTAL);
   }
 
+  /* Clear bBusy before calling vec1NextMethod(), as it sets it itself. */
+  pTab->bBusy = 0;
   if( rc==SQLITE_OK ){
     rc = vec1NextMethod(cur);
   }
@@ -12104,11 +12080,6 @@ static int vec1UpdateRow(
 /*
 ** xUpdate method. Special INSERT commands are passed to vec1SpecialInsert(),
 ** all other writes to vec1UpdateRow().
-**
-** Vec1Tab.bInUpdate is set while vec1UpdateRow() is running, so that
-** recursive calls may be detected. It is not set for special commands, as
-** the SQL run by some of those (e.g. 'rebuild') opens statement transactions,
-** and so legitimately causes xSavepoint and xRelease to be invoked.
 */
 static int vec1UpdateMethod(
   sqlite3_vtab *pVtab,
@@ -12121,9 +12092,11 @@ static int vec1UpdateMethod(
   int rc = SQLITE_OK;
 
   if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
-  if( (rc = vec1LoadConfigIfRequired(pTab))!=SQLITE_OK ) return rc;
-
-  if( argc>1 && sqlite3_value_type(argv[iCmd])!=SQLITE_NULL ){
+  pTab->bBusy = 1;
+  rc = vec1LoadConfigIfRequired(pTab);
+  if( rc!=SQLITE_OK ){
+    /* no-op */
+  }else if( argc>1 && sqlite3_value_type(argv[iCmd])!=SQLITE_NULL ){
     const char *zCmd = (const char*)sqlite3_value_text(argv[iCmd]);
     sqlite3_value *pVal = argv[2+VEC1_COLUMN_ARG];
     if( sqlite3_value_type(pVal)==SQLITE_NULL ){
@@ -12132,10 +12105,9 @@ static int vec1UpdateMethod(
     *pRowid = sqlite3_last_insert_rowid(pTab->db);
     rc = vec1SpecialInsert(pTab, zCmd, pVal);
   }else{
-    pTab->bInUpdate = 1;
     rc = vec1UpdateRow(pTab, argc, argv, pRowid);
-    pTab->bInUpdate = 0;
   }
+  pTab->bBusy = 0;
   return rc;
 }
 
@@ -12541,6 +12513,8 @@ static int vec1IntegrityMethod(
 
   UNUSED_PARAMETER2(mFlags, zSchema);
 
+  if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
+  pTab->bBusy = 1;
   rc = vec1LoadConfig(pTab);
   if( rc==SQLITE_OK && (pTab->mod.hdr.flags & VEC1_MODEL_INDEX) ){
     int bFlat = vec1ModelIsFlat(&pTab->mod);
@@ -12779,6 +12753,7 @@ static int vec1IntegrityMethod(
   pTab->base.zErrMsg = 0;
   vec1StmtReset(&rc, pScan);
   vec1StmtReset(&rc, pLookup);
+  pTab->bBusy = 0;
   return rc;
 }
 

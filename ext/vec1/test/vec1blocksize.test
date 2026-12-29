@@ -70,7 +70,7 @@ do_catchsql_test 3.1 {
 # back, and that the table is usable afterwards.
 #
 set recursion_error \
-    {vec1: unsupported trigger or foreign key on shadow table of "v1"}
+    {vec1: unsupported trigger, view or foreign key on shadow table of "v1"}
 
 foreach {tn schema undo} {
   1 {

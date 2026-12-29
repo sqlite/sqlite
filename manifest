@@ -1,5 +1,5 @@
-C Do\snot\smemory-map\sthe\slast\spage\sof\sthe\sdatabase\sfile\sas\sanother\sconnection\s\nmight\shave\struncated\sthe\sfile\ssince\sit\swas\smapped.\s\n[bugs:/forumpost/2026-12-27T07:16:53Z|Bug\s2026-12-27T07:16:53Z].
-D 2026-12-29T18:06:15.024
+C Have\svec1\sreject\smore\scases\swhere\sit\scan\sbe\stricked\sin\sto\srecursively\scalling\sitself\sby\smalicious\sschema\smodifications\sinvolving\sits\sshadow\stables.\sReport\s[bugs:/info/2026-12-28T21:06:12Z\s|\s2026-12-28T21:06:12Z].
+D 2026-12-29T18:08:53.555
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -601,13 +601,13 @@ F ext/vec1/test/vec1ac.test d22cdefd7718e71330b23174523981be78d55645c65c273445e5
 F ext/vec1/test/vec1alter.test 6cb7ea2677d79a4ea040f27f5cd8902060bbd00fb2f9f94f3715b7a7bab91c69
 F ext/vec1/test/vec1binary.test dd618dbb9c4f522e1f85a5d58a05ddfc13402302c379cb35b8b9d33300db5886
 F ext/vec1/test/vec1binary2.test 2013dec736e39439672c1ea9113cdc0ab72a36b191b1afe3600c51f4b7ab4757
-F ext/vec1/test/vec1blocksize.test 9927b1431741154d28e42a23e9429e1c6b2ec8682355d820440b9f02d70978b3
+F ext/vec1/test/vec1blocksize.test 334bc013ff39751d1d4b9f5c0a44918344c45c7b502cd1f04b10505bdda239f9
 F ext/vec1/test/vec1bqcos.test f52baa378cc4962c2081c95a2cd801f2a0960872ce5772985316108c78b94586
 F ext/vec1/test/vec1bucket.test e8a25469370134bf69f197aa908cc3056b024e5bd716fb09b7dbe06476e692db
 F ext/vec1/test/vec1cat.test d692c616b7e4661f96ee816758b196e32f043fd4bd7a6d5664dc1733addbdef5
 F ext/vec1/test/vec1cat2.test 9e0d9a9cfa33b6aade9150c73064be53e52de9d693f53b7600e7696ed8022e02
 F ext/vec1/test/vec1config.test 03eced235709c4d292bde1805e53c08b91fb99656e9e7ada55842abcb781bcfd
-F ext/vec1/test/vec1corrupt.test 84adc73315d5377c2ea0a867d0acf35e68b49e08a96f07bcd3ed8d2079ada1a7
+F ext/vec1/test/vec1corrupt.test ab43450b07b94f6df108b52e7f363c13449c2068fb9334c389fad6e8f2603516
 F ext/vec1/test/vec1create.test fdf7dc7d4e62d5654c1ac27bb9aea9451f024280dce5d0ec97d2698a040b3914
 F ext/vec1/test/vec1delete.test 47423f1fbeb101cfc32a57d2a1455ff139e6716f2713903480de883ca5d38cf0
 F ext/vec1/test/vec1error.test 309cdf6f1ff236f9a2dbaf0a34926597b94e3874bd5a8d8c6d560b05e1ec9485
@@ -654,7 +654,7 @@ F ext/vec1/tool/vec1_algo_test.c 2777488a8b9ab9545732562c93988aa2424d7afd8b4895d
 F ext/vec1/tool/vec1bench.tcl a117caee3cb99712f0477fe2fa85c94c260866951d3a9d667b62631b480c2d2d
 F ext/vec1/tool/vec1bench_addcols.tcl 8c509253d07b179928f2ee32e3591a2c70d13c914217e1328c01afa148717051
 F ext/vec1/tool/vec1bench_vibe2db.py 84ddb0236bc3d02a0393abce41986a1b7dad7f0d83884576f8318c2883e3aed3
-F ext/vec1/vec1.c 9d0586e25902fa0633de9cc49510e2e8361a534bb8563cdda57dbda6e0123e98
+F ext/vec1/vec1.c 3ff366d70bb585e30d28cb7bd09ce1cac8bf488eb155952207ccfdaae4f0c131
 F ext/wasm/GNUmakefile cc5beb9d3d1b6add0bccc86d845ec874613daf6a23c51c9e0111a2346ba8dfb9
 F ext/wasm/README-dist.txt f01081a850ce38a56706af6b481e3a7878e24e42b314cfcd4b129f0f8427066a
 F ext/wasm/README.md df756eb870d0cb9db77aef48e8444eecd64a082fe092621f4753bfe4bc683192
@@ -2368,8 +2368,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P ce76b396c19ec94e2c6d583d5825a8c4537aa047a6581d7dfb83efde831bf6b7
-R c30e0be8f39267094c2206a7c6a1942c
-U drh
-Z 7143896d30c43fea50668d60bcadb108
+P 93be8eb849b898675f5de770ec765ea088a9f43d0eba089e9442bcb56b92cab3
+R 3f18849d62c8e2e5e6e370dccd6a2e82
+U dan
+Z 6ee40738953d976a8d4dc4e574c45fc6
 # Remove this line to create a well-formed Fossil manifest.
