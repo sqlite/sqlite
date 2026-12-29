@@ -95,4 +95,61 @@ foreach {tn without_rowid a b c d} {
   }]
 }
 
+#-------------------------------------------------------------------------
+# Bug 217dd18e4cf01a95, 2026-12-29: White space or a comment at the end of
+# a CREATE INDEX statement caused RBU to fail or to corrupt the index.
+#
+foreach {tn tail} {
+  1 " -- comment"
+  2 " /* comment */"
+  3 "\n"
+  4 "\t-- where\n"
+  5 " WHERE c=1 -- comment"
+  6 " WHERE c=1 /* comment */ "
+  7 " /* where */ -- where\n where(c=1)"
+} {
+  foreach {tn2 pk without_rowid} {
+    1 "INTEGER PRIMARY KEY" ""
+    2 "PRIMARY KEY"         "WITHOUT ROWID"
+    3 "PRIMARY KEY"         ""
+  } {
+    reset_db
+    do_test 7.$tn.$tn2.0 {
+      execsql "CREATE TABLE t1(a $pk, b, c) $without_rowid"
+      execsql "CREATE INDEX i1 ON t1(b)$tail"
+      execsql {
+        WITH s(i) AS ( SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<100 )
+        INSERT INTO t1 SELECT i, 'b' || i, i%4 FROM s;
+      }
+      forcedelete rbu.db
+      sqlite3 rbu rbu.db
+      rbu eval {
+        CREATE TABLE data_t1(a, b, c, rbu_control);
+        INSERT INTO data_t1 VALUES(1001, 'x', 1, 0);
+        INSERT INTO data_t1 VALUES(1002, 'y', 3, 0);
+        INSERT INTO data_t1 VALUES(1, 'b1', 1, 1);
+        INSERT INTO data_t1 VALUES(2, 'z', 1, '.xx');
+        INSERT INTO data_t1 VALUES(5, 'w', 1, '.x.');
+      }
+      rbu close
+    } {}
+
+    do_test 7.$tn.$tn2.1 {
+      list [catch { run_rbu test.db rbu.db } msg] $msg
+    } {0 SQLITE_DONE}
+    do_execsql_test 7.$tn.$tn2.2 {
+      PRAGMA integrity_check;
+      SELECT * FROM t1 WHERE a IN (1, 2, 5, 1001, 1002) ORDER BY a;
+    } {ok 2 z 1 5 w 1 1001 x 1 1002 y 3}
+
+    # Vacuum the database, closing and reopening the RBU handle after
+    # each step.
+    do_rbu_vacuum_test 7.$tn.$tn2.3 1
+    do_execsql_test 7.$tn.$tn2.4 {
+      PRAGMA integrity_check;
+      SELECT count(*) FROM t1;
+    } {ok 101}
+  }
+}
+
 finish_test

@@ -2440,8 +2440,6 @@ static char *rbuObjIterGetIndexWhere(sqlite3rbu *p, RbuObjIter *pIter){
             if( nParen==0 ){
               int nSpan = (int)(&zSql[i] - pIter->aIdxCol[iIdxCol].zSpan);
               pIter->aIdxCol[iIdxCol++].nSpan = nSpan;
-              i++;
-              break;
             }
           }else if( c==',' && nParen==1 ){
             int nSpan = (int)(&zSql[i] - pIter->aIdxCol[iIdxCol].zSpan);
@@ -2465,10 +2463,14 @@ static char *rbuObjIterGetIndexWhere(sqlite3rbu *p, RbuObjIter *pIter){
             for(i=i+2; zSql[i] && (zSql[i]!='*' || zSql[i+1]!='/'); i++);
             if( zSql[i]=='\0' ) break;
             i++;
+          }else if( (c=='w' || c=='W') && nParen==0 && iIdxCol>0 ){
+            /* Only white space and comments can come between the column
+            ** list and the WHERE keyword, so this is the WHERE clause.
+            ** Add a newline in case it ends with a "--" comment. */
+            zRet = sqlite3_mprintf("%s\n", &zSql[i]);
+            if( zRet==0 ) rc = SQLITE_NOMEM;
+            break;
           }
-        }
-        if( zSql[i] ){
-          zRet = rbuStrndup(&zSql[i], &rc);
         }
         pIter->nIdxCol = iIdxCol;
       }

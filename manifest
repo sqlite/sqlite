@@ -1,5 +1,5 @@
-C CLI:\sin\sascii\smode,\s.import\sno\slonger\sdrops\srows\sthat\shave\san\sempty\sfirst\scolumn.\sThe\s--indent\soption\sof\s.schema\sand\s.fullschema\sno\slonger\sjoins\sthe\sline\safter\sa\s--\scomment\sonto\sthat\scomment,\snor\schanges\swhite\sspace\sinside\sof\squoted\stext.\sBug\sreports\s[bugs:/forumpost/0daf88092f|2026-12-29T19:18:13Z]\sand\s[bugs:/forumpost/a6689684c8|2026-12-29T19:18:39Z].
-D 2026-12-29T23:36:23.489
+C RBU:\sfix\shandling\sof\sindexes\swhose\sCREATE\sINDEX\sstatement\sends\swith\swhite\sspace\sor\sa\scomment.\sFormerly\sthe\supdate\scould\sfail\sor\scorrupt\sthe\sindex.\s[bugs:/forumpost/217dd18e4c|Bug\sreport\s2026-12-29T19:17:37Z].
+D 2026-12-29T23:57:54.770
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -467,7 +467,7 @@ F ext/rbu/rbufts.test df754d2f96c22d1da8b5d685b4a4a49863971920856d17620cef724e3a
 F ext/rbu/rbugen.test e24a47cb451f62a507f73d5ce624f2b6629350edfed37548b2b1dd33fed24939
 F ext/rbu/rbumisc.test b7783476d4971ce805f34472d5ac71a7496281a98e8029b85e4212e56594997f
 F ext/rbu/rbumulti.test 6f6cdd9b3775108aada5216762cbbd7b5d5caa7cb620b3e6e1b8ace81286a2e0
-F ext/rbu/rbupartial.test 4ed7789f47128c8aa7ff58445face8a070cef852993afe03c863913f3cea8729
+F ext/rbu/rbupartial.test 285dc9d2fd625dc1bc40b50cf66c9155ccadf5154f33155f68e9658fc583c518
 F ext/rbu/rbupass.test 2ee86581a441f3b4b449b99a2dc203d5d6a08750dd2ee9ab6a02743e238d3c8a
 F ext/rbu/rbuprogress.test db8bb26a8123d35f52acfc3984b56caa31c8fcd1fa3589991b9c8e8a68e64b59
 F ext/rbu/rburename.test 8d8a6a6ba896338d0610658e1f60e8055a181d5913e1e21c41b866a8f15bb7cd
@@ -480,7 +480,7 @@ F ext/rbu/rbuvacuum.test bde3d9d41513df887f19cd2ede739bac82b72090fbfedfe89484c27
 F ext/rbu/rbuvacuum2.test 1a9bd41f127be2826de2a65204df9118525a8af8d16e61e6bc63ba3ac0010a23
 F ext/rbu/rbuvacuum3.test 3ce42695fdf21aaa3499e857d7d4253bc499ad759bcd6c9362042c13cd37d8de
 F ext/rbu/rbuvacuum4.test ffccd22f67e2d0b380d2889685742159dfe0d19a3880ca3d2d1d69eefaebb205
-F ext/rbu/sqlite3rbu.c 37c351102bde06d2e3c5b543b76e4ab486a725047384e75ddf8d1b848e7aaa90
+F ext/rbu/sqlite3rbu.c 98bf427cd97a569c3bf56f2f3f41052d443e51a1a61d9e57cb7dc742b5a85c4a
 F ext/rbu/sqlite3rbu.h e3a5bf21e09ca93ce4e8740e00d6a853e90a697968ec0ea98f40826938bdb68e
 F ext/rbu/test_rbu.c 8b6e64e486c28c41ef29f6f4ea6be7b3091958987812784904f5e903f6b56418
 F ext/recover/dbdata.c e3cca3ecbcd7445527e8b47bbaa8da8d6c15f43a2bb3421366af24b6088fb405
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 1c0afcc0baf4ab91b73b89d0aad1ad9ad9a3069fa7fc5379104fc290a26db8d1
-R 109cb751018a70769e3bb9cc19d8c9bb
+P 79064bddf643f1e6d586d91802039445f69db59186c74a3db22a2ed177b5751c
+R a181795154eedcd9ecee858c231ee457
 U stephan
-Z c8c7629ed93e891a37be6fd35a3cc614
+Z 5fe2a4be8aea7d36d278f8e9ec4be1b6
 # Remove this line to create a well-formed Fossil manifest.
