@@ -2232,6 +2232,32 @@ static void rbuCreateImposterTable2(sqlite3rbu *p, RbuObjIter *pIter){
 }
 
 /*
+** Argument zDflt is the text of a column default value, as returned by
+** "PRAGMA table_xinfo". That text does not include the parentheses that
+** surround the default value in the original schema, if any. Return true if
+** the parentheses must be restored to use zDflt in a DEFAULT clause.
+**
+** Parentheses are allowed around any default value except an identifier, 
+** which is interpreted as a string. "DEFAULT abc" is not an error, but
+** "DEFAULT (abc)" is. An identifier is either quoted, or else consists
+** entirely of identifier characters. Keywords and integers that also match 
+** the latter description do not require parentheses either.
+*/
+static int rbuDefaultNeedsParen(const char *zDflt){
+  int i;
+  if( zDflt[0]=='"' || zDflt[0]=='[' || zDflt[0]=='`' ) return 0;
+  for(i=0; zDflt[i]; i++){
+    char c = zDflt[i];
+    if( (c<'a' || c>'z') && (c<'A' || c>'Z') && (c<'0' || c>'9')
+     && c!='_' && c!='$' && (c & 0x80)==0
+    ){
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/*
 ** If an error has already occurred when this function is called, it 
 ** immediately returns zero (without doing any work). Or, if an error
 ** occurs during the execution of this function, it sets the error code
@@ -2263,6 +2289,8 @@ static void rbuCreateImposterTable(sqlite3rbu *p, RbuObjIter *pIter){
       const char *zPk = "";
       const char *zCol = pIter->azTblCol[iCol];
       const char *zColl = 0;
+      const char *zDflt = pIter->azTblDflt[iCol];
+      int bParen = (zDflt && rbuDefaultNeedsParen(zDflt));
 
       p->rc = sqlite3_table_column_metadata(
           p->dbMain, "main", pIter->zTbl, zCol, 0, &zColl, 0, 0, 0
@@ -2273,11 +2301,13 @@ static void rbuCreateImposterTable(sqlite3rbu *p, RbuObjIter *pIter){
         ** "PRIMARY KEY" to the imposter table column declaration. */
         zPk = "PRIMARY KEY ";
       }
-      zSql = rbuMPrintf(p, "%z%s\"%w\" %s %sCOLLATE %Q%s%s%s", 
+
+      /* The newline is required in case zDflt ends with a "--" comment. */
+      zSql = rbuMPrintf(p, "%z%s\"%w\" %s %sCOLLATE %Q%s%s%s%s%s", 
           zSql, zComma, zCol, pIter->azTblType[iCol], zPk, zColl,
           (pIter->abNotNull[iCol] ? " NOT NULL" : ""),
-          (pIter->azTblDflt[iCol] ? " DEFAULT " : ""),
-          (pIter->azTblDflt[iCol] ? pIter->azTblDflt[iCol] : "")
+          (zDflt ? " DEFAULT " : ""), (bParen ? "(" : ""),
+          (zDflt ? zDflt : ""), (bParen ? "\n)" : "")
       );
       zComma = ", ";
     }
