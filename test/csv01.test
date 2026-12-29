@@ -365,4 +365,21 @@ do_catchsql_test 10.4 {
 ');
 } {1 {line 1: unterminated "-quoted field}}
 
+# Skip a UTF-8 BOM on every scan of the input, not just on the first scan.
+#
+forcedelete csv01.csv
+set fd [open csv01.csv wb]
+puts $fd "\xef\xbb\xbfk1,b\nk2,d"
+close $fd
+do_execsql_test 11.1 {
+  CREATE VIRTUAL TABLE temp.t8 USING csv(filename='csv01.csv');
+  WITH x(i) AS (VALUES(1),(2))
+  SELECT i, hex(c0) FROM x CROSS JOIN temp.t8;
+} {1 6B31 1 6B32 2 6B31 2 6B32}
+do_execsql_test 11.2 {
+  CREATE VIRTUAL TABLE temp.t9 USING csv(filename='csv01.csv', header=yes);
+  WITH x(i) AS (VALUES(1),(2))
+  SELECT i, k1, b FROM x CROSS JOIN temp.t9;
+} {1 k2 d 2 k2 d}
+
 finish_test

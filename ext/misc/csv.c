@@ -841,6 +841,7 @@ static int csvtabFilter(
   CsvTable *pTab = (CsvTable*)pVtabCursor->pVtab;
   pCur->iRowid = 0;
   pCur->rdr.nLine = pTab->nLineStart;
+  pCur->rdr.bNotFirst = pTab->iStart>0;  /* A BOM can only be at offset 0 */
 
   /* Ensure the field buffer is always allocated. Otherwise, if the
   ** first field is zero bytes in size, this may be mistaken for an OOM
