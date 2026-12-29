@@ -382,4 +382,29 @@ do_execsql_test 11.2 {
   SELECT i, k1, b FROM x CROSS JOIN temp.t9;
 } {1 k2 d 2 k2 d}
 
+# Bug bd781f432d, 2026-12-29: Skip the header even if both the schema= and
+# columns= arguments are used.
+#
+do_execsql_test 12.1 {
+  CREATE VIRTUAL TABLE temp.t10 USING csv(
+    data=
+'item,"unit
+price",note
+apple,2,x
+pear,3,y
+',
+    schema='CREATE TABLE x(item,price)', columns=2, header=yes);
+  SELECT * FROM temp.t10;
+} {apple 2 pear 3}
+do_execsql_test 12.2 {
+  CREATE VIRTUAL TABLE temp.t11 USING csv(filename='csv01.csv',
+    schema='CREATE TABLE x(p,q)', columns=2, header=yes);
+  SELECT * FROM temp.t11;
+} {k2 d}
+do_execsql_test 12.3 {
+  CREATE VIRTUAL TABLE temp.t12 USING csv(filename='csv01.csv',
+    schema='CREATE TABLE x(p,q)', columns=2, header=no);
+  SELECT * FROM temp.t12;
+} {k1 b k2 d}
+
 finish_test

@@ -624,6 +624,12 @@ static int csvtabConnect(
     }while( sRdr.cTerm==',' );
   }else{
     pNew->nCol = nCol;
+    if( bHeader==1 ){
+      /* Skip the header.  The schema and column count are already known. */
+      do{
+        csv_read_one_field(&sRdr);
+      }while( sRdr.cTerm==',' );
+    }
   }
   if( sRdr.zErr[0] ) goto csvtab_connect_error;
   pNew->zFilename = CSV_FILENAME;  CSV_FILENAME = 0;
