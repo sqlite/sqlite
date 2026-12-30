@@ -1,5 +1,5 @@
-C CLI:\s.dump\s--data-only\snow\somits\sshadow\stables.\sProblem\sreported\sin\s[bugs:f378895d03|bug\sreport\s2026-12-29T14:14:23Z]\sand\sdescribed\sin\sdetail\sin\sthe\swiki\spage\sattached\sto\s[55ab871bb74d7a2a].
-D 2026-12-30T18:39:18.226
+C Replace\sa\slingering\s'.mode\sreset\stest'\sin\stest/clierrors.sql.
+D 2026-12-30T18:48:44.777
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1079,7 +1079,7 @@ F test/check.test 3a7972ccbaad80d496833da8714d69d9d5d4ce9e7211af1cd2a06ae488a7de
 F test/checkfault.test da6cb3d50247169efcb20bdf57863a3ccfa1d27d9e55cd324f0680096970f014
 F test/chunksize.test faea11c5d6df9d392252a8dd879e1b1d68c9d3e8b7909cbed8bcec3b60c706f1
 F test/cksumvfs.test 29a2154f75cec3f65a53f7562cd367cc4db5f814f68a86338b99d5126523fdf2
-F test/clierrors.sql e4fb8645f36616e38d74043745a38c31c0c5704ffe1d2758bc6619b9a9db13f3
+F test/clierrors.sql 9c685a55245d1b0b229dc008dcbf6b0a4655ae4a8c106de150c6848ec66da98e
 F test/close.test eccbad8ecd611d974cbf47278c3d4e5874faf02d811338d5d348af42d56d647c
 F test/closure01.test 39fcc76ccf078b66c3969ab36aaad992ed7e2f4aabc7de33ca7ab754ba1673e5
 F test/coalesce.test cee0dccb9fbd2d494b77234bccf9dc6c6786eb91
@@ -2367,9 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 77e471f4aa811c8bbfe638a177e2c1502627634ad226141e9caaac3e3958a91c dd9069f29c46d7b78e17efe90f01815772d9cbc3a1aaed2694e550270ce272f2
-R ba718fa841c2fb3172749ddbfe83d13c
-T +closed dd9069f29c46d7b78e17efe90f01815772d9cbc3a1aaed2694e550270ce272f2 Closed\sby\sintegrate-merge.
+P df0a8cc71d8979cc5d1cb06c0cfca2c4a421a4ee8959ca901589f10708e8ed40
+R d945737c276dc4bf7b9e6d57ae21689f
 U stephan
-Z 7831b51092811c74ee8ac730807bffe0
+Z 7b53076671f4729394637e21217ff82c
 # Remove this line to create a well-formed Fossil manifest.
