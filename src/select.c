@@ -7136,6 +7136,7 @@ static int aggregateIdxEprRefToColCallback(Walker *pWalker, Expr *pExpr){
     if( pCol->pCExpr==pOuter ) pCol->pCExpr = pExpr;
   }
   pExpr->affExpr = sqlite3ExprAffinity(pExpr);
+  pExpr->op2 = pExpr->op;   /* Keep the operator for sqlite3ExprCollSeq() */
   pExpr->op = TK_AGG_COLUMN;
   pExpr->iTable = pCol->iTable;
   pExpr->iColumn = pCol->iColumn;

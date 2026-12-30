@@ -1176,3 +1176,31 @@ UPDATE sd SET r = '01';
 INSERT INTO t(t) VALUES('merge=1,2');
 .check --glob '*rror near line *: database disk image is malformed*'
 .endif /* capable('fts4') */
+
+------------------------------------------------------------------------------
+-- 2026-12-27 https://sqlite.org/bugs/forumpost/2026-12-27T18:28:54Z
+--
+-- A unary + or CAST on a column keeps the collating sequence of the
+-- column.  That must still be so when an aggregate query with a GROUP BY
+-- reads the expression from an index.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a INT, b TEXT COLLATE nocase);
+INSERT INTO t1 VALUES(1,'Open'), (1,'open'), (1,'paid');
+CREATE INDEX i1 ON t1(a, CAST(b AS TEXT));
+CREATE INDEX i2 ON t1(a, +b);
+.testcase 2700
+SELECT sum(CAST(b AS TEXT)='open'),
+       sum(CAST(b AS TEXT) BETWEEN 'open' AND 'open')
+  FROM t1 INDEXED BY i1 GROUP BY a;
+.check 2|2
+.testcase 2710
+SELECT sum(+b='open'), sum(+b BETWEEN 'open' AND 'open'),
+       sum(+b IN ('open','x'))
+  FROM t1 INDEXED BY i2 GROUP BY a;
+.check 2|2|2
+.testcase 2720
+SELECT sum(CAST(b AS TEXT) COLLATE binary='open')
+  FROM t1 INDEXED BY i1 GROUP BY a;
+.check 1

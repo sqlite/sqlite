@@ -286,7 +286,12 @@ CollSeq *sqlite3ExprCollSeq(Parse *pParse, const Expr *pExpr){
   while( p ){
     int op = p->op;
     if( op==TK_REGISTER ) op = p->op2;
-    if( (op==TK_AGG_COLUMN && p->y.pTab!=0)
+    if( op==TK_AGG_COLUMN && p->y.pTab==0 ){
+      /* An indexed expression read from an index.  Use the operator of
+      ** the original expression.  See aggregateIdxEprRefToColCallback(). */
+      op = p->op2;
+    }          /* This term --v-- helps the code run faster (gcc-13.3.0 -Os) */
+    if( (op==TK_AGG_COLUMN && ALWAYS(p->y.pTab!=0))
      || op==TK_COLUMN || op==TK_TRIGGER
     ){
       int j;
@@ -4939,7 +4944,8 @@ void sqlite3ExprToRegister(Expr *pExpr, int iReg){
   if( p->op==TK_REGISTER ){
     assert( p->iTable==iReg );
   }else{
-    p->op2 = p->op;
+    /* An indexed expression keeps the operator it already saved */
+    if( p->op!=TK_AGG_COLUMN || p->y.pTab!=0 ) p->op2 = p->op;
     p->op = TK_REGISTER;
     p->iTable = iReg;
     ExprClearProperty(p, EP_Skip);
