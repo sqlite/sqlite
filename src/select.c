@@ -9105,7 +9105,10 @@ int sqlite3Select(
        && ALWAYS(pAggInfo->aFunc[0].pFExpr!=0)
        && ALWAYS(ExprUseXList(pAggInfo->aFunc[0].pFExpr))
        && pAggInfo->aFunc[0].pFExpr->x.pList!=0
+       && !ExprHasProperty(pAggInfo->aFunc[0].pFExpr, EP_WinFunc)
       ){
+        /* The WHERE loop may skip rows with a duplicate DISTINCT value,
+        ** as long as the aggregate has no FILTER clause. tag-20261230-1 */
         Expr *pExpr = pAggInfo->aFunc[0].pFExpr->x.pList->a[0].pExpr;
         pExpr = sqlite3ExprDup(db, pExpr, 0);
         pDistinct = sqlite3ExprListDup(db, pGroupBy, 0);
@@ -9479,7 +9482,11 @@ int sqlite3Select(
             regAcc = ++pParse->nMem;
             sqlite3VdbeAddOp2(v, OP_Integer, 0, regAcc);
           }
-        }else if( pAggInfo->nFunc==1 && pAggInfo->aFunc[0].iDistinct>=0 ){
+        }else if( pAggInfo->nFunc==1
+               && pAggInfo->aFunc[0].iDistinct>=0
+               && !ExprHasProperty(pAggInfo->aFunc[0].pFExpr, EP_WinFunc)
+        ){
+          /* No FILTER clause.  See the comment at tag-20261230-1 */
           assert( ExprUseXList(pAggInfo->aFunc[0].pFExpr) );
           pDistinct = pAggInfo->aFunc[0].pFExpr->x.pList;
           distFlag = pDistinct ? (WHERE_WANT_DISTINCT|WHERE_AGG_DISTINCT) : 0;
