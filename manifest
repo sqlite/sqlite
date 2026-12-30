@@ -1,5 +1,5 @@
-C When\sleaving\sWAL\smode,\sset\sPager.dbFileVers\sto\san\sinvalid\svalue\sso\sthat\sthe\npage\scache\sis\sreset\sat\sthe\snext\sshared\slock.\sA\sWAL\scommit\sthat\sdoes\snot\nwrite\spage\s1\sleaves\sthe\schange\scounter\sunchanged,\sso\sthe\scache\scould\notherwise\shold\spages\solder\sthan\sthat\scommit,\sand\sthe\snext\swrite\swould\sundo\sit.\n[bugs:/forumpost/2026-12-27T11:15:30Z|Bug\s2026-12-27T11:15:30Z].
-D 2026-12-30T11:19:24.061
+C When\sgenerating\sthe\sFTS5\sunicode\scategory\stable,\sinclude\severy\scodepoint\sof\s\nthe\sranges\sthat\sUnicodeData.txt\sgives\sas\sFirst\sand\sLast\sentries,\ssuch\sas\sCJK\nideographs\sand\sHangul\ssyllables,\sand\slimit\seach\stable\sentry\sto\s2047\s\ncodepoints.\sPreviously\sthe\scodepoints\sinside\sthese\sranges\shad\sno\scategory,\s\nso\sthe\s"categories"\soption\sof\sthe\sunicode61\stokenizer\scould\snot\sexclude\s\nthem.\sExisting\sFTS5\stables\sthat\suse\sa\s"categories"\soption\sthat\sexcludes\sLo\s\nor\sCo\smust\sbe\srebuilt.\s\sSee\snotes\sin\sthe\sassociated\swiki.\nThis\sis\san\sattempt\sto\sfix\n[bug:/info/2026-12-28T04:10:32Z|Bug\s2026-12-28T04:10:32Z].
+D 2026-12-30T12:17:34.094
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -105,8 +105,8 @@ F ext/fts3/tool/fts3cov.sh c331d006359456cf6f8f953e37f2b9c7d568f3863f00bb5f7eb87
 F ext/fts3/tool/fts3view.c 4fea96ea2c2d434acb50f30554c30de23eeed5847fe4656470e2ebe5113e4d58
 F ext/fts3/unicode/CaseFolding.txt 8c678ca52ecc95e16bc7afc2dbf6fc9ffa05db8c
 F ext/fts3/unicode/UnicodeData.txt cd07314edb62d49fde34debdaf92fa2aa69011e7
-F ext/fts3/unicode/mkunicode.tcl cbf5f7b5c8ce8014bad731f246f2e520eece908465de4778c951ca17003381f1
-F ext/fts3/unicode/parseunicode.tcl a981bd6466d12dd17967515801c3ff23f74a281be1a03cf1e6f52a6959fc77eb
+F ext/fts3/unicode/mkunicode.tcl c1116ab87650d3bee47764da707248adfc652d806293b876a296213d062a92ea
+F ext/fts3/unicode/parseunicode.tcl 3f7a4b33f95e7332ecb80cc854a28f6dd6a1b2524ea86991418a612fc70cb321
 F ext/fts5/extract_api_docs.tcl 009cf59c77afa86d137b0cca3e3b1a5efbe2264faa2df233f9a7aa8563926d15
 F ext/fts5/fts5.h ff5d3cc88b29e41612bfb29eb723e29e38973de62ca75ba3e8f94ccb67f5b5f2
 F ext/fts5/fts5Int.h 64a8fa1d17322ed8faa566896838c2489e3cce6380bb9a5f37c0837a446bdc4b
@@ -122,7 +122,7 @@ F ext/fts5/fts5_tcl.c aed8905b1a3c6ecc94da15e9cc54d889045b9eacecc7a17b6fcc129422
 F ext/fts5/fts5_test_mi.c 3074a25cb661b2301143022ef96a950618452a5b082abd9ba7b9daaf29d01537
 F ext/fts5/fts5_test_tok.c 6021033bd4f4feffe8579efb6e1f58156ed462256bf99a2acdbd629246529204
 F ext/fts5/fts5_tokenize.c 8c2f9267b43e74ce20df37d2aee3efe06fb2330a0d44628b489394c0ca17a6a3
-F ext/fts5/fts5_unicode2.c 536a6dae41d16edadd6a6b58c56e2ebbb133f0dfe757562a2edbcdc9b8362e50
+F ext/fts5/fts5_unicode2.c f1653ddbde9b56e2162131d38a52738dcfab3190abeedb4262a736c84992934d
 F ext/fts5/fts5_varint.c e64d2113f6e1bfee0032972cffc1207b77af63319746951bf1d09885d1dadf80
 F ext/fts5/fts5_vocab.c f169301d9617d5b1576c2c9c217dca9538eb61a54e8688ee1ee8651a1b19c7d7
 F ext/fts5/fts5parse.y eb526940f892ade5693f22ffd6c4f2702543a9059942772526eac1fde256bb05
@@ -150,7 +150,7 @@ F ext/fts5/test/fts5bigpl.test 8f09858aab866c33593560e6480b2b6975ae7ff29ca32ad7b
 F ext/fts5/test/fts5bigtok.test 541119e616c637caea925a8c028c37c2c29e94383e00aa2f9198d530724b6e36
 F ext/fts5/test/fts5bigtok2.test 37fe051e8b71445dc2a1798efed572ccfe186685f98c236627cf4edb23c36f44
 F ext/fts5/test/fts5blob.test 9644a5f917306690e08c5f89a470a3f2489376eaa52026eeca3209d149d6af74
-F ext/fts5/test/fts5cat.test bf67dd335f964482ee658287521b81e2b88697b45eb7f73933e15f198ed447cb
+F ext/fts5/test/fts5cat.test 4afcda5b51209583866097b530f018864e3d1ef0b8c1a077c69f95f0d9ab6b2c
 F ext/fts5/test/fts5circref.test 7b04009dc03b5abe004f1a7a2e3a034fb92566b7e0cbd444fa076c67c40c60d6
 F ext/fts5/test/fts5colset.test 17d244174266b7724296f793ac721a5477f999c6f437c06608dfbb54c0f88746
 F ext/fts5/test/fts5columnsize.test 0af91d63985afdf663455d4b572b935238380140d74079eac362760866d3297b
@@ -272,7 +272,7 @@ F ext/fts5/test/fts5ubsan.test 9a2dcf399dc8d0e0de661f0d93884d1d27e5b7f0693cfceb9
 F ext/fts5/test/fts5umlaut.test a42fe2fe6387c40c49ab27ccbd070e1ae38e07f38d05926482cc0bccac9ad602
 F ext/fts5/test/fts5unicode.test 41898f7e476e6515cd4b737c02a442cda5a580a74509788aa9072a2074948e0e
 F ext/fts5/test/fts5unicode2.test 3bbd30152f9f760bf13886e5b1e5ec23ff62f56758ddda5d9c775a6082fb4c7c
-F ext/fts5/test/fts5unicode3.test f4891a3dac3b49c3d7c0fdb29566e9eb0ecff35263370c89f9661b1952b20818
+F ext/fts5/test/fts5unicode3.test 790a3a16cf941b10a8590cbe1a4faee3b438d1a6d026632fe8de8b594d845ebd
 F ext/fts5/test/fts5unicode4.test 6d70dbe56e5179bb1990cfb22e62fdf2aae9458e443ade856e598ce95832fe9b
 F ext/fts5/test/fts5unindexed.test 168838d2c385e131120bbf5b516d2432a5fabc4caa2259c932e1d49ae209a4ae
 F ext/fts5/test/fts5unindexed2.test 402ae7dddc6567d78692c31564b8dd158fd4241aa9e9d62f3cdb6c2d1f54309a
@@ -2367,8 +2367,11 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 8b17c279e3a270223d5e3001f7aba2ea5cfa5bc5cd2dee8b741b3d3e3afa1c2e
-R a49bb23b3daa715123a10346dc41e149
+P de7c74860bc0e69ca8fb5d9fe368857fc19a7df29075fd4a96865ef0d4b773a0
+R 8b15cf760867829a1aed79247f9c377c
+T *branch * fts5-category-fix
+T *sym-fts5-category-fix *
+T -sym-trunk *
 U drh
-Z 3176661065b586f3fd972b21a9d65a08
+Z 357755ff650ecb638e43e60701800b99
 # Remove this line to create a well-formed Fossil manifest.

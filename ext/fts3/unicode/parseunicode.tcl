@@ -195,6 +195,15 @@ proc cc_load_unicodedata_text {zName} {
     if {[llength $fields] != [llength $lField]} { error "parse error: $line" }
     foreach $lField $fields {}
 
+    # A range is given as a "First" and a "Last" entry.  Add every
+    # codepoint in between, as well.
+    if {[string match {<*, Last>} $character_name]} {
+      set iFirst [expr 0x[lindex $lRet end 0]]
+      set iLast [expr 0x$code]
+      for {set i [expr $iFirst+1]} {$i < $iLast} {incr i} {
+        lappend lRet [list [format %04X $i] $general_category]
+      }
+    }
     lappend lRet [list $code $general_category]
   }
 
