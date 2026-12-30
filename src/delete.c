@@ -884,6 +884,23 @@ void sqlite3GenerateRowDelete(
 }
 
 /*
+** Return true if foreign key checks for an UPDATE of pTab might scan the
+** indexes of pTab itself, after the old index entries are deleted but
+** before the new ones are inserted.  This happens if pTab has a foreign
+** key that refers to pTab.  An UPDATE must then delete every old index
+** entry, even one that it would insert again unchanged, since otherwise
+** the scan could find an entry for a row that is deleted or out of date.
+*/
+static int fkScansSelf(Parse *pParse, Table *pTab){
+  FKey *p;
+  if( (pParse->db->flags & SQLITE_ForeignKeys)==0 ) return 0;
+  for(p=sqlite3FkReferences(pTab); p; p=p->pNextTo){
+    if( p->pFrom==pTab ) return 1;
+  }
+  return 0;
+}
+
+/*
 ** This routine generates VDBE code that causes the deletion of all
 ** index entries associated with a single row of a single table, pTab
 **
@@ -928,7 +945,8 @@ void sqlite3GenerateRowIndexDelete(
     VdbeModuleComment((v, "GenRowIdxDel for %s", pIdx->zName));
     r1 = sqlite3GenerateIndexKey(pParse, pIdx, iDataCur, 0, 1,
         &iPartIdxLabel, pPrior, r1);
-    if( pIdx->bHasExpr && aRegIdx ){
+    if( pIdx->bHasExpr && aRegIdx && !fkScansSelf(pParse, pTab) ){
+      /* An UPDATE can keep an entry that it would insert again unchanged */
       p3 = aRegIdx[i];
     }
     sqlite3VdbeAddOp3(v, OP_IdxDelete, iIdxCur+i, r1, p3);
