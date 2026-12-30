@@ -407,6 +407,51 @@ static void printQuoted(FILE *out, sqlite3_value *X){
 }
 
 /*
+** Output SQL that gives table zTab the same AUTOINCREMENT counter that it
+** has in the second database.  The counter is the sqlite_sequence entry with
+** the name of the table.  The rowid of that entry does not matter.
+**
+** If bNew is true, then the output so far creates zTab from scratch.
+** Otherwise zTab is an existing table of the first database, and there is
+** no output if the counter is already correct.
+*/
+static void diff_sequence(const char *zTab, int bNew, FILE *out){
+  sqlite3_stmt *pStmt;      /* Query to find the new counter */
+
+  if( sqlite3_table_column_metadata(g.db,"aux","sqlite_sequence",
+                                    0,0,0,0,0,0) ) return;
+  if( bNew ){
+    pStmt = db_prepare(
+      "SELECT name, seq FROM aux.sqlite_sequence"
+      " WHERE name=%Q COLLATE nocase AND seq IS NOT NULL", zTab);
+  }else{
+    if( sqlite3_table_column_metadata(g.db,"main","sqlite_sequence",
+                                      0,0,0,0,0,0) ) return;
+    pStmt = db_prepare(
+      "SELECT T.name, (SELECT seq FROM aux.sqlite_sequence"
+      "                 WHERE name=%Q COLLATE nocase) AS newseq"
+      "  FROM main.sqlite_schema T"
+      " WHERE T.type='table' AND T.name=%Q COLLATE nocase"
+      "   AND newseq IS NOT (SELECT seq FROM main.sqlite_sequence"
+      "                       WHERE name=%Q COLLATE nocase)",
+      zTab, zTab, zTab);
+  }
+  if( SQLITE_ROW==sqlite3_step(pStmt) ){
+    sqlite3_fprintf(out, "DELETE FROM sqlite_sequence WHERE name=");
+    printQuoted(out, sqlite3_column_value(pStmt,0));
+    sqlite3_fprintf(out, ";\n");
+    if( sqlite3_column_type(pStmt,1)!=SQLITE_NULL ){
+      sqlite3_fprintf(out, "INSERT INTO sqlite_sequence(name,seq) VALUES(");
+      printQuoted(out, sqlite3_column_value(pStmt,0));
+      sqlite3_fprintf(out, ",");
+      printQuoted(out, sqlite3_column_value(pStmt,1));
+      sqlite3_fprintf(out, ");\n");
+    }
+  }
+  sqlite3_finalize(pStmt);
+}
+
+/*
 ** Output SQL that will recreate the aux.zTab table.
 */
 static void dump_table(const char *zTab, FILE *out){
@@ -468,6 +513,7 @@ static void dump_table(const char *zTab, FILE *out){
     }
     sqlite3_finalize(pStmt);
     strFree(pIns);
+    diff_sequence(zTab, 1, out);
   } /* endif !g.bSchemaOnly */
   pStmt = db_prepare("SELECT shell_complete_sql(sql) FROM aux.sqlite_schema"
                      " WHERE type='index' AND tbl_name=%Q COLLATE nocase"
@@ -780,6 +826,7 @@ static void diff_one_table(const char *zTab, FILE *out){
       }
     }
     sqlite3_finalize(pStmt);
+    diff_sequence(zTab, 0, out);
   } /* endif !g.bSchemaOnly */
 
   /* Create indexes that are missing in the source */
@@ -2262,7 +2309,13 @@ int main(int argc, char **argv){
     }
     /* Handle tables one by one */
     while( SQLITE_ROW==sqlite3_step(pStmt) ){
-      xDiff((const char*)sqlite3_column_text(pStmt,0), out);
+      const char *zName = (const char*)sqlite3_column_text(pStmt,0);
+      if( xDiff==diff_one_table
+       && sqlite3_stricmp(zName, "sqlite_sequence")==0
+      ){
+        continue;  /* Already done by diff_sequence() */
+      }
+      xDiff(zName, out);
     }
     sqlite3_finalize(pStmt);
   }
