@@ -3468,6 +3468,9 @@ void sqlite3_randomness(int N, void *P);
 ** ^If the action code is [SQLITE_DELETE] and the callback returns
 ** [SQLITE_IGNORE] then the [DELETE] operation proceeds but the
 ** [truncate optimization] is disabled and all rows are deleted individually.
+** ^If the action code is [SQLITE_SELECT] and the callback returns
+** [SQLITE_IGNORE], then SQLite behaves as if the callback had returned
+** [SQLITE_DENY].
 **
 ** An authorizer is used when [sqlite3_prepare | preparing]
 ** SQL statements from an untrusted source, to ensure that the SQL statements

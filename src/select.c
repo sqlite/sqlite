@@ -7710,6 +7710,18 @@ static int countOfViewOptimization(Parse *pParse, Select *p){
     pSub = pSub->pPrior;                              /* Repeat over compound */
   }while( pSub );
 
+#ifndef SQLITE_OMIT_AUTHORIZATION
+  /* Authorize the view or subquery, as it is never coded by itself */
+  {
+    const char *zSavedAuthContext = pParse->zAuthContext;
+    int rc;
+    pParse->zAuthContext = pFrom->zName;
+    rc = sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0);
+    pParse->zAuthContext = zSavedAuthContext;
+    if( rc ) return 0;
+  }
+#endif
+
   /* If we reach this point then it is OK to perform the transformation */
 
   db = pParse->db;
@@ -7897,7 +7909,10 @@ static SQLITE_NOINLINE void existsToJoin(
         ** else in the tree, and in this case it is important that it use
         ** a unique cursor number.  */
         sqlite3 *db = pParse->db;
-        int *aCsrMap = sqlite3DbMallocZero(db, (pParse->nTab+2)*sizeof(int));
+        int *aCsrMap;
+        /* Authorize the subquery here, since it is never coded by itself */
+        if( sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0) ) return;
+        aCsrMap = sqlite3DbMallocZero(db, (pParse->nTab+2)*sizeof(int));
         if( aCsrMap==0 ) return;
         aCsrMap[0] = (pParse->nTab+1);
         renumberCursors(pParse, pSub, -1, aCsrMap);
@@ -8182,7 +8197,6 @@ int sqlite3Select(
   SelectDest *pDest      /* What to do with the query results */
 ){
   int i, j;              /* Loop counters */
-  int rx;                /* Value returned by subroutine calls */
   WhereInfo *pWInfo;     /* Return from sqlite3WhereBegin() */
   Vdbe *v;               /* The virtual machine under construction */
   int isAgg;             /* True for select lists like "count(*)" */
@@ -8207,19 +8221,7 @@ int sqlite3Select(
     return 1;
   }
   assert( db->mallocFailed==0 );
-  rx = sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0);
-  if( rx ){
-    if( rx==SQLITE_IGNORE ){
-      /* If authorizer disallows this SELECT, treat it as a SELECT that
-      ** returns no rows, so that callers still get a usable result. */
-      if( pDest->eDest==SRT_EphemTab ){
-        sqlite3VdbeAddOp2(v, OP_OpenEphemeral,pDest->iSDParm,p->pEList->nExpr);
-      }
-      return 0;
-    }else{
-      return 1;
-    }
-  }
+  if( sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0) ) return 1;
 #if TREETRACE_ENABLED
   TREETRACE(0x1,pParse,p, ("begin processing:\n", pParse->addrExplain));
   if( sqlite3TreeTrace & 0x10000 ){
