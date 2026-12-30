@@ -12765,6 +12765,21 @@ static int vec1IntegrityMethod(
   return rc;
 }
 
+/*
+** xShadowName method. Return true if zName is the suffix (the part following
+** the "_") of the name of a shadow table used by vec1, or false otherwise.
+*/
+static int vec1ShadowNameMethod(const char *zName){
+  static const char *azName[] = {
+    "base", "config", "idx", "meta", "model"
+  };
+  unsigned int i;
+  for(i=0; i<sizeof(azName)/sizeof(azName[0]); i++){
+    if( sqlite3_stricmp(zName, azName[i])==0 ) return 1;
+  }
+  return 0;
+}
+
 /*************************************************************************
 ** Start of vec1_cat virtual table.
 */
@@ -13163,7 +13178,7 @@ static int initExtension(
     vec1SavepointMethod,  /* xSavepoint */
     vec1ReleaseMethod,    /* xRelease */
     vec1RollbackToMethod, /* xRollbackTo */
-    0,                    /* xShadowName */
+    vec1ShadowNameMethod, /* xShadowName */
     vec1IntegrityMethod   /* xIntegrity */
   };
   
