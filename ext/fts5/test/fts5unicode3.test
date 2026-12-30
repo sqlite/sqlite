@@ -35,6 +35,12 @@ foreach x [an_load_unicodedata_text $UD] {
   set aNotAlnum($x) 1
 }
 
+# The list above has only the first and last codepoints of each range of
+# surrogates.  The fts5 table has all of them.
+for {set i 0xD800} {$i<=0xDFFF} {incr i} {
+  set aNotAlnum($i) 1
+}
+
 foreach {y} [rd_load_unicodedata_text $UD] {
   foreach {code ascii f} $y {}
   if {$ascii==""} {
