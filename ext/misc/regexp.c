@@ -668,7 +668,10 @@ static const char *re_subcompile_string(ReCompiled *p){
             return "POSIX character classes not supported";
           }
           if( c=='\\' ) c = re_esc_char(p);
-          if( rePeek(p)=='-' ){
+          if( rePeek(p)=='-'
+           && p->sIn.i+1<p->sIn.mx
+           && p->sIn.z[p->sIn.i+1]!=']'
+          ){
             unsigned c1 = c;        /* Start of the range */
             p->sIn.i++;
             c = re_next_char(&p->sIn);

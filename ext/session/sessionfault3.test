@@ -213,4 +213,29 @@ do_faultsim_test 6 -faults oom* -prep {
   faultsim_test_result {0 {}} {1 SQLITE_NOMEM}
 }
 
+#-------------------------------------------------------------------------
+# A DEFAULT value that is an identifier.
+#
+reset_db
+do_execsql_test 7.0 {
+  CREATE TABLE t1(a PRIMARY KEY, b);
+}
+set C1 [changeset_from_sql {
+  INSERT INTO t1 VALUES('seven', 'eight');
+}]
+do_execsql_test 7.1 {
+  ALTER TABLE t1 ADD COLUMN c DEFAULT [a b];
+}
+do_faultsim_test 7.2 -faults oom* -prep {
+  sqlite3changegroup G
+} -body {
+  G schema db main
+  G add $::C1
+  G output
+  set {} {}
+} -test {
+  catch { G delete }
+  faultsim_test_result {0 {}} {1 SQLITE_NOMEM}
+}
+
 finish_test

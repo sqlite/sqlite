@@ -81,4 +81,29 @@ do_execsql_test jsonb01-4.4 {
   SELECT json_valid(x'595c78346141',8), json_extract(x'595c78346141','$');
 } {1 JA}
 
+# Bug 2026-12-29T14:22:14Z https://sqlite.org/bugs/forumpost/2026-12-29T14:22:14Z
+#
+# The result of json_set() and similar functions is cached together with
+# its edited JSONB.  A function that returns JSONB must not use that
+# JSONB, since it can differ from a fresh parse of the same text.  If it
+# did, an index on such a function would no longer match its table.  The
+# JSON results here are 100 bytes or more, so that they are cached.
+#
+do_execsql_test jsonb01-5.0 {
+  CREATE TABLE o(id INTEGER PRIMARY KEY, doc TEXT);
+  CREATE INDEX o1 ON o(jsonb(doc));
+  CREATE INDEX o2 ON o(jsonb_set(doc,'$.x',1));
+  WITH c(n) AS (VALUES(1),(2),(3))
+  INSERT INTO o SELECT n,
+     json_object('status','open','note',hex(zeroblob(50))) FROM c;
+  UPDATE o SET doc=json_set(doc,'$.status','paid') WHERE id=1;
+  UPDATE o SET doc=json_insert(doc,'$.extra','x"y') WHERE id=2;
+  UPDATE o SET doc=json_replace(doc,'$.status','done') WHERE id=3;
+  PRAGMA integrity_check;
+} {ok}
+do_execsql_test jsonb01-5.1 {
+  SELECT id FROM o WHERE jsonb(doc) IN (SELECT jsonb(doc) FROM o NOT INDEXED)
+   ORDER BY id;
+} {1 2 3}
+
 finish_test

@@ -498,6 +498,56 @@ SELECT * FROM t5;
   set x
 } "0 \{\"test 1\"\x1F,test 2<EOL>\x1Etest 3\x1Ftest 4<EOL>\x1E\}"
 
+# Bug 0daf88092fed11a9, 2026-12-29: In ascii mode, .import dropped every
+# row that has an empty first column.
+#
+do_test shell5-3.3 {
+  forcedelete shell5.csv
+  catchcmd :memory: {
+CREATE TABLE a1(x,y);
+CREATE TABLE a2(x,y);
+CREATE TABLE b1(x);
+CREATE TABLE b2(x);
+INSERT INTO a1 VALUES('+33','601'),(NULL,'602'),('','603'),('','');
+INSERT INTO b1 VALUES('one'),(NULL),(''),('four');
+.mode ascii
+.once shell5.csv
+SELECT * FROM a1;
+.import shell5.csv a2
+.once shell5.csv
+SELECT * FROM b1;
+.import shell5.csv b2
+.mode list
+SELECT quote(x), quote(y) FROM a2;
+SELECT quote(x) FROM b2;
+  }
+} {0 {'+33'|'601'
+''|'602'
+''|'603'
+''|''
+'one'
+''
+''
+'four'}}
+
+# Empty lines are still ignored if the table has two or more columns.
+#
+do_test shell5-3.4 {
+  forcedelete shell5.csv
+  set fd [open shell5.csv w]
+  fconfigure $fd -translation binary
+  puts -nonewline $fd "1\x1F2\x1E\x1E3\x1F4\x1E"
+  close $fd
+  catchcmd :memory: {
+CREATE TABLE a1(x,y);
+.mode ascii
+.import shell5.csv a1
+.mode list
+SELECT * FROM a1;
+  }
+} {0 {1|2
+3|4}}
+
 do_test shell5-4.1 {
   forcedelete shell5.csv
   set fd [open shell5.csv w]

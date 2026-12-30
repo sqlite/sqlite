@@ -2224,7 +2224,14 @@ int sqlite3_create_function16(
   sqlite3_mutex_enter(db->mutex);
   assert( !db->mallocFailed );
   zFunc8 = sqlite3Utf16to8(db, zFunctionName, -1, SQLITE_UTF16NATIVE);
-  rc = sqlite3CreateFunc(db, zFunc8, nArg, eTextRep, p, xSFunc,xStep,xFinal,0,0,0);
+  if( zFunc8==0 && !db->mallocFailed ){
+    /* The name is longer than SQLITE_LIMIT_LENGTH */
+    sqlite3Error(db, SQLITE_TOOBIG);
+    rc = SQLITE_TOOBIG;
+  }else{
+    rc = sqlite3CreateFunc(db, zFunc8, nArg, eTextRep, p,
+                           xSFunc, xStep, xFinal, 0, 0, 0);
+  }
   sqlite3DbFree(db, zFunc8);
   rc = sqlite3ApiExit(db, rc);
   sqlite3_mutex_leave(db->mutex);
@@ -3900,6 +3907,10 @@ int sqlite3_create_collation16(
   if( zName8 ){
     rc = createCollation(db, zName8, (u8)enc, pCtx, xCompare, 0);
     sqlite3DbFree(db, zName8);
+  }else if( !db->mallocFailed ){
+    /* The name is longer than SQLITE_LIMIT_LENGTH */
+    sqlite3Error(db, SQLITE_TOOBIG);
+    rc = SQLITE_TOOBIG;
   }
   rc = sqlite3ApiExit(db, rc);
   sqlite3_mutex_leave(db->mutex);

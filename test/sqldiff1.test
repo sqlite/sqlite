@@ -231,38 +231,320 @@ ifcapable session {
   forcedelete test.changeset
 }
 
-# The following test cases demonstrate that if the source table contains
-# an AUTOINCREMENT table but there is no corresponding entry in the
-# sqlite_sequence table, then the sqlite_sequence table is not updated
-# correctly.  This is a long-standing deficiency in sqldiff, though the
-# issue is contrived and does not appear in practice.  If the issue is
-# ever fixed, then simply uncomment the following test sequence to verify
-# the fix.
+# Bug 638d672a0d: Values that are equal according to the collating sequence
+# of the column, or that differ only in numeric type, are still different.
+# The DELETE for a changed key must come before the INSERT.
 #
-if 0 {
-  forcedelete test.db test2.db
-  sqlite3 db test.db
-  do_execsql_test sqldiff-5.0 {
-    CREATE TABLE a1(id INTEGER PRIMARY KEY AUTOINCREMENT, x);
-  }
-  db backup test2.db
-  db close
-  sqlite3 db test2.db
-  do_execsql_test sqldiff-5.1 {
-    INSERT INTO a1(x) VALUES('one'),('two'),('three');
-    DELETE FROM a1 WHERE id=3;
-    SELECT seq FROM sqlite_sequence WHERE name='a1';
-  } {3}
-  db close
-  sqldiff_apply_test sqldiff-5.2
-  sqlite3 db test.db
-  do_execsql_test sqldiff-5.3 {
-    SELECT seq FROM sqlite_sequence WHERE name='a1';
-  } {3}
-  do_execsql_test sqldiff-5.4 {
-    INSERT INTO a1(x) VALUES('four');
-    SELECT id FROM a1 WHERE x='four';
-  } {4}
+forcedelete test.db test2.db
+set schema {
+  CREATE TABLE c(id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE, qty);
+  CREATE TABLE k(v, name TEXT COLLATE NOCASE PRIMARY KEY) WITHOUT ROWID;
+  CREATE TABLE n(v, a, b, PRIMARY KEY(b,a)) WITHOUT ROWID;
 }
+sqlite3 db test.db
+do_test sqldiff-4.30 {
+  db eval $schema
+  db eval {
+    INSERT INTO c VALUES(1,'jean',5), (2,'x',5), (3,'y',6), (4,'z',7);
+    INSERT INTO k VALUES(9,'jean'), (9,'Marie'), (9,'same');
+    INSERT INTO n VALUES(9,1,2), (9,3,4.0), (9,5,6);
+  }
+} {}
+db close
+sqlite3 db test2.db
+do_test sqldiff-4.31 {
+  db eval $schema
+  db eval {
+    INSERT INTO c VALUES(1,'Jean',5), (2,'x',5.0), (3,'y',6), (4,'Z',7.0);
+    INSERT INTO k VALUES(1,'Jean'), (1,'marie'), (9,'same');
+    INSERT INTO n VALUES(1,1,2.0), (1,3,4), (9,5,6);
+  }
+} {}
+db close
+do_test sqldiff-4.32 {
+  exec $PROG test.db test2.db
+} {UPDATE c SET name='Jean' WHERE id=1;
+UPDATE c SET qty=5.0 WHERE id=2;
+UPDATE c SET name='Z', qty=7.0 WHERE id=4;
+DELETE FROM k WHERE name='jean';
+DELETE FROM k WHERE name='Marie';
+INSERT INTO k(name,v) VALUES('Jean',1);
+INSERT INTO k(name,v) VALUES('marie',1);
+DELETE FROM n WHERE a=1 AND b=2;
+DELETE FROM n WHERE a=3 AND b=4.0;
+INSERT INTO n(a,b,v) VALUES(1,2.0,1);
+INSERT INTO n(a,b,v) VALUES(3,4,1);}
+do_test sqldiff-4.33 {
+  exec $PROG --summary test.db test2.db
+} {c: 3 changes, 0 inserts, 0 deletes, 1 unchanged
+k: 0 changes, 2 inserts, 2 deletes, 1 unchanged
+n: 0 changes, 2 inserts, 2 deletes, 1 unchanged}
+proc sqldiff_content {file} {
+  sqlite3 db $file
+  set res [db eval {
+    SELECT id, name, quote(qty) FROM c ORDER BY id;
+    SELECT quote(v), name FROM k ORDER BY name;
+    SELECT quote(v), quote(a), quote(b) FROM n ORDER BY a;
+  }]
+  db close
+  set res
+}
+ifcapable session {
+  forcedelete test3.db test.changeset
+  forcecopy test.db test3.db
+  do_test sqldiff-4.34 {
+    exec $PROG --changeset test.changeset test3.db test2.db
+    set fd [open test.changeset rb]
+    set changeset [read $fd]
+    close $fd
+    set nConflict 0
+    proc xConflict {args} { incr ::nConflict ; return "ABORT" }
+    sqlite3 db test3.db
+    sqlite3changeset_apply db $changeset xConflict
+    db close
+    set nConflict
+  } {0}
+  do_test sqldiff-4.35 {
+    sqldiff_content test3.db
+  } [sqldiff_content test2.db]
+  forcedelete test3.db test.changeset
+}
+sqldiff_apply_test sqldiff-4.36
+do_test sqldiff-4.37 {
+  sqldiff_content test.db
+} [sqldiff_content test2.db]
+
+# If the declared types of a column differ, then ignore a difference in type
+# only, as the affinity of the column can prevent it from being changed.
+#
+forcedelete test.db test2.db
+sqlite3 db test.db
+do_execsql_test sqldiff-4.40 {
+  CREATE TABLE t(id INTEGER PRIMARY KEY, q INT, r TEXT COLLATE NOCASE);
+  INSERT INTO t VALUES(1,5,'a'), (2,6,'b'), (3,7,'c');
+  CREATE TABLE w(k INT PRIMARY KEY, v) WITHOUT ROWID;
+  INSERT INTO w VALUES(1,1), (2,2);
+}
+db close
+sqlite3 db test2.db
+do_execsql_test sqldiff-4.41 {
+  CREATE TABLE t(id INTEGER PRIMARY KEY, q REAL, r VARCHAR COLLATE NOCASE);
+  INSERT INTO t VALUES(1,5,'a'), (2,6.5,'b'), (3,7,'C');
+  CREATE TABLE w(k TEXT PRIMARY KEY, v) WITHOUT ROWID;
+  INSERT INTO w VALUES(1,1), (2,2.0);
+}
+db close
+do_test sqldiff-4.42 {
+  exec $PROG test.db test2.db
+} {UPDATE t SET q=6.5 WHERE id=2;
+UPDATE t SET r='C' WHERE id=3;
+UPDATE w SET v=2.0 WHERE k='2';}
+do_test sqldiff-4.43 {
+  exec $PROG --summary test.db test2.db
+} {t: 2 changes, 0 inserts, 0 deletes, 1 unchanged
+w: 1 changes, 0 inserts, 0 deletes, 1 unchanged}
+sqldiff_apply_test sqldiff-4.44
+
+# The output must not violate a UNIQUE or PRIMARY KEY constraint when a
+# value moves from one row to another.
+#
+forcedelete test.db test2.db
+set schema {
+  CREATE TABLE t(id INTEGER PRIMARY KEY, k TEXT UNIQUE);
+  CREATE TABLE w(k TEXT, v, PRIMARY KEY(k COLLATE NOCASE)) WITHOUT ROWID;
+}
+sqlite3 db test.db
+do_test sqldiff-4.50 {
+  db eval $schema
+  db eval {
+    INSERT INTO t VALUES(1,'a'), (5,'b'), (6,'c'), (9,'d');
+    INSERT INTO w VALUES('jean',1);
+  }
+} {}
+db close
+sqlite3 db test2.db
+do_test sqldiff-4.51 {
+  db eval $schema
+  db eval {
+    INSERT INTO t VALUES(1,'b'), (2,'c'), (6,'x'), (7,'d');
+    INSERT INTO w VALUES('Jean',1);
+  }
+} {}
+db close
+do_test sqldiff-4.52 {
+  exec $PROG test.db test2.db
+} {DELETE FROM t WHERE id=5;
+DELETE FROM t WHERE id=9;
+UPDATE t SET k='b' WHERE id=1;
+UPDATE t SET k='x' WHERE id=6;
+INSERT INTO t(id,k) VALUES(2,'c');
+INSERT INTO t(id,k) VALUES(7,'d');
+DELETE FROM w WHERE k='jean';
+INSERT INTO w(k,v) VALUES('Jean',1);}
+sqldiff_apply_test sqldiff-4.53
+
+# Index names are shared by all tables, so the output must drop old indexes
+# before it creates new ones.  Bug report 2026-12-29T19:19:54Z.
+#
+# Index i1 is on a table that is renamed.  Index i2 moves from one table to
+# another.  Index i3 is on a table that is dropped, and its name becomes the
+# name of a table.  Index i4 does not change.
+#
+forcedelete test.db test2.db
+sqlite3 db test.db
+do_execsql_test sqldiff-4.60 {
+  CREATE TABLE b(x, y);
+  CREATE INDEX i4 ON b(y);
+  CREATE TABLE y(x);
+  CREATE UNIQUE INDEX i2 ON y(x);
+  CREATE TABLE z(x);
+  CREATE UNIQUE INDEX i1 ON z(x);
+  INSERT INTO z VALUES(1);
+  CREATE TABLE zz(x);
+  CREATE INDEX i3 ON zz(x);
+}
+db close
+sqlite3 db test2.db
+do_execsql_test sqldiff-4.61 {
+  CREATE TABLE a(x);
+  CREATE UNIQUE INDEX i1 ON a(x);
+  INSERT INTO a VALUES(1);
+  CREATE TABLE b(x, y);
+  CREATE UNIQUE INDEX i2 ON b(x);
+  CREATE INDEX i4 ON b(y);
+  CREATE TABLE i3(x);
+  CREATE TABLE y(x);
+}
+db close
+do_test sqldiff-4.62 {
+  exec $PROG test.db test2.db
+} {DROP INDEX i2;
+DROP INDEX i1;
+DROP INDEX i3;
+CREATE TABLE a(x);
+INSERT INTO a(rowid,x) VALUES(1,1);
+CREATE UNIQUE INDEX i1 ON a(x);
+CREATE UNIQUE INDEX i2 ON b(x);
+CREATE TABLE i3(x);
+DROP TABLE z;
+DROP TABLE zz;}
+do_test sqldiff-4.63 {
+  exec $PROG --table y test.db test2.db
+} {DROP INDEX i2;}
+sqldiff_apply_test sqldiff-4.64
+do_test sqldiff-4.65 {
+  sqlite3 db test.db
+  set res [db eval {SELECT name, tbl_name FROM sqlite_schema ORDER BY name}]
+  db close
+  set res
+} {a a b b i1 a i2 b i3 i3 i4 b y y}
+
+# The AUTOINCREMENT counter of each table must be the same as in the second
+# database, even if the sqlite_sequence table has no entry for that table yet
+# or does not exist.  Bug report 2026-12-29T19:18:27Z.
+#
+forcedelete test.db test2.db
+sqlite3 db test.db
+do_execsql_test sqldiff-5.0 {
+  CREATE TABLE a1(id INTEGER PRIMARY KEY AUTOINCREMENT, x);
+}
+db backup test2.db
+db close
+sqlite3 db test2.db
+do_execsql_test sqldiff-5.1 {
+  INSERT INTO a1(x) VALUES('one'),('two'),('three');
+  DELETE FROM a1 WHERE id=3;
+  SELECT seq FROM sqlite_sequence WHERE name='a1';
+} {3}
+db close
+sqldiff_apply_test sqldiff-5.2
+sqlite3 db test.db
+do_execsql_test sqldiff-5.3 {
+  SELECT seq FROM sqlite_sequence WHERE name='a1';
+} {3}
+do_execsql_test sqldiff-5.4 {
+  INSERT INTO a1(x) VALUES('four');
+  SELECT id FROM a1 WHERE x='four';
+} {4}
+db close
+
+# The first database has no sqlite_sequence table.
+#
+forcedelete test.db
+sqlite3 db test.db
+do_execsql_test sqldiff-5.10 { VACUUM }
+db close
+do_test sqldiff-5.11 {
+  exec $PROG test.db test2.db
+} {CREATE TABLE a1(id INTEGER PRIMARY KEY AUTOINCREMENT, x);
+INSERT INTO a1(id,x) VALUES(1,'one');
+INSERT INTO a1(id,x) VALUES(2,'two');
+DELETE FROM sqlite_sequence WHERE name='a1';
+INSERT INTO sqlite_sequence(name,seq) VALUES('a1',3);}
+do_test sqldiff-5.12 {
+  exec $PROG --schema test.db test2.db
+} {CREATE TABLE a1(id INTEGER PRIMARY KEY AUTOINCREMENT, x);}
+do_test sqldiff-5.13 {
+  exec $PROG test2.db test.db
+} {DROP TABLE a1;}
+sqldiff_apply_test sqldiff-5.14
+
+# Table t1 is new.  Table t2 is rebuilt, but its counter does not change.
+# The counter of t3 changes, the counter of T4 is removed, and t5 is dropped.
+# The counters are not in the same order in both databases.
+#
+forcedelete test.db test2.db
+sqlite3 db test.db
+do_execsql_test sqldiff-5.20 {
+  CREATE TABLE t2(id INTEGER PRIMARY KEY AUTOINCREMENT, x);
+  CREATE TABLE t3(id INTEGER PRIMARY KEY AUTOINCREMENT, x);
+  CREATE TABLE T4(id INTEGER PRIMARY KEY AUTOINCREMENT, x);
+  CREATE TABLE t5(id INTEGER PRIMARY KEY AUTOINCREMENT, x);
+  CREATE TABLE t6(id INTEGER PRIMARY KEY AUTOINCREMENT, x);
+  INSERT INTO t2 VALUES(1,1),(9,9);
+  DELETE FROM t2 WHERE id=9;
+  INSERT INTO t3 VALUES(1,1);
+  INSERT INTO T4 VALUES(1,1);
+  INSERT INTO t5 VALUES(1,1);
+  INSERT INTO t6 VALUES(1,1);
+}
+db close
+sqlite3 db test2.db
+do_execsql_test sqldiff-5.21 {
+  CREATE TABLE t1(id INTEGER PRIMARY KEY AUTOINCREMENT, x);
+  CREATE TABLE t2(id INTEGER PRIMARY KEY AUTOINCREMENT, y);
+  CREATE TABLE t3(id INTEGER PRIMARY KEY AUTOINCREMENT, x);
+  CREATE TABLE t4(id INTEGER PRIMARY KEY AUTOINCREMENT, x);
+  CREATE TABLE t6(id INTEGER PRIMARY KEY AUTOINCREMENT, x);
+  INSERT INTO t6 VALUES(1,1);
+  INSERT INTO t3 VALUES(1,1),(7,7);
+  DELETE FROM t3 WHERE id=7;
+  INSERT INTO t2 VALUES(1,1),(9,9);
+  DELETE FROM t2 WHERE id=9;
+  INSERT INTO t1 VALUES(5,5);
+  DELETE FROM t1;
+}
+db close
+do_test sqldiff-5.22 {
+  exec $PROG test.db test2.db
+} {CREATE TABLE t1(id INTEGER PRIMARY KEY AUTOINCREMENT, x);
+DELETE FROM sqlite_sequence WHERE name='t1';
+INSERT INTO sqlite_sequence(name,seq) VALUES('t1',5);
+DROP TABLE t2; -- due to schema mismatch
+CREATE TABLE t2(id INTEGER PRIMARY KEY AUTOINCREMENT, y);
+INSERT INTO t2(id,y) VALUES(1,1);
+DELETE FROM sqlite_sequence WHERE name='t2';
+INSERT INTO sqlite_sequence(name,seq) VALUES('t2',9);
+DELETE FROM sqlite_sequence WHERE name='t3';
+INSERT INTO sqlite_sequence(name,seq) VALUES('t3',7);
+DELETE FROM t4 WHERE id=1;
+DELETE FROM sqlite_sequence WHERE name='T4';
+DROP TABLE t5;}
+sqldiff_apply_test sqldiff-5.23
+sqlite3 db test.db
+do_execsql_test sqldiff-5.24 {
+  SELECT name, seq FROM sqlite_sequence ORDER BY name;
+} {t1 5 t2 9 t3 7 t6 1}
+db close
 
 finish_test

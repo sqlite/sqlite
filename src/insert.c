@@ -1530,6 +1530,14 @@ void sqlite3Insert(
         pTab, regCols-pTab->nCol-1, onError, endOfLoop);
 
     sqlite3ReleaseTempRange(pParse, regCols, pTab->nCol+1);
+
+    /* RETURNING on a view reads the original registers.  Apply the view
+    ** column affinities to them, as is done for a table, so that every
+    ** RETURNING expression sees the same value.  The INSTEAD OF trigger
+    ** has already run and still sees the unconverted values. */
+    if( isView && pParse->bReturning ){
+      sqlite3TableAffinity(v, pTab, regRowid+1);
+    }
   }
 
   if( !isView ){

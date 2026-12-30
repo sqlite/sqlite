@@ -71,8 +71,8 @@ void sqlite3CodeChangeCount(Vdbe *v, int regCounter, const char *zColName){
 **      been specified
 **
 **   4) The table is a shadow table, the database connection is in
-**      defensive mode, and the current sqlite3_prepare()
-**      is for a top-level SQL statement.
+**      defensive mode, and either a trigger is being coded or the
+**      current sqlite3_prepare() is for a top-level SQL statement.
 */
 static int vtabIsReadOnly(Parse *pParse, Table *pTab){
   assert( IsVirtual(pTab) );
@@ -106,6 +106,11 @@ static int tabIsReadOnly(Parse *pParse, Table *pTab){
     return sqlite3WritableSchema(db)==0 && pParse->nested==0;
   }
   assert( pTab->tabFlags & TF_Shadow );
+  if( pParse->pToplevel!=0 && (db->flags & SQLITE_Defensive)!=0 ){
+    /* A trigger may not write to a shadow table in defensive mode, even
+    ** when it fires from within SQL run by the virtual table itself. */
+    return 1;
+  }
   return sqlite3ReadOnlyShadowTables(db);
 }
 

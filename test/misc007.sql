@@ -1137,3 +1137,87 @@ SELECT * FROM t3;
 1|5|7
 2|5|0
 END
+
+------------------------------------------------------------------------------
+-- https://sqlite.org/bugs/forumpost/c0666aaa54
+--
+-- An FTS4 incremental merge must not read or write past the end of a buffer
+-- if the root node of a segment ends part way through the child pointer
+-- varint.  The %_segdir table is replaced by a view that uses unhex(), as
+-- a blob read directly from a table is always followed by zero bytes.
+--
+.if capable('fts4')
+.open :memory:
+.mode list
+.testcase 2600
+.dbconfig defensive off
+.check defensive off
+PRAGMA page_size = 512;
+CREATE VIRTUAL TABLE t USING fts4(a);
+CREATE TABLE doc(s);
+WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<150)
+INSERT INTO doc SELECT group_concat(format('w%05d',i), ' ') FROM c;
+INSERT INTO t(a) SELECT s FROM doc;
+INSERT INTO t(a) SELECT s FROM doc;
+CREATE TABLE sd AS
+  SELECT level, idx, start_block, leaves_end_block, end_block,
+         hex(root) AS r FROM t_segdir;
+DROP TABLE t_segdir;
+CREATE VIEW t_segdir AS
+  SELECT level, idx, start_block, leaves_end_block, end_block,
+         unhex(r) AS root FROM sd;
+UPDATE sd SET r = '01FFFFFFFFFFFFFF';
+.testcase 2610
+INSERT INTO t(t) VALUES('merge=1,2');
+.check --glob '*rror near line *: database disk image is malformed*'
+
+UPDATE sd SET r = '01';
+.testcase 2620
+INSERT INTO t(t) VALUES('merge=1,2');
+.check --glob '*rror near line *: database disk image is malformed*'
+.endif /* capable('fts4') */
+
+------------------------------------------------------------------------------
+-- 2026-12-27 https://sqlite.org/bugs/forumpost/2026-12-27T18:28:54Z
+--
+-- A unary + or CAST on a column keeps the collating sequence of the
+-- column.  That must still be so when an aggregate query with a GROUP BY
+-- reads the expression from an index.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a INT, b TEXT COLLATE nocase);
+INSERT INTO t1 VALUES(1,'Open'), (1,'open'), (1,'paid');
+CREATE INDEX i1 ON t1(a, CAST(b AS TEXT));
+CREATE INDEX i2 ON t1(a, +b);
+.testcase 2700
+SELECT sum(CAST(b AS TEXT)='open'),
+       sum(CAST(b AS TEXT) BETWEEN 'open' AND 'open')
+  FROM t1 INDEXED BY i1 GROUP BY a;
+.check 2|2
+.testcase 2710
+SELECT sum(+b='open'), sum(+b BETWEEN 'open' AND 'open'),
+       sum(+b IN ('open','x'))
+  FROM t1 INDEXED BY i2 GROUP BY a;
+.check 2|2|2
+.testcase 2720
+SELECT sum(CAST(b AS TEXT) COLLATE binary='open')
+  FROM t1 INDEXED BY i1 GROUP BY a;
+.check 1
+
+-- 2026-12-30
+--
+-- An aggregate query reads "b COLLATE nocase" from an index on a
+-- generated column.  The column number is that of the index, so it must
+-- not be looked up in the table.  This was a heap over-read.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t2(a INT, b TEXT, g TEXT AS (b COLLATE nocase));
+INSERT INTO t2(a,b) VALUES(1,'X'), (1,'x'), (1,'1'), (1,'y');
+CREATE INDEX i3 ON t2(a, a, a, a, a, g);
+.testcase 2800
+SELECT sum((b COLLATE nocase) IN ('x','1','z')), sum((b COLLATE nocase)='x'),
+       count(DISTINCT b COLLATE nocase)
+  FROM t2 INDEXED BY i3 GROUP BY a;
+.check 3|2|3

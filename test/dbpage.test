@@ -265,5 +265,28 @@ do_execsql_test 820 {
   SELECT pgno FROM sqlite_dbpage WHERE pgno=4294967297
 } {}
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-26T17:25:00Z: A real page number with an integer value,
+# such as 2.0, matches that page.  Other values match no page.
+#
+reset_db
+do_execsql_test 900 {
+  CREATE TABLE t1(x);
+  WITH c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<20)
+  INSERT INTO t1 SELECT randomblob(900) FROM c;
+  CREATE TABLE t2(r REAL);
+  INSERT INTO t2 VALUES(2), (3.0), (1.5);
+  SELECT count(*) FROM sqlite_dbpage WHERE pgno=2.0;
+} {1}
+do_execsql_test 910 {
+  SELECT p.pgno FROM t2, sqlite_dbpage AS p WHERE p.pgno=t2.r ORDER BY 1;
+} {2 3}
+do_execsql_test 920 {
+  SELECT pgno FROM sqlite_dbpage WHERE pgno IN (1.5, -2.0, 0.0, '2', 1e300);
+} {2}
+do_execsql_test 930 {
+  SELECT pgno FROM sqlite_dbpage('main') WHERE pgno=3.0;
+} {3}
+
 
 finish_test

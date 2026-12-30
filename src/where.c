@@ -5447,6 +5447,16 @@ static i8 wherePathSatisfiesOrderBy(
                (WHERE_ORDERBY_LIMIT|WHERE_ORDERBY_MIN|WHERE_ORDERBY_MAX) );
         for(j=0; j<pLoop->nLTerm && pTerm!=pLoop->aLTerm[j]; j++){}
         if( j>=pLoop->nLTerm ) continue;
+        if( pOBExpr->iColumn>=0 ){
+          /* Rows that are equal under the collating sequence of the IN
+          ** might differ under that of the ORDER BY term. */
+          CollSeq *pColl1 = sqlite3ExprNNCollSeq(pWInfo->pParse,
+                                                 pOrderBy->a[i].pExpr);
+          const char *zColl2 = indexInAffinityOk(pWInfo->pParse, pTerm,
+                                                 sqlite3ExprAffinity(pOBExpr));
+          assert( pColl1->zName!=0 );
+          if( sqlite3_stricmp(pColl1->zName, zColl2)!=0 ) continue;
+        }
       }
       if( (pTerm->eOperator&(WO_EQ|WO_IS))!=0 && pOBExpr->iColumn>=0 ){
         Parse *pParse = pWInfo->pParse;

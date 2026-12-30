@@ -1254,4 +1254,29 @@ do_catchsql_test json101-28.6 {
   SELECT json(x'2B03');
 } {1 {malformed JSON}}
 
+# Bug 09469858b626c6b1 https://sqlite.org/bugs/info/09469858b626c6b1
+#
+# An OOM while json_each() copies a root path that is too long for the
+# cursor's inline buffer used to go unreported.  The root column of that
+# row and of later rows then read past the end of the buffer.  The query
+# must now either fail with an OOM or return the correct roots.
+#
+source $testdir/malloc_common.tcl
+reset_db
+do_execsql_test json101-29.0 {
+  CREATE TABLE t(id INTEGER PRIMARY KEY, r TEXT);
+  INSERT INTO t VALUES(1, '$[' || hex(zeroblob(200)) || ']');
+  INSERT INTO t VALUES(2, '$[' || hex(zeroblob(300)) || ']');
+  SELECT t.id, j.root=t.r FROM t, json_each('[1]', t.r) AS j;
+} {1 1 2 1}
+faultsim_save_and_close
+do_faultsim_test json101-29.1 -faults oom-t* -prep {
+  faultsim_restore_and_reopen
+  execsql { SELECT count(*) FROM t }
+} -body {
+  execsql { SELECT t.id, j.root=t.r FROM t, json_each('[1]', t.r) AS j }
+} -test {
+  faultsim_test_result {0 {1 1 2 1}}
+}
+
 finish_test
