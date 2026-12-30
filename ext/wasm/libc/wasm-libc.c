@@ -296,6 +296,36 @@ int getentropy(void *p, size_t n){
   return wasm_entropy(p, n);
 }
 
+/*
+** Return the low 128 bits of a*b.  Clang generates calls to this
+** function, which normally lives in its compiler-rt library, for
+** 128-bit multiplication.  It does so even for code which does not use
+** 128-bit types if the optimizer recognizes that code as the long form
+** of such a multiplication, as in sqlite3Multiply128().
+**
+** The body of this function is also such a long form, so it must not be
+** optimized.  Otherwise the compiler may replace it with a call to
+** itself.
+*/
+__attribute__((optnone))
+__int128 __multi3(__int128 a, __int128 b){
+  typedef unsigned long long u64;
+  u64 aLo = (u64)a;
+  u64 bLo = (u64)b;
+  u64 a0 = aLo & 0xffffffff;
+  u64 a1 = aLo >> 32;
+  u64 b0 = bLo & 0xffffffff;
+  u64 b1 = bLo >> 32;
+  u64 a0b0 = a0 * b0;
+  u64 a0b1 = a0 * b1;
+  u64 a1b0 = a1 * b0;
+  u64 t = (a0b0 >> 32) + (a0b1 & 0xffffffff) + (a1b0 & 0xffffffff);
+  u64 lo = (a0b0 & 0xffffffff) | (t << 32);
+  u64 hi = a1*b1 + (a0b1 >> 32) + (a1b0 >> 32) + (t >> 32);
+  hi += aLo*(u64)(b >> 64) + (u64)(a >> 64)*bLo;
+  return (__int128)(((unsigned __int128)hi << 64) | lo);
+}
+
 /* There is nothing to clean up, so abort() just traps. */
 void abort(void){
   __builtin_trap();
