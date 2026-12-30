@@ -184,6 +184,7 @@ int sqlite3ExprTextMayBeNumeric(const Expr *pExpr){
    || (pExpr->op==TK_AGG_COLUMN && pExpr->y.pTab!=0)
   ){
     assert( ExprUseYTab(pExpr) && pExpr->y.pTab!=0 );
+    assert( pExpr->iColumn<pExpr->y.pTab->nCol );
     /* A rowid is numeric, so sqlite3ExprDataType() has already returned. */
     if( ALWAYS(pExpr->iColumn>=0)
      && (pExpr->y.pTab->aCol[pExpr->iColumn].colFlags & COLFLAG_NOTTEXT)!=0
@@ -299,6 +300,7 @@ CollSeq *sqlite3ExprCollSeq(Parse *pParse, const Expr *pExpr){
       int j;
       assert( ExprUseYTab(p) );
       assert( p->y.pTab!=0 );
+      assert( p->iColumn<p->y.pTab->nCol );
       if( (j = p->iColumn)>=0 ){
         const char *zColl = sqlite3ColumnColl(&p->y.pTab->aCol[j]);
         pColl = sqlite3FindCollSeq(db, ENC(db), zColl, 0);
@@ -4869,6 +4871,7 @@ void sqlite3ExprCodeGetColumnOfTable(
   assert( v!=0 );
   assert( pTab!=0 );
   assert( iCol!=XN_EXPR );
+  assert( iCol<pTab->nCol );
   if( iCol<0 || iCol==pTab->iPKey ){
     sqlite3VdbeAddOp2(v, OP_Rowid, iTabCur, regOut);
     VdbeComment((v, "%s.rowid", pTab->zName));

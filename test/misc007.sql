@@ -1204,3 +1204,20 @@ SELECT sum(+b='open'), sum(+b BETWEEN 'open' AND 'open'),
 SELECT sum(CAST(b AS TEXT) COLLATE binary='open')
   FROM t1 INDEXED BY i1 GROUP BY a;
 .check 1
+
+-- 2026-12-30
+--
+-- An aggregate query reads "b COLLATE nocase" from an index on a
+-- generated column.  The column number is that of the index, so it must
+-- not be looked up in the table.  This was a heap over-read.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t2(a INT, b TEXT, g TEXT AS (b COLLATE nocase));
+INSERT INTO t2(a,b) VALUES(1,'X'), (1,'x'), (1,'1'), (1,'y');
+CREATE INDEX i3 ON t2(a, a, a, a, a, g);
+.testcase 2800
+SELECT sum((b COLLATE nocase) IN ('x','1','z')), sum((b COLLATE nocase)='x'),
+       count(DISTINCT b COLLATE nocase)
+  FROM t2 INDEXED BY i3 GROUP BY a;
+.check 3|2|3
