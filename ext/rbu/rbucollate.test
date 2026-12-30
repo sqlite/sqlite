@@ -14,6 +14,67 @@ source [file join [file dirname [info script]] rbu_common.tcl]
 if_no_rbu_support { finish_test ; return }
 set ::testprefix rbucollate
 
+# Bug 9b3af001bd9d360a, 2026-12-29: RBU corrupted a WITHOUT ROWID table if
+# its PRIMARY KEY clause specified a collation that differs from the default
+# collation of the column.
+#
+foreach {tn pk} {
+  1 "a COLLATE nocase"
+  2 "a COLLATE nocase DESC"
+  3 "b, a COLLATE nocase"
+  4 "a, a COLLATE nocase"
+} {
+  reset_db
+  do_test 2.$tn.0 {
+    execsql "CREATE TABLE t1(a TEXT, b, c, PRIMARY KEY($pk)) WITHOUT ROWID"
+    execsql {
+      CREATE INDEX i1 ON t1(c);
+      INSERT INTO t1 VALUES('a', 1, 1), ('B', 1, 2), ('c', 1, 3), ('D', 1, 4);
+    }
+    forcedelete rbu.db
+    sqlite3 rbu rbu.db
+    rbu eval {
+      CREATE TABLE data_t1(a, b, c, rbu_control);
+      INSERT INTO data_t1 VALUES('Bb', 1, 5, 0);
+      INSERT INTO data_t1 VALUES('c', 1, 6, '..x');
+      INSERT INTO data_t1 VALUES('D', 1, NULL, 1);
+    }
+    rbu close
+    run_rbu test.db rbu.db
+  } {SQLITE_DONE}
+  do_execsql_test 2.$tn.1 {
+    PRAGMA integrity_check;
+    SELECT a, c FROM t1 ORDER BY a COLLATE nocase;
+  } {ok a 1 B 2 Bb 5 c 6}
+  do_rbu_vacuum_test 2.$tn.2 0
+  do_rbu_vacuum_test 2.$tn.3 1
+  do_execsql_test 2.$tn.4 {
+    SELECT a, c FROM t1 ORDER BY a COLLATE nocase;
+  } {a 1 B 2 Bb 5 c 6}
+}
+
+# An RBU update may not insert a duplicate key.
+#
+reset_db
+do_test 3.0 {
+  execsql {
+    CREATE TABLE t1(a TEXT, b, PRIMARY KEY(a COLLATE nocase)) WITHOUT ROWID;
+    INSERT INTO t1 VALUES('A', 1);
+  }
+  forcedelete rbu.db
+  sqlite3 rbu rbu.db
+  rbu eval {
+    CREATE TABLE data_t1(a, b, rbu_control);
+    INSERT INTO data_t1 VALUES('a', 2, 0);
+  }
+  rbu close
+  list [catch { run_rbu test.db rbu.db } msg] $msg
+} {1 {SQLITE_CONSTRAINT - UNIQUE constraint failed: t1.a}}
+do_execsql_test 3.1 {
+  PRAGMA integrity_check;
+  SELECT * FROM t1;
+} {ok A 1}
+
 ifcapable !icu_collations {
   finish_test
   return

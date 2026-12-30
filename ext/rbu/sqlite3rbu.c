@@ -2112,11 +2112,12 @@ static char *rbuObjIterGetBindlist(sqlite3rbu *p, int nBind){
 ** declaration for the corresponding imposter table. For example,
 ** if the iterator points to a table created as:
 **
-**   CREATE TABLE t1(a, b, c, PRIMARY KEY(b, a DESC)) WITHOUT ROWID
+**   CREATE TABLE t1(a, b, c, PRIMARY KEY(b COLLATE nocase, a DESC))
+**       WITHOUT ROWID
 **
 ** this function returns:
 **
-**   PRIMARY KEY("b", "a" DESC)
+**   PRIMARY KEY("b" COLLATE 'nocase', "a" COLLATE 'BINARY' DESC)
 */
 static char *rbuWithoutRowidPK(sqlite3rbu *p, RbuObjIter *pIter){
   char *z = 0;
@@ -2148,7 +2149,10 @@ static char *rbuWithoutRowidPK(sqlite3rbu *p, RbuObjIter *pIter){
         /* int iCid = sqlite3_column_int(pXInfo, 0); */
         const char *zCol = (const char*)sqlite3_column_text(pXInfo, 2);
         const char *zDesc = sqlite3_column_int(pXInfo, 3) ? " DESC" : "";
-        z = rbuMPrintf(p, "%z%s\"%w\"%s", z, zSep, zCol, zDesc);
+        const char *zCollate = (const char*)sqlite3_column_text(pXInfo, 4);
+        z = rbuMPrintf(p, "%z%s\"%w\" COLLATE %Q%s",
+            z, zSep, zCol, zCollate, zDesc
+        );
         zSep = ", ";
       }
     }
