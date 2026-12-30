@@ -1,5 +1,5 @@
-C Do\snot\slet\sthe\sWHERE\sloop\sskip\srows\swith\sduplicate\svalues\sfor\sa\sDISTINCT\s\naggregate\sthat\shas\sa\sFILTER\sclause.\n[bugs:/forumpost/2026-12-28T09:59:47Z|Bug\s2026-12-28T09:59:47Z].
-D 2026-12-30T12:48:05.458
+C Fix\sa\sharmless\sC99-ism\sin\sFTS5.
+D 2026-12-30T13:05:56.002
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -115,7 +115,7 @@ F ext/fts5/fts5_buffer.c 4bcb604aea172db337a56147dd37f20d0694632074170b51daa1b5b
 F ext/fts5/fts5_config.c 41a94ccd5a958ffdb4a5488d425799a41296b7e111ea23dfef3619e5e35c5cc6
 F ext/fts5/fts5_expr.c 2c0cb0fcdfd21eca840524803d40718a587412d9bbbc3613a8f987693aa9f5c5
 F ext/fts5/fts5_hash.c 6e723c3a383810a77584c2352888c1b8f1e8991a61f01e62a41850cb2d8e3e93
-F ext/fts5/fts5_index.c aca50187ae4233ae5fb5753be69a49222728a8cb454230cf48175ae1e2a9eac4
+F ext/fts5/fts5_index.c ca6259eb336951e9f6b663545c53c83772cfcfdd9fc9264457bcae805ad3609d
 F ext/fts5/fts5_main.c a881f27a680a2299fff2fdae1813552aa67f74f6adb32bade09c9356f3c1f792
 F ext/fts5/fts5_storage.c 71a54195262436513c8736b33726feab9e5c58da7c17e370fe23774124dfd6b9
 F ext/fts5/fts5_tcl.c aed8905b1a3c6ecc94da15e9cc54d889045b9eacecc7a17b6fcc1294225f7716
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P de7c74860bc0e69ca8fb5d9fe368857fc19a7df29075fd4a96865ef0d4b773a0
-R 362a5ca9a348606043750322f1922e66
+P 2a1304dd6418dc18c3b591b6cd3d2fa288160a21408f01959bc7e678682fa967
+R 55cfb8f1670b67d5aba4be690e32d1b9
 U drh
-Z a0bac2ccd808da0e91711427d09f7efe
+Z 397cdb42bf6b8272d34e25a6c9e69e29
 # Remove this line to create a well-formed Fossil manifest.

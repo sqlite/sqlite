@@ -7948,9 +7948,10 @@ int sqlite3Fts5IterToken(
     ** for a term that is not present in the index. This can only happen if 
     ** the index is corrupt or inconsistent with an external content table.
     ** There is no token to return in this case.  */
+    int rc;
     if( pIter->nSeg==0 ) return SQLITE_OK;
     assert( pToken );
-    int rc = fts5SetupPrefixIterTokendata(pIter, pToken, nToken);
+    rc = fts5SetupPrefixIterTokendata(pIter, pToken, nToken);
     if( rc!=SQLITE_OK ) return rc;
     pT = pIter->pTokenDataIter;
   }
