@@ -1,5 +1,5 @@
-C Fix\sa\sproblem\scausing\san\sOOB\sread\sin\sthe\sfts3\ssnippet()\sfunction.\sReport\s[bugs:/info/2026-12-29T17:37:38Z\s|\s2026-12-29T17:37:38Z].
-D 2026-12-30T16:54:15.753
+C Fix\sa\sNULL\spointer\sdereference\sin\sthe\sfts3\smatchinfo()\sfunction\swhen\sthe\squery\suses\sa\sNOT\soperator\sand\sdeferred\stokens.\sReport\s[bugs:/info/2026-12-29T17:42:27Z\s|\s2026-12-29T17:42:27Z].
+D 2026-12-30T17:21:40.837
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -81,7 +81,7 @@ F ext/fts3/README.content b9078d0843a094d86af0d48dffbff13c906702b4c3558012e67b9c
 F ext/fts3/README.syntax b72477722e9b4fe43f8403227d790a1c94221bfad15c27863a4b36d1052e892b
 F ext/fts3/README.tokenizers b92bdeb8b46503f0dd301d364efc5ef59ef9fa8e2758b8e742f39fa93a2e422d
 F ext/fts3/README.txt 8c18f41574404623b76917b9da66fcb0ab38328d
-F ext/fts3/fts3.c 3bd3882c3a6a0406813b976af5f85943621bceff49b875849348d9825815183c
+F ext/fts3/fts3.c 2be09a9bbd5ba092b2d85dec3b73ac49d1230b1b389c7df2c6deb44daff6df25
 F ext/fts3/fts3.h 3a10a0af180d502cecc50df77b1b22df142817fe
 F ext/fts3/fts3Int.h 27e3851211037ecf1fd3ff1c3419bf996a5540c98d1067c2f87ac40f51ddc479
 F ext/fts3/fts3_aux.c 16c6144485eb37afd96c6207a54b8070dab5f102d16ece5b189662413ca23b44
@@ -1314,7 +1314,7 @@ F test/fts3fuzz001.test c78afcd8ad712ea0b8d2ed50851a8aab3bc9dc52c64a536291e07112
 F test/fts3integrity.test 0c6fe7353d7b24d78862f4272ee9df4da2f32b3ff30fa3396945cda8119580a8
 F test/fts3join.test de31d304ba479043a7d33d2f201c514b3e1da809da6797d7a58704d00e8da2e6
 F test/fts3malloc.test b0e4c133b8d61d4f6d112d8110f8320e9e453ef6
-F test/fts3matchinfo.test 20fa382785b8bdf18ac72fca892a6c047f84fba1fe1ecd2582e5d76b4f83d3b7
+F test/fts3matchinfo.test fb2471ce0ce87916fc119a9c136bfb836f3b92e684b59bc10b123df5438da6db
 F test/fts3matchinfo2.test 00144e841704b8debfcdf6097969cd9f2a1cf759e2203cda42583648f2e6bf58
 F test/fts3misc.test 9ec15e7c0b5831a6353bd4c46bf3acdf1360eda5d9f396f667db4d05bcf92ecf
 F test/fts3near.test 7e3354d46f155a822b59c0e957fd2a70c1d7e905
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 072c06af7c7b17bb53e378781f2576f7622a0086e1748ea374ce5c32254d9088
-R bc377d96157b67dfe396ba37a6c858c4
+P 6d55f501ce67af47ce15a2e94be5817392bdd8fae370ae032e5bf84fc7f979d5
+R 5513094e52959b76e552aaa93cbb901a
 U dan
-Z 778d9a2ef948ed567c73580b24a455e5
+Z 60078959af987d91262c53916dda3be5
 # Remove this line to create a well-formed Fossil manifest.

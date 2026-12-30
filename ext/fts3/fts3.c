@@ -6065,7 +6065,11 @@ int sqlite3Fts3MsrCancel(Fts3Cursor *pCsr, Fts3Expr *pExpr){
 static void fts3EvalUpdateCounts(Fts3Expr *pExpr, int nCol){
   if( pExpr ){
     Fts3Phrase *pPhrase = pExpr->pPhrase;
-    if( pPhrase && pPhrase->doclist.pList ){
+
+    /* Fts3Expr.aMI is NULL for phrases on the right-hand side of a NOT, as
+    ** sqlite3Fts3ExprIterate() does not visit them. Such phrases do not
+    ** require statistics.  */
+    if( pExpr->aMI && pPhrase && pPhrase->doclist.pList ){
       int iCol = 0;
       char *p = pPhrase->doclist.pList;
 

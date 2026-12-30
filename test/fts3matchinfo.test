@@ -585,5 +585,34 @@ do_execsql_test 13.2 {
 }
 sqlite3_fts3_may_be_corrupt 1
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/df69c52c48
+#
+# Calling matchinfo() to obtain global statistics for a query that contains
+# both a deferred token and a NOT operator.
+#
+reset_db
+set sqlite_fts3_enable_parentheses 1
+do_execsql_test 14.0 {
+  CREATE VIRTUAL TABLE f4 USING fts4(a, b);
+  INSERT INTO f4(a, b) VALUES(
+    printf('%.*c', 3333, 'd'), printf('%.*c', 10000, 'd')
+  );
+  INSERT INTO f4(a, b) VALUES('ab ab zz', 'x a one b y two z');
+}
+
+# 4 phrases (a, y, x and ab) * 2 columns * 3 integers * 4 bytes == 96
+do_execsql_test 14.1 {
+  SELECT rowid, length(matchinfo(f4, 'x')) FROM f4 
+  WHERE f4 MATCH '(a NOT (ab NEAR/7 a)) AND ((y NEAR/34 x) AND ab)';
+} {2 96}
+
+# Check that global statistics are collected for the phrases of a NEAR 
+# expression, where the root node is not itself a phrase.
+db func mit mit
+do_execsql_test 14.2 {
+  SELECT rowid, mit(matchinfo(f4, 'x')) FROM f4 WHERE f4 MATCH 'y NEAR/34 x';
+} {2 {0 0 0 1 1 1 0 0 0 1 1 1}}
+
 set sqlite_fts3_enable_parentheses 0
 finish_test
