@@ -7941,8 +7941,15 @@ int sqlite3Fts5IterToken(
   int i2 = 0;
   int iTest = 0;
 
-  assert( pT || (pToken && pIter->nSeg>0) );
+  *ppOut = 0;
+  *pnOut = 0;
   if( pT==0 ){
+    /* If this is not a prefix iterator, then it is a tokendata=1 iterator
+    ** for a term that is not present in the index. This can only happen if 
+    ** the index is corrupt or inconsistent with an external content table.
+    ** There is no token to return in this case.  */
+    if( pIter->nSeg==0 ) return SQLITE_OK;
+    assert( pToken );
     int rc = fts5SetupPrefixIterTokendata(pIter, pToken, nToken);
     if( rc!=SQLITE_OK ) return rc;
     pT = pIter->pTokenDataIter;
@@ -8018,7 +8025,6 @@ int sqlite3Fts5IndexIterWriteTokendata(
   i64 iPos = (((i64)iCol)<<32) + iOff;
 
   assert( p->pConfig->eDetail!=FTS5_DETAIL_FULL );
-  assert( pIter->pTokenDataIter || pIter->nSeg>0 );
   if( pIter->nSeg>0 ){
     /* This is a prefix term iterator. */
     if( pT==0 ){
@@ -8030,7 +8036,11 @@ int sqlite3Fts5IndexIterWriteTokendata(
       fts5TokendataIterAppendMap(p, pT, pT->terms.n, nToken, iRowid, iPos);
       fts5BufferAppendBlob(&p->rc, &pT->terms, nToken, (const u8*)pToken);
     }
-  }else{
+  }else if( pT ){
+    /* This is a tokendata=1 iterator. pT may be NULL if the query term is not
+    ** present in the index at all. In that case the caller has found the token
+    ** in the document only because the index is corrupt, or because it is
+    ** inconsistent with an external content table. There is nothing to do.  */
     int ii;
     for(ii=0; ii<pT->nIter; ii++){
       Fts5Buffer *pTerm = &pT->apIter[ii]->aSeg[0].term;

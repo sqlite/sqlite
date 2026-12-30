@@ -143,5 +143,23 @@ do_catchsql_test 4.3.2 {
   SELECT * FROM x1('c d e');
 } {1 {out of memory}}
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/f9ceef4501
+#
+reset_db
+sqlite3_db_config db DEFENSIVE 0
+do_execsql_test 5.0 {
+  CREATE VIRTUAL TABLE f5 USING fts5(
+      c0, c1 UNINDEXED, detail=column, tokendata=1, prefix='1'
+  );
+  INSERT INTO f5(rowid,c0) VALUES(1,'a b c');
+  INSERT OR REPLACE INTO f5_data VALUES(137438953473, x'00000030023161010a050603020700023162030806020207020a07070205020002316302080504020301050404030204040a');
+}
+
+do_catchsql_test 5.1 {
+  SELECT snippet(f5,-1,'<','>','.',9) FROM f5 
+  WHERE f5 MATCH 'a* OR c' ORDER BY rank;
+} {0 {{<a> b <c>}}}
+
 finish_test
 
