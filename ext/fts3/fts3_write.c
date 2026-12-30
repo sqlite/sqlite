@@ -3302,6 +3302,11 @@ static int fts3SegmentMerge(
     ** fts3AllocateSegdirIdx() will merge the segments at level iLevel+1 to 
     ** a single iLevel+2 segment if necessary.  */
     assert( FTS3_SEGCURSOR_PENDING==-1 );
+    if( iLevel+1>=FTS3_SEGDIR_MAXLEVEL ){
+      /* This is only possible if the %_segdir table is corrupt. */
+      rc = FTS_CORRUPT_VTAB;
+      goto finished;
+    }
     iNewLevel = getAbsoluteLevel(p, iLangid, iIndex, iLevel+1);
     rc = fts3AllocateSegdirIdx(p, iLangid, iIndex, iLevel+1, &iIdx);
     bIgnoreEmpty = (iLevel!=FTS3_SEGCURSOR_PENDING) && (iNewLevel>iMaxLevel);
@@ -5077,7 +5082,11 @@ int sqlite3Fts3Incrmerge(Fts3Table *p, int nMerge, int nMin){
     if( nSeg<=0 ) break;
 
     assert( nMod<=0x7FFFFFFF );
-    if( iAbsLevel<0 || iAbsLevel>(nMod<<32) ){
+    if( iAbsLevel<0 || iAbsLevel>(nMod<<32) 
+     || (iAbsLevel % FTS3_SEGDIR_MAXLEVEL)==FTS3_SEGDIR_MAXLEVEL-1
+    ){
+      /* The %_segdir table or merge-hint is corrupt. In the third case, the
+      ** output level (iAbsLevel+1) would belong to a different index.  */
       rc = FTS_CORRUPT_VTAB;
       break;
     }

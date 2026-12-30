@@ -1275,3 +1275,41 @@ INSERT INTO s0 VALUES(0, unhex('01' || replace(hex(zeroblob(1201)),'00','80')));
 SELECT length(matchinfo(f5,'a')) FROM f5 WHERE f5 MATCH 'hello';
 .check --glob '*rror near line *: database disk image is malformed*'
 .endif /* capable('fts4') */
+
+-- https://sqlite.org/bugs/forumpost/c6ae2229ce
+--
+.if capable('fts4')
+.mode --reset list
+.open :memory:
+.dbconfig defensive off
+CREATE VIRTUAL TABLE t1 USING fts4(a);
+WITH RECURSIVE h(l) AS (SELECT 0 UNION ALL SELECT l+1 FROM h WHERE l<60000)
+INSERT INTO t1_segdir SELECT l,15,0,0,0,x'00016103010200' FROM h;
+.testcase 3100
+INSERT INTO t1 VALUES('hello');
+.check --glob '*rror near line *: database disk image is malformed*'
+
+-- Levels 0 to 1023 only. The merge must not write to level 1024, as that
+-- belongs to the next index or language-id.
+CREATE VIRTUAL TABLE t2 USING fts4(a);
+WITH RECURSIVE h(l) AS (SELECT 0 UNION ALL SELECT l+1 FROM h WHERE l<1023)
+INSERT INTO t2_segdir SELECT l,15,0,0,0,x'00016103010200' FROM h;
+.testcase 3110
+INSERT INTO t2 VALUES('hello');
+.check --glob '*rror near line *: database disk image is malformed*'
+.testcase 3120
+SELECT count(*), max(level) FROM t2_segdir;
+.check 1024|1023
+
+-- An incremental merge of level 1023 must not write to level 1024 either.
+CREATE VIRTUAL TABLE t3 USING fts4(a);
+INSERT INTO t3 VALUES('hello world');
+INSERT INTO t3 VALUES('hello there');
+UPDATE t3_segdir SET level=1023;
+.testcase 3130
+INSERT INTO t3(t3) VALUES('merge=100,2');
+.check --glob '*rror near line *: database disk image is malformed*'
+.testcase 3140
+SELECT count(*) FROM t3 WHERE t3 MATCH 'hello';
+.check 2
+.endif /* capable('fts4') */
