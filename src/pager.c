@@ -7850,6 +7850,14 @@ int SQLITE_NOINLINE sqlite3PagerCloseWal(Pager *pPager, sqlite3 *db){
       pPager->pWal = 0;
       pagerFixMaplimit(pPager);
 
+      /* Delete a WAL file kept by SQLITE_FCNTL_PERSIST_WAL.  Otherwise the
+      ** next shared lock finds it and goes back into WAL mode. */
+      if( rc==SQLITE_OK ){
+        sqlite3BeginBenignMalloc();
+        sqlite3OsDelete(pPager->pVfs, pPager->zWal, 0);
+        sqlite3EndBenignMalloc();
+      }
+
       /* The cache might be older than the last WAL commit, which need not
       ** change the change counter.  Reset it at the next shared lock. */
       memset(pPager->dbFileVers, 0xff, sizeof(pPager->dbFileVers));
