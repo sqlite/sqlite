@@ -221,4 +221,31 @@ do_execsql_test 7.0 {
 }
 
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-28T09:59:47Z sqlite.org/bugs/forumpost/7e95d6960a
+# A DISTINCT aggregate with a FILTER clause.  The index scan must not skip
+# rows with the same value as a row that failed the FILTER.
+#
+reset_db
+do_execsql_test 8.0 {
+  CREATE TABLE t1(g, a, b, c);
+  WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<40)
+  INSERT INTO t1 SELECT i%2, 1, i>=39, zeroblob(50) FROM n;
+  CREATE INDEX t1a ON t1(a, b);
+  CREATE INDEX t1g ON t1(g, a, b);
+  ANALYZE;
+}
+do_execsql_test 8.1 {
+  SELECT count(DISTINCT a) FILTER (WHERE b) FROM t1;
+} {1}
+do_execsql_test 8.2 {
+  SELECT sum(DISTINCT a) FILTER (WHERE b) FROM t1;
+} {1}
+do_execsql_test 8.3 {
+  SELECT g, count(DISTINCT a) FILTER (WHERE b) FROM t1 GROUP BY g;
+} {0 1 1 1}
+do_execsql_test 8.4 {
+  SELECT g, count(DISTINCT a) FILTER (WHERE NOT b) FROM t1 GROUP BY g;
+} {0 1 1 1}
+
 finish_test

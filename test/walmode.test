@@ -393,4 +393,103 @@ do_execsql_test walmode-8.22 { PRAGMA two.journal_mode }      {wal}
 catch {db close}
 forcedelete test.db2
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-26T18:16:53Z: PRAGMA wal_checkpoint, run just after the
+# switch into WAL mode, failed with SQLITE_LOCKED if there was a TEMP
+# database or an ATTACHed database.
+#
+foreach {tn sql} {
+  1 { CREATE TEMP TABLE x1(b); }
+  2 { ATTACH 'test.db2' AS aux; CREATE TABLE aux.t2(c); }
+} {
+  forcedelete test.db test.db2
+  sqlite3 db test.db
+  execsql $sql
+  do_execsql_test walmode-9.$tn.1 {
+    CREATE TABLE t1(a);
+    PRAGMA main.journal_mode = WAL;
+    PRAGMA wal_checkpoint;
+  } {wal 0 0 0}
+  do_test walmode-9.$tn.2 {
+    sqlite3 db2 test.db
+    db2 eval { INSERT INTO t1 VALUES(1), (2); }
+    execsql { PRAGMA main.wal_checkpoint }
+  } {0 1 1}
+  db2 close
+  db close
+}
+
+# A connection that switches a new database into WAL mode can checkpoint
+# the changes made by other connections.  Forum post fd0f19d229156939.
+#
+forcedelete test.db test.db2
+sqlite3 db test.db
+do_test walmode-9.3.1 {
+  execsql { PRAGMA journal_mode = WAL }
+  sqlite3 db2 test.db
+  db2 eval { CREATE TABLE t1(a); INSERT INTO t1 VALUES(1); }
+  sqlite3_wal_checkpoint_v2 db passive
+} {0 3 3}
+db2 close
+db close
+
+# Bug db14d43b0e38de4c.  After the switch into WAL mode, another
+# connection writes to the WAL.  A TRUNCATE or RESTART checkpoint by the
+# PRAGMA used to leave a read transaction open on main, so it reported
+# that it was blocked.  In SQLITE_DEBUG builds it failed an assert().
+#
+foreach {tn mode res} {
+  1 TRUNCATE {0 0 0}
+  2 RESTART  {0 1 1}
+} {
+  forcedelete test.db
+  sqlite3 db test.db
+  do_test walmode-9.4.$tn {
+    execsql { CREATE TABLE t1(a); PRAGMA journal_mode = WAL; }
+    sqlite3 db2 test.db
+    db2 eval { INSERT INTO t1 VALUES(1); }
+    execsql "PRAGMA main.wal_checkpoint($mode)"
+  } $res
+  db2 close
+  db close
+}
+forcedelete test.db2
+
+# Bug 2026-12-27T11:15:30Z.  Another connection commits without writing
+# page 1, so the change counter does not change.  A connection that has
+# not read since then leaves WAL mode and writes.  Its cache used to be
+# kept, so the other commit was lost and the index was corrupted.
+#
+foreach {tn mode} {
+  1 DELETE
+  2 TRUNCATE
+  3 PERSIST
+  4 MEMORY
+  5 OFF
+} {
+  forcedelete test.db
+  sqlite3 db test.db
+  do_execsql_test walmode-9.5.$tn.1 {
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE t1(v, p);
+    CREATE INDEX i1 ON t1(p, v);
+    INSERT INTO t1 VALUES(1, 'a');
+  } {wal}
+  db close
+  sqlite3 db test.db
+  do_test walmode-9.5.$tn.2 {
+    execsql { SELECT v FROM t1 NOT INDEXED }
+    sqlite3 db2 test.db
+    db2 eval { INSERT INTO t1 VALUES(2, 'b') }
+    db2 close
+    execsql "PRAGMA journal_mode = $mode"
+  } [string tolower $mode]
+  do_execsql_test walmode-9.5.$tn.3 {
+    INSERT INTO t1 VALUES(3, 'c');
+    SELECT group_concat(v) FROM t1 NOT INDEXED;
+    PRAGMA integrity_check;
+  } {1,2,3 ok}
+  db close
+}
+
 finish_test

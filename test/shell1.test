@@ -720,6 +720,78 @@ CREATE TABLE t8(x);
 CREATE TABLE aux.t9(y);}}
 forcedelete test8.db test8b.db
 
+# Bug 59838650975f4382, 2026-12-29: .schema with a GLOB pattern that contains
+# upper-case letters matched nothing.  Matching is not case-sensitive.
+#
+do_test shell1-3.21.9 {
+  catchcmd ":memory:" {CREATE TABLE Orders(x);
+CREATE TABLE other(y);
+.schema Ord*
+.schema ord*
+.schema ORDER?
+.schema [O]rders
+.schema [N-P]RD*
+.schema Main.Ord*
+.schema Orx*
+}
+} [list 0 [string trim [string repeat "CREATE TABLE Orders(x);\n" 6]]]
+
+# Bug a6689684c84e0853, 2026-12-29: .schema --indent moved the line that
+# follows a "--" comment into the comment, and changed white space inside
+# of quoted strings.
+#
+do_test shell1-3.21.10 {
+  catchcmd ":memory:" {CREATE TABLE t(
+  id INTEGER PRIMARY KEY, -- the key 
+  name TEXT NOT NULL,
+  created TEXT DEFAULT CURRENT_TIMESTAMP
+);
+.schema --indent
+}
+} {0 {CREATE TABLE t(
+  id INTEGER PRIMARY KEY, -- the key
+  name TEXT NOT NULL,
+  created TEXT DEFAULT CURRENT_TIMESTAMP
+);}}
+do_test shell1-3.21.11 {
+  catchcmd ":memory:" {CREATE TABLE u(
+  status TEXT CHECK(status IN (
+    'a', -- active
+    'b'  -- blocked
+  )),
+  name TEXT DEFAULT 'xyzzy' -- the name
+);
+.schema --indent
+}
+} {0 {CREATE TABLE u(
+  status TEXT CHECK(status IN('a', -- active
+'b' -- blocked
+)),
+  name TEXT DEFAULT 'xyzzy' -- the name
+);}}
+do_test shell1-3.21.12 {
+  catchcmd ":memory:" {CREATE TABLE v(a DEFAULT 'p (q  r', /* don't (split */ b DEFAULT 'x, y',
+  "c  (d" INT, [e  (f] INT, `g  (h` INT);
+.schema --indent
+}
+} {0 {CREATE TABLE v(
+  a DEFAULT 'p (q  r',
+  /* don't (split */ b DEFAULT 'x, y',
+  "c  (d" INT,
+  [e  (f] INT,
+  `g  (h` INT
+);}}
+do_test shell1-3.21.13 {
+  catchcmd ":memory:" {CREATE TABLE w(a);
+CREATE INDEX w1 ON w(a) -- comment
+;
+.fullschema --indent
+}
+} {0 {CREATE TABLE w(a);
+CREATE INDEX w1 ON w(a) -- comment
+;
+/* No STAT tables available */}}
+
 # .separator STRING  Change column separator used by output and .import
 do_test shell1-3.22.1 {
   catchcmd "test.db" ".separator"
@@ -1606,5 +1678,41 @@ do_test shell1-15.11 {
   list [catchcmd .tab {}] [file exists .tab] [catchcmd .q {}] [file exists .q]
 } {{0 {}} 0 {0 {}} 0}
 forcedelete .shell1dir .x.db .tup {.tup;} .tab .q
+
+# Bug 39c2bc923a, 2026-12-29.
+# A UTF-8 BOM at the start of a script is ignored, even if the first line
+# is a dot-command or a "#" comment.
+#
+set bom "\xef\xbb\xbf"
+do_test shell1-16.1 {
+  catchcmdex :memory: "$bom.print hello\nSELECT 'ok';\n"
+} "0 {hello\nok\n}"
+do_test shell1-16.2 {
+  catchcmdex :memory: "$bom# comment\nSELECT 'ok';\n"
+} "0 {ok\n}"
+do_test shell1-16.3 {
+  catchcmdex :memory: "$bom\n.print hello\n"
+} "0 {hello\n}"
+do_test shell1-16.4 {
+  catchcmdex :memory: "${bom}SELECT 'ok';\n"
+} "0 {ok\n}"
+do_test shell1-16.5 {
+  forcedelete shell1bom.sql
+  set out [open shell1bom.sql wb]
+  puts $out "$bom.print hello\nSELECT 'ok';"
+  close $out
+  catchcmd :memory: ".read shell1bom.sql"
+} "0 {hello\nok}"
+do_test shell1-16.6 {
+  catchcmd "-init shell1bom.sql :memory:" ".print done"
+} "0 {hello\nok\ndone}"
+
+# A BOM is only removed from the first line.
+#
+do_test shell1-16.7 {
+  set res [catchcmdex :memory: ".print hello\n$bom.print bad\n"]
+  list [lindex $res 0] [string match "hello*syntax error*" [lindex $res 1]]
+} {1 1}
+forcedelete shell1bom.sql
 
 finish_test

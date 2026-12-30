@@ -7668,18 +7668,6 @@ int sqlite3PagerCheckpoint(
   int *pnCkpt                     /* OUT: Final number of checkpointed frames */
 ){
   int rc = SQLITE_OK;
-  if( pPager->pWal==0 && pPager->journalMode==PAGER_JOURNALMODE_WAL ){
-    /* This only happens when a database file is zero bytes in size opened and
-    ** then "PRAGMA journal_mode=WAL" is run and then sqlite3_wal_checkpoint()
-    ** is invoked without any intervening transactions.  We need to start
-    ** a transaction to initialize pWal.  The PRAGMA table_list statement is
-    ** used for this since it starts transactions on every database file,
-    ** including all ATTACHed databases.  This seems expensive for a single
-    ** sqlite3_wal_checkpoint() call, but it happens very rarely.
-    ** https://sqlite.org/forum/forumpost/fd0f19d229156939
-    */
-    sqlite3_exec(db, "PRAGMA table_list",0,0,0);
-  }
   if( pPager->pWal ){
     rc = sqlite3WalCheckpoint(pPager->pWal, db, eMode,
         (eMode<=SQLITE_CHECKPOINT_PASSIVE ? 0 : pPager->xBusyHandler),
@@ -7689,6 +7677,15 @@ int sqlite3PagerCheckpoint(
     );
   }
   return rc;
+}
+
+/*
+** Return true if the pager is in WAL mode but has not yet opened the WAL.
+** This happens when "PRAGMA journal_mode=WAL" has run but no transaction
+** has started since.
+*/
+int sqlite3PagerWalNotOpen(Pager *pPager){
+  return pPager->pWal==0 && pPager->journalMode==PAGER_JOURNALMODE_WAL;
 }
 
 int sqlite3PagerWalCallback(Pager *pPager){
@@ -7820,7 +7817,7 @@ int sqlite3PagerOpenWal(
 ** error (SQLITE_BUSY) is returned and the log connection is not closed.
 ** If successful, the EXCLUSIVE lock is not released before returning.
 */
-int sqlite3PagerCloseWal(Pager *pPager, sqlite3 *db){
+int SQLITE_NOINLINE sqlite3PagerCloseWal(Pager *pPager, sqlite3 *db){
   int rc = SQLITE_OK;
 
   assert( pPager->journalMode==PAGER_JOURNALMODE_WAL );
@@ -7852,6 +7849,18 @@ int sqlite3PagerCloseWal(Pager *pPager, sqlite3 *db){
                            pPager->pageSize, (u8*)pPager->pTmpSpace);
       pPager->pWal = 0;
       pagerFixMaplimit(pPager);
+
+      /* Delete a WAL file kept by SQLITE_FCNTL_PERSIST_WAL.  Otherwise the
+      ** next shared lock finds it and goes back into WAL mode. */
+      if( rc==SQLITE_OK ){
+        sqlite3BeginBenignMalloc();
+        sqlite3OsDelete(pPager->pVfs, pPager->zWal, 0);
+        sqlite3EndBenignMalloc();
+      }
+
+      /* The cache might be older than the last WAL commit, which need not
+      ** change the change counter.  Reset it at the next shared lock. */
+      memset(pPager->dbFileVers, 0xff, sizeof(pPager->dbFileVers));
       if( rc && !pPager->exclusiveMode ) pagerUnlockDb(pPager, SHARED_LOCK);
     }
   }

@@ -422,3 +422,32 @@ SELECT sql FROM sqlite_schema WHERE name='r2';
 .testcase 930
 SELECT column1, typeof(column1) FROM r2 ORDER BY 1;
 .check 3.0|real 7.0|real
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-27T04:20:09Z https://sqlite.org/bugs/forumpost/2026-12-27T04:20:09Z
+#
+# A subquery in an expression can refer to a column of a FROM-clause
+# subquery.  Give the FROM-clause subquery its types first, so that the
+# column keeps its affinity and collating sequence.
+#
+.open :memory:
+CREATE TABLE t1(a TEXT);
+INSERT INTO t1 VALUES('1');
+CREATE TABLE t2(b TEXT COLLATE NOCASE);
+INSERT INTO t2 VALUES('abc');
+.testcase 1000
+SELECT count(*) FROM (SELECT a AS x FROM t1)
+ WHERE EXISTS(SELECT 1 FROM (SELECT x AS y) WHERE y=1);
+.check 1
+.testcase 1010
+SELECT count(*) FROM (SELECT b AS x FROM t2)
+ WHERE EXISTS(SELECT 1 FROM (SELECT x AS y) WHERE y='ABC');
+.check 1
+.testcase 1020
+SELECT count(*) FROM (SELECT x FROM (SELECT a AS x FROM t1))
+ WHERE EXISTS(SELECT 1 FROM (SELECT x AS y) WHERE y=1);
+.check 1
+.testcase 1030
+SELECT count(*) FROM (SELECT a AS x FROM t1 UNION ALL SELECT a FROM t1)
+ WHERE EXISTS(SELECT 1 FROM (SELECT x AS y) WHERE y=1);
+.check 2

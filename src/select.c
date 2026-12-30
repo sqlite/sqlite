@@ -6919,6 +6919,26 @@ static void selectAddSubqueryTypeInfo(Walker *pWalker, Select *p){
     }
   }
 }
+
+/*
+** This is a Walker.xSelectCallback that does the same as
+** selectAddSubqueryTypeInfo(), but before the rest of the SELECT is
+** walked.  It is used when a FROM-clause subquery is correlated, as that
+** subquery might be inside an expression and need the types of the
+** FROM-clause subqueries of an outer query.
+*/
+static int selectAddSubqueryTypeInfoFirst(Walker *pWalker, Select *p){
+  int i;
+  SrcList *pSrc = p->pSrc;
+  if( p->selFlags & SF_HasTypeInfo ) return WRC_Prune;
+  for(i=0; i<pSrc->nSrc; i++){
+    if( pSrc->a[i].fg.isSubquery ){
+      sqlite3WalkSelect(pWalker, pSrc->a[i].u4.pSubq->pSelect);
+    }
+  }
+  selectAddSubqueryTypeInfo(pWalker, p);
+  return WRC_Continue;
+}
 #endif
 
 
@@ -6936,6 +6956,10 @@ static void sqlite3SelectAddTypeInfo(Parse *pParse, Select *pSelect){
   w.xSelectCallback2 = selectAddSubqueryTypeInfo;
   w.xExprCallback = sqlite3ExprWalkNoop;
   w.pParse = pParse;
+  if( pParse->bCorrelFrom ){
+    w.xSelectCallback = selectAddSubqueryTypeInfoFirst;
+    w.xSelectCallback2 = 0;
+  }
   sqlite3WalkSelect(&w, pSelect);
 #endif
 }
@@ -7112,9 +7136,12 @@ static int aggregateIdxEprRefToColCallback(Walker *pWalker, Expr *pExpr){
     if( pCol->pCExpr==pOuter ) pCol->pCExpr = pExpr;
   }
   pExpr->affExpr = sqlite3ExprAffinity(pExpr);
+  pExpr->op2 = pExpr->op;   /* Keep the operator for sqlite3ExprCollSeq() */
   pExpr->op = TK_AGG_COLUMN;
   pExpr->iTable = pCol->iTable;
   pExpr->iColumn = pCol->iColumn;
+  assert( ExprUseYTab(pExpr) );
+  pExpr->y.pTab = 0;        /* iColumn is now a column of an index */
   ExprClearProperty(pExpr, EP_Skip|EP_Unlikely);
   return WRC_Prune;
 }
@@ -9078,7 +9105,10 @@ int sqlite3Select(
        && ALWAYS(pAggInfo->aFunc[0].pFExpr!=0)
        && ALWAYS(ExprUseXList(pAggInfo->aFunc[0].pFExpr))
        && pAggInfo->aFunc[0].pFExpr->x.pList!=0
+       && !ExprHasProperty(pAggInfo->aFunc[0].pFExpr, EP_WinFunc)
       ){
+        /* The WHERE loop may skip rows with a duplicate DISTINCT value,
+        ** as long as the aggregate has no FILTER clause. tag-20261230-1 */
         Expr *pExpr = pAggInfo->aFunc[0].pFExpr->x.pList->a[0].pExpr;
         pExpr = sqlite3ExprDup(db, pExpr, 0);
         pDistinct = sqlite3ExprListDup(db, pGroupBy, 0);
@@ -9452,7 +9482,11 @@ int sqlite3Select(
             regAcc = ++pParse->nMem;
             sqlite3VdbeAddOp2(v, OP_Integer, 0, regAcc);
           }
-        }else if( pAggInfo->nFunc==1 && pAggInfo->aFunc[0].iDistinct>=0 ){
+        }else if( pAggInfo->nFunc==1
+               && pAggInfo->aFunc[0].iDistinct>=0
+               && !ExprHasProperty(pAggInfo->aFunc[0].pFExpr, EP_WinFunc)
+        ){
+          /* No FILTER clause.  See the comment at tag-20261230-1 */
           assert( ExprUseXList(pAggInfo->aFunc[0].pFExpr) );
           pDistinct = pAggInfo->aFunc[0].pFExpr->x.pList;
           distFlag = pDistinct ? (WHERE_WANT_DISTINCT|WHERE_AGG_DISTINCT) : 0;

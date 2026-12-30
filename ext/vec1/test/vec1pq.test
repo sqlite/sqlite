@@ -139,5 +139,111 @@ do_execsql_test 4.2 {
   PRAGMA integrity_check
 } {ok}
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/d04d7be67a
+#
+# For a model with distance:"cos" and a "pq" or "opq" quantizer, the 
+# "distance" column should be the cosine distance, not twice the cosine 
+# distance. The training data contains only two distinct vectors, so in 
+# this case PQ compression is lossless.
+#
+foreach {tn quantizer} {
+  1 pq
+  2 opq
+} {
+  reset_db
+  vec1_load db
+
+  do_execsql_test 5.$tn.0 {
+    CREATE TABLE s(v);
+    WITH r(i) AS (
+      SELECT 1 UNION ALL SELECT i+1 FROM r WHERE i<512
+    )
+    INSERT INTO s SELECT vec1_from_json(iif(i%2,'[1,0]','[0,1]')) FROM r;
+    CREATE VIRTUAL TABLE t USING vec1(v);
+    INSERT INTO t(rowid, v) SELECT rowid, v FROM s WHERE rowid<=2;
+  }
+
+  do_execsql_test 5.$tn.1 {
+    INSERT INTO t(cmd, arg) SELECT 'rebuild', 
+      vec1_train(v, json_object('distance', 'cos', 'quantizer', $quantizer)) 
+    FROM s;
+  }
+
+  do_execsql_test 5.$tn.2 {
+    SELECT rowid, round(distance, 4), 
+           round(vec1_cos_distance(v, vec1_from_json('[-1,0]')), 4)
+    FROM t(vec1_from_json('[-1,0]'), 2);
+  } {2 1.0 1.0   1 2.0 2.0}
+
+  do_execsql_test 5.$tn.3 {
+    SELECT rowid FROM t(vec1_from_json('[-1,0]'), 2) WHERE distance<1.5;
+  } {2}
+}
+
+#-------------------------------------------------------------------------
+# Check that the Walsh-Hadamard Transform does not change the scale of the 
+# "distance" column. As above, PQ compression is lossless here.
+#
+foreach {tn distance res} {
+  1 cos {2 1.0   1 2.0}
+  2 l2  {2 2.0   1 4.0}
+} {
+  reset_db
+  vec1_load db
+
+  do_execsql_test 6.$tn.0 {
+    CREATE TABLE s(v);
+    WITH r(i) AS (
+      SELECT 1 UNION ALL SELECT i+1 FROM r WHERE i<512
+    )
+    INSERT INTO s SELECT vec1_from_json(iif(i%2,'[1,0]','[0,1]')) FROM r;
+    CREATE VIRTUAL TABLE t USING vec1(v);
+    INSERT INTO t(rowid, v) SELECT rowid, v FROM s WHERE rowid<=2;
+    INSERT INTO t(cmd, arg) SELECT 'rebuild', vec1_train(v, 
+      json_object('distance', $distance, 'quantizer', 'pq', 'wht', 1)
+    ) FROM s;
+  }
+
+  do_execsql_test 6.$tn.1 {
+    SELECT rowid, round(distance, 4) FROM t(vec1_from_json('[-1,0]'), 2);
+  } $res
+}
+
+# BQ is lossy, so just check that the average distance is within 10% of
+# the average exact distance. Vectors of 256 elements use a single WHT, 
+# those of 384 elements use two overlapping transforms.
+#
+expr srand(0)
+foreach {tn nElem distance} {
+  1 256 cos
+  2 256 l2
+  3 384 cos
+  4 384 l2
+} {
+  reset_db
+  vec1_load db
+
+  do_execsql_test 7.$tn.0 {
+    CREATE VIRTUAL TABLE t USING vec1(v);
+    WITH r(i) AS (
+      SELECT 1 UNION ALL SELECT i+1 FROM r WHERE i<500
+    )
+    INSERT INTO t(v) SELECT random_vector(CAST($nElem AS INTEGER)) FROM r;
+    INSERT INTO t(cmd, arg) SELECT 'rebuild', vec1_train(v, 
+      json_object('distance', $distance, 'quantizer', 'bq')
+    ) FROM t;
+  }
+
+  do_test 7.$tn.1 {
+    set q [db one {SELECT v FROM t WHERE rowid=1}]
+    set r [db one "
+      SELECT avg(distance) / avg(vec1_${distance}_distance(v, \$q)) 
+      FROM t(\$q, 500)
+    "]
+    expr {$r>0.9 && $r<1.1 ? "ok" : $r}
+  } {ok}
+}
+
 finish_test
 

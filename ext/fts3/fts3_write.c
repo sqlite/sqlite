@@ -3866,6 +3866,10 @@ static void nodeReaderRelease(NodeReader *p){
 ** If successful, SQLITE_OK is returned and the NodeReader object set to 
 ** point to the first entry on the node (if any). Otherwise, an SQLite
 ** error code is returned.
+**
+** Buffer aNode[] must be followed by at least FTS3_NODE_PADDING bytes of
+** zeroed padding, so that a varint that is truncated by the end of a corrupt
+** node may be safely decoded.
 */
 static int nodeReaderInit(NodeReader *p, const char *aNode, int nNode){
   memset(p, 0, sizeof(NodeReader));
@@ -3876,6 +3880,7 @@ static int nodeReaderInit(NodeReader *p, const char *aNode, int nNode){
   if( aNode && aNode[0] ){
     /* An internal node. */
     p->iOff = 1 + sqlite3Fts3GetVarint(&p->aNode[1], &p->iChild);
+    if( p->iOff>nNode ) return FTS_CORRUPT_VTAB;
   }else{
     p->iOff = 1;
   }
@@ -4667,7 +4672,7 @@ static void fts3StartNode(Blob *pNode, int iHeight, sqlite3_int64 iChild){
 ** or greater than zTerm/nTerm (for internal nodes) from aNode/nNode.
 */
 static int fts3TruncateNode(
-  const char *aNode,              /* Current node image */
+  const char *aNode,              /* Current node image (with padding) */
   int nNode,                      /* Size of aNode in bytes */
   Blob *pNew,                     /* OUT: Write new node image here */
   const char *zTerm,              /* Omit all terms smaller than this */
@@ -4751,9 +4756,19 @@ static int fts3TruncateSegment(
     if( SQLITE_ROW==sqlite3_step(pFetch) ){
       const char *aRoot = sqlite3_column_blob(pFetch, 4);
       int nRoot = sqlite3_column_bytes(pFetch, 4);
+      char *aCopy;                /* Copy of aRoot[] with padding added */
+
       iOldStart = sqlite3_column_int64(pFetch, 1);
-      rc = fts3TruncateNode(aRoot, nRoot, &root, zTerm, nTerm, &iBlock);
-      if( rc==SQLITE_OK ) fts3GetVarint32(aRoot, &iHeight);
+      aCopy = (char*)sqlite3_malloc64((i64)nRoot + FTS3_NODE_PADDING);
+      if( aCopy==0 ){
+        rc = SQLITE_NOMEM;
+      }else{
+        if( nRoot>0 ) memcpy(aCopy, aRoot, nRoot);
+        memset(&aCopy[nRoot], 0, FTS3_NODE_PADDING);
+        rc = fts3TruncateNode(aCopy, nRoot, &root, zTerm, nTerm, &iBlock);
+        if( rc==SQLITE_OK ) fts3GetVarint32(aCopy, &iHeight);
+        sqlite3_free(aCopy);
+      }
     }
     rc2 = sqlite3_reset(pFetch);
     if( rc==SQLITE_OK ) rc = rc2;

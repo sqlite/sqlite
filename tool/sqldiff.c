@@ -407,6 +407,51 @@ static void printQuoted(FILE *out, sqlite3_value *X){
 }
 
 /*
+** Output SQL that gives table zTab the same AUTOINCREMENT counter that it
+** has in the second database.  The counter is the sqlite_sequence entry with
+** the name of the table.  The rowid of that entry does not matter.
+**
+** If bNew is true, then the output so far creates zTab from scratch.
+** Otherwise zTab is an existing table of the first database, and there is
+** no output if the counter is already correct.
+*/
+static void diff_sequence(const char *zTab, int bNew, FILE *out){
+  sqlite3_stmt *pStmt;      /* Query to find the new counter */
+
+  if( sqlite3_table_column_metadata(g.db,"aux","sqlite_sequence",
+                                    0,0,0,0,0,0) ) return;
+  if( bNew ){
+    pStmt = db_prepare(
+      "SELECT name, seq FROM aux.sqlite_sequence"
+      " WHERE name=%Q COLLATE nocase AND seq IS NOT NULL", zTab);
+  }else{
+    if( sqlite3_table_column_metadata(g.db,"main","sqlite_sequence",
+                                      0,0,0,0,0,0) ) return;
+    pStmt = db_prepare(
+      "SELECT T.name, (SELECT seq FROM aux.sqlite_sequence"
+      "                 WHERE name=%Q COLLATE nocase) AS newseq"
+      "  FROM main.sqlite_schema T"
+      " WHERE T.type='table' AND T.name=%Q COLLATE nocase"
+      "   AND newseq IS NOT (SELECT seq FROM main.sqlite_sequence"
+      "                       WHERE name=%Q COLLATE nocase)",
+      zTab, zTab, zTab);
+  }
+  if( SQLITE_ROW==sqlite3_step(pStmt) ){
+    sqlite3_fprintf(out, "DELETE FROM sqlite_sequence WHERE name=");
+    printQuoted(out, sqlite3_column_value(pStmt,0));
+    sqlite3_fprintf(out, ";\n");
+    if( sqlite3_column_type(pStmt,1)!=SQLITE_NULL ){
+      sqlite3_fprintf(out, "INSERT INTO sqlite_sequence(name,seq) VALUES(");
+      printQuoted(out, sqlite3_column_value(pStmt,0));
+      sqlite3_fprintf(out, ",");
+      printQuoted(out, sqlite3_column_value(pStmt,1));
+      sqlite3_fprintf(out, ");\n");
+    }
+  }
+  sqlite3_finalize(pStmt);
+}
+
+/*
 ** Output SQL that will recreate the aux.zTab table.
 */
 static void dump_table(const char *zTab, FILE *out){
@@ -468,6 +513,7 @@ static void dump_table(const char *zTab, FILE *out){
     }
     sqlite3_finalize(pStmt);
     strFree(pIns);
+    diff_sequence(zTab, 1, out);
   } /* endif !g.bSchemaOnly */
   pStmt = db_prepare("SELECT shell_complete_sql(sql) FROM aux.sqlite_schema"
                      " WHERE type='index' AND tbl_name=%Q COLLATE nocase"
@@ -534,6 +580,29 @@ static void appendIsChanged(
     sqlite3_str_appendf(pStr, " OR typeof(A.%s)<>typeof(B.%s)", zCol, zCol);
   }
   sqlite3_str_appendf(pStr, ")");
+}
+
+/*
+** Output a DROP INDEX statement for each index on table zTab of the first
+** database that is missing from the second database, or that has a different
+** definition there.
+*/
+static void drop_indexes(const char *zTab, FILE *out){
+  sqlite3_stmt *pStmt;      /* Query to find the indexes */
+  pStmt = db_prepare(
+    "SELECT name FROM main.sqlite_schema"
+    " WHERE type='index' AND tbl_name=%Q COLLATE nocase"
+    "   AND sql IS NOT NULL"
+    "   AND sql NOT IN (SELECT sql FROM aux.sqlite_schema"
+    "                    WHERE type='index' AND tbl_name=%Q COLLATE nocase"
+    "                      AND sql IS NOT NULL)",
+    zTab, zTab);
+  while( SQLITE_ROW==sqlite3_step(pStmt) ){
+    char *z = safeId((const char*)sqlite3_column_text(pStmt,0));
+    sqlite3_fprintf(out, "DROP INDEX %s;\n", z);
+    sqlite3_free(z);
+  }
+  sqlite3_finalize(pStmt);
 }
 
 /*
@@ -714,22 +783,6 @@ static void diff_one_table(const char *zTab, FILE *out){
     goto end_diff_one_table;
   }
 
-  /* Drop indexes that are missing in the destination */
-  pStmt = db_prepare(
-    "SELECT name FROM main.sqlite_schema"
-    " WHERE type='index' AND tbl_name=%Q COLLATE nocase"
-    "   AND sql IS NOT NULL"
-    "   AND sql NOT IN (SELECT sql FROM aux.sqlite_schema"
-    "                    WHERE type='index' AND tbl_name=%Q COLLATE nocase"
-    "                      AND sql IS NOT NULL)",
-    zTab, zTab);
-  while( SQLITE_ROW==sqlite3_step(pStmt) ){
-    char *z = safeId((const char*)sqlite3_column_text(pStmt,0));
-    sqlite3_fprintf(out, "DROP INDEX %s;\n", z);
-    sqlite3_free(z);
-  }
-  sqlite3_finalize(pStmt);
-
   /* Run the query and output differences */
   if( !g.bSchemaOnly ){
     pStmt = db_prepare("%s", sqlite3_str_value(pSql));
@@ -773,6 +826,7 @@ static void diff_one_table(const char *zTab, FILE *out){
       }
     }
     sqlite3_finalize(pStmt);
+    diff_sequence(zTab, 0, out);
   } /* endif !g.bSchemaOnly */
 
   /* Create indexes that are missing in the source */
@@ -2110,6 +2164,7 @@ int main(int argc, char **argv){
 #endif
   int useTransaction = 0;
   int neverUseTransaction = 0;
+  int bDropIdx;             /* True to output DROP INDEX statements */
 
   g.zArgv0 = argv[0];
   sqlite3_config(SQLITE_CONFIG_SINGLETHREAD);
@@ -2238,13 +2293,29 @@ int main(int argc, char **argv){
            "WITHOUT ROWID;\n"
     );
   }
+  bDropIdx = xDiff==diff_one_table && g.fDebug==0;
   if( zTab ){
+    if( bDropIdx ) drop_indexes(zTab, out);
     xDiff(zTab, out);
   }else{
-    /* Handle tables one by one */
     pStmt = db_prepare("%s", all_tables_sql() );
+    if( bDropIdx ){
+      /* Drop old indexes from all tables first, because a new index on one
+      ** table might reuse the name of an old index on another table. */
+      while( SQLITE_ROW==sqlite3_step(pStmt) ){
+        drop_indexes((const char*)sqlite3_column_text(pStmt,0), out);
+      }
+      sqlite3_reset(pStmt);
+    }
+    /* Handle tables one by one */
     while( SQLITE_ROW==sqlite3_step(pStmt) ){
-      xDiff((const char*)sqlite3_column_text(pStmt,0), out);
+      const char *zName = (const char*)sqlite3_column_text(pStmt,0);
+      if( xDiff==diff_one_table
+       && sqlite3_stricmp(zName, "sqlite_sequence")==0
+      ){
+        continue;  /* Already done by diff_sequence() */
+      }
+      xDiff(zName, out);
     }
     sqlite3_finalize(pStmt);
   }
