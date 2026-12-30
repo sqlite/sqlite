@@ -537,6 +537,29 @@ static void appendIsChanged(
 }
 
 /*
+** Output a DROP INDEX statement for each index on table zTab of the first
+** database that is missing from the second database, or that has a different
+** definition there.
+*/
+static void drop_indexes(const char *zTab, FILE *out){
+  sqlite3_stmt *pStmt;      /* Query to find the indexes */
+  pStmt = db_prepare(
+    "SELECT name FROM main.sqlite_schema"
+    " WHERE type='index' AND tbl_name=%Q COLLATE nocase"
+    "   AND sql IS NOT NULL"
+    "   AND sql NOT IN (SELECT sql FROM aux.sqlite_schema"
+    "                    WHERE type='index' AND tbl_name=%Q COLLATE nocase"
+    "                      AND sql IS NOT NULL)",
+    zTab, zTab);
+  while( SQLITE_ROW==sqlite3_step(pStmt) ){
+    char *z = safeId((const char*)sqlite3_column_text(pStmt,0));
+    sqlite3_fprintf(out, "DROP INDEX %s;\n", z);
+    sqlite3_free(z);
+  }
+  sqlite3_finalize(pStmt);
+}
+
+/*
 ** Compute all differences for a single table, except if the
 ** table name is sqlite_schema, ignore the rootpage column.
 */
@@ -713,22 +736,6 @@ static void diff_one_table(const char *zTab, FILE *out){
     printf("SQL for %s:\n%s\n", zId, sqlite3_str_value(pSql));
     goto end_diff_one_table;
   }
-
-  /* Drop indexes that are missing in the destination */
-  pStmt = db_prepare(
-    "SELECT name FROM main.sqlite_schema"
-    " WHERE type='index' AND tbl_name=%Q COLLATE nocase"
-    "   AND sql IS NOT NULL"
-    "   AND sql NOT IN (SELECT sql FROM aux.sqlite_schema"
-    "                    WHERE type='index' AND tbl_name=%Q COLLATE nocase"
-    "                      AND sql IS NOT NULL)",
-    zTab, zTab);
-  while( SQLITE_ROW==sqlite3_step(pStmt) ){
-    char *z = safeId((const char*)sqlite3_column_text(pStmt,0));
-    sqlite3_fprintf(out, "DROP INDEX %s;\n", z);
-    sqlite3_free(z);
-  }
-  sqlite3_finalize(pStmt);
 
   /* Run the query and output differences */
   if( !g.bSchemaOnly ){
@@ -2110,6 +2117,7 @@ int main(int argc, char **argv){
 #endif
   int useTransaction = 0;
   int neverUseTransaction = 0;
+  int bDropIdx;             /* True to output DROP INDEX statements */
 
   g.zArgv0 = argv[0];
   sqlite3_config(SQLITE_CONFIG_SINGLETHREAD);
@@ -2238,11 +2246,21 @@ int main(int argc, char **argv){
            "WITHOUT ROWID;\n"
     );
   }
+  bDropIdx = xDiff==diff_one_table && g.fDebug==0;
   if( zTab ){
+    if( bDropIdx ) drop_indexes(zTab, out);
     xDiff(zTab, out);
   }else{
-    /* Handle tables one by one */
     pStmt = db_prepare("%s", all_tables_sql() );
+    if( bDropIdx ){
+      /* Drop old indexes from all tables first, because a new index on one
+      ** table might reuse the name of an old index on another table. */
+      while( SQLITE_ROW==sqlite3_step(pStmt) ){
+        drop_indexes((const char*)sqlite3_column_text(pStmt,0), out);
+      }
+      sqlite3_reset(pStmt);
+    }
+    /* Handle tables one by one */
     while( SQLITE_ROW==sqlite3_step(pStmt) ){
       xDiff((const char*)sqlite3_column_text(pStmt,0), out);
     }
