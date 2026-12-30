@@ -1134,4 +1134,42 @@ if {$SQLITE_MAX_RECURSION>0} {
   db2 close
 }
 
+#-------------------------------------------------------------------------
+# 2026-12-29 https://sqlite.org/bugs/forumpost/2026-12-29T11:21:53Z
+# A floating-point literal longer than SQLITE_LIMIT_LENGTH is still a
+# valid REAL value when used as a column default or by STAT4.
+#
+reset_db
+do_execsql_test 21.0 {
+  CREATE TABLE t1(a); INSERT INTO t1 VALUES(1);
+  ALTER TABLE t1 ADD COLUMN b DEFAULT
+    -1.2345678901234567890123456789012345678901e5;
+  CREATE TABLE t2(a, b DEFAULT 1.2345678901234567890123456789012345678901);
+}
+sqlite3_limit db SQLITE_LIMIT_LENGTH 30
+do_execsql_test 21.1 {
+  SELECT b, typeof(b) FROM t1;
+} {-123456.78901234567 real}
+do_execsql_test 21.2 {
+  INSERT INTO t2(a) VALUES(2);
+  SELECT a, b, typeof(b) FROM t2;
+} {2 1.2345678901234567 real}
+do_catchsql_test 21.3 {
+  ALTER TABLE t1 ADD COLUMN c DEFAULT 1.2345678901234567890123456789012345678;
+} {1 {string or blob too big}}
+ifcapable stat4 {
+  sqlite3_limit db SQLITE_LIMIT_LENGTH 1000000
+  do_execsql_test 21.4 {
+    CREATE TABLE t3(x); CREATE INDEX t3x ON t3(x);
+    WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<100)
+    INSERT INTO t3 SELECT i*1.5 FROM c;
+    ANALYZE;
+  }
+  sqlite3_limit db SQLITE_LIMIT_LENGTH 30
+  do_execsql_test 21.5 {
+    SELECT count(*) FROM t3
+     WHERE x>-1.2345678901234567890123456789012345678901;
+  } {100}
+}
+
 finish_test

@@ -1,5 +1,5 @@
-C Fix\sanother\ssmall\sbuffer\soverread\sin\sfts3\sthat\scould\soccur\swhen\sprocessing\scorrupt\srecords.\sReport\s[bugs:/info/2026-12-29T22:30:05Z\s|\s2026-12-29T22:30:05Z].
-D 2026-12-30T20:05:47.952
+C Fix\svalueFromExpr()\susing\snewer\sinterfaces\s(that\sdidn't\sexist\swhen\sit\swas\nfirst\swritten)\sso\sthat\sit\sdoes\snot\srequire\smemory\sallocation\sthat\scould\nrun\sinto\sSQLITE_LIMIT_LENGTH\srestrictions.\n[bugs:/info/2026-12-29T11:21:53Z|Bug\s2026-12-29T11:21:53Z].
+D 2026-12-30T20:15:15.855
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -909,7 +909,7 @@ F src/vdbeInt.h f516e82acc5ba56d7e1fe74bd20c26e7191023f9d096d552329ee4da1885d41d
 F src/vdbeapi.c 285d733dda43296293f402fe13706ef27d4d2366ffebac88a9bb7453b40b3066
 F src/vdbeaux.c 37b866430df8da00451f851aa7b161ad92c98bcc2f835db6c0f9823f5634ed9b
 F src/vdbeblob.c b657db5cf143ea4a29b83bf05cf4eabf7574b044ac891c8b9e351ea6dcca83bb
-F src/vdbemem.c 40120b170283d6e519a602e39d766314af272b3c87bfca62db71c0d34f239cf9
+F src/vdbemem.c 3d4099348cf5292d1c2a4498ddeee0b2d333105c76b4a3813de751b57ba82e28
 F src/vdbesort.c a1aa8def11f263ad3dde357b3dc3127f89374b26c1278f508adf09c3168614cd
 F src/vdbetrace.c 49e689f751505839742f4a243a1a566e57d5c9eaf0d33bbaa26e2de3febf7b41
 F src/vdbevtab.c 63ef7d94e83ddc90adee99a3fc57b55d13757481afc7ed8ec0b1e3b80dfeebe9
@@ -1830,7 +1830,7 @@ F test/spellfix2.test e1581e4f9b2bbccaaa5a0b2fb79bf19461c945cd57abef923cfd7dcf42
 F test/spellfix3.test e11f927068c5ffd392aa5a85db787f8b4a52e061693f2705c7ab2aad6d31769e
 F test/spellfix4.test bed38f119a5d96e55d6e388c7943d909f308c9ef00e55bcb7cfddf6ce7e13964
 F test/sqldiff1.test 3f5967dd3237e5d8af6b29c22e080f004d01fae37c43fd326604bd6e7946440e
-F test/sqllimits1.test d7e7db5dc658bad755738deff23a3ee9713a75967bc61b97f72776721a86e2c6
+F test/sqllimits1.test 665c0a64d81661f216a8f9d76a50c75e56764bfcafcc80c83564bc69c243f110
 F test/sqllog.test 6af6cb0b09f4e44e1917e06ce85be7670302517a
 F test/starschema1.test f5388cd32527ab18d3f98f9e3402ec780f6a186e04e0d9c8531d7568ee734e11
 F test/startup.c 1beb5ca66fcc0fce95c3444db9d1674f90fc605499a574ae2434dcfc10d22805
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P c38658277e0057b22b34e0f31e7825fc31c285e93b30e3118788adfb077f5664
-R 22e47a8b3b8ccc91a4138daa07f79239
-U dan
-Z a5e97f09cb46d6100ba6568544d580ec
+P 0b1a6927c0c137717a2e914542db231c5dad53687a053af6022611ef890c05d8
+R 70ae3bb0addb76f859e4364ba7bbc07f
+U drh
+Z 1705fc36fec198a8c8d5f57969a0f807
 # Remove this line to create a well-formed Fossil manifest.
