@@ -7817,7 +7817,7 @@ int sqlite3PagerOpenWal(
 ** error (SQLITE_BUSY) is returned and the log connection is not closed.
 ** If successful, the EXCLUSIVE lock is not released before returning.
 */
-int sqlite3PagerCloseWal(Pager *pPager, sqlite3 *db){
+int SQLITE_NOINLINE sqlite3PagerCloseWal(Pager *pPager, sqlite3 *db){
   int rc = SQLITE_OK;
 
   assert( pPager->journalMode==PAGER_JOURNALMODE_WAL );
@@ -7849,6 +7849,10 @@ int sqlite3PagerCloseWal(Pager *pPager, sqlite3 *db){
                            pPager->pageSize, (u8*)pPager->pTmpSpace);
       pPager->pWal = 0;
       pagerFixMaplimit(pPager);
+
+      /* The cache might be older than the last WAL commit, which need not
+      ** change the change counter.  Reset it at the next shared lock. */
+      memset(pPager->dbFileVers, 0xff, sizeof(pPager->dbFileVers));
       if( rc && !pPager->exclusiveMode ) pagerUnlockDb(pPager, SHARED_LOCK);
     }
   }

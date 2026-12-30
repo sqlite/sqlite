@@ -455,4 +455,41 @@ foreach {tn mode res} {
 }
 forcedelete test.db2
 
+# Bug 2026-12-27T11:15:30Z.  Another connection commits without writing
+# page 1, so the change counter does not change.  A connection that has
+# not read since then leaves WAL mode and writes.  Its cache used to be
+# kept, so the other commit was lost and the index was corrupted.
+#
+foreach {tn mode} {
+  1 DELETE
+  2 TRUNCATE
+  3 PERSIST
+  4 MEMORY
+  5 OFF
+} {
+  forcedelete test.db
+  sqlite3 db test.db
+  do_execsql_test walmode-9.5.$tn.1 {
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE t1(v, p);
+    CREATE INDEX i1 ON t1(p, v);
+    INSERT INTO t1 VALUES(1, 'a');
+  } {wal}
+  db close
+  sqlite3 db test.db
+  do_test walmode-9.5.$tn.2 {
+    execsql { SELECT v FROM t1 NOT INDEXED }
+    sqlite3 db2 test.db
+    db2 eval { INSERT INTO t1 VALUES(2, 'b') }
+    db2 close
+    execsql "PRAGMA journal_mode = $mode"
+  } [string tolower $mode]
+  do_execsql_test walmode-9.5.$tn.3 {
+    INSERT INTO t1 VALUES(3, 'c');
+    SELECT group_concat(v) FROM t1 NOT INDEXED;
+    PRAGMA integrity_check;
+  } {1,2,3 ok}
+  db close
+}
+
 finish_test
