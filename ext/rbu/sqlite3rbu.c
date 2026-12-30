@@ -1625,6 +1625,9 @@ static sqlite3_stmt *rbuWithoutRowidPKInfo(sqlite3rbu *p, RbuObjIter *pIter){
 ** in order, for the current table. Before each column name, add the text
 ** zPre. After each column name, add the zPost text. Use zSeparator as
 ** the separator text (usually ", ").
+**
+** For a WITHOUT ROWID table, each column name is followed by a COLLATE
+** clause that specifies the collation used by the PRIMARY KEY.
 */
 static char *rbuObjIterGetPkList(
   sqlite3rbu *p,                  /* RBU object */
@@ -1636,6 +1639,21 @@ static char *rbuObjIterGetPkList(
   int iPk = 1;
   char *zRet = 0;
   const char *zSep = "";
+  if( pIter->eType==RBU_PK_WITHOUT_ROWID ){
+    sqlite3_stmt *pXInfo = rbuWithoutRowidPKInfo(p, pIter);
+    while( p->rc==SQLITE_OK && SQLITE_ROW==sqlite3_step(pXInfo) ){
+      if( sqlite3_column_int(pXInfo, 5) ){
+        const char *zCol = (const char*)sqlite3_column_text(pXInfo, 2);
+        const char *zCollate = (const char*)sqlite3_column_text(pXInfo, 4);
+        zRet = rbuMPrintf(p, "%z%s%s\"%w\" COLLATE %Q%s",
+            zRet, zSep, zPre, zCol, zCollate, zPost
+        );
+        zSep = zSeparator;
+      }
+    }
+    rbuFinalize(p, pXInfo);
+    return zRet;
+  }
   while( 1 ){
     int i;
     for(i=0; i<pIter->nTblCol; i++){

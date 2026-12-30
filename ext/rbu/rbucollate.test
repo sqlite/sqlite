@@ -119,6 +119,28 @@ foreach {tn decl op result} {
   } [concat ok $result]
 }
 
+# An RBU vacuum that is suspended and resumed after each step must not lose
+# rows that differ only according to the collations of the PRIMARY KEY.
+#
+foreach {tn decl} {
+  1 "a COLLATE nocase, b, PRIMARY KEY(a COLLATE binary)"
+  2 "a COLLATE nocase, b, PRIMARY KEY(a COLLATE binary DESC)"
+  3 "a COLLATE nocase, b, PRIMARY KEY(a, a COLLATE binary)"
+  4 "b, a, PRIMARY KEY(a COLLATE nocase, b)"
+} {
+  reset_db
+  do_test 5.$tn.0 {
+    execsql "CREATE TABLE t1($decl) WITHOUT ROWID"
+    execsql {
+      INSERT INTO t1(a, b) VALUES('A',1), ('B',2), ('a',3), ('b',4), ('c',5);
+    }
+  } {}
+  do_rbu_vacuum_test 5.$tn.1 1
+  do_execsql_test 5.$tn.2 {
+    SELECT a, b FROM t1 ORDER BY b;
+  } {A 1 B 2 a 3 b 4 c 5}
+}
+
 ifcapable !icu_collations {
   finish_test
   return
