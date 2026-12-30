@@ -1,5 +1,5 @@
-C When\sleaving\sWAL\smode,\sdelete\sthe\sWAL\sfile\seven\sif\sSQLITE_FCNTL_PERSIST_WAL\s\nis\sset.\s\sPERSIST_WAL\smeans\sto\skeep\sthe\sWAL\sfile\swhen\sthe\sconnection\scloses,\nnot\skeep\sthe\sWAL\sfile\swhen\schanging\sjournal_mode\sout\sof\sWAL.\n[bugs:/forumpost/2026-12-28T17:48:36Z|Bug\s2026-12-28T17:48:36Z].
-D 2026-12-30T15:53:11.926
+C In\sdefensive\smode,\sdo\snot\slet\sa\strigger\swrite\sto\sa\sshadow\stable,\seven\swhen\s\nthe\strigger\sfires\sfrom\swithin\sSQL\srun\sby\sthe\svirtual\stable\sitself,\sfor\s\nexample\sthrough\sa\sforeign\skey\scascade.\n[bugs:/forumpost/2026-12-28T20:35:11Z|Bug\s2026-12-28T20:35:11Z].
+D 2026-12-30T16:35:40.393
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -786,7 +786,7 @@ F src/complete.c 9649b151d4117bc378e712fe19e68989edc62727bb5ef5265229d1fc391598a
 F src/date.c 104f621a80b68e82fd2529964eb5b357243e508f956bd5202530ce9be2fb1ed6
 F src/dbpage.c 04b8740f96da8df865fed6165c61f11b48573bcc7dcba15d07004f600e056039
 F src/dbstat.c 87865b1d8493d1d39d537d55e32e0a5a81ab3aee753c0fa4a787e779341a4b7e
-F src/delete.c f3f07c1fb6ac87fac2425d48fd40ecb2f24a4495a9966f5a939668d3576916c8
+F src/delete.c e1005d4159c87f5175eb281924ef5d050a0d5bc44ef8ed2f43b1b8bc5af92de2
 F src/expr.c dbad191f263fd8390cbb5f83e4f02fd4b4c19863d5ef4d112f4778d888499650
 F src/fault.c 460f3e55994363812d9d60844b2a6de88826e007
 F src/fkey.c da7d812abc5e5f2988679f968d4a7ef30a6f03e164238b666dbae5f86b5deef1
@@ -1763,7 +1763,7 @@ F test/session.test 78fa2365e93d3663a6e933f86e7afc395adf18be
 F test/sessionfuzz-data1.db 1f8d5def831f19b1c74571037f0d53a588ea49a6c4ca2a028fc0c27ef896dbcb
 F test/sessionfuzz.c 0ec813258fbfd222c62ba6867c6a5a015f098fcaa6d89e7e0ee623ea91145cf0
 F test/sha1.sql f2c96b09d7bea5cde34a1fe248703a20e3df8cb8a127a50eacc590af0b452f4e
-F test/shadowname.test 476a93e5e9bdf2b637b8cefa72d7316cab52ea93ea8453130d1832fce387c226
+F test/shadowname.test 5027d689c80d5897ad607256a62e1602ffbb7904b305f880cd9265e8df91f0d4
 F test/shared.test 50bd8091735b272732125928c363476a17b5fb264835de7d19e90c72055c888b
 F test/shared2.test 03eb4a8d372e290107d34b6ce1809919a698e879
 F test/shared3.test cb92d083003ddf0f313166e494ec2fcafa55fdebf648628923ded3169dba8850
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P b9e174547b246e458f31aca6b3e2fefa0ab4d4b167f4308c641494e1cbd9adfb
-R 7beb697162d9c71f519ac7084d401b37
+P e57331fd7f55d4c7176fd93ae91fe8a0a4c33a0596ea9dc9dc61b3af4bb0078d
+R 42403dac3070b68f6089ed3040445426
 U drh
-Z 2d4e5f66df56dc93c2d57a3a01575f7c
+Z 8b4c2a87b65715c730b5e0660d5cee98
 # Remove this line to create a well-formed Fossil manifest.
