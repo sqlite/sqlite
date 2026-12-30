@@ -1,5 +1,5 @@
-C Add\san\sxShadowName\smethod\sto\sthe\svec1\svirtual\stable.
-D 2026-12-30T18:06:09.162
+C CLI:\s.dump\s--data-only\snow\somits\sshadow\stables.\sProblem\sreported\sin\s[bugs:f378895d03|bug\sreport\s2026-12-29T14:14:23Z]\sand\sdescribed\sin\sdetail\sin\sthe\swiki\spage\sattached\sto\s[55ab871bb74d7a2a].
+D 2026-12-30T18:39:18.226
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -837,7 +837,7 @@ F src/random.c 606b00941a1d7dd09c381d3279a058d771f406c5213c9932bbd93d5587be4b9c
 F src/resolve.c 31831800ab5e58050ad99725bb47d9edc17a1584e8b15613eb578aa272db54ea
 F src/rowset.c 8432130e6c344b3401a8874c3cb49fefe6873fec593294de077afea2dce5ec97
 F src/select.c c26b6ff757cbc767c6df8dd6f634a07dcdca614c5b352d69dbe2117254185562
-F src/shell.c.in 401d6c037b4cc1419137ecad789972df7ead6538644aedf5b5b796dedb99048f
+F src/shell.c.in 88ee60ca7ddaf5f5b42f31d8bd0273c642dce542e05c24d6dd575e3e18e2e157
 F src/sqlite.h.in d014d5c5133cea0e106408674f1271aa1c9c119e71eaf1d56a8ffa3d598350db
 F src/sqlite3.rc 015537e6ac1eec6c7050e17b616c2ffe6f70fca241835a84a4f0d5937383c479
 F src/sqlite3ext.h 5e113c4c0442f2f1b3345d44cbe4b82fad45f2fc0c35f0ed4eef27fb8f1cb394
@@ -1178,7 +1178,7 @@ F test/distinct.test 691c9e850b0d0b56b66e7e235453198cb4cf0760e324b7403d3c5abbeab
 F test/distinct2.test 072f33e1348b5cae4156e7ca4c124d21053f77d96d5d960a1ba21806416074ab
 F test/distinctagg.test 1f3d1136fc0c51a431f7e7451f4282a537f865e1caca14a1a5762e9c99fc8c40
 F test/dotcmd01.sql dbe1053794959fe77297bac47be6d64ed158e45b549593974e95fd6cebd1cc23
-F test/dump.sql 5defe8c83309b201be48e308ea3bf3200b7f2abf1d37b2720c9e3eefc99faaf0
+F test/dump.sql 7a13d2d9be933f62465bbb4bb53b851b8f3392a76109c15faa4ce48bd1bfbd30
 F test/e_blobbytes.test 4c01dfe4f12087b92b20705a3fdfded45dc4ed16d5a211fed4e1d2786ba68a52
 F test/e_blobclose.test 692fc02a058476c2222a63d97e3f3b2b809c1842e5525ded7f854d540ac2e075
 F test/e_blobopen.test 29f6055ee453b8e679fe9570c4d3acfedbef821622c5dad16875148c5952ef50
@@ -2367,8 +2367,9 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P ba3d792927c90499dcfe66f745677ff88b89515a30fe82403fb856aced6fa1c1
-R 4a6b1403f8e6321b807b7b814943cbe9
-U dan
-Z 8c464fcd5e53f32c7323090fb82ccb1a
+P 77e471f4aa811c8bbfe638a177e2c1502627634ad226141e9caaac3e3958a91c dd9069f29c46d7b78e17efe90f01815772d9cbc3a1aaed2694e550270ce272f2
+R ba718fa841c2fb3172749ddbfe83d13c
+T +closed dd9069f29c46d7b78e17efe90f01815772d9cbc3a1aaed2694e550270ce272f2 Closed\sby\sintegrate-merge.
+U stephan
+Z 7831b51092811c74ee8ac730807bffe0
 # Remove this line to create a well-formed Fossil manifest.
