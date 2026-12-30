@@ -2479,7 +2479,10 @@ static int fts3PoslistPhraseMerge(
       ** expressions like (iPos1+nToken) below cannot overflow.  */
       fts3GetDeltaVarint(&p1, &iPos1);
       fts3GetDeltaVarint(&p2, &iPos2);
-      if( !FTS3_POSVAL_OK(iPos1) || !FTS3_POSVAL_OK(iPos2) ) break;
+      if( !FTS3_POSVAL_OK(iPos1) || !FTS3_POSVAL_OK(iPos2) ){
+        *pRc = FTS_CORRUPT_VTAB;
+        return 0;
+      }
       iPos1 -= 2;
       iPos2 -= 2;
 
@@ -2500,12 +2503,18 @@ static int fts3PoslistPhraseMerge(
         if( (!isSaveLeft && iPos2<=(iPos1+nToken)) || iPos2<=iPos1 ){
           if( (*p2&0xFE)==0 ) break;
           fts3GetDeltaVarint(&p2, &iPos2);
-          if( !FTS3_POSVAL_OK(iPos2) ) break;
+          if( !FTS3_POSVAL_OK(iPos2) ){
+            *pRc = FTS_CORRUPT_VTAB;
+            return 0;
+          }
           iPos2 -= 2;
         }else{
           if( (*p1&0xFE)==0 ) break;
           fts3GetDeltaVarint(&p1, &iPos1);
-          if( !FTS3_POSVAL_OK(iPos1) ) break;
+          if( !FTS3_POSVAL_OK(iPos1) ){
+            *pRc = FTS_CORRUPT_VTAB;
+            return 0;
+          }
           iPos1 -= 2;
         }
       }
@@ -2875,7 +2884,9 @@ static int fts3DoclistPhraseMerge(
 
   assert( nDist>0 );
   if( bDescDoclist ){
-    aOut = sqlite3_malloc64((sqlite3_int64)*pnRight + FTS3_VARINT_MAX);
+    aOut = sqlite3_malloc64(
+        (sqlite3_int64)*pnRight + FTS3_VARINT_MAX + FTS3_BUFFER_PADDING
+    );
     if( aOut==0 ) return SQLITE_NOMEM;
     pOutEnd = &aOut[*pnRight + FTS3_VARINT_MAX];
   }else{
@@ -2916,6 +2927,7 @@ static int fts3DoclistPhraseMerge(
 
   *pnRight = (int)(p - aOut);
   if( bDescDoclist ){
+    memset(p, 0, FTS3_BUFFER_PADDING);
     sqlite3_free(aRight);
     *paRight = aOut;
   }

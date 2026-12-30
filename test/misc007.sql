@@ -1221,3 +1221,27 @@ SELECT sum((b COLLATE nocase) IN ('x','1','z')), sum((b COLLATE nocase)='x'),
        count(DISTINCT b COLLATE nocase)
   FROM t2 INDEXED BY i3 GROUP BY a;
 .check 3|2|3
+
+-- https://sqlite.org/bugs/forumpost/b4f5c34ce1
+--
+-- For an order=desc FTS4 table, the doclist created by merging the first
+-- two tokens of a phrase must be followed by zeroed padding, as it is an
+-- input to the merge with the third token.  With a corrupt index, the
+-- first merge may output a column number with no positions.  The second
+-- then consumes the 0x00 terminator as if it were a position, and
+-- fts3PoslistCopy() would read past the end of the buffer.  This was a
+-- heap over-read, visible only with ASAN or valgrind.
+--
+.if capable('fts4')
+.mode --reset list
+.open :memory:
+.testcase 2900
+.dbconfig defensive off
+.check defensive off
+CREATE VIRTUAL TABLE f4 USING fts4(c0,c1,c2,c3,c4,order=desc);
+INSERT INTO f4(rowid,c0) VALUES(1,'a ab b');
+UPDATE f4_segdir SET root=x'00016124010110010101100101011001010110010101100101011001018080808080808080800100';
+.testcase 2910
+SELECT quote(offsets(f4)) FROM f4 WHERE f4 MATCH '"a a a"' ORDER BY docid DESC;
+.check --glob '*rror near line *: database disk image is malformed*'
+.endif /* capable('fts4') */

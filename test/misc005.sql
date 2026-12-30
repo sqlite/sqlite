@@ -347,7 +347,7 @@ UPDATE ft_phr_segdir SET root = X'00'
 .check ''
 .testcase 830
 SELECT rowid FROM ft_phr WHERE ft_phr MATCH 'a NEAR/10 b';
-.check ''
+.check --glob '*rror near line *: database disk image is malformed*'
 .endif
 
 #-----------------------------------------------------------------------------
