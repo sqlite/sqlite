@@ -161,5 +161,32 @@ do_catchsql_test 5.1 {
   WHERE f5 MATCH 'a* OR c' ORDER BY rank;
 } {0 {{<a> b <c>}}}
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/58a7d96fd4
+#
+# Check that a corrupt index in which terms are out of order does not cause a
+# tokendata=1 query to allocate iterators until memory is exhausted. The heap
+# limit is so that the test fails quickly if this does happen.
+#
+reset_db
+sqlite3_db_config db DEFENSIVE 0
+do_execsql_test 6.0 {
+  CREATE VIRTUAL TABLE f5 USING fts5(c0, tokendata=1);
+  INSERT OR REPLACE INTO f5_data VALUES(10,
+    x'000000000202140101010105000102'
+  );
+  INSERT OR REPLACE INTO f5_data VALUES(137438953473, x'001000450230610202070308060607060308050606070003306162010a02030502020102020204020602080707050501020301080404060700023062030403060206040602041222');
+  INSERT OR REPLACE INTO f5_data VALUES(274877906945, x'00');
+}
+
+sqlite3_fts5_may_be_corrupt 1
+set nHeapLimit [sqlite3_hard_heap_limit64 -1]
+sqlite3_hard_heap_limit64 50000000
+do_catchsql_test 6.1 {
+  SELECT rowid FROM f5 WHERE f5 MATCH 'ab';
+} {1 {database disk image is malformed}}
+sqlite3_hard_heap_limit64 $nHeapLimit
+sqlite3_fts5_may_be_corrupt 0
+
 finish_test
 

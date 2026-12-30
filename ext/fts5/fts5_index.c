@@ -7575,6 +7575,13 @@ static Fts5Iter *fts5SetupTokendataIter(
   fts5IndexFlush(p);
   pStruct = fts5StructureRead(p);
 
+  /* Each iteration of this loop visits one index term that matches the
+  ** query term pToken/nToken. e.g. if the query term is "abc", then 
+  ** matching index terms might be "abc", "abc\0X", "abc\0Y" etc.
+  **
+  ** First iteration of this loop, pSmall is NULL. For the second and
+  ** subsequent iterations, it contains the previous matching index term.
+  */
   while( p->rc==SQLITE_OK ){
     Fts5Iter *pPrev = pSet ? pSet->apIter[pSet->nIter-1] : 0;
     Fts5Iter *pNew = 0;
@@ -7583,6 +7590,9 @@ static Fts5Iter *fts5SetupTokendataIter(
 
     int iLvl, iSeg, ii;
 
+    /* Allocate a multi-iter for the next matching index term. Set buffer
+    ** bSeek to contain the value to seek for - the next matching term is
+    ** equal to or greater to this string.  */
     pNew = fts5MultiIterAlloc(p, pStruct->nSegment);
     if( pSmall ){
       fts5BufferSet(&p->rc, &bSeek, pSmall->n, pSmall->p);
@@ -7595,13 +7605,27 @@ static Fts5Iter *fts5SetupTokendataIter(
       break;
     }
 
+    /* Now seek each segment-iterator in the new multi-iter to point to the
+    ** smallest term in its segment that is equal to or larger than bSeek. */
     pNewIter = &pNew->aSeg[0];
     pPrevIter = (pPrev ? &pPrev->aSeg[0] : 0);
-    for(iLvl=0; iLvl<pStruct->nLevel; iLvl++){
-      for(iSeg=pStruct->aLevel[iLvl].nSeg-1; iSeg>=0; iSeg--){
+    for(iLvl=0; iLvl<pStruct->nLevel && !p->rc; iLvl++){
+      for(iSeg=pStruct->aLevel[iLvl].nSeg-1; iSeg>=0 && !p->rc; iSeg--){
         Fts5StructureSegment *pSeg = &pStruct->aLevel[iLvl].aSeg[iSeg];
         int bDone = 0;
 
+        /* pPrevIter is the segment iterator for this segment from the
+        ** previous matching index term. It can be used for two optimizations:
+        **
+        ** (1) If it does not point to term pSmall, then it can be reused as
+        **     part of the current multi-iter, as it already points to the 
+        **     required key. 
+        **
+        ** (2) If its doclist extends off the end of the current leaf, then
+        **     the fts5SegIterSeekInit() call below may be very slow (if the
+        **     doclist is extremely large). fts5SegIterNextInit() does not
+        **     have this problem.
+        */
         if( pPrevIter ){
           if( fts5BufferCompare(pSmall, &pPrevIter->term) ){
             memcpy(pNewIter, pPrevIter, sizeof(Fts5SegIter));
@@ -7613,10 +7637,15 @@ static Fts5Iter *fts5SetupTokendataIter(
           }
         }
 
+        /* If neither of the optimizations above applied, then seek the 
+        ** segment iterator to the required term the usual wal.  */
         if( bDone==0 ){
           fts5SegIterSeekInit(p, bSeek.p, bSeek.n, flags, pSeg, pNewIter);
         }
 
+        /* Allocate tombstone array if required. If there is a pPrevIter then
+        ** we can just share its tombstone array, since it is the same
+        ** segment.  */
         if( pPrevIter ){
           if( pPrevIter->pTombArray ){
             pNewIter->pTombArray = pPrevIter->pTombArray;
@@ -7628,7 +7657,6 @@ static Fts5Iter *fts5SetupTokendataIter(
 
         pNewIter++;
         if( pPrevIter ) pPrevIter++;
-        if( p->rc ) break;
       }
     }
     fts5TokendataSetTermIfEof(pPrev, pSmall);
@@ -7662,6 +7690,12 @@ static Fts5Iter *fts5SetupTokendataIter(
 
     /* Append this iterator to the set and continue. */
     pSet = fts5AppendTokendataIter(p, pSet, pNew);
+
+    /* If we have landed on a term smaller than bSeek, then the index must
+    ** be corrupt (and this loop will never exit). So report corruption. */
+    if( p->rc==SQLITE_OK && fts5BufferCompare(pSmall, &bSeek)<0 ){
+      p->rc = FTS5_CORRUPT;
+    }
   }
 
   if( p->rc==SQLITE_OK && pSet ){
