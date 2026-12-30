@@ -1,5 +1,5 @@
-C RBU:\shonor\sa\scollation\sspecified\sin\sthe\sPRIMARY\sKEY\sof\sa\sWITHOUT\sROWID\stable.\sFormerly\san\supdate\sor\svacuum\scould\scorrupt\ssuch\sa\stable.\s[bugs:/forumpost/9b3af001bd|Bug\sreport\s2026-12-29T14:12:50Z].
-D 2026-12-30T00:16:50.001
+C When\sa\sFROM-clause\ssubquery\sis\scorrelated,\sset\sthe\sdatatypes\sof\sthe\nFROM-clause\ssubqueries\sof\seach\sSELECT\sbefore\svisiting\sthe\srest\sof\sthat\nSELECT.\sA\scorrelated\ssubquery\sthat\srefers\sto\sa\scolumn\sof\sa\sFROM-clause\nsubquery\sof\san\souter\squery\sthen\ssees\sthat\scolumn's\saffinity\sand\scollating\nsequence.\sOther\sstatements\sare\sprocessed\sas\sbefore.\n[bugs:/forumpost/2026-12-27T04:20:09Z|Bug\s2026-12-27T04:20:09Z].
+D 2026-12-30T00:18:34.854
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -834,14 +834,14 @@ F src/pragma.c 8ff0994d4eac63c9708392e15c09c687da0b1c4cfd72af4a6f8d748faf3242b5
 F src/prepare.c f31e4d9e9175ea9155fec42fe87ba2bf1e8eee462664a4f8be6c07dacef35251
 F src/printf.c 02b043d99953c50016c8bb39c94f1ca8aed2a9a680cab1a8762e5078af5c2af6
 F src/random.c 606b00941a1d7dd09c381d3279a058d771f406c5213c9932bbd93d5587be4b9c
-F src/resolve.c 1fa5926a468a57209e62b42df8fa17e1759266687a6b65e722e2e6cd95398167
+F src/resolve.c 31831800ab5e58050ad99725bb47d9edc17a1584e8b15613eb578aa272db54ea
 F src/rowset.c 8432130e6c344b3401a8874c3cb49fefe6873fec593294de077afea2dce5ec97
-F src/select.c 3fa67e50db97b30da78e27a3fa78dfe7bc66675fdd8590d5406a7d06d30d9fcb
+F src/select.c e3b7ccbb7720fd65d185ec74d5cd2692ba8fc666d78e991ef955b3d9da51f366
 F src/shell.c.in 401d6c037b4cc1419137ecad789972df7ead6538644aedf5b5b796dedb99048f
 F src/sqlite.h.in d014d5c5133cea0e106408674f1271aa1c9c119e71eaf1d56a8ffa3d598350db
 F src/sqlite3.rc 015537e6ac1eec6c7050e17b616c2ffe6f70fca241835a84a4f0d5937383c479
 F src/sqlite3ext.h 5e113c4c0442f2f1b3345d44cbe4b82fad45f2fc0c35f0ed4eef27fb8f1cb394
-F src/sqliteInt.h 037778bac3a274b72e974f8a9cdb96215544774a9ca2beb2594e000678349cc3
+F src/sqliteInt.h d8c721a42d47a59dcdb100bdd9516ad587a8833cfa82c57b3ef7f5635f35f0d2
 F src/sqliteLimit.h ddec7b7872dba5126c34b568ce2ab0cae3eb228dbbb97824492eb55371a23d6d
 F src/status.c 0b1de6b7bd3a1804a24fec96242d20a22aa14632f0440dd6bfdc605601b7f6c5
 F src/table.c 0f141b58a16de7e2fbe81c308379e7279f4c6b50eb08efeec5892794a0ba30d1
@@ -1568,7 +1568,7 @@ F test/misc002.sql d3f4d363fa292a28912356173cbf54b038051c4ea15034aa51d0e9549a33f
 F test/misc003.sql 9b5e2d019e6c56607fd25a98ea1d36c6d57b2d23ad2c4d3e72772586ce2f2344
 F test/misc004.sql a250bb4e00a3867f9d301e66d047169431fca3546a394795bf5aece2573e5d38
 F test/misc005.sql cb3bbbdb3377e2226af28416061ef6cc23e1848d9139a8ddaebf76ca81554dae
-F test/misc006.sql a9f86ffadd214bc1739a2541ca6cd084269539c1bd6adbc3b3f4cb64e59d5057
+F test/misc006.sql cd9816f48757a4b514fca9d9dde5d12c28afccd349b24d2f18aa4c5b05db74e7
 F test/misc007.sql 6be12642e27ae728555eb9484c4d9ac6cfacc7d4c6fa27c7f89e71857a88a581
 F test/misc1.test e3e36262aff1bd9b8b9bf1eeb3af04adb3fc1e23f0a92dbff708bba9e939ace1
 F test/misc2.test a1a3573cc02662becd967766021d6f16c54684d56df5f227481c7ef0d9df0bd0
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P eb8eea8d500b3eadee55c6b39a1490bca19f85857e6ed04c55821509c143dd94
-R 67f66aabb41f11122b83d407e12632c3
-U stephan
-Z 21329ab681c2b773859796dacc1cd37b
+P c37c6d3e1dc1ab47325d3de6a1e44c8b40368d976ba298838aa1fd7caa9e499a
+R a3bb4b8574250063732a8df7f7ecdee2
+U drh
+Z 0dd223910abcca63450ba9d6fb645c73
 # Remove this line to create a well-formed Fossil manifest.

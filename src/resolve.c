@@ -2068,6 +2068,7 @@ static int resolveSelectStep(Walker *pWalker, Select *p){
         if( pOuterNC ){
           assert( pItem->fg.isCorrelated==0 && pOuterNC->nRef>=nRef );
           pItem->fg.isCorrelated = (pOuterNC->nRef>nRef);
+          if( pItem->fg.isCorrelated ) pParse->bCorrelFrom = 1;
         }
       }
     }

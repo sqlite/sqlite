@@ -6919,6 +6919,26 @@ static void selectAddSubqueryTypeInfo(Walker *pWalker, Select *p){
     }
   }
 }
+
+/*
+** This is a Walker.xSelectCallback that does the same as
+** selectAddSubqueryTypeInfo(), but before the rest of the SELECT is
+** walked.  It is used when a FROM-clause subquery is correlated, as that
+** subquery might be inside an expression and need the types of the
+** FROM-clause subqueries of an outer query.
+*/
+static int selectAddSubqueryTypeInfoFirst(Walker *pWalker, Select *p){
+  int i;
+  SrcList *pSrc = p->pSrc;
+  if( p->selFlags & SF_HasTypeInfo ) return WRC_Prune;
+  for(i=0; i<pSrc->nSrc; i++){
+    if( pSrc->a[i].fg.isSubquery ){
+      sqlite3WalkSelect(pWalker, pSrc->a[i].u4.pSubq->pSelect);
+    }
+  }
+  selectAddSubqueryTypeInfo(pWalker, p);
+  return WRC_Continue;
+}
 #endif
 
 
@@ -6936,6 +6956,10 @@ static void sqlite3SelectAddTypeInfo(Parse *pParse, Select *pSelect){
   w.xSelectCallback2 = selectAddSubqueryTypeInfo;
   w.xExprCallback = sqlite3ExprWalkNoop;
   w.pParse = pParse;
+  if( pParse->bCorrelFrom ){
+    w.xSelectCallback = selectAddSubqueryTypeInfoFirst;
+    w.xSelectCallback2 = 0;
+  }
   sqlite3WalkSelect(&w, pSelect);
 #endif
 }

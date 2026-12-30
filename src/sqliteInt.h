@@ -4041,6 +4041,7 @@ struct Parse {
   bft bClrSubtype :1;  /* Clear subtypes of new row values. See iSelfTab */
   bft checkSchema :1;  /* Causes schema cookie check after an error */
   bft usesAinc :1;     /* True if pAinc is valid */
+  bft bCorrelFrom :1;  /* Has a correlated subquery in a FROM clause */
   int nRangeReg;       /* Size of the temporary register block */
   int iRangeReg;       /* First register in temporary register block */
   u32 nErr;            /* Number of errors seen */
