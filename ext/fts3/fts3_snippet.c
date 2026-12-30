@@ -1275,7 +1275,7 @@ static int fts3MatchinfoValues(
             for(iCol=0; iCol<pInfo->nCol; iCol++){
               u32 iVal;
               sqlite3_int64 nToken;
-              a += sqlite3Fts3GetVarint(a, &nToken);
+              a += sqlite3Fts3GetVarintBounded(a, pEnd, &nToken);
               if( a>pEnd ){
                 rc = SQLITE_CORRUPT_VTAB;
                 break;
