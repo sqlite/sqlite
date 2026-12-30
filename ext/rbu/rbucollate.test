@@ -75,6 +75,50 @@ do_execsql_test 3.1 {
   SELECT * FROM t1;
 } {ok A 1}
 
+# RBU must use the collations of the PRIMARY KEY, not the default collations
+# of the columns, to find the row to delete, update or replace.
+#
+foreach {tn decl op result} {
+  1 "a COLLATE nocase, b, PRIMARY KEY(a COLLATE binary)"
+    "'a', NULL, 1"   {A 1 B 2 b 4}
+  2 "a COLLATE nocase, b, PRIMARY KEY(a COLLATE binary)"
+    "'a', 9, '.x'"   {A 1 B 2 a 9 b 4}
+  3 "a COLLATE nocase, b, PRIMARY KEY(a COLLATE binary)"
+    "'a', 9, 2"      {A 1 B 2 a 9 b 4}
+  4 "a COLLATE nocase, b, PRIMARY KEY(a, a COLLATE binary)"
+    "'a', 9, '.x'"   {A 1 B 2 a 9 b 4}
+  5 "b, a, PRIMARY KEY(a COLLATE nocase)"
+    "'a', NULL, 1"   {B 2}
+  6 "b, a, PRIMARY KEY(a COLLATE nocase)"
+    "'a', 9, '.x'"   {A 9 B 2}
+  7 "b, a, PRIMARY KEY(a COLLATE nocase)"
+    "'a', 9, 2"      {B 2 a 9}
+} {
+  reset_db
+  do_test 4.$tn.0 {
+    execsql "CREATE TABLE t1($decl) WITHOUT ROWID"
+    execsql {
+      CREATE INDEX i1 ON t1(b);
+      INSERT INTO t1(a, b) VALUES('A', 1), ('B', 2);
+    }
+    if {$tn<5} {
+      execsql { INSERT INTO t1(a, b) VALUES('a', 3), ('b', 4) }
+    }
+    forcedelete rbu.db
+    sqlite3 rbu rbu.db
+    rbu eval "
+      CREATE TABLE data_t1(a, b, rbu_control);
+      INSERT INTO data_t1 VALUES($op);
+    "
+    rbu close
+    list [catch { run_rbu test.db rbu.db } msg] $msg
+  } {0 SQLITE_DONE}
+  do_execsql_test 4.$tn.1 {
+    PRAGMA integrity_check;
+    SELECT a, b FROM t1 ORDER BY a COLLATE binary;
+  } [concat ok $result]
+}
+
 ifcapable !icu_collations {
   finish_test
   return

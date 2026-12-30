@@ -1588,6 +1588,39 @@ static char *rbuObjIterGetCollist(
 }
 
 /*
+** The iterator currently points to a table of type RBU_PK_WITHOUT_ROWID.
+** Return a statement handle for "PRAGMA index_xinfo" on the PRIMARY KEY
+** index of that table. Or, if an error occurs, leave an error code in the
+** RBU handle and return NULL. The caller must eventually pass the returned
+** handle to rbuFinalize().
+*/
+static sqlite3_stmt *rbuWithoutRowidPKInfo(sqlite3rbu *p, RbuObjIter *pIter){
+  sqlite3_stmt *pXList = 0;       /* PRAGMA index_list = (pIter->zTbl) */
+  sqlite3_stmt *pXInfo = 0;       /* PRAGMA index_xinfo = <pk-index> */
+
+  assert( pIter->eType==RBU_PK_WITHOUT_ROWID );
+  if( p->rc==SQLITE_OK ){
+    p->rc = prepareFreeAndCollectError(p->dbMain, &pXList, &p->zErrmsg,
+        sqlite3_mprintf("PRAGMA main.index_list = %Q", pIter->zTbl)
+    );
+    while( p->rc==SQLITE_OK && SQLITE_ROW==sqlite3_step(pXList) ){
+      const char *zOrig = (const char*)sqlite3_column_text(pXList,3);
+      if( zOrig && strcmp(zOrig, "pk")==0 ){
+        const char *zIdx = (const char*)sqlite3_column_text(pXList,1);
+        if( zIdx ){
+          p->rc = prepareFreeAndCollectError(p->dbMain, &pXInfo, &p->zErrmsg,
+              sqlite3_mprintf("PRAGMA main.index_xinfo = %Q", zIdx)
+          );
+        }
+        break;
+      }
+    }
+    rbuFinalize(p, pXList);
+  }
+  return pXInfo;
+}
+
+/*
 ** Return a comma separated list of the quoted PRIMARY KEY column names,
 ** in order, for the current table. Before each column name, add the text
 ** zPre. After each column name, add the zPost text. Use zSeparator as
@@ -1993,6 +2026,30 @@ static char *rbuObjIterGetWhere(
         "_rowid_ = (SELECT id FROM rbu_imposter2 WHERE %z)", zList
     );
 
+  }else if( pIter->eType==RBU_PK_WITHOUT_ROWID ){
+    /* Use the collations of the PRIMARY KEY, as they might be different
+    ** from the default collations of the columns. */
+    const char *zSep = "";
+    sqlite3_stmt *pXInfo = rbuWithoutRowidPKInfo(p, pIter);
+    while( p->rc==SQLITE_OK && SQLITE_ROW==sqlite3_step(pXInfo) ){
+      if( sqlite3_column_int(pXInfo, 5) ){
+        const char *zCol = (const char*)sqlite3_column_text(pXInfo, 2);
+        const char *zCollate = (const char*)sqlite3_column_text(pXInfo, 4);
+        int i;
+        if( zCol==0 || zCollate==0 ){
+          p->rc = SQLITE_NOMEM;
+          break;
+        }
+        for(i=0; i<pIter->nTblCol-1; i++){
+          if( strcmp(zCol, pIter->azTblCol[i])==0 ) break;
+        }
+        zList = rbuMPrintf(p, "%z%s\"%w\" COLLATE %Q=?%d",
+            zList, zSep, zCol, zCollate, i+1
+        );
+        zSep = " AND ";
+      }
+    }
+    rbuFinalize(p, pXInfo);
   }else{
     const char *zSep = "";
     int i;
@@ -2124,25 +2181,7 @@ static char *rbuWithoutRowidPK(sqlite3rbu *p, RbuObjIter *pIter){
   assert( pIter->zIdx==0 );
   if( p->rc==SQLITE_OK ){
     const char *zSep = "PRIMARY KEY(";
-    sqlite3_stmt *pXList = 0;     /* PRAGMA index_list = (pIter->zTbl) */
-    sqlite3_stmt *pXInfo = 0;     /* PRAGMA index_xinfo = <pk-index> */
-   
-    p->rc = prepareFreeAndCollectError(p->dbMain, &pXList, &p->zErrmsg,
-        sqlite3_mprintf("PRAGMA main.index_list = %Q", pIter->zTbl)
-    );
-    while( p->rc==SQLITE_OK && SQLITE_ROW==sqlite3_step(pXList) ){
-      const char *zOrig = (const char*)sqlite3_column_text(pXList,3);
-      if( zOrig && strcmp(zOrig, "pk")==0 ){
-        const char *zIdx = (const char*)sqlite3_column_text(pXList,1);
-        if( zIdx ){
-          p->rc = prepareFreeAndCollectError(p->dbMain, &pXInfo, &p->zErrmsg,
-              sqlite3_mprintf("PRAGMA main.index_xinfo = %Q", zIdx)
-          );
-        }
-        break;
-      }
-    }
-    rbuFinalize(p, pXList);
+    sqlite3_stmt *pXInfo = rbuWithoutRowidPKInfo(p, pIter);
 
     while( p->rc==SQLITE_OK && SQLITE_ROW==sqlite3_step(pXInfo) ){
       if( sqlite3_column_int(pXInfo, 5) ){
