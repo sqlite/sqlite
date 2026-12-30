@@ -78,5 +78,26 @@ do_execsql_test 4.1 {
   SELECT snippet(ft0,'') FROM ft0 WHERE ft0 MATCH '"a" OR "" bbb NEAR 0 NEAR 1';
 } {{0</b>*bbb</b> a</b>}}
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/11534aa197
+#
+# Check that snippet() does not use pointers into a position list that has
+# been freed because the phrase was restarted.
+#
+reset_db
+
+do_execsql_test 5.0 {
+  CREATE VIRTUAL TABLE f USING fts4(a);
+  INSERT INTO f VALUES('abc z');
+  INSERT INTO f VALUES(printf('%.*c',10000,'d'));
+  INSERT INTO f(f) VALUES('optimize');
+  INSERT INTO f VALUES('a b y');
+}
+
+do_execsql_test 5.1 {
+  SELECT snippet(f, '', '') FROM f 
+  WHERE f MATCH '((b NEAR zz) AND (a NEAR y)) OR y';
+} {{a b y}}
+
 set sqlite_fts3_enable_parentheses 0
 finish_test
