@@ -2466,8 +2466,9 @@ static char *rbuObjIterGetIndexWhere(sqlite3rbu *p, RbuObjIter *pIter){
           }else if( (c=='w' || c=='W') && nParen==0 && iIdxCol>0 ){
             /* Only white space and comments can come between the column
             ** list and the WHERE keyword, so this is the WHERE clause.
-            ** Add a newline in case it ends with a "--" comment. */
-            zRet = sqlite3_mprintf("%s\n", &zSql[i]);
+            ** Add a newline in case it ends with a "--" comment.  Add
+            ** parentheses as the caller might append "AND ..." to it. */
+            zRet = sqlite3_mprintf("WHERE (%s\n)", &zSql[i+5]);
             if( zRet==0 ) rc = SQLITE_NOMEM;
             break;
           }

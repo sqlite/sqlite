@@ -99,6 +99,9 @@ foreach {tn without_rowid a b c d} {
 # Bug 217dd18e4cf01a95, 2026-12-29: White space or a comment at the end of
 # a CREATE INDEX statement caused RBU to fail or to corrupt the index.
 #
+# Cases 8 and 9:  RBU also failed if the WHERE clause of a partial index
+# has an OR operator at its top level.
+#
 foreach {tn tail} {
   1 " -- comment"
   2 " /* comment */"
@@ -107,6 +110,8 @@ foreach {tn tail} {
   5 " WHERE c=1 -- comment"
   6 " WHERE c=1 /* comment */ "
   7 " /* where */ -- where\n where(c=1)"
+  8 " WHERE c=1 OR c=2"
+  9 " WHERE c=1 OR c=2 -- comment"
 } {
   foreach {tn2 pk without_rowid} {
     1 "INTEGER PRIMARY KEY" ""
