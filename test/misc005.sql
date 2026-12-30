@@ -1694,3 +1694,34 @@ SELECT x.a, y.a, z.a FROM v x JOIN v y ON y.b=2 OR y.a=4
 3|4|4
 4|4|4
 END
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-27T18:30:27Z sqlite.org/bugs/forumpost/2026-12-27T18:30:27Z
+#
+# The USING column of a FULL JOIN has TEXT affinity but holds a REAL.
+# An IN operator with three or more values on the right must compare it
+# the same way as an IN operator with one or two values.
+#
+.open :memory:
+.mode list
+.null NULL
+.testcase 4500
+CREATE TABLE t1(c TEXT, x);
+CREATE TABLE t2(c REAL, y);
+INSERT INTO t2 VALUES(1,10);
+INSERT INTO t1 VALUES('2',20);
+.check
+.testcase 4505
+SELECT y FROM t1 FULL JOIN t2 USING(c) WHERE c IN (1,2);
+.check NULL 10
+.testcase 4510
+SELECT y FROM t1 FULL JOIN t2 USING(c) WHERE c IN (1,2,3);
+.check NULL 10
+.testcase 4520
+SELECT c FROM (SELECT c FROM t1 FULL JOIN t2 USING(c))
+ WHERE c IN (1,2,3) ORDER BY 1;
+.check 1.0 2
+.testcase 4530
+WITH s AS MATERIALIZED (SELECT c FROM t1 FULL JOIN t2 USING(c))
+SELECT c FROM s GROUP BY c HAVING c IN (1,2,3) OR count(*)>5 ORDER BY 1;
+.check 1.0 2

@@ -1,5 +1,5 @@
-C sqldiff:\stransfer\sthe\sAUTOINCREMENT\scounter\sof\seach\stable\sby\sname,\srather\sthan\shandling\ssqlite_sequence\sas\san\sordinary\stable,\sso\sthat\sthe\sscript\sdoes\snot\sfail\sor\scause\sROWIDs\sto\sbe\sreused.\s[bugs:bb65584138|Bug\sreport\s2026-12-29T19:18:27Z].
-D 2026-12-30T01:45:56.324
+C Use\sthe\s==\soperator\srather\sthan\san\sephemeral\stable\sfor\san\sIN\soperator\swhose\s\nleft\soperand\shas\sTEXT\saffinity\sbut\smight\shold\sa\snumber,\sas\scan\sthe\sUSING\s\ncolumn\sof\sa\sFULL\sJOIN.\n[bugs:/forumpost/2026-12-27T18:30:27Z|Bug\s2026-12-27T18:30:27Z].
+D 2026-12-30T09:43:55.371
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -787,7 +787,7 @@ F src/date.c 104f621a80b68e82fd2529964eb5b357243e508f956bd5202530ce9be2fb1ed6
 F src/dbpage.c 04b8740f96da8df865fed6165c61f11b48573bcc7dcba15d07004f600e056039
 F src/dbstat.c 87865b1d8493d1d39d537d55e32e0a5a81ab3aee753c0fa4a787e779341a4b7e
 F src/delete.c f3f07c1fb6ac87fac2425d48fd40ecb2f24a4495a9966f5a939668d3576916c8
-F src/expr.c 727ee8d51dbe506a9d08c152b122a31f53bcfbc07ed1613b35b7fad3562bddd3
+F src/expr.c e19f57bd5e46b97c159b3ac79f4fae530f58fac6b4e78dc2682f3e3c3bb26c14
 F src/fault.c 460f3e55994363812d9d60844b2a6de88826e007
 F src/fkey.c da7d812abc5e5f2988679f968d4a7ef30a6f03e164238b666dbae5f86b5deef1
 F src/func.c fb174d75f21f69d2df206edae8b64706a489523a42aa709e54f8355ba10da339
@@ -1567,7 +1567,7 @@ F test/misc001.sql 9ad787cb85a403aa17a5b4cb4dc7682e42732b9fe41bf27394a6dda79b3bd
 F test/misc002.sql d3f4d363fa292a28912356173cbf54b038051c4ea15034aa51d0e9549a33f3be
 F test/misc003.sql 9b5e2d019e6c56607fd25a98ea1d36c6d57b2d23ad2c4d3e72772586ce2f2344
 F test/misc004.sql a250bb4e00a3867f9d301e66d047169431fca3546a394795bf5aece2573e5d38
-F test/misc005.sql cb3bbbdb3377e2226af28416061ef6cc23e1848d9139a8ddaebf76ca81554dae
+F test/misc005.sql 171d56834513d9f3423473d49648008bfda5783a40df2e2a3becdec98ad78d6a
 F test/misc006.sql cd9816f48757a4b514fca9d9dde5d12c28afccd349b24d2f18aa4c5b05db74e7
 F test/misc007.sql 0452b7beeb43edb53b1a210bb0687133ec50d0b8591141526e38bb4dc9d61fc0
 F test/misc1.test e3e36262aff1bd9b8b9bf1eeb3af04adb3fc1e23f0a92dbff708bba9e939ace1
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P c132389b5caba3f3dfdd2dd1347a670aec57c071944e17f982fd04d1c3e999d7
-R 7b6d8ed878e527c0764f4b8b343732c8
-U stephan
-Z ab713717a39328e5f2a6ba92e04f16b4
+P 9f7500c7a4b68401d01eba3619f49cb2b08cc4a23cd9a91f3f8082c00e89aa68
+R 49e74f576b8a84726b222a79c78e0dbf
+U drh
+Z 9935ac8b33a682543310ff9f7e277b50
 # Remove this line to create a well-formed Fossil manifest.

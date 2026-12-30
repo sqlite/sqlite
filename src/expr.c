@@ -180,7 +180,9 @@ int sqlite3ExprTextMayBeNumeric(const Expr *pExpr){
   while( pExpr->op==TK_COLLATE || pExpr->op==TK_IF_NULL_ROW ){
     pExpr = pExpr->pLeft;
   }
-  if( pExpr->op==TK_COLUMN ){
+  if( pExpr->op==TK_COLUMN
+   || (pExpr->op==TK_AGG_COLUMN && pExpr->y.pTab!=0)
+  ){
     assert( ExprUseYTab(pExpr) && pExpr->y.pTab!=0 );
     /* A rowid is numeric, so sqlite3ExprDataType() has already returned. */
     if( ALWAYS(pExpr->iColumn>=0)
@@ -3756,11 +3758,17 @@ int sqlite3FindInIndex(
   ** and the RHS is not constant or has two or fewer terms,
   ** then it is not worth creating an ephemeral table to evaluate
   ** the IN operator so return IN_INDEX_NOOP.
+  **
+  ** Also return IN_INDEX_NOOP if the LHS has TEXT affinity but might be
+  ** a number, as can the USING column of a FULL JOIN.  The ephemeral table
+  ** would compare such a number as text, but the == operator does not.
   */
   if( eType==0
    && (inFlags & IN_INDEX_NOOP_OK)
    && ExprUseXList(pX)
-   && (!sqlite3InRhsIsConstant(pParse,pX) || pX->x.pList->nExpr<=2)
+   && (!sqlite3InRhsIsConstant(pParse,pX) || pX->x.pList->nExpr<=2
+       || (sqlite3ExprAffinity(pX->pLeft)==SQLITE_AFF_TEXT
+           && sqlite3ExprTextMayBeNumeric(pX->pLeft)))
   ){
     pParse->nTab--;  /* Back out the allocation of the unused cursor */
     iTab = -1;       /* Cursor is not allocated */
