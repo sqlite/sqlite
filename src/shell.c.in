@@ -4410,6 +4410,12 @@ static int shell_exec(
   if( pArg->mode.bAutoScreenWidth ){
     spec.nScreenWidth = shellScreenWidth();
   }
+  if( (pArg->mode.mFlags & MFLG_CRLF)!=0
+   && spec.zRowSep!=0 && strcmp(spec.zRowSep, "\r\n")==0
+  ){
+    /* Text-mode output already turns each \n into \r\n */
+    spec.zRowSep = "\n";
+  }
   if( spec.eBlob==QRF_BLOB_Auto
    && eStyle!=QRF_STYLE_Json
    && eStyle!=QRF_STYLE_JObject
@@ -11309,6 +11315,7 @@ static int do_meta_command(const char *zLine, ShellState *p){
 #else
       p->mode.mFlags &= ~MFLG_CRLF;
 #endif
+      setCrlfMode(p);
     }
     cli_printf(stderr, "crlf is %s\n", 
        (p->mode.mFlags & MFLG_CRLF)!=0 ? "ON" : "OFF");
