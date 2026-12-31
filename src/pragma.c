@@ -1163,7 +1163,7 @@ void sqlite3Pragma(
       }else if( iDb!=1 ){
         int iLevel;
         if( sqlite3Isdigit(zRight[0]) ){
-          iLevel = sqlite3Atoi(zRight);
+          iLevel = sqlite3Atoi(zRight) & 0x7;
         }else{
           iLevel = getSafetyLevel(zRight,0,1);
         }
