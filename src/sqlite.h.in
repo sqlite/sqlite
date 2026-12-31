@@ -4436,10 +4436,14 @@ int sqlite3_limit(sqlite3*, int id, int newVal);
 ** or in an ORDER BY or GROUP BY clause.</dd>)^
 **
 ** [[SQLITE_LIMIT_EXPR_DEPTH]] ^(<dt>SQLITE_LIMIT_EXPR_DEPTH</dt>
-** <dd>The maximum depth of the parse tree on any expression,
+** <dd>The approximate maximum depth of the parse tree on any expression,
 ** the maximum nesting depth for subqueries and VIEWs, and the maximum
 ** number of subqueries that a statement may copy when it refers to
-** result-column aliases</dd>)^
+** result-column aliases.  The depth is computed from the SQL syntax,
+** so the stack space needed to process an expression of a given depth
+** can vary by a factor of three or more depending on the operators used.
+** Applications that run SQLite on threads with small stacks should
+** reduce this limit accordingly.</dd>)^
 **
 ** [[SQLITE_LIMIT_PARSER_DEPTH]] ^(<dt>SQLITE_LIMIT_PARSER_DEPTH</dt>
 ** <dd>The maximum depth of the LALR(1) parser stack used to analyze

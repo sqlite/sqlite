@@ -1,5 +1,5 @@
-C Deal\swith\svery\slarge\sexponents\sin\sfloating\spoint\sliterals.\nBug\s3\sof\s[bugs:/forumpost/2026-12-29T16:19:19Z|2026-12-29T16:19:19Z].
-D 2026-12-31T16:05:04.486
+C Clearify\sthe\smeaning\sof\sSQLITE_LIMIT_EXPR_DEPTH\sin\sthe\sdocumentation.\nNo\scode\schanges.
+D 2026-12-31T16:15:23.704
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -838,7 +838,7 @@ F src/resolve.c ca3ad94f08fb5f18caeaf2e87dd3a028df2cb0327e5eaaf31eba3f67ed7d9d82
 F src/rowset.c 8432130e6c344b3401a8874c3cb49fefe6873fec593294de077afea2dce5ec97
 F src/select.c bfb2fa31a04b7b14294ac03a98a1048fb31edaa687441e4b7dafe37e1b26b020
 F src/shell.c.in 5376b37d14c61825e75a3bf0db1365fbfdd9d37a99c4534ab6082f60b0cefc61
-F src/sqlite.h.in 6ed31b7c58a263c7ab9bf4ff3bd96949e31a4fa153a1a3424e7175fe930da99e
+F src/sqlite.h.in 255a1ff10ec3ae7ba0f2dff9ad50180159c2462470a6cc0a97a5beacc3122bb7
 F src/sqlite3.rc 015537e6ac1eec6c7050e17b616c2ffe6f70fca241835a84a4f0d5937383c479
 F src/sqlite3ext.h 5e113c4c0442f2f1b3345d44cbe4b82fad45f2fc0c35f0ed4eef27fb8f1cb394
 F src/sqliteInt.h 48fa4a30512387e40bda22ed5923ba96b9abf69128540f57dccccfe21d5698c5
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 5a82ba46487881114848a1e3b4de347ade30585c9a3aba6bf15579902c2bf3a9
-R b74abcd31ce0fad4065e879e48a30b41
+P 796264564299d63201a052fef60dfde189fb0a94fbc6a53c2db0eaf50b9c00d9
+R 3d9d6a35775c12feeddedcd863082eaf
 U drh
-Z 02186b7ecfd3f2ccf1b783cbc9d03e27
+Z 0d17ed9983ab760a39e204ba5d06411d
 # Remove this line to create a well-formed Fossil manifest.
