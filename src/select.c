@@ -6402,18 +6402,31 @@ static int inAnyUsingClause(
 }
 
 /*
-** Return true if zName is a term of the USING clause of some join to the
-** right of pSrc->a[i], and pSrc->a[i] is the left-most table in pSrc with
-** a column of that name.
+** Return true if both:
+**
+**    (1)  zName is a term of the USING clause of some join to the
+**         right of pSrc->a[i], and
+**
+**    (2)  pSrc->a[i] is the left-most table in pSrc with a column
+**         of that name.
 */
-static int isLeftmostUsing(SrcList *pSrc, int i, const char *zName){
+static int SQLITE_NOINLINE isLeftmostUsing(
+  SrcList *pSrc,         /* The FROM clause to search */
+  int i,                 /* The reference entry in the FROM clause */
+  const char *zName      /* USING clause term we are searching for */
+){
   int iJoin;
   for(iJoin=i+1; iJoin<pSrc->nSrc; iJoin++){
     SrcItem *p = &pSrc->a[iJoin];
     if( p->fg.isUsing && sqlite3IdListIndex(p->u3.pUsing, zName)>=0 ){
       int bSynth = p->fg.isSynthUsing;
-      return tableAndColumnIndex(pSrc, i, i, zName, 0, 0, bSynth)
-          && (i==0 || !tableAndColumnIndex(pSrc, 0, i-1, zName, 0, 0, bSynth));
+      if( NEVER(!tableAndColumnIndex(pSrc, i, i, zName, 0, 0, bSynth)) ){
+        return 0; /* Requirement (1) is false */
+      }
+      if( i>0 && tableAndColumnIndex(pSrc, 0, i-1, zName, 0, 0, bSynth) ){
+        return 0; /* Requirement (2) is false */
+      }
+      return 1;  /* Both requirements are met */
     }
   }
   return 0;
@@ -6735,8 +6748,8 @@ static int selectExpander(Walker *pWalker, Select *p){
             **
             ** The pFrom column is then omitted from any outer "*" expansion
             ** because its name collides with that of the merged column. */
-            if( (selFlags & SF_NestedFrom)!=0
-             && j<pTab->nCol
+            if( j<pTab->nCol
+             && (selFlags & SF_NestedFrom)!=0
              && isLeftmostUsing(pTabList, i, zName)
             ){
               pRight = sqlite3Expr(db, TK_ID, zName);

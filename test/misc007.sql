@@ -1364,3 +1364,28 @@ END
 .testcase 3230
 SELECT id, price FROM (SELECT 1) JOIN (stock JOIN shop JOIN price USING (id));
 .check 1|30
+
+-- The left-most table with the USING column is not the first table in
+-- the parentheses.  Its column becomes the merged column.
+--
+.testcase 3240
+SELECT * FROM (SELECT 1) JOIN (shop JOIN stock FULL JOIN price USING (id))
+ORDER BY price;
+.check <<END
+1|Oslo|1|30
+1||2|50
+END
+
+-- A table to the left of stock also has the USING column, so stock does
+-- not provide the merged column.
+--
+CREATE TABLE stock2(id INT, n INT);
+INSERT INTO stock2 VALUES(1, 7), (2, 8);
+.testcase 3250
+SELECT * FROM (SELECT 1)
+  JOIN (stock2 JOIN stock USING (id) FULL JOIN price USING (id))
+ORDER BY price;
+.check <<END
+1|1|7|30
+1|2||50
+END
