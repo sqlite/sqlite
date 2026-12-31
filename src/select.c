@@ -6401,6 +6401,24 @@ static int inAnyUsingClause(
   return 0;
 }
 
+/*
+** Return true if zName is a term of the USING clause of some join to the
+** right of pSrc->a[i], and pSrc->a[i] is the left-most table in pSrc with
+** a column of that name.
+*/
+static int isLeftmostUsing(SrcList *pSrc, int i, const char *zName){
+  int iJoin;
+  for(iJoin=i+1; iJoin<pSrc->nSrc; iJoin++){
+    SrcItem *p = &pSrc->a[iJoin];
+    if( p->fg.isUsing && sqlite3IdListIndex(p->u3.pUsing, zName)>=0 ){
+      int bSynth = p->fg.isSynthUsing;
+      return tableAndColumnIndex(pSrc, i, i, zName, 0, 0, bSynth)
+          && (i==0 || !tableAndColumnIndex(pSrc, 0, i-1, zName, 0, 0, bSynth));
+    }
+  }
+  return 0;
+}
+
 
 /*
 ** This routine is a Walker callback for "expanding" a SELECT statement.
@@ -6644,7 +6662,6 @@ static int selectExpander(Walker *pWalker, Select *p){
           char *zTabName;              /* AS name for this data source */
           const char *zSchemaName = 0; /* Schema name for this data source */
           int iDb;                     /* Schema index for this data src */
-          IdList *pUsing;              /* USING clause for pFrom[1] */
 
           if( (zTabName = pFrom->zAlias)==0 ){
             zTabName = pTab->zName;
@@ -6666,29 +6683,6 @@ static int selectExpander(Walker *pWalker, Select *p){
             iDb = sqlite3SchemaToIndex(db, pTab->pSchema);
             zSchemaName = iDb>=0 ? db->aDb[iDb].zDbSName : "*";
           }
-          if( i+1<pTabList->nSrc
-           && pFrom[1].fg.isUsing
-           && (selFlags & SF_NestedFrom)!=0
-          ){
-            int ii;
-            pUsing = pFrom[1].u3.pUsing;
-            for(ii=0; ii<pUsing->nId; ii++){
-              const char *zUName = pUsing->a[ii].zName;
-              pRight = sqlite3Expr(db, TK_ID, zUName);
-              sqlite3ExprSetErrorOffset(pRight, iErrOfst);
-              pNew = sqlite3ExprListAppend(pParse, pNew, pRight);
-              if( pNew ){
-                struct ExprList_item *pX = &pNew->a[pNew->nExpr-1];
-                assert( pX->zEName==0 );
-                pX->zEName = sqlite3MPrintf(db,"..%s", zUName);
-                pX->fg.eEName = ENAME_TAB;
-                pX->fg.bUsingTerm = 1;
-              }
-            }
-          }else{
-            pUsing = 0;
-          }
-
           nAdd = pTab->nCol;
           if( VisibleRowid(pTab) && (selFlags & SF_NestedFrom)!=0 ) nAdd++;
           for(j=0; j<nAdd; j++){
@@ -6732,6 +6726,30 @@ static int selectExpander(Walker *pWalker, Select *p){
             }
             assert( zName );
             tableSeen = 1;
+
+            /* If this is a parenthesized join, zName is in the USING clause
+            ** of a join to the right of pFrom, and no table to the left of
+            ** pFrom has a column named zName, then append a "merged column"
+            ** for zName. This must come before the pFrom column itself, as
+            ** name lookups use the first matching column.
+            **
+            ** The pFrom column is then omitted from any outer "*" expansion
+            ** because its name collides with that of the merged column. */
+            if( (selFlags & SF_NestedFrom)!=0
+             && j<pTab->nCol
+             && isLeftmostUsing(pTabList, i, zName)
+            ){
+              pRight = sqlite3Expr(db, TK_ID, zName);
+              sqlite3ExprSetErrorOffset(pRight, iErrOfst);
+              pNew = sqlite3ExprListAppend(pParse, pNew, pRight);
+              if( pNew ){
+                pX = &pNew->a[pNew->nExpr-1];
+                assert( pX->zEName==0 );
+                pX->zEName = sqlite3MPrintf(db,"..%s", zName);
+                pX->fg.eEName = ENAME_TAB;
+                pX->fg.bUsingTerm = 1;
+              }
+            }
 
             if( i>0 && zTName==0 && (selFlags & SF_NestedFrom)==0 ){
               if( pFrom->fg.isUsing
@@ -6786,7 +6804,6 @@ static int selectExpander(Walker *pWalker, Select *p){
               pX->fg.eEName = (j==pTab->nCol ? ENAME_ROWID : ENAME_TAB);
               if( (pFrom->fg.isUsing
                    && sqlite3IdListIndex(pFrom->u3.pUsing, zName)>=0)
-               || (pUsing && sqlite3IdListIndex(pUsing, zName)>=0)
                || (j<pTab->nCol && (pTab->aCol[j].colFlags & COLFLAG_NOEXPAND))
               ){
                 pX->fg.bNoExpand = 1;

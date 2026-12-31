@@ -1313,3 +1313,54 @@ INSERT INTO t3(t3) VALUES('merge=100,2');
 SELECT count(*) FROM t3 WHERE t3 MATCH 'hello';
 .check 2
 .endif /* capable('fts4') */
+
+-- https://sqlite.org/bugs/forumpost/1cad0afc45
+--
+-- When a parenthesized join contains a FULL or RIGHT JOIN with a USING
+-- clause, an outer USING must use the merged column, even if the left-most
+-- table with that column is not adjacent to the FULL or RIGHT JOIN.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE product(id INT, name TEXT);
+CREATE TABLE stock(id INT);
+CREATE TABLE shop(city TEXT);
+CREATE TABLE price(id INT, price INT);
+INSERT INTO product VALUES(1, 'Lamp'), (2, 'Chair');
+INSERT INTO stock VALUES(1);
+INSERT INTO shop VALUES('Oslo');
+INSERT INTO price VALUES(1, 30), (2, 50);
+.testcase 3200
+SELECT id, name, price
+FROM product JOIN (stock JOIN shop FULL JOIN price USING (id)) USING (id)
+ORDER BY id;
+.check <<END
+1|Lamp|30
+2|Chair|50
+END
+.testcase 3210
+SELECT id, name, price
+FROM product JOIN (stock JOIN shop RIGHT JOIN price USING (id)) USING (id)
+ORDER BY id;
+.check <<END
+1|Lamp|30
+2|Chair|50
+END
+
+-- The expansion of "*" must include the merged column once only, and not
+-- the original column from the left-most table.
+--
+.testcase 3220
+SELECT * FROM (SELECT 1) JOIN (stock JOIN shop FULL JOIN price USING (id))
+ORDER BY price;
+.check <<END
+1|1|Oslo|30
+1|2||50
+END
+
+-- An unqualified reference to the merged column is not ambiguous, even if
+-- there are only inner joins.
+--
+.testcase 3230
+SELECT id, price FROM (SELECT 1) JOIN (stock JOIN shop JOIN price USING (id));
+.check 1|30
