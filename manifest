@@ -1,5 +1,5 @@
-C Enhance\sthe\snoDotAtLineStart()\sfunction\sof\sthe\sCLI\sso\sthat\sit\salso\savoids\nwriting\sa\sdot\sat\sthe\sbeginning\sof\sthe\sinput.\s\sBug\s4\sof\n[bugs:/forumpost/2026-12-29T16:19:19Z|2026-12-29T16:19:19Z].
-D 2026-12-31T16:47:47.952
+C On\sWindows,\sdisable\sthe\snew\stest\scases\sadded\sby\s[1f82cd5f9dc646ad]\ssince\nthey\sdo\snot\swork\son\sthat\splatform.
+D 2026-12-31T17:26:43.156
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -1785,7 +1785,7 @@ F test/shell4.test 4578e4e3f75ec3a9fa597ede50922b169e94046e098ab8824664c74c7f039
 F test/shell5.test 7a0801cb9988c8f3a925769f0caff18e6d0dc4279cea677afc5068c22b345709
 F test/shell6.test 596f2eb385a1097d4e9130b4d4f663a24cba294b35f13b774b8f13553dec307d
 F test/shell7.test 6405db63202e17415129543267d3429086b8531cafe9179c4b30950cc171c5c8
-F test/shell8.test 8c1c2e5c10a82093081ff76ada0a1e7d66e282758cb107011e7de94aca3ba2c2
+F test/shell8.test ac2bb2b55bb4eaef06be0eb1900e06a89cb034c665b31093ffe692be91e71bcb
 F test/shell9.test c0e8871061a92151450b3332279a893b516fa73a6c46d4f51a0998407cbf8c89
 F test/shellA.test 2b3f716c2c34daf4c4f9ea8ceda3eb89b7ddeb3920b66780a16bbd0cfee4c507
 F test/shellB.test fe0fc8644c615800830f0a02f7e1658c16c020b587d0afe13d89bad174d16f90
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 439a68a6930ba656e3c648fae19bda8e67c24ed4645e51165ae61808e01e2a76
-R cb93e2f48df8310002bc1a91a0356ccf
+P f9c26ac301c77f8275791ca61e5994a6ef5928a5edd8a6dd268f832839d57612
+R 8d1f2c5000a16d1c647ff59d57101e85
 U drh
-Z 6aba7d2cc1cbced3dd42880b6d12d284
+Z 1b7677928257591e01f5120ad29554c5
 # Remove this line to create a well-formed Fossil manifest.
