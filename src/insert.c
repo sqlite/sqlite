@@ -1604,6 +1604,11 @@ void sqlite3Insert(
       sqlite3VdbeAddOp4(v, OP_VUpdate, 1, pTab->nCol+2, regIns, pVTab, P4_VTAB);
       sqlite3VdbeChangeP5(v, onError==OE_Default ? OE_Abort : onError);
       sqlite3MayAbort(pParse);
+      if( pTrigger ){
+        /* The only trigger possible here is RETURNING.  Give it the
+        ** column values with table affinity applied. */
+        sqlite3TableAffinity(v, pTab, regData);
+      }
     }else
 #endif
     {

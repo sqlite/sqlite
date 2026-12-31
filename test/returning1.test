@@ -664,4 +664,49 @@ do_execsql_test 26.4 {
   UPDATE v SET a=5 RETURNING a, a/2, typeof(a);
 } {5.0 2.5 real}
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-31T18:49:05Z.  RETURNING on an INSERT into a virtual table
+# gives the rowid chosen by the xUpdate method, not -1.
+#
+reset_db
+ifcapable fts5 {
+  do_execsql_test 30.1 {
+    CREATE VIRTUAL TABLE ft USING fts5(a, b);
+    INSERT INTO ft(a) VALUES('one') RETURNING rowid, a, b;
+  } {1 one {}}
+  do_execsql_test 30.2 {
+    INSERT INTO ft(a) VALUES('x'),('y'),('z') RETURNING rowid, a;
+  } {2 x 3 y 4 z}
+  do_execsql_test 30.3 {
+    INSERT INTO ft(rowid, a) VALUES(100,'x'),(NULL,'y'),('102','z')
+      RETURNING rowid;
+  } {100 101 102}
+  do_execsql_test 30.4 {
+    INSERT INTO ft(a) SELECT a FROM ft WHERE rowid<3 RETURNING rowid, a;
+  } {103 one 104 x}
+  do_execsql_test 30.5 {
+    INSERT INTO ft(a) VALUES('w') RETURNING (SELECT count(*) FROM ft);
+  } {10}
+
+  # xUpdate may change the text encoding of its arguments.  RETURNING
+  # must still see text in the database encoding.
+  foreach {tn enc} {1 UTF-16be 2 UTF-16le} {
+    reset_db
+    do_execsql_test 30.6.$tn "
+      PRAGMA encoding='$enc';
+      CREATE VIRTUAL TABLE ft USING fts5(a, b);
+      INSERT INTO ft(a, b) VALUES('x3', 'hello') RETURNING rowid, a, b;
+    " {1 x3 hello}
+  }
+}
+ifcapable rtree {
+  do_execsql_test 30.10 {
+    CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1);
+    INSERT INTO rt(x0, x1) VALUES('1.5', '2') RETURNING rowid, typeof(x0), x1;
+  } {1 real 2.0}
+  do_execsql_test 30.11 {
+    INSERT INTO rt VALUES('5', 1, 2) RETURNING rowid;
+  } {5}
+}
+
 finish_test
