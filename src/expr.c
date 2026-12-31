@@ -4219,6 +4219,7 @@ int sqlite3CodeSubselect(Parse *pParse, Expr *pExpr){
   SelectDest dest;            /* How to deal with SELECT result */
   int nReg;                   /* Registers to allocate */
   Expr *pLimit;               /* New limit expression */
+  Select *pX;                 /* For searching the compound for DISTINCT */
 #ifdef SQLITE_ENABLE_STMT_SCANSTATUS
   int addrExplain;            /* Address of OP_Explain instruction */
 #endif
@@ -4282,7 +4283,12 @@ int sqlite3CodeSubselect(Parse *pParse, Expr *pExpr){
   pParse->nMem += nReg;
   if( pExpr->op==TK_SELECT ){
     dest.eDest = SRT_Mem;
-    if( (pSel->selFlags&SF_Distinct) && pSel->pLimit && pSel->pLimit->pRight ){
+    pX = 0;
+    if( pSel->pLimit && pSel->pLimit->pRight ){
+      /* Look for DISTINCT on any arm of a compound SELECT */
+      for(pX=pSel; pX && (pX->selFlags&SF_Distinct)==0; pX=pX->pPrior){}
+    }
+    if( pX ){
       /* If there is both a DISTINCT and an OFFSET clause, then allocate
       ** a separate dest.iSdst array for sqlite3Select() and other
       ** routines to populate. In this case results will be copied over
