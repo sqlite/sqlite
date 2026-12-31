@@ -8737,6 +8737,12 @@ int sqlite3Select(
         sqlite3VdbeAddOp1(v, OP_NullRow, pItem->iCursor);
       }
       pSub->nSelectRow = pCteUse->nRowEst;
+      if( pCteUse->bNoOrderBy && pSub->pOrderBy ){
+        /* The ORDER BY was omitted when the CTE was materialized. Remove
+        ** the pOrderBy from pSub so that the planner does not assume the
+        ** rows are already sorted. */
+        selectOmitOrderBy(pParse, pSub);
+      }
     }else if( (pPrior = isSelfJoinView(pTabList, pItem, 0, i))!=0 ){
       /* This view has already been materialized by a prior entry in
       ** this same FROM clause.  Reuse it.  tag-select-0486 */
@@ -8774,6 +8780,9 @@ int sqlite3Select(
         VdbeNoopComment((v, "materialize %!S", pItem));
       }
       sqlite3SelectDestInit(&dest, SRT_EphemTab, pItem->iCursor);
+      if( pItem->fg.isCte && pSub->pOrderBy==0 ){
+        pItem->u2.pCteUse->bNoOrderBy = 1;
+      }
 
       ExplainQueryPlan2(addrExplain, (pParse, 1, "MATERIALIZE %!S", pItem));
       sqlite3Select(pParse, pSub, &dest);

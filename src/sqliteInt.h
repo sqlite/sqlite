@@ -4669,6 +4669,7 @@ struct CteUse {
   int iCur;              /* Ephemeral table holding the materialization */
   LogEst nRowEst;        /* Estimated number of rows in the table */
   u8 eM10d;              /* The MATERIALIZED flag */
+  u8 bNoOrderBy;         /* True if materialized without an ORDER BY */
 };
 
 

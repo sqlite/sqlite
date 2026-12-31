@@ -1389,3 +1389,48 @@ ORDER BY price;
 1|1|7|30
 1|2||50
 END
+
+-- https://sqlite.org/bugs/forumpost/c86d62002e
+--
+-- If a CTE is materialized once and used more than once, and the ORDER BY
+-- was omitted when it was materialized, then min() and max() must not assume
+-- that the stored rows are in ORDER BY order.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE game(player TEXT, points INT);
+INSERT INTO game VALUES('Bill', 4), ('Avery', 9), ('Cleo', 7);
+.testcase 3300
+WITH v AS (SELECT DISTINCT player, points FROM game ORDER BY points)
+SELECT player, points FROM v
+WHERE points = (SELECT max(points) FROM v)
+ORDER BY player;
+.check Avery|9
+.testcase 3310
+WITH v AS (SELECT DISTINCT player, points FROM game ORDER BY points DESC)
+SELECT player, points FROM v
+WHERE points = (SELECT max(points) FROM v)
+ORDER BY player;
+.check Avery|9
+
+-- The same, but the ORDER BY is omitted because the CTE is part of a join.
+--
+.testcase 3320
+WITH v AS (SELECT DISTINCT player, points FROM game ORDER BY points)
+SELECT player, points FROM v, (SELECT 1)
+WHERE points = (SELECT max(points) FROM v);
+.check Avery|9
+
+-- The ORDER BY of the CTE is omitted, then the ORDER BY of the subquery
+-- is moved into the CTE when the subquery is flattened.
+--
+.testcase 3330
+WITH v AS (
+  SELECT DISTINCT player, points
+  FROM (SELECT player, points FROM game ORDER BY player)
+  ORDER BY points
+)
+SELECT player, points FROM v
+WHERE points = (SELECT max(points) FROM v)
+ORDER BY player;
+.check Avery|9
