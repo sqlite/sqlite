@@ -1344,10 +1344,11 @@ static void noDotAtLineStart(sqlite3_context *pCtx, sqlite3_str *pOut){
   char *zStart;
   char *zDot;
   if( ShellHasFlag(p, SHFLG_SchemaUnsafe) ) return;
-  if( z==0 || strstr(z, "\n.")==0 ) return;
+  if( z==0 || (strstr(z, "\n.")==0 && z[0]!='.') ) return;
   zCopy = sqlite3_mprintf("%s", z);
   shell_check_oom(zCopy);
   sqlite3_str_reset(pOut);
+  if( zCopy[0]=='.' ) sqlite3_str_append(pOut, " ", 1);
   zStart = zCopy;
   while( (zDot = strstr(zStart, "\n."))!=0 ){
     sqlite3_str_append(pOut, zStart, (int)(zDot+1-zStart));
