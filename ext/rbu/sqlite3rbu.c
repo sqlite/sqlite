@@ -2826,6 +2826,7 @@ static int rbuGetUpdateStmt(
 ){
   RbuUpdateStmt **pp;
   RbuUpdateStmt *pUp = 0;
+  char *zSet;
   int nUp = 0;
 
   /* In case an error occurs */
@@ -2848,6 +2849,11 @@ static int rbuGetUpdateStmt(
   }
   assert( pUp==0 || pUp->pNext==0 );
 
+  /* Return early if there is nothing to update, or if an error occurs. Do
+  ** not add an entry without a statement to the cache.  */
+  zSet = rbuObjIterGetSetlist(p, pIter, zMask);
+  if( zSet==0 ) return p->rc;
+
   if( nUp>=SQLITE_RBU_UPDATE_CACHESIZE ){
     for(pp=&pIter->pRbuUpdate; *pp!=pUp; pp=&((*pp)->pNext));
     *pp = 0;
@@ -2859,17 +2865,15 @@ static int rbuGetUpdateStmt(
 
   if( pUp ){
     char *zWhere = rbuObjIterGetWhere(p, pIter);
-    char *zSet = rbuObjIterGetSetlist(p, pIter, zMask);
     char *zUpdate = 0;
 
     pUp->zMask = (char*)&pUp[1];
+    memcpy(pUp->zMask, zMask, pIter->nTblCol);
     pUp->pNext = pIter->pRbuUpdate;
     pIter->pRbuUpdate = pUp;
 
-    if( zSet ){
+    if( p->rc==SQLITE_OK ){
       const char *zPrefix = "";
-      assert( p->rc==SQLITE_OK );
-      memcpy(pUp->zMask, zMask, pIter->nTblCol);
       if( pIter->eType!=RBU_PK_VTAB ) zPrefix = "rbu_imp_";
       zUpdate = sqlite3_mprintf("UPDATE \"%s%w\" SET %s WHERE %s", 
           zPrefix, pIter->zTbl, zSet, zWhere
@@ -2880,8 +2884,8 @@ static int rbuGetUpdateStmt(
       *ppStmt = pUp->pUpdate;
     }
     sqlite3_free(zWhere);
-    sqlite3_free(zSet);
   }
+  sqlite3_free(zSet);
 
   return p->rc;
 }
