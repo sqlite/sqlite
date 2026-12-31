@@ -51,6 +51,15 @@ static void resolveSetOneExprSubtypeArg(Expr*, int);
 static void resolveSetExprSubtypeArg(ExprList*, int);
 
 /*
+** Walker callback used by resolveAlias() to count SELECT statements.
+*/
+static int resolveCountSelect(Walker *pWalker, Select *NotUsed){
+  UNUSED_PARAMETER(NotUsed);
+  pWalker->u.n++;
+  return WRC_Continue;
+}
+
+/*
 ** Turn the pExpr expression into an alias for the iCol-th column of the
 ** result set in pEList.
 **
@@ -87,6 +96,21 @@ static void resolveAlias(
   assert( !ExprHasProperty(pExpr, EP_Reduced|EP_TokenOnly) );
   if( pExpr->pAggInfo ) return;
   db = pParse->db;
+  if( ExprHasProperty(pOrig, EP_Subquery) ){
+    /* Each alias expansion copies the subqueries of pOrig, and nested
+    ** aliases can make the number of copies grow exponentially.  Limit
+    ** the total number of copies. */
+    Walker w;
+    memset(&w, 0, sizeof(w));
+    w.xExprCallback = sqlite3ExprWalkNoop;
+    w.xSelectCallback = resolveCountSelect;
+    sqlite3WalkExpr(&w, pOrig);
+    pParse->nAliasSel += w.u.n;
+    if( pParse->nAliasSel>db->aLimit[SQLITE_LIMIT_EXPR_DEPTH] ){
+      sqlite3ErrorMsg(pParse, "too many subqueries copied by aliases");
+      return;
+    }
+  }
   bSubtArg = ExprHasProperty(pExpr, EP_SubtArg);
   pDup = sqlite3ExprDup(db, pOrig, 0);
   if( db->mallocFailed ){

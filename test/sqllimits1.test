@@ -1172,4 +1172,26 @@ ifcapable stat4 {
   } {100}
 }
 
+#--------------------------------------------------------------------
+# Aliases that refer to subqueries in nested SELECTs could make the
+# number of copies of each subquery grow exponentially.  The total
+# number of copies is limited by SQLITE_LIMIT_EXPR_DEPTH.
+#
+proc aliasnest {n} {
+  set q "1 AS a GROUP BY abs(a) ORDER BY abs(a)"
+  for {set i 2} {$i<=$n} {incr i} {
+    set q "(SELECT $q) AS a GROUP BY abs(a) ORDER BY abs(a)"
+  }
+  return "SELECT $q"
+}
+sqlite3_limit db SQLITE_LIMIT_LENGTH 1000000
+sqlite3_limit db SQLITE_LIMIT_EXPR_DEPTH 1000
+do_catchsql_test 22.1 [aliasnest 6] {0 1}
+do_catchsql_test 22.2 [aliasnest 7] {1 {too many subqueries copied by aliases}}
+do_catchsql_test 22.3 [aliasnest 30] {1 {too many subqueries copied by aliases}}
+sqlite3_limit db SQLITE_LIMIT_EXPR_DEPTH 100
+do_catchsql_test 22.4 [aliasnest 4] {0 1}
+do_catchsql_test 22.5 [aliasnest 5] {1 {too many subqueries copied by aliases}}
+sqlite3_limit db SQLITE_LIMIT_EXPR_DEPTH $SQLITE_MAX_EXPR_DEPTH
+
 finish_test
