@@ -356,10 +356,12 @@ db close
 sqlite3 db test.db
 db func secret -directonly vacuum2_secret
 set ::vacuum2_called 0
-do_execsql_test 10.1 {
+
+# Since 2026-12-30, two schema entries with the same name are reported
+# as corruption when the schema is loaded.
+do_catchsql_test 10.1 {
   CREATE TEMP TABLE t3(c);
-  INSERT INTO t3 VALUES('private');
-}
+} {1 {malformed database schema (SQLITE_SEQUENCE) - table sqlite_sequence already exists}}
 do_catchsql_test 10.2 {
   VACUUM;
 } {1 {database disk image is malformed}}
@@ -369,10 +371,54 @@ do_catchsql_test 10.3 {
 do_test 10.4 {
   set ::vacuum2_called
 } {0}
-do_execsql_test 10.5 {
-  SELECT count(*) FROM main.sqlite_sequence;
-} {0}
-forcedelete test2.db
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-30 https://sqlite.org/bugs/forumpost/2026-12-30T18:48:42Z
+#
+# A virtual table entry and an ordinary table entry with the same name,
+# one of them using IF NOT EXISTS, must not let VACUUM copy the content
+# of a DIRECTONLY virtual table into an ordinary table.
+#
+ifcapable vtab {
+  reset_db
+  sqlite3_db_config db DEFENSIVE 0
+  forcedelete vacuum2-secret.csv
+  set fd [open vacuum2-secret.csv w]
+  puts $fd "secret,TOKEN-123"
+  close $fd
+  do_test 11.0 {
+    execsql {
+      CREATE TABLE V(c0, c1);
+      PRAGMA writable_schema=ON;
+    }
+    execsql {
+      INSERT INTO sqlite_schema(rowid,type,name,tbl_name,rootpage,sql)
+      VALUES(0,'table','v','v',0,
+        'CREATE VIRTUAL TABLE IF NOT EXISTS v USING '
+        || 'csv(filename=''vacuum2-secret.csv'')');
+      UPDATE sqlite_schema SET sql='CREATE TABLE IF NOT EXISTS v(c0, c1)'
+       WHERE name='V';
+    }
+  } {}
+  db close
+  sqlite3 db test.db
+  load_static_extension db csv
+  db eval {PRAGMA trusted_schema=OFF}
+  do_catchsql_test 11.1 {
+    SELECT * FROM v;
+  } {1 {malformed database schema (V) - table v already exists}}
+  do_catchsql_test 11.2 {
+    VACUUM;
+  } {1 {database disk image is malformed}}
+  do_catchsql_test 11.3 {
+    VACUUM INTO 'test2.db';
+  } {1 {database disk image is malformed}}
+  do_test 11.4 {
+    file exists test2.db
+  } {0}
+  db close
+  forcedelete vacuum2-secret.csv
+}
 database_never_corrupt
 
 finish_test
