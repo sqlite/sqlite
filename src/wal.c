@@ -2951,8 +2951,8 @@ static int walBeginShmUnreliable(Wal *pWal, int *pChanged){
   if( rc!=SQLITE_OK ){
     goto begin_unreliable_shm_out;
   }
-  if( szWal<WAL_HDRSIZE ){
-    /* If the wal file is too small to contain a wal-header and the
+  if( szWal<=WAL_HDRSIZE ){
+    /* If the wal file is too small to contain any frames and the
     ** wal-index header has mxFrame==0, then it must be safe to proceed
     ** reading the database file only. However, the page cache cannot
     ** be trusted, as a read/write connection may have connected, written
