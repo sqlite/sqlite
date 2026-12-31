@@ -9232,7 +9232,16 @@ static int dotCmdImport(ShellState *p){
 
   import_cleanup(&sCtx);
   sqlite3_finalize(pStmt);
-  if( needCommit ) sqlite3_exec(p->db, "COMMIT", 0, 0, 0);
+  if( needCommit && !sqlite3_get_autocommit(p->db) ){
+    /* The COMMIT can fail due to a lock held by another connection or due
+    ** to a deferred constraint. */
+    if( sqlite3_exec(p->db, "COMMIT", 0, 0, 0)!=SQLITE_OK ){
+      shellDatabaseError(p->db);
+      sqlite3_exec(p->db, "ROLLBACK", 0, 0, 0);
+      sCtx.nErr++;
+      sCtx.nRow = 0;
+    }
+  }
   if( eVerbose>0 ){
     cli_printf(p->out,
           "Added %d rows with %d errors using %lld lines of input\n",
