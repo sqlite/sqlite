@@ -316,4 +316,32 @@ do_test 5.3 {
 } {0 file3}
 forcedelete shell8.zip ar6
 
+# https://sqlite.org/bugs/info/82ef8aee0f
+# A directory is the same directory with or without a "/" at the end.
+#
+foreach {tn ar} {1 shell8.db 2 shell8.zip} {
+  forcedelete $ar
+  populate_dir ar7 { file1 "old" }
+  do_test 6.$tn.1 {
+    catchcmd $ar {.ar -c ar7}
+    populate_dir ar7 { file1 "newer" }
+    catchcmd $ar {.ar -i ar7/}
+  } {0 {}}
+  do_test 6.$tn.2 {
+    forcedelete ar7
+    catchcmd $ar {.ar -x ar7/file1}
+    set fd [open ar7/file1]
+    set res [read $fd]
+    close $fd
+    set res
+  } {newer}
+  do_test 6.$tn.3 {
+    forcedelete $ar
+    catchcmd $ar {.ar -c ar7/}
+    forcedelete ar7
+    list [catchcmd $ar {.ar -x ar7/}] [dir_content ar7]
+  } {{0 {}} ar7/file1}
+}
+forcedelete shell8.db shell8.zip ar7
+
 finish_test

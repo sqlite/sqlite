@@ -1,5 +1,5 @@
-C Report\scorruption\sis\sa\sschema\sentry\scontains\sthe\sIF\sNOT\sEXISTS\sphrase.\n[bugs:/forumpost/2026-12-30T18:48:42Z|Bug\s2026-12-30T18:48:42Z].
-D 2026-12-31T12:02:25.487
+C fileio\sextension:\sremove\strailing\sslashes\sfrom\spaths\spassed\sto\sfsdir(),\sso\sthat\s'.archive'\sdoes\snot\streat\s'X'\sand\s'X/'\sas\sdifferent\spaths,\swhich\scan\slead\sto\sextraction\sof\sthe\swrong\sfile.\s[bugs:/forumpost/82ef8aee0f|Bug\sreport\s2026-12-29T19:23:24Z].
+D 2026-12-31T12:08:04.799
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -384,7 +384,7 @@ F ext/misc/decimal.c 3ce07dab69846335d59269d7b2159e618e8dc26259275cbb75596e8bcac
 F ext/misc/diskused.c d78e6b27180ab2bcdd83795dd4e818cd51ddd40b8a7eb8f0771b973357d10600
 F ext/misc/eval.c 72e9f5f6fdebde6a0dad2270073636a8a1b599dad4777d1e9198b080cf73862f
 F ext/misc/explain.c 04c9270fd8cf93a9bceb12d2f5f67e3f09a4e58b3e0efe14d24531444d2fffdf
-F ext/misc/fileio.c d5250a74313a8b9ff32a1754c172c7f21743966cbb715f5464c089e3fba95ac3
+F ext/misc/fileio.c 152721080009a8f7a62bf38889528b953c8575b2c5fda727f52a6488d6cedd34
 F ext/misc/fossildelta.c 6a1a773deff6820cdb6693712c642d344bca86caa4d3f73dbb24f04970ca3097
 F ext/misc/fuzzer.c 32cef9a29864a1bc1329ccb6dfa613f197bb83491a7612c2ca2c83ee26cd8f14
 F ext/misc/ieee754.c 01ebabce005264c14cea135f4822fee792d647e3009503e595566b0fd1987a64
@@ -1227,7 +1227,7 @@ F test/exprfault.test 7475e363c7221847855722e9dd2459cf60088f6b172c0c808dba75f89e
 F test/exprfault2.test c49e84273898969af5dbc4fe6a3f4335f14639799f343590336c9ddf84425965
 F test/expridx1.test b464520126e1d781a7800f8540621c82e8bbc526f089ff8b0b57ffc51feea6b7
 F test/expridx2.test 17da5bb4544c5a9d8cbba326466a17c8de4c7fe33ca69579b4dd2ddbaeee79d0
-F test/extension01.test 52b69f8655b3c47e6472ee095c3090f13c4d9ac35c4031d0e928c19ecd8cbf43
+F test/extension01.test d39526c31a4fea2999ac8ae8dae01c024b5e6971a0a0365f0292955a00881254
 F test/external_reader.test 6fdec43eeca23eb32faad1e95a4d1abc402bc8b3db70df12d6fc08a637f4a2b5
 F test/extraquick.test cb254400bd42bfb777ff675356aabf3287978f79
 F test/fallocate.test 37a62e396a68eeede8f8d2ecf23573a80faceb630788d314d0a073d862616717
@@ -1785,7 +1785,7 @@ F test/shell4.test 4578e4e3f75ec3a9fa597ede50922b169e94046e098ab8824664c74c7f039
 F test/shell5.test 361a29df01722a6989ef82dce743bf846810efe3acd7fb7e53899f6f9738cd61
 F test/shell6.test 596f2eb385a1097d4e9130b4d4f663a24cba294b35f13b774b8f13553dec307d
 F test/shell7.test 6405db63202e17415129543267d3429086b8531cafe9179c4b30950cc171c5c8
-F test/shell8.test 70571e6a2f1fc12ad6efa59c7d3b3030233734a7955562aedc97a6f1d9197ecb
+F test/shell8.test 8c1c2e5c10a82093081ff76ada0a1e7d66e282758cb107011e7de94aca3ba2c2
 F test/shell9.test c0e8871061a92151450b3332279a893b516fa73a6c46d4f51a0998407cbf8c89
 F test/shellA.test 2b3f716c2c34daf4c4f9ea8ceda3eb89b7ddeb3920b66780a16bbd0cfee4c507
 F test/shellB.test fe0fc8644c615800830f0a02f7e1658c16c020b587d0afe13d89bad174d16f90
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 6be1e78f151874cedadb2b7526401193bcf581c2b7180a0201ae01756ba258b2
-R 775442189af1c012313dec67034dc9b1
-U drh
-Z 39b156b81e69839072fdc4fb7ddcf9a1
+P 94a63348813586f47e293ce652a1ed67529eca61bec999c23f4f0e0f2a562710
+R 4e4fff2ccc93138ccb421e95a4e1bdaa
+U stephan
+Z c1523e24f4f646a4dc95e6a8d5f7c147
 # Remove this line to create a well-formed Fossil manifest.

@@ -142,4 +142,36 @@ if {$tcl_platform(platform)=="windows"} {
 }
 forcedelete ext01dir
 
+# https://sqlite.org/bugs/info/82ef8aee0f
+# A "/" at the end of the first argument to fsdir() must not appear in the
+# names that it returns.
+#
+forcedelete ext01dir
+file mkdir ext01dir/sub
+close [open ext01dir/sub/f1.txt w]
+foreach {tn path} {1 ext01dir/  2 ext01dir//} {
+  do_execsql_test 5.$tn {
+    SELECT name FROM fsdir($path) ORDER BY name;
+  } {ext01dir ext01dir/sub ext01dir/sub/f1.txt}
+}
+do_execsql_test 5.3 {
+  SELECT name FROM fsdir('sub/', 'ext01dir') ORDER BY name;
+} {sub sub/f1.txt}
+do_execsql_test 5.4 {
+  SELECT name FROM fsdir('/') WHERE level=1;
+} {/}
+
+# The "/" causes a symbolic link to a directory to be followed.
+#
+if {$tcl_platform(platform)=="unix"} {
+  file link -symbolic ext01dir/lnk sub
+  do_execsql_test 5.5 {
+    SELECT name FROM fsdir('lnk', 'ext01dir') ORDER BY name;
+  } {lnk}
+  do_execsql_test 5.6 {
+    SELECT name FROM fsdir('lnk/', 'ext01dir') ORDER BY name;
+  } {lnk lnk/f1.txt}
+}
+forcedelete ext01dir
+
 finish_test
