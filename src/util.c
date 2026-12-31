@@ -983,10 +983,10 @@ int sqlite3AtoF(const char *zIn, double *pResult){
       z++;
       mState |= 2;
       while( (v = (unsigned)z[0] - '0')<10 ){
-        exp = exp*10 + v + (exp & (0xffULL<<32));
+        if( exp<5000000000LL ) exp = exp*10 + v;
         z++;
       }
-      d += esign*(exp & ((1ULL<<48)-1));
+      d += esign*exp;
     }else{
       z--;  /* Leave z[0] at 'e' or '+' or '-',
             ** so that the return is 0 or -1 */

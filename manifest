@@ -1,5 +1,5 @@
-C Fix\sOP_Blob\sto\s\sraise\sSQLITE_TOOBIG\swhen\sa\sblob\sliteral\sis\slonger\sthan\s\nSQLITE_LIMIT_LENGTH\n[bugs:/forumpost/2026-12-31T08:02:50Z|Bug\s2026-12-31T08:02:50Z].
-D 2026-12-31T15:21:53.595
+C Deal\swith\svery\slarge\sexponents\sin\sfloating\spoint\sliterals.\nBug\s3\sof\s[bugs:/forumpost/2026-12-29T16:19:19Z|2026-12-29T16:19:19Z].
+D 2026-12-31T16:05:04.486
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -901,7 +901,7 @@ F src/trigger.c 1da7ac9fbb668db30d45cef06e7b56060309aac25cb52d66c1814ca1d0d427fc
 F src/update.c fec3336da349f086a8d850da4198fc7ff855bc251084bf21c9502d7aca71a4ae
 F src/upsert.c fd8bc5649c9b4159d7103f36095da5fd03d39765dd6d0c32dc5cf1b53bbebee9
 F src/utf.c cf892460fa926fb02cc1fa8bd43b6f0821de952daec866676642b2e5d76a8973
-F src/util.c 85612f3a0fe2e44e242172e275795b20b6dedf789dc83aaa444f9933eabdcb0e
+F src/util.c 84ed666666505c51cccdae94818acee938c07d94ac58da4623f16fe129c9f6bd
 F src/vacuum.c 987256b4fac362d5abcbaf735ae5421f145310dbf2d61a57b7dfc68125452854
 F src/vdbe.c c981f4b780dbb1f9ef1ace9069781de81af1dc47a25efdd68d59f819f5c041fa
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 1074d6b30d77dbc317935ec37434bb76a4a4bf02ed2a782eea5291bed25a9907
-R 7a25ece38db635a5e33a6e40c2b57789
+P 5a82ba46487881114848a1e3b4de347ade30585c9a3aba6bf15579902c2bf3a9
+R b74abcd31ce0fad4065e879e48a30b41
 U drh
-Z 5a1b345f1e145b42c03545ebd8e91f00
+Z 02186b7ecfd3f2ccf1b783cbc9d03e27
 # Remove this line to create a well-formed Fossil manifest.
