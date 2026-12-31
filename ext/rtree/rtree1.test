@@ -1289,4 +1289,28 @@ do_execsql_test 34.3.2 {
   SELECT * FROM rt_rowid;
 } {1 1 {} {}}
 
+#-------------------------------------------------------------------------
+# Bug 1bd87b4960. Rounding errors when two edges meet at a vertex made
+# geopoly_within(P,P) return 0 for some polygons.
+#
+ifcapable geopoly {
+  reset_db
+  do_execsql_test 35.1 {
+    SELECT geopoly_within('[[0,0],[4,1],[1,2],[0,0]]',
+                          '[[0,0],[4,1],[1,2],[0,0]]'),
+           geopoly_overlap('[[0,0],[4,1],[1,2],[0,0]]',
+                           '[[0,0],[4,1],[1,2],[0,0]]');
+  } {2 4}
+  do_execsql_test 35.2 {
+    SELECT geopoly_within('[[0,0],[4,1],[1,2],[0,0]]',
+                          '[[4,1],[1,2],[0,0],[4,1]]');
+  } {2}
+  do_execsql_test 35.3 {
+    CREATE VIRTUAL TABLE zone USING geopoly();
+    INSERT INTO zone(_shape) VALUES('[[0,0],[4,1],[1,2],[0,0]]');
+    SELECT count(*) FROM zone
+     WHERE geopoly_within(_shape, '[[0,0],[4,1],[1,2],[0,0]]');
+  } {1}
+}
+
 finish_test

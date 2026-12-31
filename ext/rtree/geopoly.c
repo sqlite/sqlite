@@ -902,6 +902,7 @@ struct GeoSegment {
   double C, B;           /* y = C*x + B */
   double y;              /* Current y value */
   float y0;              /* Initial y value */
+  float x1, y1;          /* Final x and y values */
   unsigned char side;    /* 1 for p1, 2 for p2 */
   unsigned int idx;      /* Which segment within the side */
   GeoSegment *pNext;     /* Next segment in a list sorted by y */
@@ -941,6 +942,8 @@ static void geopolyAddOneSegment(
   pSeg->C = ((double)y1-y0)/((double)x1-x0);
   pSeg->B = y1 - x1*pSeg->C;
   pSeg->y0 = y0;
+  pSeg->x1 = x1;
+  pSeg->y1 = y1;
   pSeg->side = side;
   pSeg->idx = idx;
   pEvent = p->aEvent + p->nEvent;
@@ -1124,7 +1127,13 @@ static int geopolyOverlap(GeoPoly *p1, GeoPoly *p2){
       }
       pPrev = 0;
       for(pSeg=pActive; pSeg; pSeg=pSeg->pNext){
-        double y = pSeg->C*rX + pSeg->B;
+        double y;
+        if( rX==pSeg->x1 ){
+          /* Use the exact end point to avoid rounding errors */
+          y = pSeg->y1;
+        }else{
+          y = pSeg->C*rX + pSeg->B;
+        }
         GEODEBUG(("Segment %d.%d %g->%g\n", pSeg->side, pSeg->idx, pSeg->y, y));
         pSeg->y = y;
         if( pPrev ){
