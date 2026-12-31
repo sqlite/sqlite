@@ -1640,7 +1640,7 @@ case OP_Blob: {                /* out2 */
     sqlite3VdbeMemSetZeroBlob(pOut, pOp->p1);
     if( sqlite3VdbeMemExpandBlob(pOut) ) goto no_mem;
   }else{
-    sqlite3VdbeMemSetStr(pOut, pOp->p4.z, pOp->p1, 0, 0);
+    if( sqlite3VdbeMemSetStr(pOut, pOp->p4.z, pOp->p1, 0, 0) ) goto too_big;
   }
   pOut->enc = encoding;
   UPDATE_MAX_BLOBSIZE(pOut);

@@ -1194,4 +1194,31 @@ do_catchsql_test 22.4 [aliasnest 4] {0 1}
 do_catchsql_test 22.5 [aliasnest 5] {1 {too many subqueries copied by aliases}}
 sqlite3_limit db SQLITE_LIMIT_EXPR_DEPTH $SQLITE_MAX_EXPR_DEPTH
 
+#--------------------------------------------------------------------
+# Bug 2026-12-31T08:02:50Z.  A blob literal longer than SQLITE_LIMIT_LENGTH
+# must raise SQLITE_TOOBIG, as a string literal does, not become NULL.
+#
+sqlite3_limit db SQLITE_LIMIT_LENGTH 1000000
+do_execsql_test 23.0 {
+  CREATE TABLE t23(x);
+  INSERT INTO t23 VALUES(1);
+}
+do_test 23.1 {
+  set ::bigblob "x'[string repeat AB 2000]'"
+  db eval "CREATE TABLE t23d(k, x DEFAULT $::bigblob)"
+  sqlite3_limit db SQLITE_LIMIT_LENGTH 1000
+} {1000000}
+do_catchsql_test 23.2 "INSERT INTO t23 VALUES($::bigblob)" \
+    {1 {string or blob too big}}
+do_catchsql_test 23.3 "UPDATE t23 SET x=$::bigblob" \
+    {1 {string or blob too big}}
+do_catchsql_test 23.4 "INSERT INTO t23d(k) VALUES(1)" \
+    {1 {string or blob too big}}
+do_execsql_test 23.5 {
+  SELECT typeof(x) FROM t23;
+  SELECT count(*) FROM t23d;
+} {integer 0}
+do_execsql_test 23.6 "SELECT length(x'[string repeat AB 1000]') AS n" {1000}
+sqlite3_limit db SQLITE_LIMIT_LENGTH $SQLITE_MAX_LENGTH
+
 finish_test
