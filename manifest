@@ -1,5 +1,5 @@
-C JS:\sopfs-wl\sVFS\snow\suses\sexclusive\slocks,\srather\sthan\sshared\slocks,\sin\scombination\swith\sweblocks,\sto\sfix\scases\swhere\smultiple\sworkers\scan\scause\ssilent\slosses\sof\smodifications.\s[bugs:96ea8c5e40b0|Bug\sreport\s2027-01-01T16:00:37Z].
-D 2027-01-01T17:15:33.665
+C Fix\san\sincorrect\shyperlink.
+D 2027-01-01T17:28:19.823
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -679,7 +679,7 @@ F ext/wasm/api/sqlite3-api-oo1.pp.js a043e5f33a49ca2d78b1b12b8d6c2cefa0ee7840333
 F ext/wasm/api/sqlite3-api-prologue.pp.js 8f4425be04139f1d5b2848785bd1e99f850fa660de15c74cadeaac4329bf19c6
 F ext/wasm/api/sqlite3-api-worker1.pp.js a8e534e30d259b52188b415ceba02817a654fe0141c40c97ceca2cbd08b71ee9
 F ext/wasm/api/sqlite3-license-version-header.pp.js 3999506d364e9195d0d5d2b6b8cad8ab0761836f94f1b7882f26dbdb4520a749
-F ext/wasm/api/sqlite3-opfs-async-proxy.pp.js 79632068f4a7c98d419c4b853a2dbb5f0c5c43319d1db5730b374ae0cc2dc73b
+F ext/wasm/api/sqlite3-opfs-async-proxy.pp.js 61b1af34d334c393a1dcee0cb50ae52bb66dfe61ecb8652afe5fd774b59918e6
 F ext/wasm/api/sqlite3-vfs-helper.pp.js 22489508b37e809b9d08fb24fd0f232f93817c0ab23c5157dd104b01e40535aa
 F ext/wasm/api/sqlite3-vfs-kvvfs.pp.js 5f6ae004d2841647996dbfb4dfdee5b9e9ca505736df8e6cffb5f90daaad926e
 F ext/wasm/api/sqlite3-vfs-memfs.c 18649af2d6a84c12e4f5b20d8ded922f35ad276f4bc6457084d391e4ab6060eb
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 94a3691313354825d3db455b55cf1eb3d3239d6a76a67af54d99c14291c4c2b9
-R 476115fbc1ed432c60395a9caed2108e
+P 7d7a38bb0ac93f353112ef27b0743a6cca6be9027e3cc8bbdb851043c457f804
+R 23c1b7d1dc5c303b5fde0a38479e1b3f
 U stephan
-Z 2314134f4131045908cfd19373ff7ded
+Z 6742282a7dcc1d612ccdbf8f69c38860
 # Remove this line to create a well-formed Fossil manifest.

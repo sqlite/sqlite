@@ -667,7 +667,7 @@ const installAsyncProxy = function(){
        re-validate its page cache in that case, so it would overwrite
        the other connection's changes. Thus we hold a single exclusive
        Web Lock from the first xLock() until xUnlock(SQLITE_LOCK_NONE).
-       Bug report: htts://sqlite.org/forumpost/95831acf6a
+       Bug report: https://sqlite.org/forumpost/96ea8c5e40b0b869
     */
     /** Registry of active Web Locks: fid -> { resolveRelease } */
     const __activeWebLocks = Object.create(null);
