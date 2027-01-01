@@ -2029,17 +2029,17 @@ static int walIteratorInit(Wal *pWal, u32 nBackfill, WalIterator **pp){
   iLastPage = walFramePage(iLast);
   iZero = iFirstPage ? (HASHTABLE_NPAGE_ONE+(iFirstPage-1)*HASHTABLE_NPAGE) : 0;
 
-  if( (iLast-iZero)*sizeof(ht_slot)>pWal->hdr.nPage*sizeof(u32) ){
+  if( (i64)(iLast-iZero)*sizeof(ht_slot)>(i64)pWal->hdr.nPage*sizeof(u32) ){
     /* Algorithm WALITER-2 */
     nSegment = 1;
     eAlg = 2;
-    nByte = SZ_WALITERATOR(nSegment) + pWal->hdr.nPage * sizeof(u32);
+    nByte = SZ_WALITERATOR(nSegment) + (i64)pWal->hdr.nPage*sizeof(u32);
     nExtra = 0;
   }else{
     /* Algorithm WALITER-1 */
     nSegment = iLastPage - iFirstPage + 1;
     eAlg = 1;
-    nByte = SZ_WALITERATOR(nSegment) + (iLast-iZero)*sizeof(ht_slot);
+    nByte = SZ_WALITERATOR(nSegment) + (i64)(iLast-iZero)*sizeof(ht_slot);
     nExtra = sizeof(ht_slot) * (iLast>HASHTABLE_NPAGE?HASHTABLE_NPAGE:iLast);
   }
 
