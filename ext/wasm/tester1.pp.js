@@ -2049,10 +2049,11 @@ T.g('sqlite3.oo1')
         return capi.SQLITE_IGNORE;
       }, 0);
       T.assert(0===rc)
-        .assert(
-          undefined === db.selectValue('select count(*) from t')
-          /* Note that the count() never runs, so we get undefined
-             instead of 0. */
+        .mustThrowMatching(
+          ()=>db.selectValue('select count(*) from t'),
+          /not authorized/
+          /* SQLITE_IGNORE is treated as SQLITE_DENY for
+             SQLITE_SELECT. */
         )
         .assert(authCount>0);
       authCount = 0;

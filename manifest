@@ -1,5 +1,5 @@
-C Keep\sEP_Subquery\s(and\sEP_HasFunc)\scorrect\swhen\sa\sCOLLATE\soperator\sis\sadded\s\nabove\san\sexpression\sand\swhen\sview\sor\ssubquery\scolumns\sare\ssubstituted\sduring\nquery\sflattening.\sThe\smissing\sflag\swill\slet\sa\sterm\swith\sa\ssubquery\sbe\spushed\s\ninto\sthe\sbranches\sof\sa\smulti-index\sOR,\swhere\sit\sgave\swrong\sanswers.\n[bugs:/forumpost/2027-01-01T14:09:47Z|2027-01-01T14:09:47Z].\nFollow-up\sto\scheck-in\s[61a1c6dbd089979c]\s(2022-03-03).
-D 2027-01-01T15:53:47.941
+C JS:\supdate\sa\stester1\sauthorizer\stest\sto\saccount\sfor\sthe\sSQLITE_IGNORE\schange\sin\s[c38658277e].
+D 2027-01-01T17:01:15.128
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -747,7 +747,7 @@ F ext/wasm/test-opfs-vfs.html 1f2d672f3f3fce810dfd48a8d56914aba22e45c6834e262555
 F ext/wasm/tester1-headless.sh a3d6400ea8281f1ce97fe8ddf6bca84de457c40ca869d6330f69f2ef8636b5f1 x
 F ext/wasm/tester1-worker.pp.html 40dbd36a61e51c82e9e897de869e5df0d77301b4fb6b66e0e4204d1fed14d496
 F ext/wasm/tester1.pp.html 65875165c06852f8a156ce2addf888282c49c1d02fba029fb66b3f9f8126c5d8
-F ext/wasm/tester1.pp.js a82244a5db84cd6c9a1703df3f4c908ead0657e8dfdf24ab01ddd5dfe8a2bb4f
+F ext/wasm/tester1.pp.js cef5a71fa6dbac7579230d6184ebee4258dfa6fddfc9a7275e037664bd67c263
 F ext/wasm/tests/opfs/concurrency/index.html 706eab6308343c04ac2360aba6001af4ffaf46d8f33a0ccd02c64d93e3216a43
 F ext/wasm/tests/opfs/concurrency/test.js 6919778fceaac1b7cc78caf41d796f545d2c4433b31188aa9689f05b5ad28828
 F ext/wasm/tests/opfs/concurrency/worker.js 704d82c5e287e47f612349e027765943a58ad967dcf178fb5a1c3a8eaafb09af
@@ -2367,8 +2367,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 244f8b4e292325c363b13aa79738740a1e69681caf77760eaaf7230e56c74fb8
-R 7c50615a4281aff6f7b8da3871054712
-U drh
-Z 8b21f4365e9eab60060206b074eebcc0
+P f9884ece39957a155f36fc8a58fb936f7822cfab65a6bc56d71abc1b0cdf2b2e
+R ba5834bdd8117b71613b5dd2191be979
+U stephan
+Z 05f81e6c9cdb775fe167aa2d9d0dda6f
 # Remove this line to create a well-formed Fossil manifest.
