@@ -392,7 +392,10 @@ static void codeAttach(
   sqlite3* db = pParse->db;
   int regArgs;
 
-  if( (db->mDbFlags & DBFLAG_EncodingFixed)==0 ){
+  /* A shared-schema connection reads the schema here only to fix the
+  ** text encoding.  Other connections always read it, as on trunk, so
+  ** that a corrupt schema is reported before any file is opened. */
+  if( !IsSharedSchema(db) || (db->mDbFlags & DBFLAG_EncodingFixed)==0 ){
     if( SQLITE_OK!=sqlite3ReadSchema(pParse) ) goto attach_end;
   }
 
