@@ -658,59 +658,47 @@ const installAsyncProxy = function(){
        __implicitLocks set. When we unlock, we release both the web
        lock and the SAH. That invariant must be kept intact or race
        conditions on SAHs will ensue.
+
+       SAHs are always exclusive, so there is no benefit in using
+       "shared" Web Locks for SQLITE_LOCK_SHARED. Web Locks cannot be
+       atomically upgraded or downgraded, and releasing one in order to
+       do so permits another connection to write to the db while SQLite
+       believes that it holds at least a SHARED lock. SQLite does not
+       re-validate its page cache in that case, so it would overwrite
+       the other connection's changes. Thus we hold a single exclusive
+       Web Lock from the first xLock() until xUnlock(SQLITE_LOCK_NONE).
+       Bug report: htts://sqlite.org/forumpost/95831acf6a
     */
-    /** Registry of active Web Locks: fid -> { mode, resolveRelease } */
+    /** Registry of active Web Locks: fid -> { resolveRelease } */
     const __activeWebLocks = Object.create(null);
 
     vfsAsyncImpls.xLock = async function(fid/*sqlite3_file pointer*/,
-                                         lockType/*SQLITE_LOCK_...*/,
-                                         isFromUnlock/*only if called from this.xUnlock()*/){
-      const whichOp = isFromUnlock ? 'xUnlock' : 'xLock';
+                                         lockType/*SQLITE_LOCK_...*/){
       const fh = __openFiles[fid];
-      //error("xLock()",fid, lockType, isFromUnlock, fh);
-      const requestedMode = (lockType >= state.sq3Codes.SQLITE_LOCK_RESERVED)
-            ? 'exclusive' : 'shared';
-      const existing = __activeWebLocks[fid];
-      if( existing ){
-        if( existing.mode === requestedMode
-            || (existing.mode === 'exclusive'
-                && requestedMode === 'shared') ) {
-          fh.xLock = lockType;
-          storeAndNotify(whichOp, 0);
-          /* Don't do this: existing.mode = requestedMode;
-
-             Paraphrased from advice given by a consulting developer:
-
-             If you hold an exclusive lock and SQLite requests shared,
-             you should keep exiting.mode as exclusive in because the
-             underlying Web Lock is still exclusive. Changing it to
-             shared would trick xLock into thinking it needs to
-             perform a release/re-acquire dance if an exclusive is
-             later requested.
-          */
-          return 0 /* Already held at required or higher level */;
-        }
-        /*
-          Upgrade path: we must release shared and acquire exclusive.
-          This transition is NOT atomic in Web Locks API.
-
-          It _effectively_ is atomic if we don't call
-          closeSyncHandle(fh), as no other worker can lock that until
-          we let it go. But we can't do that without eventually
-          leading to deadly embrace situations, so we don't do that.
-          (That's not a hypothetical, it has happened.)
-        */
-        await closeSyncHandle(fh);
-        existing.resolveRelease();
-        delete __activeWebLocks[fid];
+      if( __activeWebLocks[fid] ){
+        /* The lock we have suffices for all lock levels. */
+        fh.xLock = lockType;
+        storeAndNotify('xLock', 0);
+        return 0;
       }
-
       const lockName = "sqlite3-vfs-opfs:" + fh.filenameAbs;
+      const lockOpt = {
+        mode: 'exclusive',
+        /* Do not wait if this thread already holds a lock, on this or
+           any other file, as that can deadlock. Report SQLITE_BUSY
+           instead. */
+        ifAvailable: Object.keys(__activeWebLocks).length>0
+      };
       const oldLockType = fh.xLock;
       return new Promise((resolveWaitLoop) => {
         //log("xLock() initial promise entered...");
-        navigator.locks.request(lockName, { mode: requestedMode }, async (lock) => {
+        navigator.locks.request(lockName, lockOpt, async (lock) => {
           //log("xLock() Web Lock entered.", fh);
+          if( !lock ){
+            storeAndNotify('xLock', state.sq3Codes.SQLITE_BUSY);
+            resolveWaitLoop(0);
+            return;
+          }
           __implicitLocks.delete(fid);
           let rc = 0;
           try{
@@ -724,9 +712,9 @@ const installAsyncProxy = function(){
           const releasePromise = rc
                 ? undefined
                 : new Promise((resolveRelease) => {
-                  __activeWebLocks[fid] = { mode: requestedMode, resolveRelease };
+                  __activeWebLocks[fid] = { resolveRelease };
                 });
-          storeAndNotify(whichOp, rc) /* unblock the C side */;
+          storeAndNotify('xLock', rc) /* unblock the C side */;
           resolveWaitLoop(0) /* unblock waitLoop() */;
           await releasePromise /* hold the lock until xUnlock */;
         });
@@ -764,19 +752,9 @@ const installAsyncProxy = function(){
         existing.resolveRelease();
         delete __activeWebLocks[fid];
         fh.xLock = lockType;
-      }else if( lockType === state.sq3Codes.SQLITE_LOCK_SHARED
-                && existing.mode === 'exclusive' ){
-        /* downgrade EXCLUSIVE -> SHARED */
-        rc = await wlCloseHandle(fh);
-        if( 0===rc ){
-          fh.xLock = lockType;
-          existing.resolveRelease();
-          delete __activeWebLocks[fid];
-          return vfsAsyncImpls.xLock(fid, lockType, true);
-        }
       }else{
-        /* ??? */
-        error("xUnlock() unhandled condition", fh);
+        /* Downgrade to SHARED: retain the Web Lock and the SAH. */
+        fh.xLock = lockType;
       }
       storeAndNotify('xUnlock', rc);
       return 0;
