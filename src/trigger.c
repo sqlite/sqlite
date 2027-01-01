@@ -875,16 +875,12 @@ static SQLITE_NOINLINE Trigger *triggersReallyExist(
         ** us what time of trigger it should be. */
         assert( sqlite3IsToplevel(pParse) );
         p->op = op;
-        if( IsVirtual(pTab) ){
-          if( op!=TK_INSERT ){
-            sqlite3ErrorMsg(pParse,
-              "%s RETURNING is not available on virtual tables",
-              op==TK_DELETE ? "DELETE" : "UPDATE");
-          }
-          p->tr_tm = TRIGGER_BEFORE;
-        }else{
-          p->tr_tm = TRIGGER_AFTER;
+        if( IsVirtual(pTab) && op!=TK_INSERT ){
+          sqlite3ErrorMsg(pParse,
+            "%s RETURNING is not available on virtual tables",
+            op==TK_DELETE ? "DELETE" : "UPDATE");
         }
+        p->tr_tm = TRIGGER_AFTER;
         mask |= p->tr_tm;
       }else if( p->bReturning && p->op==TK_INSERT && op==TK_UPDATE
                 && sqlite3IsToplevel(pParse) ){

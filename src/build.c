@@ -1400,11 +1400,10 @@ void sqlite3StartTable(
     char *zDb = db->aDb[iDb].zDbSName;
     pTable = sqlite3FindTable(db, zName, zDb);
     if( pTable ){
-      if( !noErr ){
+      if( !noErr || db->init.busy ){
         sqlite3ErrorMsg(pParse, "%s %T already exists",
                         (IsView(pTable)? "view" : "table"), pName);
       }else{
-        assert( !db->init.busy || CORRUPT_DB );
         sqlite3CodeVerifySchema(pParse, iDb);
         sqlite3ForceNotReadOnly(pParse);
       }

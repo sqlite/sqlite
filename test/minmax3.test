@@ -285,4 +285,31 @@ do_test minmax3-4.15 {
 } {abc BCD}
 
 
+# Bug 2026-12-28T12:44:54Z.  Rows that are equal under the collating
+# sequence of an IN operator might still differ under that of min() or
+# of an ORDER BY with LIMIT.
+#
+do_execsql_test minmax3-5.1 {
+  CREATE TABLE t5(a TEXT COLLATE NOCASE);
+  INSERT INTO t5 VALUES('Abc'),('abc'),('ABC');
+  CREATE INDEX t5a ON t5(a);
+  SELECT min(a COLLATE BINARY), max(a COLLATE BINARY) FROM t5
+   WHERE a IN ('abc','x');
+} {ABC abc}
+do_execsql_test minmax3-5.2 {
+  SELECT min(a COLLATE BINARY) FROM t5 WHERE a IN ('abc','x');
+} {ABC}
+do_execsql_test minmax3-5.3 {
+  SELECT a FROM t5 WHERE a IN ('abc','x') ORDER BY a COLLATE BINARY LIMIT 1;
+} {ABC}
+do_execsql_test minmax3-5.4 {
+  CREATE TABLE t5s(v TEXT);
+  INSERT INTO t5s VALUES('abc');
+  SELECT a FROM t5 WHERE a IN (SELECT v FROM t5s)
+   ORDER BY a COLLATE BINARY LIMIT 1;
+} {ABC}
+do_eqp_test minmax3-5.5 {
+  SELECT a FROM t5 WHERE a IN ('abc','x') ORDER BY a LIMIT 1;
+} {SEARCH t5 USING COVERING INDEX t5a (a=?)}
+
 finish_test

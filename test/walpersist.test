@@ -139,4 +139,54 @@ do_test 4.1 {
   }
 } {truncate memory wal persist}
 
+# 2026-12-28 https://sqlite.org/bugs/forumpost/2026-12-28T17:48:36Z
+# Leaving WAL mode with a persistent WAL must delete the WAL file, or
+# else the connection goes back into WAL mode and a VACUUM that changes
+# the page size corrupts the database.
+#
+foreach {tn mode} {1 delete 2 truncate 3 persist 4 memory} {
+  reset_db
+  do_test 5.$tn.1 {
+    file_control_persist_wal db 1
+    db eval {
+      PRAGMA page_size=1024;
+      PRAGMA journal_mode=WAL;
+      CREATE TABLE t1(a INTEGER PRIMARY KEY, b TEXT);
+      INSERT INTO t1 VALUES(1,'one'),(2,'two');
+    }
+    db eval "PRAGMA journal_mode=$mode"
+  } $mode
+  do_test 5.$tn.2 {
+    file exists test.db-wal
+  } 0
+  do_execsql_test 5.$tn.3 {
+    PRAGMA page_size=4096;
+    VACUUM;
+    SELECT count(*) FROM t1;
+    PRAGMA page_size;
+  } {2 4096}
+  do_test 5.$tn.4 {
+    db close
+    sqlite3 db test.db
+    db eval {
+      PRAGMA integrity_check;
+      PRAGMA journal_mode;
+      SELECT b FROM t1;
+    }
+  } {ok delete one two}
+  do_test 5.$tn.5 {
+    file_control_persist_wal db 1
+    db eval {
+      PRAGMA journal_mode=WAL;
+      INSERT INTO t1 VALUES(3,'three');
+    }
+    db close
+    sqlite3 db test.db
+    db eval {
+      PRAGMA integrity_check;
+      SELECT b FROM t1;
+    }
+  } {ok one two three}
+}
+
 finish_test

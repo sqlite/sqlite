@@ -2530,8 +2530,11 @@ void sqlite3SubqueryColumnTypes(
       pCol->affinity = aff;
     }
     if( pCol->affinity>=SQLITE_AFF_TEXT && (pS2->pNext || pS2!=pSelect) ){
+      int bSame = 1;   /* True if all terms have the same affinity */
       for(pS2=pS2->pNext; pS2; pS2=pS2->pNext){
-        m |= sqlite3ExprDataType(pS2->pEList->a[i].pExpr);
+        Expr *pX = pS2->pEList->a[i].pExpr;
+        m |= sqlite3ExprDataType(pX);
+        if( sqlite3ExprAffinity(pX)!=pCol->affinity ) bSame = 0;
       }
       if( pCol->affinity==SQLITE_AFF_TEXT && (m&0x01)!=0 ){
         pCol->affinity = SQLITE_AFF_BLOB;
@@ -2539,7 +2542,7 @@ void sqlite3SubqueryColumnTypes(
       if( pCol->affinity>=SQLITE_AFF_NUMERIC && (m&0x02)!=0 ){
         pCol->affinity = SQLITE_AFF_BLOB;
       }
-      if( pCol->affinity>=SQLITE_AFF_NUMERIC && p->op==TK_CAST ){
+      if( pCol->affinity>=SQLITE_AFF_NUMERIC && p->op==TK_CAST && !bSame ){
         pCol->affinity = SQLITE_AFF_FLEXNUM;
       }
     }
@@ -6398,6 +6401,37 @@ static int inAnyUsingClause(
   return 0;
 }
 
+/*
+** Return true if both:
+**
+**    (1)  zName is a term of the USING clause of some join to the
+**         right of pSrc->a[i], and
+**
+**    (2)  pSrc->a[i] is the left-most table in pSrc with a column
+**         of that name.
+*/
+static int SQLITE_NOINLINE isLeftmostUsing(
+  SrcList *pSrc,         /* The FROM clause to search */
+  int i,                 /* The reference entry in the FROM clause */
+  const char *zName      /* USING clause term we are searching for */
+){
+  int iJoin;
+  for(iJoin=i+1; iJoin<pSrc->nSrc; iJoin++){
+    SrcItem *p = &pSrc->a[iJoin];
+    if( p->fg.isUsing && sqlite3IdListIndex(p->u3.pUsing, zName)>=0 ){
+      int bSynth = p->fg.isSynthUsing;
+      if( NEVER(!tableAndColumnIndex(pSrc, i, i, zName, 0, 0, bSynth)) ){
+        return 0; /* Requirement (1) is false */
+      }
+      if( i>0 && tableAndColumnIndex(pSrc, 0, i-1, zName, 0, 0, bSynth) ){
+        return 0; /* Requirement (2) is false */
+      }
+      return 1;  /* Both requirements are met */
+    }
+  }
+  return 0;
+}
+
 
 /*
 ** This routine is a Walker callback for "expanding" a SELECT statement.
@@ -6641,7 +6675,6 @@ static int selectExpander(Walker *pWalker, Select *p){
           char *zTabName;              /* AS name for this data source */
           const char *zSchemaName = 0; /* Schema name for this data source */
           int iDb;                     /* Schema index for this data src */
-          IdList *pUsing;              /* USING clause for pFrom[1] */
 
           if( (zTabName = pFrom->zAlias)==0 ){
             zTabName = pTab->zName;
@@ -6663,29 +6696,6 @@ static int selectExpander(Walker *pWalker, Select *p){
             iDb = sqlite3SchemaToIndex(db, pTab->pSchema);
             zSchemaName = iDb>=0 ? db->aDb[iDb].zDbSName : "*";
           }
-          if( i+1<pTabList->nSrc
-           && pFrom[1].fg.isUsing
-           && (selFlags & SF_NestedFrom)!=0
-          ){
-            int ii;
-            pUsing = pFrom[1].u3.pUsing;
-            for(ii=0; ii<pUsing->nId; ii++){
-              const char *zUName = pUsing->a[ii].zName;
-              pRight = sqlite3Expr(db, TK_ID, zUName);
-              sqlite3ExprSetErrorOffset(pRight, iErrOfst);
-              pNew = sqlite3ExprListAppend(pParse, pNew, pRight);
-              if( pNew ){
-                struct ExprList_item *pX = &pNew->a[pNew->nExpr-1];
-                assert( pX->zEName==0 );
-                pX->zEName = sqlite3MPrintf(db,"..%s", zUName);
-                pX->fg.eEName = ENAME_TAB;
-                pX->fg.bUsingTerm = 1;
-              }
-            }
-          }else{
-            pUsing = 0;
-          }
-
           nAdd = pTab->nCol;
           if( VisibleRowid(pTab) && (selFlags & SF_NestedFrom)!=0 ) nAdd++;
           for(j=0; j<nAdd; j++){
@@ -6729,6 +6739,30 @@ static int selectExpander(Walker *pWalker, Select *p){
             }
             assert( zName );
             tableSeen = 1;
+
+            /* If this is a parenthesized join, zName is in the USING clause
+            ** of a join to the right of pFrom, and no table to the left of
+            ** pFrom has a column named zName, then append a "merged column"
+            ** for zName. This must come before the pFrom column itself, as
+            ** name lookups use the first matching column.
+            **
+            ** The pFrom column is then omitted from any outer "*" expansion
+            ** because its name collides with that of the merged column. */
+            if( j<pTab->nCol
+             && (selFlags & SF_NestedFrom)!=0
+             && isLeftmostUsing(pTabList, i, zName)
+            ){
+              pRight = sqlite3Expr(db, TK_ID, zName);
+              sqlite3ExprSetErrorOffset(pRight, iErrOfst);
+              pNew = sqlite3ExprListAppend(pParse, pNew, pRight);
+              if( pNew ){
+                pX = &pNew->a[pNew->nExpr-1];
+                assert( pX->zEName==0 );
+                pX->zEName = sqlite3MPrintf(db,"..%s", zName);
+                pX->fg.eEName = ENAME_TAB;
+                pX->fg.bUsingTerm = 1;
+              }
+            }
 
             if( i>0 && zTName==0 && (selFlags & SF_NestedFrom)==0 ){
               if( pFrom->fg.isUsing
@@ -6783,7 +6817,6 @@ static int selectExpander(Walker *pWalker, Select *p){
               pX->fg.eEName = (j==pTab->nCol ? ENAME_ROWID : ENAME_TAB);
               if( (pFrom->fg.isUsing
                    && sqlite3IdListIndex(pFrom->u3.pUsing, zName)>=0)
-               || (pUsing && sqlite3IdListIndex(pUsing, zName)>=0)
                || (j<pTab->nCol && (pTab->aCol[j].colFlags & COLFLAG_NOEXPAND))
               ){
                 pX->fg.bNoExpand = 1;
@@ -6916,6 +6949,26 @@ static void selectAddSubqueryTypeInfo(Walker *pWalker, Select *p){
     }
   }
 }
+
+/*
+** This is a Walker.xSelectCallback that does the same as
+** selectAddSubqueryTypeInfo(), but before the rest of the SELECT is
+** walked.  It is used when a FROM-clause subquery is correlated, as that
+** subquery might be inside an expression and need the types of the
+** FROM-clause subqueries of an outer query.
+*/
+static int selectAddSubqueryTypeInfoFirst(Walker *pWalker, Select *p){
+  int i;
+  SrcList *pSrc = p->pSrc;
+  if( p->selFlags & SF_HasTypeInfo ) return WRC_Prune;
+  for(i=0; i<pSrc->nSrc; i++){
+    if( pSrc->a[i].fg.isSubquery ){
+      sqlite3WalkSelect(pWalker, pSrc->a[i].u4.pSubq->pSelect);
+    }
+  }
+  selectAddSubqueryTypeInfo(pWalker, p);
+  return WRC_Continue;
+}
 #endif
 
 
@@ -6933,6 +6986,10 @@ static void sqlite3SelectAddTypeInfo(Parse *pParse, Select *pSelect){
   w.xSelectCallback2 = selectAddSubqueryTypeInfo;
   w.xExprCallback = sqlite3ExprWalkNoop;
   w.pParse = pParse;
+  if( pParse->bCorrelFrom ){
+    w.xSelectCallback = selectAddSubqueryTypeInfoFirst;
+    w.xSelectCallback2 = 0;
+  }
   sqlite3WalkSelect(&w, pSelect);
 #endif
 }
@@ -7109,9 +7166,12 @@ static int aggregateIdxEprRefToColCallback(Walker *pWalker, Expr *pExpr){
     if( pCol->pCExpr==pOuter ) pCol->pCExpr = pExpr;
   }
   pExpr->affExpr = sqlite3ExprAffinity(pExpr);
+  pExpr->op2 = pExpr->op;   /* Keep the operator for sqlite3ExprCollSeq() */
   pExpr->op = TK_AGG_COLUMN;
   pExpr->iTable = pCol->iTable;
   pExpr->iColumn = pCol->iColumn;
+  assert( ExprUseYTab(pExpr) );
+  pExpr->y.pTab = 0;        /* iColumn is now a column of an index */
   ExprClearProperty(pExpr, EP_Skip|EP_Unlikely);
   return WRC_Prune;
 }
@@ -7680,6 +7740,18 @@ static int countOfViewOptimization(Parse *pParse, Select *p){
     pSub = pSub->pPrior;                              /* Repeat over compound */
   }while( pSub );
 
+#ifndef SQLITE_OMIT_AUTHORIZATION
+  /* Authorize the view or subquery, as it is never coded by itself */
+  {
+    const char *zSavedAuthContext = pParse->zAuthContext;
+    int rc;
+    pParse->zAuthContext = pFrom->zName;
+    rc = sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0);
+    pParse->zAuthContext = zSavedAuthContext;
+    if( rc ) return 0;
+  }
+#endif
+
   /* If we reach this point then it is OK to perform the transformation */
 
   db = pParse->db;
@@ -7867,7 +7939,10 @@ static SQLITE_NOINLINE void existsToJoin(
         ** else in the tree, and in this case it is important that it use
         ** a unique cursor number.  */
         sqlite3 *db = pParse->db;
-        int *aCsrMap = sqlite3DbMallocZero(db, (pParse->nTab+2)*sizeof(int));
+        int *aCsrMap;
+        /* Authorize the subquery here, since it is never coded by itself */
+        if( sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0) ) return;
+        aCsrMap = sqlite3DbMallocZero(db, (pParse->nTab+2)*sizeof(int));
         if( aCsrMap==0 ) return;
         aCsrMap[0] = (pParse->nTab+1);
         renumberCursors(pParse, pSub, -1, aCsrMap);
@@ -8152,7 +8227,6 @@ int sqlite3Select(
   SelectDest *pDest      /* What to do with the query results */
 ){
   int i, j;              /* Loop counters */
-  int rx;                /* Value returned by subroutine calls */
   WhereInfo *pWInfo;     /* Return from sqlite3WhereBegin() */
   Vdbe *v;               /* The virtual machine under construction */
   int isAgg;             /* True for select lists like "count(*)" */
@@ -8177,19 +8251,7 @@ int sqlite3Select(
     return 1;
   }
   assert( db->mallocFailed==0 );
-  rx = sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0);
-  if( rx ){
-    if( rx==SQLITE_IGNORE ){
-      /* If authorizer disallows this SELECT, treat it as a SELECT that
-      ** returns no rows, so that callers still get a usable result. */
-      if( pDest->eDest==SRT_EphemTab ){
-        sqlite3VdbeAddOp2(v, OP_OpenEphemeral,pDest->iSDParm,p->pEList->nExpr);
-      }
-      return 0;
-    }else{
-      return 1;
-    }
-  }
+  if( sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0) ) return 1;
 #if TREETRACE_ENABLED
   TREETRACE(0x1,pParse,p, ("begin processing:\n", pParse->addrExplain));
   if( sqlite3TreeTrace & 0x10000 ){
@@ -8675,6 +8737,12 @@ int sqlite3Select(
         sqlite3VdbeAddOp1(v, OP_NullRow, pItem->iCursor);
       }
       pSub->nSelectRow = pCteUse->nRowEst;
+      if( pCteUse->bNoOrderBy && pSub->pOrderBy ){
+        /* The ORDER BY was omitted when the CTE was materialized. Remove
+        ** the pOrderBy from pSub so that the planner does not assume the
+        ** rows are already sorted. */
+        selectOmitOrderBy(pParse, pSub);
+      }
     }else if( (pPrior = isSelfJoinView(pTabList, pItem, 0, i))!=0 ){
       /* This view has already been materialized by a prior entry in
       ** this same FROM clause.  Reuse it.  tag-select-0486 */
@@ -8712,6 +8780,9 @@ int sqlite3Select(
         VdbeNoopComment((v, "materialize %!S", pItem));
       }
       sqlite3SelectDestInit(&dest, SRT_EphemTab, pItem->iCursor);
+      if( pItem->fg.isCte && pSub->pOrderBy==0 ){
+        pItem->u2.pCteUse->bNoOrderBy = 1;
+      }
 
       ExplainQueryPlan2(addrExplain, (pParse, 1, "MATERIALIZE %!S", pItem));
       sqlite3Select(pParse, pSub, &dest);
@@ -9075,7 +9146,10 @@ int sqlite3Select(
        && ALWAYS(pAggInfo->aFunc[0].pFExpr!=0)
        && ALWAYS(ExprUseXList(pAggInfo->aFunc[0].pFExpr))
        && pAggInfo->aFunc[0].pFExpr->x.pList!=0
+       && !ExprHasProperty(pAggInfo->aFunc[0].pFExpr, EP_WinFunc)
       ){
+        /* The WHERE loop may skip rows with a duplicate DISTINCT value,
+        ** as long as the aggregate has no FILTER clause. tag-20261230-1 */
         Expr *pExpr = pAggInfo->aFunc[0].pFExpr->x.pList->a[0].pExpr;
         pExpr = sqlite3ExprDup(db, pExpr, 0);
         pDistinct = sqlite3ExprListDup(db, pGroupBy, 0);
@@ -9449,7 +9523,11 @@ int sqlite3Select(
             regAcc = ++pParse->nMem;
             sqlite3VdbeAddOp2(v, OP_Integer, 0, regAcc);
           }
-        }else if( pAggInfo->nFunc==1 && pAggInfo->aFunc[0].iDistinct>=0 ){
+        }else if( pAggInfo->nFunc==1
+               && pAggInfo->aFunc[0].iDistinct>=0
+               && !ExprHasProperty(pAggInfo->aFunc[0].pFExpr, EP_WinFunc)
+        ){
+          /* No FILTER clause.  See the comment at tag-20261230-1 */
           assert( ExprUseXList(pAggInfo->aFunc[0].pFExpr) );
           pDistinct = pAggInfo->aFunc[0].pFExpr->x.pList;
           distFlag = pDistinct ? (WHERE_WANT_DISTINCT|WHERE_AGG_DISTINCT) : 0;

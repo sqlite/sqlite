@@ -334,4 +334,77 @@ do_execsql_test 9.3 {
   SELECT * FROM temp.t4;
 } {1 2}
 
+# Bug 2026-12-29T19:21:45Z: Report malformed quoted fields as errors, rather
+# than silently returning incorrect rows.
+#
+do_catchsql_test 10.1 {
+  CREATE VIRTUAL TABLE temp.t5 USING csv(header=yes, data=
+'a,b
+1,"ok"
+2,"5 inch
+3,c
+4,d
+');
+  SELECT * FROM temp.t5;
+} {1 {line 3: unterminated "-quoted field}}
+do_execsql_test 10.2 {
+  SELECT * FROM temp.t5 LIMIT 1;
+} {1 ok}
+do_catchsql_test 10.3 {
+  CREATE VIRTUAL TABLE temp.t6 USING csv(columns=3, data=
+'1,2,3
+4,"x"y,5
+6,7,8
+');
+  SELECT * FROM temp.t6;
+} {1 {line 2: unescaped " character}}
+do_catchsql_test 10.4 {
+  CREATE VIRTUAL TABLE temp.t7 USING csv(header=yes, data=
+'a,"b
+1,2
+');
+} {1 {line 1: unterminated "-quoted field}}
+
+# Skip a UTF-8 BOM on every scan of the input, not just on the first scan.
+#
+forcedelete csv01.csv
+set fd [open csv01.csv wb]
+puts $fd "\xef\xbb\xbfk1,b\nk2,d"
+close $fd
+do_execsql_test 11.1 {
+  CREATE VIRTUAL TABLE temp.t8 USING csv(filename='csv01.csv');
+  WITH x(i) AS (VALUES(1),(2))
+  SELECT i, hex(c0) FROM x CROSS JOIN temp.t8;
+} {1 6B31 1 6B32 2 6B31 2 6B32}
+do_execsql_test 11.2 {
+  CREATE VIRTUAL TABLE temp.t9 USING csv(filename='csv01.csv', header=yes);
+  WITH x(i) AS (VALUES(1),(2))
+  SELECT i, k1, b FROM x CROSS JOIN temp.t9;
+} {1 k2 d 2 k2 d}
+
+# Bug bd781f432d, 2026-12-29: Skip the header even if both the schema= and
+# columns= arguments are used.
+#
+do_execsql_test 12.1 {
+  CREATE VIRTUAL TABLE temp.t10 USING csv(
+    data=
+'item,"unit
+price",note
+apple,2,x
+pear,3,y
+',
+    schema='CREATE TABLE x(item,price)', columns=2, header=yes);
+  SELECT * FROM temp.t10;
+} {apple 2 pear 3}
+do_execsql_test 12.2 {
+  CREATE VIRTUAL TABLE temp.t11 USING csv(filename='csv01.csv',
+    schema='CREATE TABLE x(p,q)', columns=2, header=yes);
+  SELECT * FROM temp.t11;
+} {k2 d}
+do_execsql_test 12.3 {
+  CREATE VIRTUAL TABLE temp.t12 USING csv(filename='csv01.csv',
+    schema='CREATE TABLE x(p,q)', columns=2, header=no);
+  SELECT * FROM temp.t12;
+} {k1 b k2 d}
+
 finish_test

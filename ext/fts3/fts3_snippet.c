@@ -474,6 +474,10 @@ static int fts3SnippetFindPositions(Fts3Expr *pExpr, int iPhrase, void *ctx){
   char *pCsr;
   int rc;
 
+  /* Discard any pointers set by an earlier call for the same phrase. The
+  ** position list they point to may have been freed since then. */
+  pPhrase->pList = pPhrase->pHead = pPhrase->pTail = 0;
+
   pPhrase->nToken = pExpr->pPhrase->nToken;
   rc = sqlite3Fts3EvalPhrasePoslist(p->pCsr, pExpr, p->iCol, &pCsr);
   assert( rc==SQLITE_OK || pCsr==0 );
@@ -489,10 +493,6 @@ static int fts3SnippetFindPositions(Fts3Expr *pExpr, int iPhrase, void *ctx){
       pPhrase->iHead = iFirst;
       pPhrase->iTail = iFirst;
     }
-  }else{
-    assert( rc!=SQLITE_OK || (
-       pPhrase->pList==0 && pPhrase->pHead==0 && pPhrase->pTail==0 
-    ));
   }
 
   return rc;
@@ -560,7 +560,7 @@ static int fts3BestSnippet(
   rc = sqlite3Fts3ExprIterate(pExpr, fts3SnippetFindPositions, (void*)&sIter);
   if( rc==SQLITE_OK ){
     /* Iterate through the expression twice, in case pointers garnered during
-    ** the first iteration are invalidated by a call to fts5EvalRestart(). */
+    ** the first iteration are invalidated by a call to fts3EvalRestart(). */
     rc = sqlite3Fts3ExprIterate(pExpr, fts3SnippetFindPositions, (void*)&sIter);
   }
   if( rc==SQLITE_OK ){
@@ -1275,7 +1275,7 @@ static int fts3MatchinfoValues(
             for(iCol=0; iCol<pInfo->nCol; iCol++){
               u32 iVal;
               sqlite3_int64 nToken;
-              a += sqlite3Fts3GetVarint(a, &nToken);
+              a += sqlite3Fts3GetVarintBounded(a, pEnd, &nToken);
               if( a>pEnd ){
                 rc = SQLITE_CORRUPT_VTAB;
                 break;

@@ -498,6 +498,56 @@ SELECT * FROM t5;
   set x
 } "0 \{\"test 1\"\x1F,test 2<EOL>\x1Etest 3\x1Ftest 4<EOL>\x1E\}"
 
+# Bug 0daf88092fed11a9, 2026-12-29: In ascii mode, .import dropped every
+# row that has an empty first column.
+#
+do_test shell5-3.3 {
+  forcedelete shell5.csv
+  catchcmd :memory: {
+CREATE TABLE a1(x,y);
+CREATE TABLE a2(x,y);
+CREATE TABLE b1(x);
+CREATE TABLE b2(x);
+INSERT INTO a1 VALUES('+33','601'),(NULL,'602'),('','603'),('','');
+INSERT INTO b1 VALUES('one'),(NULL),(''),('four');
+.mode ascii
+.once shell5.csv
+SELECT * FROM a1;
+.import shell5.csv a2
+.once shell5.csv
+SELECT * FROM b1;
+.import shell5.csv b2
+.mode list
+SELECT quote(x), quote(y) FROM a2;
+SELECT quote(x) FROM b2;
+  }
+} {0 {'+33'|'601'
+''|'602'
+''|'603'
+''|''
+'one'
+''
+''
+'four'}}
+
+# Empty lines are still ignored if the table has two or more columns.
+#
+do_test shell5-3.4 {
+  forcedelete shell5.csv
+  set fd [open shell5.csv w]
+  fconfigure $fd -translation binary
+  puts -nonewline $fd "1\x1F2\x1E\x1E3\x1F4\x1E"
+  close $fd
+  catchcmd :memory: {
+CREATE TABLE a1(x,y);
+.mode ascii
+.import shell5.csv a1
+.mode list
+SELECT * FROM a1;
+  }
+} {0 {1|2
+3|4}}
+
 do_test shell5-4.1 {
   forcedelete shell5.csv
   set fd [open shell5.csv w]
@@ -695,5 +745,59 @@ SELECT * FROM t1;}
 a|b|c
 q|r|s
 <stdin>:7: INSERT failed: CHECK constraint failed: c<>5}}
+
+# https://sqlite.org/bugs/info/7bd5e950e2
+# Report an error if the rows read by .import cannot be committed.
+#
+forcedelete shell5.db
+do_test shell5-10.1 {
+  catchcmd shell5.db {CREATE TABLE t1(a);
+.connection 1
+.open shell5.db
+BEGIN;
+SELECT count(*) FROM t1;
+.connection 0
+.import --csv -v <<END t1
+12
+7
+END
+SELECT count(*) FROM t1;
+.connection 1
+COMMIT;
+.connection 0
+.import --csv <<END t1
+13
+END
+SELECT a FROM t1;}
+} {1 {0
+Column separator ",", row separator "\n"
+Added 0 rows with 1 errors using 2 lines of input
+0
+13
+Error: database is locked}}
+do_test shell5-10.2 {
+  catchcmd :memory: {PRAGMA foreign_keys=ON;
+CREATE TABLE p1(x PRIMARY KEY);
+CREATE TABLE c1(y REFERENCES p1 DEFERRABLE INITIALLY DEFERRED);
+.import --csv <<END c1
+12
+END
+SELECT count(*) FROM c1;}
+} {1 {0
+Error: FOREIGN KEY constraint failed}}
+
+# There is nothing to commit if a constraint has already rolled back the
+# transaction.
+#
+do_test shell5-10.3 {
+  catchcmd :memory: {CREATE TABLE t1(a UNIQUE ON CONFLICT ROLLBACK);
+.import --csv <<END t1
+12
+12
+END
+SELECT count(*) FROM t1;}
+} {1 {0
+<stdin>:4: INSERT failed: UNIQUE constraint failed: t1.a}}
+forcedelete shell5.db
 
 finish_test

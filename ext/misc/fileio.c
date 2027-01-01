@@ -1029,6 +1029,15 @@ static int fsdirFilter(
     return SQLITE_ERROR;
   }
 
+  /* Remove "/" characters from the end of the path, so that they are not
+  ** doubled in the names of directory entries. Do this after the call to
+  ** fileLinkStat(), as "link/" refers to the target of a symbolic link.
+  ** Do not change "/" or "C:/".  */
+  i = (int)strlen(pCur->zPath);
+  while( i>pCur->nBase+1 && pCur->zPath[i-1]=='/' && pCur->zPath[i-2]!=':' ){
+    pCur->zPath[--i] = '\0';
+  }
+
   return SQLITE_OK;
 }
 

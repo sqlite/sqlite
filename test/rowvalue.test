@@ -893,4 +893,38 @@ do_execsql_test 36.2 {
   SELECT (max(x),1,23) IN () FROM t1;
 } 0
 
+# Bug 2026-12-28T13:02:48Z.  The RHS of a vector IN is a compound with
+# EXCEPT whose last term is a VALUES.  An index on only some of the vector
+# columns must not be used, since EXCEPT on fewer columns removes more rows.
+#
+do_execsql_test 37.0 {
+  CREATE TABLE seat(id INTEGER PRIMARY KEY, name TEXT);
+  INSERT INTO seat VALUES (1, 'Avery'), (2, 'Bill');
+  SELECT * FROM seat WHERE (id, name) IN (
+    SELECT id, name FROM seat EXCEPT VALUES (1, 'Bill')
+  );
+} {1 Avery 2 Bill}
+do_execsql_test 37.1 {
+  CREATE TABLE t37(a, b, c);
+  CREATE INDEX t37a ON t37(a);
+  INSERT INTO t37 VALUES(1,'x',1), (2,'y',2);
+  SELECT c FROM t37 WHERE (a, b) IN (
+    VALUES(1,'x'), (2,'y') EXCEPT VALUES (1, 'q')
+  );
+} {1 2}
+do_execsql_test 37.2 {
+  SELECT c FROM t37 WHERE (b, a) IN (
+    SELECT b, a FROM t37 EXCEPT VALUES ('x', 2)
+  );
+} {1 2}
+do_execsql_test 37.3 {
+  DELETE FROM seat WHERE (id, name) IN (
+    SELECT id, name FROM seat EXCEPT VALUES (1, 'Bill')
+  );
+  SELECT count(*) FROM seat;
+} {0}
+do_eqp_test 37.4 {
+  SELECT c FROM t37 WHERE (a, b) IN (VALUES(1,'x'), (2,'y'));
+} {SEARCH t37 USING INDEX t37a (a=?)}
+
 finish_test

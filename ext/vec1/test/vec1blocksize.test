@@ -61,5 +61,88 @@ do_catchsql_test 3.1 {
   INSERT INTO v1(cmd, arg) VALUES('blocksize', 'not integer');
 } {1 {'blocksize' requires an integer value between 1024 and 16777216}}
 
-finish_test
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/32e94d9db4
+#
+# Triggers and foreign keys on the shadow tables may cause the methods of
+# a vec1 table to be called recursively while it is writing to those shadow
+# tables. Test that this is an error, that the entire transaction is rolled
+# back, and that the table is usable afterwards.
+#
+set recursion_error \
+    {vec1: unsupported trigger, view or foreign key on shadow table of "v1"}
 
+foreach {tn schema undo} {
+  1 {
+    -- The DELETE on v1_idx opens a statement transaction.
+    PRAGMA foreign_keys = 1;
+    CREATE TABLE c1(x REFERENCES v1_idx(id));
+  } {
+    DROP TABLE c1;
+  }
+
+  2 {
+    -- The INSERT on v1_base opens a statement transaction.
+    CREATE TRIGGER tr1 AFTER INSERT ON v1_base BEGIN
+      INSERT INTO log VALUES(new.id);
+      SELECT RAISE(ABORT, 'no') WHERE new.id=99;
+    END;
+  } {
+    DROP TRIGGER tr1;
+  }
+
+  3 {
+    -- An ANN query run while v1_idx is being written.
+    CREATE TRIGGER tr1 AFTER DELETE ON v1_idx BEGIN
+      INSERT INTO log SELECT rowid FROM v1(rvec(100, 1), 10);
+    END;
+  } {
+    DROP TRIGGER tr1;
+  }
+} {
+  # The extended error code is only available if extended result codes are
+  # enabled, as otherwise it is lost when vec1 resets its own statement.
+  foreach {tn2 bTrans bExt errcode} {
+    1 0 0 SQLITE_CORRUPT
+    2 1 0 SQLITE_CORRUPT
+    3 0 1 SQLITE_CORRUPT_VTAB
+    4 1 1 SQLITE_CORRUPT_VTAB
+  } {
+    reset_db
+    vec1_load db
+    sqlite3_extended_result_codes db $bExt
+
+    do_execsql_test 4.$tn.$tn2.0 {
+      CREATE TABLE log(x);
+      CREATE VIRTUAL TABLE v1 USING vec1(v);
+      INSERT INTO v1(rowid, v) VALUES(1, rvec(100, 1));
+      INSERT INTO v1(cmd, arg) VALUES('rebuild', '{index:"flat"}');
+      INSERT INTO v1(cmd, arg) VALUES('blocksize', 1024);
+      INSERT INTO v1(rowid, v) VALUES(2, rvec(100, 2));
+    }
+    execsql $schema
+
+    if {$bTrans} { execsql BEGIN }
+    do_test 4.$tn.$tn2.1 {
+      list [catchsql {
+        INSERT INTO v1(rowid, v) VALUES(3, rvec(100, 3));
+      }] [sqlite3_extended_errcode db]
+    } [list [list 1 $recursion_error] $errcode]
+    do_test 4.$tn.$tn2.2 { sqlite3_get_autocommit db } 1
+
+    do_execsql_test 4.$tn.$tn2.3 {
+      SELECT id FROM v1_base ORDER BY id;
+      PRAGMA integrity_check;
+    } {1 2 ok}
+
+    # Remove the unsupported schema item. The table should now work.
+    execsql $undo
+    do_execsql_test 4.$tn.$tn2.4 {
+      INSERT INTO v1(rowid, v) VALUES(3, rvec(100, 3));
+      SELECT rowid FROM v1(rvec(100, 3), 10) ORDER BY rowid;
+      PRAGMA integrity_check;
+    } {1 2 3 ok}
+  }
+}
+
+finish_test

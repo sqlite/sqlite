@@ -3095,6 +3095,10 @@ static int fts5ExprPopulatePoslistsCb(
   for(i=0; i<pExpr->nPhrase; i++){
     Fts5ExprTerm *pT;
     if( p->aPopulator[i].bOk==0 ) continue;
+
+    /* An empty phrase matches nothing, not even a zero-length token. */
+    if( pExpr->apExprPhrase[i]->nTerm==0 ) continue;
+
     for(pT=&pExpr->apExprPhrase[i]->aTerm[0]; pT; pT=pT->pSynonym){
       if( (pT->nQueryTerm==nQuery || (pT->nQueryTerm<nQuery && pT->bPrefix))
        && memcmp(pT->pTerm, pToken, pT->nQueryTerm)==0

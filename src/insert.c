@@ -1530,6 +1530,14 @@ void sqlite3Insert(
         pTab, regCols-pTab->nCol-1, onError, endOfLoop);
 
     sqlite3ReleaseTempRange(pParse, regCols, pTab->nCol+1);
+
+    /* RETURNING on a view reads the original registers.  Apply the view
+    ** column affinities to them, as is done for a table, so that every
+    ** RETURNING expression sees the same value.  The INSTEAD OF trigger
+    ** has already run and still sees the unconverted values. */
+    if( isView && pParse->bReturning ){
+      sqlite3TableAffinity(v, pTab, regRowid+1);
+    }
   }
 
   if( !isView ){
@@ -1596,6 +1604,11 @@ void sqlite3Insert(
       sqlite3VdbeAddOp4(v, OP_VUpdate, 1, pTab->nCol+2, regIns, pVTab, P4_VTAB);
       sqlite3VdbeChangeP5(v, onError==OE_Default ? OE_Abort : onError);
       sqlite3MayAbort(pParse);
+      if( pTrigger ){
+        /* The only trigger possible here is RETURNING.  Give it the
+        ** column values with table affinity applied. */
+        sqlite3TableAffinity(v, pTab, regData);
+      }
     }else
 #endif
     {
@@ -2691,7 +2704,11 @@ void sqlite3GenerateConstraintChecks(
     }
     if( regTrigCnt ){
       int addrBypass;  /* Jump destination to bypass recheck logic */
+      int addrCkEnd;   /* First opcode after the conflict check code */
+      int lblConflict; /* The copied check jumps here on a conflict */
 
+      addrCkEnd = addrConflictCk + nConflictCk;
+      lblConflict = sqlite3VdbeMakeLabel(pParse);
       sqlite3VdbeAddOp2(v, OP_AddImm, regTrigCnt, 1); /* incr trigger cnt */
       addrBypass = sqlite3VdbeAddOp0(v, OP_Goto);  /* Bypass recheck */
       VdbeComment((v, "bypass recheck"));
@@ -2709,7 +2726,8 @@ void sqlite3GenerateConstraintChecks(
       }
       /* Copy the constraint check code from above, except change
       ** the constraint-ok jump destination to be the address of
-      ** the next retest block */
+      ** the next retest block.  A jump to the end of the check code
+      ** means a conflict, so point it at the abort below. */
       while( nConflictCk>0 ){
         VdbeOp x;    /* Conflict check opcode to copy */
         /* The sqlite3VdbeAddOp4() call might reallocate the opcode array.
@@ -2720,19 +2738,22 @@ void sqlite3GenerateConstraintChecks(
           int p2;      /* New P2 value for copied conflict check opcode */
           const char *zP4;
           if( sqlite3OpcodeProperty[x.opcode]&OPFLG_JUMP ){
-            p2 = lblRecheckOk;
+            p2 = x.p2==addrCkEnd ? lblConflict : lblRecheckOk;
           }else{
             p2 = x.p2;
           }
           zP4 = x.p4type==P4_INT32 ? SQLITE_INT_TO_PTR(x.p4.i) : x.p4.z;
           sqlite3VdbeAddOp4(v, x.opcode, x.p1, p2, x.p3, zP4, x.p4type);
           sqlite3VdbeChangeP5(v, x.p5);
-          VdbeCoverageIf(v, p2!=x.p2);
+          VdbeCoverageIf(v, p2==x.p2);
+          VdbeCoverageIf(v, p2==lblConflict);
+          VdbeCoverageIf(v, p2==lblRecheckOk);
         }
         nConflictCk--;
         addrConflictCk++;
       }
       /* If the retest fails, issue an abort */
+      sqlite3VdbeResolveLabel(v, lblConflict);
       sqlite3UniqueConstraint(pParse, OE_Abort, pIdx);
 
       sqlite3VdbeJumpHere(v, addrBypass); /* Terminate the recheck bypass */

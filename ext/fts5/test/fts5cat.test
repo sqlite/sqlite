@@ -73,4 +73,24 @@ do_catchsql_test 2.2 "
 " {1 {error in tokenizer constructor}}
 
 
+#-------------------------------------------------------------------------
+# Bug 413ed184512f663c.  The categories of the codepoints inside a range
+# in UnicodeData.txt, such as CJK ideographs and Hangul syllables, were
+# missing, so these codepoints were always token characters.
+#
+reset_db
+do_execsql_test 3.0 {
+  CREATE VIRTUAL TABLE x3 USING fts5(c, tokenize="unicode61 categories 'N*'");
+  INSERT INTO x3 VALUES('一 丁 가 각 あ abc 123');
+  CREATE VIRTUAL TABLE x3v USING fts5vocab(x3, 'row');
+  SELECT term FROM x3v;
+} {123}
+
+do_execsql_test 3.1 {
+  CREATE VIRTUAL TABLE x4 USING fts5(c, tokenize="unicode61 categories 'Lo'");
+  INSERT INTO x4 VALUES('一 丁 가 각 あ abc 123');
+  CREATE VIRTUAL TABLE x4v USING fts5vocab(x4, 'row');
+  SELECT term FROM x4v;
+} {あ 一 丁 가 각}
+
 finish_test

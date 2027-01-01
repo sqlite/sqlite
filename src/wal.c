@@ -2951,8 +2951,8 @@ static int walBeginShmUnreliable(Wal *pWal, int *pChanged){
   if( rc!=SQLITE_OK ){
     goto begin_unreliable_shm_out;
   }
-  if( szWal<WAL_HDRSIZE ){
-    /* If the wal file is too small to contain a wal-header and the
+  if( szWal<=WAL_HDRSIZE ){
+    /* If the wal file is too small to contain any frames and the
     ** wal-index header has mxFrame==0, then it must be safe to proceed
     ** reading the database file only. However, the page cache cannot
     ** be trusted, as a read/write connection may have connected, written
@@ -4034,6 +4034,7 @@ typedef struct WalWriter {
   sqlite3_int64 iSyncPoint;    /* Fsync at this offset */
   int syncFlags;               /* Flags for the fsync */
   int szPage;                  /* Size of one page */
+  sqlite3_int64 szFile;        /* Size of the WAL file before any frames */
 } WalWriter;
 
 /*
@@ -4080,7 +4081,16 @@ static int walWriteOneFrame(
   u8 aFrame[WAL_FRAME_HDRSIZE];   /* Buffer to assemble frame-header in */
   pData = pPage->pData;
   walEncodeFrame(p->pWal, pPage->pgno, nTruncate, pData, aFrame);
-  if( iOffset<p->iSyncPoint
+  if( iOffset+WAL_FRAME_HDRSIZE+p->szPage>p->szFile ){
+    /* This frame does not fit within the original file, so there is no
+    ** stale page beneath it.  Write it in order, as writing past the end
+    ** of the file can be very slow on some filesystems.  If the process
+    ** dies between the two writes, the frame is cut short and so is not
+    ** counted by recovery. */
+    rc = walWriteToLog(p, aFrame, sizeof(aFrame), iOffset);
+    if( rc ) return rc;
+    rc = walWriteToLog(p, pData, p->szPage, iOffset+sizeof(aFrame));
+  }else if( iOffset<p->iSyncPoint
    && iOffset+WAL_FRAME_HDRSIZE+p->szPage>=p->iSyncPoint
   ){
     /* This padding frame reaches the sync point.  Write it in order, so
@@ -4255,6 +4265,8 @@ static int walFrames(
   w.iSyncPoint = 0;
   w.syncFlags = sync_flags;
   w.szPage = szPage;
+  rc = sqlite3OsFileSize(pWal->pWalFd, &w.szFile);
+  if( rc ) return rc;
   iOffset = walFrameOffset(iFrame+1, szPage);
   szFrame = szPage + WAL_FRAME_HDRSIZE;
 

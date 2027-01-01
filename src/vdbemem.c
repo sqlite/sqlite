@@ -1921,15 +1921,16 @@ static int valueFromExpr(
       i64 iVal;
       if( op==TK_INTEGER && 0==sqlite3DecOrHexToI64(pExpr->u.zToken, &iVal) ){
         sqlite3VdbeMemSetInt64(pVal, iVal*negInt);
+      }else if( op==TK_FLOAT ){
+        /* Convert the token directly.  Its text might be longer than
+        ** SQLITE_LIMIT_LENGTH allows for a string. */
+        sqlite3AtoF(pExpr->u.zToken, &pVal->u.r);
+        if( negInt<0 ) pVal->u.r = -pVal->u.r;
+        pVal->flags = MEM_Real;
       }else{
         zVal = sqlite3MPrintf(db, "%s%s", zNeg, pExpr->u.zToken);
         if( zVal==0 ) goto no_mem;
         sqlite3ValueSetStr(pVal, -1, zVal, SQLITE_UTF8, SQLITE_DYNAMIC);
-        if( op==TK_FLOAT ){
-          assert( pVal && pVal->z && pVal->flags==(MEM_Str|MEM_Term) );
-          sqlite3AtoF(pVal->z, &pVal->u.r);
-          pVal->flags = MEM_Real;
-        }
       }
     }
     if( affinity==SQLITE_AFF_BLOB ){

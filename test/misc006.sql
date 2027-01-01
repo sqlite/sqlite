@@ -393,3 +393,61 @@ END;
 UPDATE v1 SET m=m+0.0 WHERE m=44.0;
 SELECT * FROM log;
 .check 44.0|real
+
+#-----------------------------------------------------------------------------
+# Bug b870d8dad8ad0fbf https://sqlite.org/bugs/info/b870d8dad8ad0fbf
+#
+# When every term of a compound SELECT casts a column to the same type,
+# the result column gets that type and its affinity.  Values stay REAL.
+#
+.open :memory:
+CREATE TABLE north(amount INT);
+INSERT INTO north VALUES(3);
+CREATE TABLE south(amount INT);
+INSERT INTO south VALUES(7);
+CREATE TABLE r AS
+  SELECT CAST(amount AS REAL) AS amount FROM north
+  UNION ALL
+  SELECT CAST(amount AS REAL) FROM south;
+.testcase 900
+SELECT sql FROM sqlite_schema WHERE name='r';
+.check CREATE TABLE r(amount REAL)
+.testcase 910
+SELECT amount, typeof(amount), amount/2 FROM r ORDER BY amount;
+.check 3.0|real|1.5 7.0|real|3.5
+CREATE TABLE r2 AS VALUES(CAST(3 AS REAL)),(CAST(7 AS REAL));
+.testcase 920
+SELECT sql FROM sqlite_schema WHERE name='r2';
+.check CREATE TABLE r2(column1 REAL)
+.testcase 930
+SELECT column1, typeof(column1) FROM r2 ORDER BY 1;
+.check 3.0|real 7.0|real
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-27T04:20:09Z https://sqlite.org/bugs/forumpost/2026-12-27T04:20:09Z
+#
+# A subquery in an expression can refer to a column of a FROM-clause
+# subquery.  Give the FROM-clause subquery its types first, so that the
+# column keeps its affinity and collating sequence.
+#
+.open :memory:
+CREATE TABLE t1(a TEXT);
+INSERT INTO t1 VALUES('1');
+CREATE TABLE t2(b TEXT COLLATE NOCASE);
+INSERT INTO t2 VALUES('abc');
+.testcase 1000
+SELECT count(*) FROM (SELECT a AS x FROM t1)
+ WHERE EXISTS(SELECT 1 FROM (SELECT x AS y) WHERE y=1);
+.check 1
+.testcase 1010
+SELECT count(*) FROM (SELECT b AS x FROM t2)
+ WHERE EXISTS(SELECT 1 FROM (SELECT x AS y) WHERE y='ABC');
+.check 1
+.testcase 1020
+SELECT count(*) FROM (SELECT x FROM (SELECT a AS x FROM t1))
+ WHERE EXISTS(SELECT 1 FROM (SELECT x AS y) WHERE y=1);
+.check 1
+.testcase 1030
+SELECT count(*) FROM (SELECT a AS x FROM t1 UNION ALL SELECT a FROM t1)
+ WHERE EXISTS(SELECT 1 FROM (SELECT x AS y) WHERE y=1);
+.check 2

@@ -236,12 +236,63 @@ do_execsql_test 4.1 {
 
 do_execsql_test 4.2 {
   SELECT key FROM json_each( (SELECT distance FROM x1) )
-} {bucket coarse_error reconstruction_error code}
+} {bucket coarse_error reconstruction_error}
 
 do_execsql_test 4.3 {
   SELECT typeof(distance) FROM x1(random_vector(32), '{nprobe:8, K:5}')
 } {real}
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/e8a25219fb
+#
+# At one point the text returned by reading the "distance" column without a
+# query was not nul-terminated for a 2 dimensional table with a "bq"
+# quantizer.
+#
+reset_db
+vec1_load db
+do_execsql_test 5.0 {
+  CREATE TABLE src(v);
+  INSERT INTO src VALUES
+    (x'0000803f00000040'), (x'0000004000008040'), (x'0000a0400000c040');
+  CREATE VIRTUAL TABLE t USING vec1(v);
+  INSERT INTO t(rowid, v) VALUES(1, x'6E6E6E5E00000000');
+  INSERT INTO t(cmd, arg) 
+    SELECT 'rebuild', vec1_train(v, '{"quantizer":"bq"}') FROM src;
+}
+
+do_execsql_test 5.1 {
+  SELECT key FROM json_each( (SELECT distance FROM t) )
+} {bucket coarse_error reconstruction_error}
+
+# Check that coarse_error and reconstruction_error are squared L2 distances,
+# not scaled by the size of the vector. In test 5.3 the bucket centroids are 
+# (0,1) and (100,101). In 5.4, vector (3,1) is quantized to (sqrt(5),sqrt(5)).
+#
+do_execsql_test 5.2 {
+  CREATE TABLE src2(v);
+  WITH s(i) AS ( VALUES(0) UNION ALL SELECT i+1 FROM s WHERE i<15 )
+  INSERT INTO src2 SELECT vec1_from_json(
+    json_array((i%2)*100, (i%2)*100 + (i/2)%2*2)
+  ) FROM s;
+  CREATE VIRTUAL TABLE t2 USING vec1(v);
+  INSERT INTO t2(rowid, v) VALUES(1, vec1_from_json('[3,1]'));
+  INSERT INTO t2(rowid, v) VALUES(2, vec1_from_json('[100,105]'));
+  INSERT INTO t2(cmd, arg) 
+    SELECT 'rebuild', vec1_train(v, '{nbucket:2, quantizer:"none"}') FROM src2;
+}
+
+do_execsql_test 5.3 {
+  SELECT distance->>'coarse_error', distance->>'reconstruction_error' 
+  FROM t2 ORDER BY rowid;
+} {9.0 0.0 16.0 0.0}
+
+do_execsql_test 5.4 {
+  INSERT INTO t2(cmd, arg) 
+    SELECT 'rebuild', vec1_train(v, '{quantizer:"bq", wht:0}') FROM src2;
+  SELECT distance->>'coarse_error', 
+         round(distance->>'reconstruction_error', 3)
+  FROM t2 WHERE rowid=1;
+} {0.0 2.111}
 
 finish_test
-
