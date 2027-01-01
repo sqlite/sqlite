@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <link rel="shortcut icon" href="data:image/x-icon;," type="image/x-icon">
+    <link rel="stylesheet" href="../../../common/testing.css"/>
+    <title>sqlite3 OPFS locking tests</title>
+    <style>
+      body { display: revert; }
+      body > * {}
+      #test-output {
+          font-family: monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <h1></h1>
+    <p>
+      Tests that Workers which write to the same OPFS-hosted database
+      at the same time do not lose each other's changes, and that
+      conflicting locks lead to <code>SQLITE_BUSY</code> instead of a
+      deadlock. The tests start automatically and need up to a minute.
+    </p>
+    <p>
+      URL flags: <code>vfs=opfs</code> or <code>vfs=opfs-wl</code>
+      tests only that VFS. <code>rows=N</code> sets the number of rows
+      which each Worker inserts per test.
+    </p>
+    <div id='test-output'></div>
+    <script>(function(){
+      document.querySelector('h1').innerHTML =
+        document.querySelector('title').innerHTML;
+    })();</script>
+    <script src="test.js?sqlite3.dir=../../../jswasm"></script>
+  </body>
+</html>
