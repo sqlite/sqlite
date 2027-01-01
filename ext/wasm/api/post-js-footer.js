@@ -22,7 +22,7 @@
 
   Because this code resides (after building) inside the function
   installed by post-js-header.js, it has access to state set up by
-  pre-js.c-pp.js and friends.
+  pre-js.pp.js and friends.
 */
 try{
   /* We are in the closing block of Module.runSQLite3PostLoadInit(),

@@ -1134,4 +1134,91 @@ if {$SQLITE_MAX_RECURSION>0} {
   db2 close
 }
 
+#-------------------------------------------------------------------------
+# 2026-12-29 https://sqlite.org/bugs/forumpost/2026-12-29T11:21:53Z
+# A floating-point literal longer than SQLITE_LIMIT_LENGTH is still a
+# valid REAL value when used as a column default or by STAT4.
+#
+reset_db
+do_execsql_test 21.0 {
+  CREATE TABLE t1(a); INSERT INTO t1 VALUES(1);
+  ALTER TABLE t1 ADD COLUMN b DEFAULT
+    -1.2345678901234567890123456789012345678901e5;
+  CREATE TABLE t2(a, b DEFAULT 1.2345678901234567890123456789012345678901);
+}
+sqlite3_limit db SQLITE_LIMIT_LENGTH 30
+do_execsql_test 21.1 {
+  SELECT b, typeof(b) FROM t1;
+} {-123456.78901234567 real}
+do_execsql_test 21.2 {
+  INSERT INTO t2(a) VALUES(2);
+  SELECT a, b, typeof(b) FROM t2;
+} {2 1.2345678901234567 real}
+do_catchsql_test 21.3 {
+  ALTER TABLE t1 ADD COLUMN c DEFAULT 1.2345678901234567890123456789012345678;
+} {1 {string or blob too big}}
+ifcapable stat4 {
+  sqlite3_limit db SQLITE_LIMIT_LENGTH 1000000
+  do_execsql_test 21.4 {
+    CREATE TABLE t3(x); CREATE INDEX t3x ON t3(x);
+    WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<100)
+    INSERT INTO t3 SELECT i*1.5 FROM c;
+    ANALYZE;
+  }
+  sqlite3_limit db SQLITE_LIMIT_LENGTH 30
+  do_execsql_test 21.5 {
+    SELECT count(*) FROM t3
+     WHERE x>-1.2345678901234567890123456789012345678901;
+  } {100}
+}
+
+#--------------------------------------------------------------------
+# Aliases that refer to subqueries in nested SELECTs could make the
+# number of copies of each subquery grow exponentially.  The total
+# number of copies is limited by SQLITE_LIMIT_EXPR_DEPTH.
+#
+proc aliasnest {n} {
+  set q "1 AS a GROUP BY abs(a) ORDER BY abs(a)"
+  for {set i 2} {$i<=$n} {incr i} {
+    set q "(SELECT $q) AS a GROUP BY abs(a) ORDER BY abs(a)"
+  }
+  return "SELECT $q"
+}
+sqlite3_limit db SQLITE_LIMIT_LENGTH 1000000
+sqlite3_limit db SQLITE_LIMIT_EXPR_DEPTH 1000
+do_catchsql_test 22.1 [aliasnest 6] {0 1}
+do_catchsql_test 22.2 [aliasnest 7] {1 {too many subqueries copied by aliases}}
+do_catchsql_test 22.3 [aliasnest 30] {1 {too many subqueries copied by aliases}}
+sqlite3_limit db SQLITE_LIMIT_EXPR_DEPTH 100
+do_catchsql_test 22.4 [aliasnest 4] {0 1}
+do_catchsql_test 22.5 [aliasnest 5] {1 {too many subqueries copied by aliases}}
+sqlite3_limit db SQLITE_LIMIT_EXPR_DEPTH $SQLITE_MAX_EXPR_DEPTH
+
+#--------------------------------------------------------------------
+# Bug 2026-12-31T08:02:50Z.  A blob literal longer than SQLITE_LIMIT_LENGTH
+# must raise SQLITE_TOOBIG, as a string literal does, not become NULL.
+#
+sqlite3_limit db SQLITE_LIMIT_LENGTH 1000000
+do_execsql_test 23.0 {
+  CREATE TABLE t23(x);
+  INSERT INTO t23 VALUES(1);
+}
+do_test 23.1 {
+  set ::bigblob "x'[string repeat AB 2000]'"
+  db eval "CREATE TABLE t23d(k, x DEFAULT $::bigblob)"
+  sqlite3_limit db SQLITE_LIMIT_LENGTH 1000
+} {1000000}
+do_catchsql_test 23.2 "INSERT INTO t23 VALUES($::bigblob)" \
+    {1 {string or blob too big}}
+do_catchsql_test 23.3 "UPDATE t23 SET x=$::bigblob" \
+    {1 {string or blob too big}}
+do_catchsql_test 23.4 "INSERT INTO t23d(k) VALUES(1)" \
+    {1 {string or blob too big}}
+do_execsql_test 23.5 {
+  SELECT typeof(x) FROM t23;
+  SELECT count(*) FROM t23d;
+} {integer 0}
+do_execsql_test 23.6 "SELECT length(x'[string repeat AB 1000]') AS n" {1000}
+sqlite3_limit db SQLITE_LIMIT_LENGTH $SQLITE_MAX_LENGTH
+
 finish_test

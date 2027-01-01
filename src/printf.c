@@ -785,19 +785,18 @@ void sqlite3_str_vappendf(
           length = width;
         }
 
+        zOut[length] = 0;
         if( zExtra==0 ){
           /* The result is being rendered directory into pAccum.  This
           ** is the common and fast case */
           assert( pAccum->nChar + length < SMXV(pAccum->nChar) );
           pAccum->nChar += length;
-          zOut[length] = 0;
           continue;
         }else{
           /* We were unable to render directly into pAccum because we
           ** couldn't allocate sufficient memory.  We need to memcpy()
           ** the rendering (or some prefix thereof) into the output
           ** buffer. */
-          bufpt[0] = 0;
           bufpt = zExtra;
           break;
         }

@@ -184,7 +184,8 @@ proc rsync_stop {chan} {
 # as seen by a reader of each.  A page that exists in only one of them
 # counts as different.  The file change counter and the version-valid-for
 # number in the header of page 1 are not compared: a replica that is in
-# rollback mode sets its own when it commits.
+# rollback mode sets its own when it commits.  Nor is the schema cookie,
+# because the replica has a cookie of its own.
 #
 proc rsync_differ {a b} {
   sqlite3 rsync_cmp $a -readonly 1
@@ -194,13 +195,13 @@ proc rsync_differ {a b} {
     rsync_cmp eval {
       CREATE TEMP VIEW pa(pgno, x) AS
         SELECT pgno, CASE WHEN pgno=1
-                     THEN hex(substr(data,1,24)) || hex(substr(data,29,64))
-                          || hex(substr(data,97))
+                     THEN hex(substr(data,1,24)) || hex(substr(data,29,12))
+                          || hex(substr(data,45,48)) || hex(substr(data,97))
                      ELSE data END FROM sqlite_dbpage('main');
       CREATE TEMP VIEW pb(pgno, x) AS
         SELECT pgno, CASE WHEN pgno=1
-                     THEN hex(substr(data,1,24)) || hex(substr(data,29,64))
-                          || hex(substr(data,97))
+                     THEN hex(substr(data,1,24)) || hex(substr(data,29,12))
+                          || hex(substr(data,45,48)) || hex(substr(data,97))
                      ELSE data END FROM sqlite_dbpage('other');
     }
     rsync_cmp one {
@@ -512,4 +513,19 @@ proc make_ssh {file map} {
 #
 proc wal_frames {f} {
   lindex [dbdo $f {PRAGMA wal_checkpoint}] 1
+}
+
+# Wait up to $ms milliseconds for every frame in the WAL of database $f
+# to be checkpointed by some other process.  This uses a NOOP checkpoint,
+# so it does not checkpoint anything itself.  Return 0 if successful, or
+# 1 if the time runs out.
+#
+proc rsync_wait_ckpt {f {ms 30000}} {
+  set end [expr {[rsync_ms]+$ms}]
+  while {1} {
+    lassign [dbdo $f {PRAGMA wal_checkpoint(NOOP)}] busy nLog nCkpt
+    if {$busy==0 && $nLog==$nCkpt} { return 0 }
+    if {[rsync_ms]>$end} { return 1 }
+    rsync_sleep 50
+  }
 }

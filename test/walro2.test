@@ -461,4 +461,36 @@ do_test 5.3 {
 db close
 close $::chan2
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-31T04:05:35Z.  A readonly_shm connection must be able to
+# read a database whose wal file holds a header but no frames, as is
+# left behind by a writer that dies before writing the first frame.
+#
+reset_db
+do_test 6.1 {
+  db eval {
+    PRAGMA journal_mode = wal;
+    CREATE TABLE t(x);
+    INSERT INTO t VALUES('committed');
+    PRAGMA wal_checkpoint;
+  }
+  set fd [open test.db-wal rb]
+  fconfigure $fd -translation binary
+  set hdr [read $fd 32]
+  close $fd
+  db close
+  set fd [open test.db-wal wb]
+  fconfigure $fd -translation binary
+  puts -nonewline $fd $hdr
+  close $fd
+  close [open test.db-shm w]
+  list [file size test.db-wal] [file size test.db-shm]
+} {32 0}
+
+do_test 6.2 {
+  sqlite3 db file:test.db?readonly_shm=1 -readonly 1
+  db eval { SELECT count(*), max(x) FROM t }
+} {1 committed}
+db close
+
 finish_test

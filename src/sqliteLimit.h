@@ -319,10 +319,27 @@
 **         c17 AS (SELECT a.x AS x FROM c16 a, c16 b)
 **    SELECT count(*) FROM c17;
 **
+** SQLITE_DEFAULT_CTES is the value of the limit for a new database
+** connection.  SQLITE_MAX_CTES is the hard upper bound.  Applications
+** can raise the limit as high as SQLITE_MAX_CTES using sqlite3_limit().
+** For compatibility with builds that predate SQLITE_DEFAULT_CTES, if
+** only SQLITE_MAX_CTES is defined, then it is also the default.
+**
 ** See Bug 2026-10-04T05:35:14Z
 */
+#ifndef SQLITE_DEFAULT_CTES
+# ifdef SQLITE_MAX_CTES
+#   define SQLITE_DEFAULT_CTES SQLITE_MAX_CTES
+# else
+#   define SQLITE_DEFAULT_CTES 50000
+# endif
+#endif
 #ifndef SQLITE_MAX_CTES
-# define SQLITE_MAX_CTES 50000
+# define SQLITE_MAX_CTES 1000000
+#endif
+#if SQLITE_DEFAULT_CTES>SQLITE_MAX_CTES
+# undef SQLITE_MAX_CTES
+# define SQLITE_MAX_CTES SQLITE_DEFAULT_CTES
 #endif
 
 /*

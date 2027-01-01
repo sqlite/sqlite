@@ -261,4 +261,28 @@ do_test auth2-4.5 {
 } {1 NULL 3 a NULL c}
 db auth {}
 
+# Bug 2026-12-26T18:11:10Z: If the authorizer returns SQLITE_IGNORE for
+# the ATTACH that VACUUM runs internally, VACUUM fails with SQLITE_AUTH,
+# just as for SQLITE_DENY.
+#
+proc auth {op args} {
+  if {$op eq "SQLITE_ATTACH"} { return $::authres }
+  return SQLITE_OK
+}
+foreach {tn res} {1 SQLITE_IGNORE 2 SQLITE_DENY} {
+  set ::authres $res
+  do_test auth2-5.$tn.1 {
+    db auth auth
+    set rc [catch {db eval VACUUM} msg]
+    list $rc $msg [sqlite3_errcode db]
+  } {1 {authorization denied} SQLITE_AUTH}
+  do_test auth2-5.$tn.2 {
+    forcedelete test3.db
+    set rc [catch {db eval {VACUUM INTO 'test3.db'}} msg]
+    db auth {}
+    list $rc $msg [file exists test3.db] [db eval {SELECT count(*) FROM t1}]
+  } {1 {authorization denied} 0 2}
+}
+db auth {}
+
 finish_test

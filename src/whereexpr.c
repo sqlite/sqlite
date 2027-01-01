@@ -522,7 +522,9 @@ static int isAuxiliaryVtabOperator(
       assert( !ExprHasProperty(pExpr, EP_IntValue) );
       pMod = (sqlite3_module *)pVtab->pModule;
       if( pMod->xFindFunction!=0 ){
+        db->nSchemaLock++;
         i = pMod->xFindFunction(pVtab,2, pExpr->u.zToken, &xNotUsed, &pNotUsed);
+        db->nSchemaLock--;
         if( i>=SQLITE_INDEX_CONSTRAINT_FUNCTION ){
           *peOp2 = i;
           *ppRight = pList->a[1].pExpr;
@@ -1600,14 +1602,17 @@ exprAnalyze_restart:
   ** expression). The WhereTerm.u.x.iField variable identifies the index within
   ** the vector on the LHS that the virtual term represents.
   **
-  ** This only works if the RHS is a simple SELECT (not a compound) that does
-  ** not use window functions or a LIMIT clause.
+  ** This only works if the RHS is a simple SELECT or a multi-row VALUES
+  ** (not some other compound) that does not use window functions or a
+  ** LIMIT clause.
   */
   else if( pExpr->op==TK_IN
    && pTerm->u.x.iField==0
    && pExpr->pLeft->op==TK_VECTOR
    && ALWAYS( ExprUseXSelect(pExpr) )
-   && (pExpr->x.pSelect->pPrior==0 || (pExpr->x.pSelect->selFlags & SF_Values))
+   && (pExpr->x.pSelect->pPrior==0
+       || (pExpr->x.pSelect->selFlags & SF_MultiValue)!=0)
+       /* ^-- See bug 2026-12-28T13:02:48Z */
 #ifndef SQLITE_OMIT_WINDOWFUNC
    && pExpr->x.pSelect->pWin==0
 #endif

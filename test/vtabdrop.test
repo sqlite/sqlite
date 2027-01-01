@@ -124,4 +124,52 @@ ifcapable fts3 {
   } {ft ft_content ft_segdir ft_segments sqlite_autoindex_ft_segdir_1 t1}
 }
 
+#-------------------------------------------------------------------------
+# Test that nothing goes wrong if the xDestroy method of a virtual table
+# causes the database schema to be reset. The echo module appends to global
+# variable $echo_module from within xDestroy, so a Tcl variable trace can be
+# used to run SQL at that point.
+#
+# In test 3.1.*, the VTable object is still in the sqlite3.pDisconnect list
+# when xDestroy returns. In 3.2.*, preparing the SELECT statement means that
+# it has already been removed from it.
+#
+proc echo_module_trace {args} {
+  if {[lindex $::echo_module end]=="xDestroy"} {
+    incr ::nDestroy
+    foreach sql $::lDestroySql { db eval $sql }
+  }
+}
+
+foreach {tn lSql} {
+  1 { "PRAGMA writable_schema = RESET" }
+  2 { "PRAGMA writable_schema = RESET" "SELECT 1" }
+} {
+  reset_db
+  register_echo_module [sqlite3_connection_pointer db]
+  do_execsql_test 3.$tn.0 {
+    CREATE TABLE t1(a, b);
+    INSERT INTO t1 VALUES(1, 2);
+    CREATE VIRTUAL TABLE e1 USING echo(t1);
+    SELECT * FROM e1;
+  } {1 2}
+
+  do_test 3.$tn.1 {
+    set ::echo_module [list]
+    set ::nDestroy 0
+    set ::lDestroySql $lSql
+    # Statements in the cache may hold references to the VTable object.
+    db cache flush
+    trace add variable ::echo_module write echo_module_trace
+    set res [catchsql { DROP TABLE e1 }]
+    trace remove variable ::echo_module write echo_module_trace
+    list $::nDestroy $res
+  } {1 {0 {}}}
+
+  do_execsql_test 3.$tn.2 {
+    SELECT name FROM sqlite_schema;
+    PRAGMA integrity_check;
+  } {t1 ok}
+}
+
 finish_test

@@ -10360,6 +10360,7 @@ int sqlite3BtreeInsert(
           memcpy(pCur->pKey, pX->pKey, pX->nKey);
         }
       }
+      pCur->skipNext = 0;
       pCur->eState = CURSOR_REQUIRESEEK;
       pCur->nKey = pX->nKey;
     }
@@ -10712,6 +10713,7 @@ int sqlite3BtreeDelete(BtCursor *pCur, u8 flags){
       rc = moveToRoot(pCur);
       if( bPreserve ){
         btreeReleaseAllCursorPages(pCur);
+        pCur->skipNext = 0;
         pCur->eState = CURSOR_REQUIRESEEK;
       }
       if( rc==SQLITE_EMPTY ) rc = SQLITE_OK;
@@ -12067,7 +12069,17 @@ int sqlite3BtreeCheckpoint(Btree *p, int eMode, int *pnLog, int *pnCkpt){
     if( pBt->inTransaction!=TRANS_NONE ){
       rc = SQLITE_LOCKED;
     }else{
-      rc = sqlite3PagerCheckpoint(pBt->pPager, p->db, eMode, pnLog, pnCkpt);
+      if( sqlite3PagerWalNotOpen(pBt->pPager) ){
+        /* Start and end a read transaction to open the WAL.  This is
+        ** needed only if no transaction has started since the switch
+        ** into WAL mode.  https://sqlite.org/forum/forumpost/fd0f19d229156939
+        */
+        rc = sqlite3BtreeBeginTrans(p, 0, 0);
+        if( rc==SQLITE_OK ) rc = sqlite3BtreeCommit(p);
+      }
+      if( rc==SQLITE_OK ){
+        rc = sqlite3PagerCheckpoint(pBt->pPager, p->db, eMode, pnLog, pnCkpt);
+      }
     }
     sqlite3BtreeLeave(p);
   }

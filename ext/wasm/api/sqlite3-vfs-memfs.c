@@ -72,6 +72,7 @@ typedef struct MemfsHandle MemfsHandle;
 struct MemfsHandle {
   sqlite3_file base;        /* Base class.  Must be first. */
   MemfsFile *pFile;         /* The file this handle refers to */
+  sqlite3_vfs *pVfs;        /* The VFS which opened this file */
   int eLock;                /* The lock this handle holds */
   int bReadOnly;            /* True if opened with SQLITE_OPEN_READONLY */
   int bDeleteOnClose;       /* True for SQLITE_OPEN_DELETEONCLOSE */
@@ -374,9 +375,11 @@ static int memfsCheckReservedLock(sqlite3_file *pFile, int *pResOut){
 }
 
 static int memfsFileControl(sqlite3_file *pFile, int op, void *pArg){
-  (void)pFile;
-  (void)op;
-  (void)pArg;
+  if( op==SQLITE_FCNTL_VFSNAME ){
+    MemfsHandle *pH = (MemfsHandle*)pFile;
+    *(char**)pArg = sqlite3_mprintf("%s", pH->pVfs->zName);
+    return SQLITE_OK;
+  }
   return SQLITE_NOTFOUND;
 }
 
@@ -428,8 +431,8 @@ static int memfsOpen(
   MemfsFile *p = 0;
   int rc = SQLITE_OK;
   char zFull[MEMFS_MXPATHNAME+MEMFS_MXSUFFIX];
-  (void)pVfs;
   memset(pH, 0, sizeof(*pH));
+  pH->pVfs = pVfs;
   if( zName ){
     /* SQLite passes normalized names but some helpers in
     ** sqlite3-wasm.c call this directly. */

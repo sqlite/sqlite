@@ -1317,9 +1317,23 @@ static void qrfRenderValue(Qrf *p, sqlite3_str *pOut, int iCol){
           break;
         }
         default: {
-          if( p->spec.eBlob==QRF_BLOB_Auto && p->spec.eStyle==QRF_STYLE_Html ){
-            const char *zTxt = (const char*)sqlite3_column_text(p->pStmt,iCol);
-            qrfEncodeText(p, pOut, zTxt);
+          if( p->spec.eText==QRF_TEXT_Sql
+           || p->spec.eText==QRF_TEXT_Json
+           || p->spec.eText==QRF_TEXT_Tcl
+           || (p->spec.eBlob==QRF_BLOB_Auto && p->spec.eStyle==QRF_STYLE_Html)
+          ){
+            /* Quote the BLOB like text.  Do not use sqlite3_column_text()
+            ** because that would read the BLOB as UTF16 if the database
+            ** encoding is UTF16. */
+            const char *zBlob = sqlite3_column_blob(p->pStmt,iCol);
+            int nBlob = sqlite3_column_bytes(p->pStmt,iCol);
+            char *zTxt = sqlite3_mprintf("%.*s", nBlob, zBlob);
+            if( zTxt==0 ){
+              qrfOom(p);
+            }else{
+              qrfEncodeText(p, pOut, zTxt);
+              sqlite3_free(zTxt);
+            }
           }else if( p->spec.eText==QRF_TEXT_Csv ){
             /* Unquoted CSV output of a BLOB cannot always be read back */
             const unsigned char *a = sqlite3_column_blob(p->pStmt,iCol);

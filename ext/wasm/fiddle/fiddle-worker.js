@@ -36,7 +36,7 @@
 
   - stdout, stderr: indicate stdout/stderr output from the wasm
     layer. The data property is the string of the output, noting
-    that the emscripten binding emits these one line at a time. Thus,
+    that the WASM binding emits these one line at a time. Thus,
     if a C-side puts() emits multiple lines in a single call, the JS
     side will see that as multiple calls. Example:
 
@@ -102,7 +102,6 @@
   const toss = (...args)=>{
     throw new Error(args.join(' '));
   };
-  const fixmeOPFS = "(FIXME: won't work with OPFS-over-sqlite3_vfs.)";
   let sqlite3 /* gets assigned when the wasm module is loaded */;
 
   self.onerror = function(/*message, source, lineno, colno, error*/) {
@@ -280,7 +279,6 @@
         */
         const opt = ev.data;
         let buffer = opt.buffer;
-        stderr('open():',fixmeOPFS);
         if(buffer instanceof ArrayBuffer){
           buffer = new Uint8Array(buffer);
         }else if(!(buffer instanceof Uint8Array)){
@@ -306,9 +304,9 @@
                is opened, nor does the shell have a .close command, so we
                must temporarily switch to another db... */
             Sqlite3Shell.exec('.open :memory:');
-            fiddleModule.FS.unlink(fnAbs);
+            fiddleModule.fsUnlink(fnAbs);
           }
-          fiddleModule.FS.createDataFile("/", fn, buffer, true, true);
+          sqlite3.capi.sqlite3_js_posix_create_file(fnAbs, buffer);
           Sqlite3Shell.exec('.open '+fnAbs);
           if(oldName && oldName!==fnAbs){
             try{fiddleModule.fsUnlink(oldName)}
@@ -325,13 +323,21 @@
   };
 
   /**
-     emscripten module for use with build mode -sMODULARIZE.
+     The config object for sqlite3InitModule().
   */
   const fiddleModule = {
     print: stdout,
     printErr: stderr,
     /**
-       Intercepts status updates from the emscripting module init
+       fiddle uses the canonical sqlite3.js together with its own WASM
+       file, which has all of the features of sqlite3.wasm plus the
+       sqlite3 shell.
+    */
+    locateFile: (file, dir)=>{
+      return dir + ('sqlite3.wasm'===file ? 'fiddle-module.wasm' : file);
+    },
+    /**
+       Accepts status updates from the module init process
        and fires worker events with a type of 'status' and a
        payload of:
 
@@ -367,20 +373,17 @@
     }
   };
 
-  importScripts('fiddle-module.js'+self.location.search);
-  /**
-     initFiddleModule() is installed via fiddle-module.js due to
-     building with:
-
-     emcc ... -sMODULARIZE=1 -sEXPORT_NAME=initFiddleModule
-  */
+  importScripts('sqlite3.js'+self.location.search);
   sqlite3InitModule(fiddleModule).then((_sqlite3)=>{
     sqlite3 = _sqlite3;
     sqlite3.config.warn("Installing sqlite3 module globally (in Worker)",
                         "for use in the dev console.", sqlite3);
     globalThis.sqlite3 = sqlite3;
-    const dbVfs = sqlite3.wasm.xWrap('fiddle_db_vfs', "*", ['string']);
-    fiddleModule.fsUnlink = (fn)=>fiddleModule.FS.unlink(fn);
+    const vfsUnlink = sqlite3.wasm.xWrap(
+      'sqlite3__wasm_vfs_unlink', 'int', ['sqlite3_vfs*','string']
+    );
+    fiddleModule.fsUnlink = (fn)=>vfsUnlink(0, fn);
+    fiddleModule.setStatus(null) /* hides the loading indicator */;
     wMsg('fiddle-ready');
   }).catch(e=>{
     console.error("Fiddle worker init failed:",e);

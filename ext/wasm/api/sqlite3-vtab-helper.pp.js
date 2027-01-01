@@ -1,4 +1,4 @@
-//#if not omit-vtab
+//#if not defined "omit-vtab"
 /*
 ** 2022-11-30
 **

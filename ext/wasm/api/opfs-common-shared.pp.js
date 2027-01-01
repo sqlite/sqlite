@@ -1,4 +1,4 @@
-//#if not target:node and (not omit-opfs or not omit-opfs-wl)
+//#if not defined target:node and (not defined "omit-opfs" or not defined "omit-opfs-wl")
 /*
   2026-03-04
 
@@ -11,7 +11,7 @@
 
   ***********************************************************************
 
-  This file holds code shared by sqlite3-vfs-opfs{,-wl}.c-pp.js. It
+  This file holds code shared by sqlite3-vfs-opfs{,-wl}.pp.js. It
   creates a private/internal sqlite3.opfs namespace common to the two
   and used (only) by them and the test framework. It is not part of
   the public API. The library deletes sqlite3.opfs in its final
@@ -782,7 +782,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
        counterpart, waits for its response, and returns the result
        which the async worker writes to SAB[state.opIds.rc]. The 2nd
        and subsequent arguments must be the arguments for the async op
-       (see sqlite3-opfs-async-proxy.c-pp.js).
+       (see sqlite3-opfs-async-proxy.pp.js).
     */
     const opRun = opfsVfs.opRun = (op,...args)=>{
       const opNdx = state.opIds[op] || toss(opfsVfs.vfsName+": Invalid op ID:",op);
@@ -1071,8 +1071,8 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
     }
 
 //#define vfs.metrics.enable
-//#include "api/opfs-common-inline.c-pp.js"
-//#undef vfs.metrics.enable
+//#include "api/opfs-common-inline.pp.js"
+//#define vfs.metrics.enable 0
     opfsVfs.initS11n = initS11n;
 
     /**
@@ -1104,14 +1104,14 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
           return promiseResolve_(sqlite3);
         };
         const options = opfsUtil.options;
-//#if not target:es6-bundler-friendly
+//#if not defined "target:es6-bundler-friendly"
         const proxyUri = options.proxyUri +(
           (options.proxyUri.indexOf('?')<0) ? '?' : '&'
         )+'vfs='+vfsName;
         //sqlite3.config.error("proxyUri",options.proxyUri, (new Error()));
 //#/if
         const W = opfsVfs.worker =
-//#if target:es6-bundler-friendly
+//#if defined "target:es6-bundler-friendly"
               (()=>{
                 /* Discussion explaining this formulation:
                    https://github.com/sqlite/sqlite-wasm/pull/159 */
@@ -1119,7 +1119,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
                 url.searchParams.set('vfs', vfsName);
                 return new Worker(url.toString());
               })();
-//#elif target:es6-module
+//#elif defined "target:es6-module"
         new Worker(new URL(proxyUri, import.meta.url));
 //#else
         new Worker(proxyUri);

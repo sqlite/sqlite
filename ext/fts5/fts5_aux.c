@@ -403,12 +403,31 @@ static int fts5SnippetScore(
   int nInst;
   int nScore = 0;
   int iLast = 0;
+  int lo, hi;                     /* Bounds for the binary search */
   sqlite3_int64 iEnd = (sqlite3_int64)iPos + nToken;
 
   rc = pApi->xInstCount(pFts, &nInst);
-  for(i=0; i<nInst && rc==SQLITE_OK; i++){
+
+  /* Instances are sorted by column and then by offset.  Use a binary
+  ** search to find the first instance at or after offset iPos of column
+  ** iCol, so that the cost does not grow with the number of instances
+  ** outside of the snippet. */
+  lo = 0;
+  hi = nInst;
+  while( lo<hi && rc==SQLITE_OK ){
+    int iMid = lo + (hi-lo)/2;
+    rc = pApi->xInst(pFts, iMid, &ip, &ic, &iOff);
+    if( ic<iCol || (ic==iCol && iOff<iPos) ){
+      lo = iMid+1;
+    }else{
+      hi = iMid;
+    }
+  }
+
+  for(i=lo; i<nInst && rc==SQLITE_OK; i++){
     rc = pApi->xInst(pFts, i, &ip, &ic, &iOff);
-    if( rc==SQLITE_OK && ic==iCol && iOff>=iPos && iOff<iEnd ){
+    if( rc!=SQLITE_OK || ic>iCol || (ic==iCol && iOff>=iEnd) ) break;
+    if( ic==iCol && iOff>=iPos ){
       nScore += (aSeen[ip] ? 1 : 1000);
       aSeen[ip] = 1;
       if( iFirst<0 ) iFirst = iOff;

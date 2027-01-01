@@ -131,5 +131,63 @@ do_xbestindex_test 1.9 {
   {limit 0}
 }
 
+#-------------------------------------------------------------------------
+# Test that nothing goes wrong if the xFindFunction method causes the
+# database schema to be reset.
+#
+reset_db
+register_tcl_module db vtab_rollback_command
+
+set ::rollback 0
+proc vtab_rollback_command {method args} {
+  switch -- $method {
+    xConnect {
+      return "CREATE TABLE t1(a, b)"
+    }
+    xBestIndex {
+      return "cost 1000 rows 1000"
+    }
+    xFilter {
+      return "sql {SELECT 1, 2, 3}"
+    }
+    xUpdate {
+      return 1
+    }
+    xFindFunction {
+      if {$::rollback} {
+        set ::rollback 0
+        db eval ROLLBACK
+        db eval {SELECT 1}
+      }
+      return 0
+    }
+  }
+  return {}
+}
+
+do_execsql_test 2.0 {
+  CREATE VIRTUAL TABLE x2 USING tcl(vtab_rollback_command);
+}
+
+foreach {tn sql} {
+  1 { SELECT * FROM x2 WHERE instr(a, 'x') }
+  2 { SELECT a LIKE 'x' FROM x2 UNION ALL SELECT a FROM x2 }
+  3 { DELETE FROM x2 WHERE instr(a, 'x') }
+  4 { UPDATE x2 SET a=1 WHERE instr(a, 'x') }
+} {
+  do_test 2.$tn.1 {
+    execsql {
+      BEGIN;
+        CREATE TABLE t2(x);
+    }
+    set ::rollback 1
+    catchsql $sql
+    list $::rollback [sqlite3_get_autocommit db]
+  } {0 1}
+  do_execsql_test 2.$tn.2 {
+    SELECT name FROM sqlite_schema;
+    PRAGMA integrity_check;
+  } {x2 ok}
+}
 
 finish_test
