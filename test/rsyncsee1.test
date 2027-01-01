@@ -1,0 +1,104 @@
+# 2027 January 1
+#
+# The author disclaims copyright to this source code.  In place of
+# a legal notice, here is a blessing:
+#
+#    May you do good and not evil.
+#    May you find forgiveness for yourself and forgive others.
+#    May you share freely, never taking more than you give.
+#
+#***********************************************************************
+#
+# Tests for sqlite3_rsync with an encrypted replica.  These are skipped
+# unless sqlite3_rsync is built with the SQLite Encryption Extension (SEE).
+#
+# Only sqlite3_rsync needs SEE, not testfixture.  These tests never open
+# the encrypted database themselves.  They use sqlite3_rsync to make an
+# unencrypted copy of it and read that instead.
+#
+# TESTRUNNER: rsync
+#
+set testdir [file dirname $argv0]
+source $testdir/tester.tcl
+source $testdir/rsync_common.tcl
+set testprefix rsyncsee1
+
+set RSYNC [test_find_rsync]
+db close
+
+if {![string match {*--replica-key*} [lindex [rsync_run --help] 1]]} {
+  puts "Skipping $testprefix: sqlite3_rsync does not support encryption"
+  rsync_finish_test
+  return
+}
+
+set ODB [rsync_path $testprefix-o.db]    ;# Unencrypted origin
+set RDB [rsync_path $testprefix-r.db]    ;# Encrypted replica
+set CDB [rsync_path $testprefix-c.db]    ;# Unencrypted copy of the replica
+set KEY textkey=secret
+
+# Return the content of file $f.
+#
+proc file_content {f} {
+  set fd [open $f rb]
+  set res [read $fd]
+  close $fd
+  return $res
+}
+
+# Return 1 if the replica has the same rows as the origin.
+#
+proc same_rows {} {
+  rsync_delete $::CDB
+  set res [rsync_run --origin-key $::KEY $::RDB $::CDB]
+  if {$res!={0 {}}} { return $res }
+  if {[set res [rsync_check $::CDB]]!="ok"} { return $res }
+  set sql {SELECT id, k, hex(v) FROM t ORDER BY id}
+  expr {[dbdo $::ODB $sql]==[dbdo $::CDB $sql]}
+}
+
+foreach {tn wal} {1 1 2 0} {
+  # SEE keeps a nonce in the reserved bytes of each page.  Reserve enough
+  # of them in the origin for any of the SEE algorithms.
+  do_test 1.$tn.1 {
+    rsync_delete $ODB $RDB
+    rsync_make_origin $ODB 200 400 $wal
+    sqlite3 db2 $ODB
+    db2 eval {PRAGMA journal_mode=DELETE}
+    file_control_reservebytes db2 32
+    db2 eval {VACUUM}
+    if {$wal} { db2 eval {PRAGMA journal_mode=WAL} }
+    db2 close
+    hexio_read $ODB 20 1
+  } {20}
+
+  do_test 1.$tn.2 {
+    set res [rsync_run --replica-key $KEY $ODB $RDB]
+    lappend res [string match "SQLite format 3*" [file_content $RDB]]
+    lappend res [same_rows]
+  } {0 {} 0 1}
+
+  # If nothing has changed, the replica is not written.  In particular, its
+  # schema cookie stays the same, even though the nonce on page 1 differs
+  # from the reserved bytes of the origin.
+  do_test 1.$tn.3 {
+    set before [file_content $RDB]
+    set res [list]
+    for {set i 0} {$i<2} {incr i} {
+      lappend res {*}[rsync_run --replica-key $KEY $ODB $RDB]
+      lappend res [expr {[file_content $RDB]==$before}]
+    }
+    set res
+  } {0 {} 1 0 {} 1}
+
+  # A change to the origin still gets through.
+  do_test 1.$tn.4 {
+    add_row $ODB 1000
+    set res [rsync_run --replica-key $KEY $ODB $RDB]
+    lappend res [expr {[file_content $RDB]==$before}]
+    lappend res [same_rows]
+  } {0 {} 0 1}
+}
+
+rsync_delete $ODB $RDB $CDB
+rsync_finish_test
