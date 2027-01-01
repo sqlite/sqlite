@@ -385,4 +385,36 @@ do_test 6.5 {
   db eval {SELECT name FROM sqlite_schema WHERE name GLOB 'e*'}
 } {e1}
 
+#-------------------------------------------------------------------------
+# An OOM in SQL run by an xDisconnect method that sqlite3_prepare()
+# invokes must not leave a half-built statement that reports success.
+# The schema change by "db2" causes the xDisconnect of "v1" to be
+# deferred until the statement that reads "log" is reprepared.
+#
+source $testdir/malloc_common.tcl
+reset_db
+load_static_extension db vtablog
+db cache size 0
+do_execsql_test 7.0 {
+  CREATE TABLE log(x);
+  CREATE VIRTUAL TABLE v1 USING vtablog(
+    xDisconnect='INSERT INTO log VALUES(1)'
+  );
+  SELECT count(*) FROM v1;
+} {10}
+faultsim_save_and_close
+do_faultsim_test 7.1 -faults oom-t* -prep {
+  faultsim_restore_and_reopen
+  load_static_extension db vtablog
+  db cache size 0
+  execsql { SELECT count(*) FROM v1 }
+  sqlite3 db2 test.db
+  db2 eval { CREATE TABLE t2(y) }
+  db2 close
+} -body {
+  execsql { SELECT count(*)>=0 FROM log }
+} -test {
+  faultsim_test_result {0 1} {1 {out of memory}}
+}
+
 finish_test

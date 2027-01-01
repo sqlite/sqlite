@@ -823,7 +823,13 @@ static int sqlite3Prepare(
   }
 
 #ifndef SQLITE_OMIT_VIRTUALTABLE
-  if( db->pDisconnect ) sqlite3VtabUnlockList(db);
+  if( db->pDisconnect ){
+    /* The xDisconnect methods might run SQL.  Detach sParse while they
+    ** run, so that an OOM in that SQL is not charged against sParse. */
+    db->pParse = sParse.pOuterParse;
+    sqlite3VtabUnlockList(db);
+    db->pParse = &sParse;
+  }
 #endif
 
   if( nBytes>=0 && (nBytes==0 || zSql[nBytes-1]!=0) ){

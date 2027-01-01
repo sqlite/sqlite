@@ -397,6 +397,10 @@ static int vtablogConnectCreate(
   if( zRelay ) bRelayErr = ATOI(zRelay)!=0;
   if( zSchema==0 ){
     zSchema = sqlite3_mprintf("%s","CREATE TABLE x(a,b);");
+    if( zSchema==0 ){
+      rc = SQLITE_NOMEM;
+      goto vtablog_end_connect;
+    }
   }
   sqlite3_str_appendf(pOut,",schema:\"%s\"", zSchema);
   rc = sqlite3_declare_vtab(db, zSchema);
@@ -629,8 +633,8 @@ static void vtablogQuote(sqlite3_str *pOut, sqlite3_value *p){
       break;
     }
     case SQLITE_BLOB: {
-      int n = sqlite3_value_bytes(p);
       const unsigned char *zx = (const unsigned char*)sqlite3_value_blob(p);
+      int n = sqlite3_value_bytes(p);
       int i;
       sqlite3_str_appendchar(pOut,1,'"');
       for(i=0; i<n; i++) sqlite3_str_appendf(pOut,"%02x", zx[i]);
