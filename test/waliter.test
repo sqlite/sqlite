@@ -124,5 +124,69 @@ do_execsql_test 2.2.1 { PRAGMA integrity_check } ok
 do_test 2.2.2 { execsql { PRAGMA wal_checkpoint } ; set {} {} } {}
 do_execsql_test 2.2.3 { PRAGMA integrity_check } ok
 
+#-------------------------------------------------------------------------
+# Checkpoint a WAL file for which the commit frame claims a database so
+# large that four times its page count overflows a 32-bit integer.  This
+# used to overrun the WalIterator object on 32-bit systems.
+#
+# https://sqlite.org/bugs/forumpost/f751be5d2f
+#
+reset_db
+do_execsql_test 3.0 {
+  PRAGMA page_size = 1024;
+  PRAGMA journal_mode = wal;
+  PRAGMA wal_autocheckpoint = 0;
+  CREATE TABLE t1(a INTEGER PRIMARY KEY, b TEXT);
+  INSERT INTO t1 VALUES(1, 'hello');
+} {wal 0}
+forcecopy test.db test.db2
+forcecopy test.db-wal test.db2-wal
+db close
+
+# Set the page number and database size fields in the last frame of WAL
+# file zFile, which has 1024-byte pages.  Leave the page number unchanged
+# if argument pgno is 0.
+#
+proc set_last_frame {zFile pgno nTruncate} {
+  set fd [open $zFile r+]
+  fconfigure $fd -translation binary
+  binary scan [read $fd 4] I magic
+  set endian [expr {($magic & 1) ? "big" : "little"}]
+
+  # Begin with the checksum of the previous frame.
+  set iOff [wal_file_size [expr {[wal_frame_count $zFile 1024]-1}] 1024]
+  seek $fd [expr {$iOff-1024-8}]
+  binary scan [read $fd 8] II c1 c2
+  seek $fd $iOff
+  set hdr [read $fd 24]
+  set data [read $fd 1024]
+
+  if {$pgno==0} { binary scan $hdr I pgno }
+  set new [binary format II $pgno $nTruncate]
+  wal_cksum $endian c1 c2 $new
+  wal_cksum $endian c1 c2 $data
+  append new [string range $hdr 8 15] [binary format II $c1 $c2]
+  seek $fd $iOff
+  puts -nonewline $fd $new
+  close $fd
+}
+
+foreach {tn pgno nTruncate} {
+  1  0           0x40000000
+  2  0x10000000  0x40000000
+  3  0           0x80000000
+  4  0           0xc0000000
+  5  0           0xfffffffe
+} {
+  forcecopy test.db2 test.db
+  forcecopy test.db2-wal test.db-wal
+  forcedelete test.db-shm
+  set_last_frame test.db-wal $pgno $nTruncate
+  sqlite3 db test.db
+  do_catchsql_test 3.$tn {
+    PRAGMA wal_checkpoint;
+  } {1 {database disk image is malformed}}
+  db close
+}
 
 finish_test

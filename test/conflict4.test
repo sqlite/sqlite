@@ -159,4 +159,47 @@ do_execsql_test 3.3 {
   SELECT * FROM t1 ORDER BY +a;
 } {ok 100 abcde}
 
+# Bug 2026-12-31T04:47:22Z.  After a replace trigger fires, the recheck
+# of a UNIQUE index on a WITHOUT ROWID table with a multi-column PRIMARY
+# KEY treated a conflict with a different row as no conflict.
+#
+reset_db
+do_execsql_test 4.0 {
+  PRAGMA recursive_triggers = 1;
+  CREATE TABLE t(a, b UNIQUE, c, PRIMARY KEY (a, c)) WITHOUT ROWID;
+  CREATE TRIGGER keep BEFORE DELETE ON t BEGIN SELECT RAISE(IGNORE); END;
+  INSERT INTO t VALUES (1, 'x', 1), (2, 'y', 2);
+}
+do_catchsql_test 4.1 {
+  UPDATE OR REPLACE t SET b = 'x' WHERE a = 2;
+} {1 {UNIQUE constraint failed: t.b}}
+do_execsql_test 4.2 {
+  SELECT * FROM t;
+  PRAGMA integrity_check;
+} {1 x 1 2 y 2 ok}
+
+# The first PRIMARY KEY column matches but the second does not.
+do_execsql_test 4.3 {
+  INSERT INTO t VALUES (1, 'z', 3);
+}
+do_catchsql_test 4.4 {
+  UPDATE OR REPLACE t SET b = 'x' WHERE a = 1 AND c = 3;
+} {1 {UNIQUE constraint failed: t.b}}
+
+# The conflict is with the row being updated, so there is no conflict.
+do_execsql_test 4.5 {
+  UPDATE OR REPLACE t SET b = 'x' WHERE a = 1 AND c = 1;
+  SELECT * FROM t ORDER BY a, c;
+  PRAGMA integrity_check;
+} {1 x 1 1 z 3 2 y 2 ok}
+
+# A trigger that really deletes the conflicting row.
+do_execsql_test 4.6 {
+  DROP TRIGGER keep;
+  CREATE TRIGGER log BEFORE DELETE ON t BEGIN SELECT 1; END;
+  UPDATE OR REPLACE t SET b = 'x' WHERE a = 2;
+  SELECT * FROM t ORDER BY a, c;
+  PRAGMA integrity_check;
+} {1 z 3 2 x 2 ok}
+
 finish_test

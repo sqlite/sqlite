@@ -17,7 +17,7 @@
    which Emscripten forcibly injects into its glue.
 */
 //#/if
-//#if target:es6-module
+//#if defined "target:es6-module"
 export default
 //#/if
 (function(){
@@ -46,7 +46,7 @@ export default
      into the global scope and delete it when sqlite3InitModule()
      is called.
 
-     This state is consumed by pre-js.c-pp.js. That file lives above
+     This state is consumed by pre-js.pp.js. That file lives above
      this one in the built JS module but it's executed after this one.
   */
   const sIMS = Object.assign(Object.create(null),{
@@ -70,18 +70,18 @@ export default
       vanilla and ESM builds, we rewire all builds which produce
       identical binaries to use a single copy of those binaries.
 
-      Module.instantiateWasm() is found in pre-js.c-pp.js.
+      Module.instantiateWasm() is found in pre-js.pp.js.
     */
 //#if defined sqlite3.wasm
-//#@ push policy error delimiter "<<<" ">>>"
+//#@ push on delimiter "<<<" ">>>"
 //#/if
     ,wasmFilename: '<<<sqlite3.wasm>>>' /* replaced by the build process */
 //#if defined sqlite3.wasm
-//#@ pop policy delimiter
+//#@ pop
 //#/if
   });
-//#if not target:es6-bundler-friendly and not target:node
-//#// ^^^ mirrored in pre-js.c-pp.js
+//#if not defined "target:es6-bundler-friendly" and not defined target:node
+//#// ^^^ mirrored in pre-js.pp.js
   globalThis.sqlite3InitModuleState = sIMS;
 //#/if
   sIMS.debugModule =
@@ -116,7 +116,7 @@ export default
     }
     return s;
   };
-//#if not target:es6-module /* needed for non-ESM in pre-js.c-pp.js */
+//#if not defined "target:es6-module" /* needed for non-ESM in pre-js.pp.js */
   sIMS.getPathArgument = getPathArgument;
 //#/if
   if( sIMS.urlParams.has('sqlite3.dir') ){
@@ -141,7 +141,7 @@ export default
        or accepted any arguments. As a "back door" we offer selective
        overrides of some options, as handled below via args[0].
 
-       See pre-js.c-pp.js [tag:locateFile] for the details and a link
+       See pre-js.pp.js [tag:locateFile] for the details and a link
        to the relevant discussion.
     */
     sIMS.emscriptenLocateFile = args[0]?.locateFile;
@@ -155,7 +155,7 @@ export default
         !!ff.__isUnderTest
       );
       sIMS.debugModule("sqlite3InitModule() sqlite3 =",s);
-//#if wasmfs
+//#if defined wasmfs
       if('undefined'!==typeof WorkerGlobalScope &&
          EmscriptenModule['ENVIRONMENT_IS_PTHREAD']){
         /** Workaround for wasmfs-generated worker, which calls this
@@ -179,8 +179,8 @@ export default
     src.pop();
     sIMS.scriptDir = src.join('/') + '/';
   }
-  sIMS.debugModule('extern-post-js.c-pp.js sqlite3InitModuleState =',sIMS);
-//#if not target:es6-module
+  sIMS.debugModule('extern-post-js.pp.js sqlite3InitModuleState =',sIMS);
+//#if not defined "target:es6-module"
 //#if 0
   /* Emscripten does not inject these module-loader bits in ES6 module
      builds and including them here breaks JS bundlers, so elide them

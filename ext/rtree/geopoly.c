@@ -170,6 +170,7 @@ static int geopolyParseNumber(GeoParse *p, GeoCoord *pVal){
     j = 1;
     c = z[j];
   }
+  if( !safe_isdigit(c) && c!='.' ) return 0;
   if( c=='0' && z[j+1]>='0' && z[j+1]<='9' ) return 0;
   for(;; j++){
     c = z[j];
@@ -236,7 +237,7 @@ static GeoPoly *geopolyParseJson(const unsigned char *z, int *pRc){
         if( aNew==0 ){
           rc = SQLITE_NOMEM;
           s.nErr++;
-          break;
+          goto parse_json_err;
         }
         s.a = aNew;
       }
@@ -268,7 +269,10 @@ static GeoPoly *geopolyParseJson(const unsigned char *z, int *pRc){
       s.nVertex--;  /* Remove the redundant vertex at the end */
       pOut = sqlite3_malloc64( GEOPOLY_SZ((sqlite3_int64)s.nVertex) );
       x = 1;
-      if( pOut==0 ) goto parse_json_err;
+      if( pOut==0 ){
+        rc = SQLITE_NOMEM;
+        goto parse_json_err;
+      }
       pOut->nVertex = s.nVertex;
       memcpy(pOut->a, s.a, s.nVertex*2*sizeof(GeoCoord));
       pOut->hdr[0] = *(unsigned char*)&x;
@@ -311,6 +315,7 @@ static GeoPoly *geopolyFuncParam(
     const unsigned char *a = sqlite3_value_blob(pVal);
     int nVertex;
     if( a==0 ){
+      if( pRc ) *pRc = SQLITE_NOMEM;
       if( pCtx ) sqlite3_result_error_nomem(pCtx);
       return 0;
     }
@@ -342,11 +347,11 @@ static GeoPoly *geopolyFuncParam(
     return p;
   }else if( sqlite3_value_type(pVal)==SQLITE_TEXT ){
     const unsigned char *zJson = sqlite3_value_text(pVal);
-    if( zJson==0 ){
-      if( pRc ) *pRc = SQLITE_NOMEM;
-      return 0;
-    }
-    return geopolyParseJson(zJson, pRc);
+    int rc = SQLITE_NOMEM;
+    if( zJson ) p = geopolyParseJson(zJson, &rc);
+    if( rc==SQLITE_NOMEM && pCtx ) sqlite3_result_error_nomem(pCtx);
+    if( pRc ) *pRc = rc;
+    return p;
   }else{
     if( pRc ) *pRc = SQLITE_ERROR;
     return 0;
@@ -897,6 +902,7 @@ struct GeoSegment {
   double C, B;           /* y = C*x + B */
   double y;              /* Current y value */
   float y0;              /* Initial y value */
+  float x1, y1;          /* Final x and y values */
   unsigned char side;    /* 1 for p1, 2 for p2 */
   unsigned int idx;      /* Which segment within the side */
   GeoSegment *pNext;     /* Next segment in a list sorted by y */
@@ -936,6 +942,8 @@ static void geopolyAddOneSegment(
   pSeg->C = ((double)y1-y0)/((double)x1-x0);
   pSeg->B = y1 - x1*pSeg->C;
   pSeg->y0 = y0;
+  pSeg->x1 = x1;
+  pSeg->y1 = y1;
   pSeg->side = side;
   pSeg->idx = idx;
   pEvent = p->aEvent + p->nEvent;
@@ -1119,7 +1127,13 @@ static int geopolyOverlap(GeoPoly *p1, GeoPoly *p2){
       }
       pPrev = 0;
       for(pSeg=pActive; pSeg; pSeg=pSeg->pNext){
-        double y = pSeg->C*rX + pSeg->B;
+        double y;
+        if( rX==pSeg->x1 ){
+          /* Use the exact end point to avoid rounding errors */
+          y = pSeg->y1;
+        }else{
+          y = pSeg->C*rX + pSeg->B;
+        }
         GEODEBUG(("Segment %d.%d %g->%g\n", pSeg->side, pSeg->idx, pSeg->y, y));
         pSeg->y = y;
         if( pPrev ){
@@ -1413,9 +1427,8 @@ static int geopolyFilter(
       pCsr->atEOF = 1;
     }
   }else{
-    /* Normal case - r-tree scan. Set up the RtreeCursor.aConstraint array 
-    ** with the configured constraints. 
-    */
+    /* Normal case - r-tree scan. Set up the RtreeCursor.aConstraint array
+    ** with the configured constraints. */
     rc = nodeAcquire(pRtree, 1, 0, &pRoot);
     if( rc==SQLITE_OK && idxNum<=3 ){
       RtreeCoord bbox[4];
@@ -1424,6 +1437,10 @@ static int geopolyFilter(
       assert( argv[0]!=0 );
       geopolyBBox(0, argv[0], bbox, &rc);
       if( rc ){
+        /* For invalid argv[0] geopoly_overlap() and geopoly_within()
+        ** are NULL for every row. */
+        pCsr->atEOF = 1;
+        if( rc==SQLITE_ERROR ) rc = SQLITE_OK;
         goto geopoly_filter_end;
       }
       pCsr->aConstraint = p = sqlite3_malloc(sizeof(RtreeConstraint)*4);
@@ -1573,8 +1590,8 @@ static int geopolyColumn(sqlite3_vtab_cursor *cur, sqlite3_context *ctx, int i){
   if( i<=pRtree->nAux ){
     if( !pCsr->bAuxValid ){
       if( pCsr->pReadAux==0 ){
-        rc = sqlite3_prepare_v3(pRtree->db, pRtree->zReadAuxSql, -1, 0,
-                                &pCsr->pReadAux, 0);
+        rc = sqlite3_prepare_v3(pRtree->db, pRtree->zReadAuxSql, -1,
+                                SQLITE_PREPARE_NO_VTAB, &pCsr->pReadAux, 0);
         if( rc ) return rc;
       }
       sqlite3_bind_int64(pCsr->pReadAux, 1, 
@@ -1655,8 +1672,8 @@ static int geopolyUpdate(
       ** is needed for the bounding box of the new r-tree entry and for the
       ** %_rowid record of the new rowid. */
       sqlite3_stmt *pRead = 0;
-      rc = sqlite3_prepare_v3(pRtree->db, pRtree->zReadAuxSql, -1, 0,
-                              &pRead, 0);
+      rc = sqlite3_prepare_v3(pRtree->db, pRtree->zReadAuxSql, -1,
+                              SQLITE_PREPARE_NO_VTAB, &pRead, 0);
       if( rc==SQLITE_OK ){
         int rc2;
         sqlite3_bind_int64(pRead, 1, oldRowid);

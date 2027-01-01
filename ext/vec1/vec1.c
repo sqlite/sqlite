@@ -818,11 +818,12 @@ static void vec1InfoFunc(
 
 
 /*
-** Return true if character c counts as whitespace. This is used
+** Return true if character c counts as whitespace according to the JSON
+** specification (space, tab, newline or carriage return). This is used
 ** by vec1_from_json().
 */
 static int vec1_isspace(char c){
-  return (c==' ');
+  return (c==' ' || c=='\t' || c=='\n' || c=='\r');
 }
 
 /*
@@ -5105,9 +5106,10 @@ static int vec1IsPow2(int n) {
 
 /*
 ** Apply Walsh-Hadamard Transform to n element vector x. n must
-** be a power of 2.
+** be a power of 2. 
 */
 static void vec1WHT(float *x, int n){
+  const float fScale = (float)(1.0 / sqrt((double)n));
   int stride, i, j;
   assert( vec1IsPow2(n) );
   for (stride = 1; stride < n; stride <<= 1) {
@@ -5120,6 +5122,7 @@ static void vec1WHT(float *x, int n){
       }
     }
   }
+  for(i=0; i<n; i++) x[i] *= fScale;
 }
 
 /*
@@ -5331,6 +5334,23 @@ struct Vec1Model {
 #endif
 };
 
+/*
+** Inspect the model header fields. Return non-zero if they are internally
+** inconsistent (making the model corrupt), or zero otherwise.
+*/
+static int vec1ModelIsCorrupt(Vec1Model *pMod){
+  u32 f = pMod->hdr.flags;
+  
+  if( pMod->hdr.nElem>VEC1_VECSIZE_MAX ) return 1;
+  if( pMod->hdr.nBucket>VEC1_MAX_BUCKET ) return 1;
+  if( pMod->hdr.nCodebook>pMod->hdr.nElem ) return 1;
+  if( (f & VEC1_MODEL_RESIDUAL) && pMod->hdr.nBucket==0 ) return 1;
+  if( (f & VEC1_MODEL_ROTATE) && (f & VEC1_MODEL_WHT) ) return 1;
+  if( pMod->hdr.nElem==0 && pMod->hdr.nBucket>0 ) return 1;
+
+  return 0;
+}
+
 static int vec1DecodeModel(
   const u8 *aBlob,
   int nByte,
@@ -5362,19 +5382,10 @@ static int vec1DecodeModel(
     return SQLITE_ERROR;
   }
 
-  /* Check header fields are within the acceptable ranges. This also serves
-  ** to ensure that the 32-bit arithmetic used to calculate offsets below
-  ** does not overflow. 
-  **
-  ** Also check that if the residual flag is set there must be a non-zero
-  ** number of buckets used by the coarse quanitizer.  */
-  if( pMod->hdr.nElem>VEC1_VECSIZE_MAX 
-   || pMod->hdr.nBucket>VEC1_MAX_BUCKET 
-   || pMod->hdr.nCodebook>pMod->hdr.nElem
-   || ((pMod->hdr.flags & VEC1_MODEL_RESIDUAL) && pMod->hdr.nBucket==0)
-   || ((pMod->hdr.flags & VEC1_MODEL_ROTATE)
-    && (pMod->hdr.flags & VEC1_MODEL_WHT))
-  ){
+  /* Check various header fields are within the acceptable ranges. This also
+  ** serves to ensure that the 32-bit arithmetic used to calculate offsets
+  ** below does not overflow.  */
+  if( vec1ModelIsCorrupt(pMod) ){
     *pzErr = sqlite3_mprintf("vec1: model is corrupt");
     return SQLITE_ERROR;
   }
@@ -5832,11 +5843,12 @@ struct Vec1Tab {
   char *zTrainTbl;                /* Name of %_model table */
   char *zIdxTbl;                  /* Name of %_idx table */
   int nMeta;                      /* Number of meta columns */
-  sqlite3_stmt *aStmt[21];
+  sqlite3_stmt *aStmt[20];
 
   Vec1Config cfg;                 /* Values read from %_config table */
   Vec1Model mod;                  /* Model read from %_model table */
   Vec1Writer *pWriter;            /* Writer within active transaction */
+  int bBusy;                      /* See vec1CheckRecursion() */
 
   float *aTmpVec;                 /* Temp buffer for transformed vector */
   int nTmpVec;                    /* Size of aTmpVector in elements */
@@ -6086,22 +6098,19 @@ static int vec1GetSql(Vec1Tab *pTab, int eSql, sqlite3_stmt **ppStmt){
 #define VEC1_SQL_UPDATE_BASE   14
     "UPDATE %Q.'%q_base' SET vector = ? WHERE id=?",
 
-#define VEC1_SQL_ZERO_BASE_RANGE 15
-    "UPDATE %Q.'%q_base' SET vector = 0, id=id WHERE id BETWEEN ? AND ?",
-
-#define VEC1_SQL_DELETE_FROM_IDX 16
+#define VEC1_SQL_DELETE_FROM_IDX 15
     "DELETE FROM %Q.'%q_idx' WHERE id = ?",
 
-#define VEC1_SQL_UPDATE_BASE2   17
+#define VEC1_SQL_UPDATE_BASE2   16
     "UPDATE %Q.'%q_base' SET vector = ?, id=id WHERE id=?",
 
-#define VEC1_SQL_READ_META   18
+#define VEC1_SQL_READ_META   17
     "SELECT val FROM %Q.'%q_meta' WHERE id=?",
 
-#define VEC1_SQL_WRITE_META   19
+#define VEC1_SQL_WRITE_META   18
     "REPLACE INTO %Q.'%q_meta' VALUES(?, ?)",
 
-#define VEC1_SQL_DELETE_FROM_META 20
+#define VEC1_SQL_DELETE_FROM_META 19
     "DELETE FROM %Q.'%q_meta' WHERE id BETWEEN (?1<<8) AND (?1<<8)+255",
   };
   int rc = SQLITE_OK;
@@ -6676,6 +6685,22 @@ static int vec1AnnResultSort(Vec1AnnResult *a, i64 n){
   return rc;
 }
 
+/*
+** Triggers, views or foreign keys that the user has added to the shadow 
+** tables may cause vec1 methods to be invoked recursively from within SQL 
+** run by another method of the same table. This is not supported.
+*/
+static int vec1CheckRecursion(Vec1Tab *pTab){
+  if( pTab->bBusy ){
+    vec1VtabError(pTab,
+        "vec1: unsupported trigger, view or foreign key on shadow table of \"%s\"",
+        pTab->zName
+    );
+    return SQLITE_CORRUPT_VTAB;
+  }
+  return SQLITE_OK;
+}
+
 static int vec1DoKANNBucket(Vec1Query*,int,Vec1Buffer*,Vec1Buffer*,Vec1Buffer*);
 
 static int vec1StreamingNext(Vec1Csr *pCsr){
@@ -6738,6 +6763,10 @@ static int vec1StreamingNext(Vec1Csr *pCsr){
 static int vec1NextMethod(sqlite3_vtab_cursor *cur){
   int rc = SQLITE_OK;
   Vec1Csr *pCsr = (Vec1Csr *)cur;
+  Vec1Tab *pTab = (Vec1Tab*)(cur->pVtab);
+
+  if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
+  pTab->bBusy = 1;
 
   if( pCsr->zDistance ){
     sqlite3_free(pCsr->zDistance );
@@ -6770,6 +6799,8 @@ static int vec1NextMethod(sqlite3_vtab_cursor *cur){
       rc = SQLITE_OK;
     }
   }
+
+  pTab->bBusy = 0;
   return rc;
 }
 
@@ -7066,10 +7097,8 @@ static const float *vec1TransformInputVector(
     ){
       memcpy(aTmp, aRet, pMod->hdr.nElem * sizeof_f32);
       /* If distance=cos, normalize the vector before applying the WHT
-      ** transform. This is because the WHT transform scales the vector
-      ** by sqrt(nElem). But so long as training, building and querying
-      ** all do the normalization first, and not after WHT, things work
-      ** out fine.  */
+      ** transform. The WHT does not change the magnitude of the vector, 
+      ** so there is no need to normalize it again afterwards.  */
       if( pMod->hdr.eDistance==VEC1_DISTANCE_COS ){
         vec1NormalizeVector(aTmp, pMod->hdr.nElem);
       }
@@ -7661,12 +7690,21 @@ static int vec1FilterToIntOp(
       /* All text and blob values are greater than all 1-byte ints */
       iVal = iMax+10;
     }else if( pFilter->eType==SQLITE_FLOAT ){
-      iVal = (i64)pFilter->fVal;
-      if( (double)iVal!=pFilter->fVal ){
-        if( pFilter->vop==VEC1_OP_EQ || pFilter->vop==VEC1_OP_IS ){
-          iVal = iMin-10;
-        }else if( pFilter->vop==VEC1_OP_LT || pFilter->vop==VEC1_OP_GE ){
-          iVal = iVal+1;
+      if( pFilter->fVal<(double)iMin ){
+        iVal = iMin-10;
+      }else if( pFilter->fVal>(double)iMax ){
+        iVal = iMax+10;
+      }else{
+        iVal = (i64)pFilter->fVal;
+        if( (double)iVal!=pFilter->fVal ){
+          if( pFilter->vop==VEC1_OP_EQ || pFilter->vop==VEC1_OP_IS ){
+            iVal = iMin-10;
+          }else{
+            /* The cast above rounds towards zero. Adjust iVal so that it is
+            ** fVal rounded down for GT and LE, or rounded up for LT and GE. */
+            if( (double)iVal>pFilter->fVal ) iVal--;
+            if( pFilter->vop==VEC1_OP_LT || pFilter->vop==VEC1_OP_GE ) iVal++;
+          }
         }
       }
     }
@@ -8686,6 +8724,10 @@ static int vec1LoadConfig(Vec1Tab *pTab){
   int rc = SQLITE_OK;
   int nReq = 0;
 
+  /* If there is an active writer, then the config and model were loaded
+  ** earlier in the current transaction. They cannot have changed. */
+  if( pTab->pWriter ) return SQLITE_OK;
+
   pTab->cfg.nBlocksize = VEC1_BLOCKSIZE_DEFAULT;
   pTab->cfg.nBlocksizeMin = VEC1_BLOCKSIZE_MIN_DEFAULT;
   pTab->cfg.nElem = 0;
@@ -9569,42 +9611,27 @@ static int vec1GetVector(
 static int vec1QuantizeReconstructionError2(
   Vec1Model *pMod,                /* Model to use for quantization */
   const float *aIn,               /* Input vector */
-  char **pzEnc,
   double *prError                 /* OUT: Round trip error */
 ){
   const int nElem = (int)pMod->hdr.nElem;
   float *aRound = 0;
   u8 *aCode = 0;
   int nCode = vec1EncodedVectorSize(pMod);
-  char *zEnc = 0;
-  int iEnc = 0;
-  int ii;
 
-  zEnc = (char*)vec1MallocZero(
-      nElem * 8 +
+  aRound = (float*)vec1MallocZero(
       nElem * sizeof_f32 +             /* aRound[] */
       nCode                            /* aCode[] */
   );
-  if( zEnc==0 ){
+  if( aRound==0 ){
     return SQLITE_NOMEM;
   }
-  aRound = (float*)&zEnc[nElem * 8];
   aCode = (u8*)&aRound[nElem];
 
   vec1EncodeVector(pMod, aIn, aCode);
   vec1DecodeVector(pMod, aCode, aRound);
 
   *prError = vec1L2Dist(aIn, aRound, nElem);
-  zEnc[iEnc++] = '[';
-  for(ii=0; ii<nCode; ii++){
-    if( ii!=0 ) zEnc[iEnc++] = ',';
-    if( aCode[ii]>=100 ) zEnc[iEnc++] = (aCode[ii] / 100) + '0';
-    if( aCode[ii]>=10 ) zEnc[iEnc++] = ((aCode[ii] / 10) % 10) + '0';
-    zEnc[iEnc++] = (aCode[ii] % 10) + '0';
-  }
-  zEnc[iEnc++] = ']';
-
-  *pzEnc = zEnc;
+  sqlite3_free(aRound);
   return SQLITE_OK;
 }
 
@@ -9627,13 +9654,10 @@ static void vec1DistanceStats(sqlite3_context *ctx, Vec1Csr *pCsr){
         int iBucket = 0;
         double fCoarseError = 0.0;
         double fReconError = 0.0;
-        double fNorm = 0.0;
         const float *aTransform = 0;
-        char *zEnc = 0;
   
         if( pMod->hdr.nBucket>1 || pMod->hdr.nCodebook>0 ){
           aTransform = vec1TransformInputVector(pMod, pTab->aTmpVec, aVec); 
-          fNorm = vec1VectorNorm2(aTransform, nElem);
         }
 
         /* Find bucket and coarse error if applicable. */
@@ -9654,18 +9678,14 @@ static void vec1DistanceStats(sqlite3_context *ctx, Vec1Csr *pCsr){
         /* Find reconstruction error if applicable. */
         if( pMod->hdr.nCodebook>0 ){
           rc = vec1QuantizeReconstructionError2(
-              pMod, aTransform, &zEnc, &fReconError
+              pMod, aTransform, &fReconError
           );
         }
 
         pCsr->zDistance = vec1MPrintf(&rc, 
-            "{bucket:%d, coarse_error:%f, reconstruction_error:%f, code: %s}",
-            iBucket, 
-            fNorm==0.0 ? 0.0 : sqrt(fCoarseError/fNorm), 
-            fNorm==0.0 ? 0.0 : sqrt(fReconError/fNorm),
-            zEnc ? zEnc : "null"
-            );
-        sqlite3_free(zEnc);
+            "{bucket:%d, coarse_error:%f, reconstruction_error:%f}",
+            iBucket, fCoarseError, fReconError
+        );
       }
     }
     sqlite3_free(pFree);
@@ -9687,7 +9707,14 @@ static int vec1ColumnMethod(
   int rc = SQLITE_OK;
   if( iCol==VEC1_COLUMN_DISTANCE ){
     if( pCsr->pQuery ){
+      Vec1Model *pMod = &((Vec1Tab*)(cur->pVtab))->mod;
       double fDist = pCsr->pQuery->heap.aRes[pCsr->iCurrentRes].fDist;
+      if( pMod->hdr.eDistance==VEC1_DISTANCE_COS && pMod->hdr.nCodebook>0 ){
+        /* Distances calculated using quantized vectors are always squared 
+        ** L2 distances. For the normalized vectors used by distance=cos 
+        ** models, this is twice the cosine distance.  */
+        fDist = fDist / 2.0;
+      }
       sqlite3_result_double(ctx, fDist);
     }else if( pCsr->bSqlNNQuery ){
       int ii = sqlite3_column_count(pCsr->pStmt)-1;
@@ -10599,6 +10626,13 @@ static int vec1WriterVector(
       }
       vec1StmtReset(&rc, pSearch);
     }
+
+    /* If an error occurred, return the builder to its uninitialized state. */
+    assert( pTab->pWriter==0 || pTab->pWriter==p );
+    if( rc!=SQLITE_OK && pTab->pWriter!=0 ){
+      vec1ListBuilderFree(pBld);
+      memset(pBld, 0, sizeof(*pBld));
+    }
   }
 
   if( rc==SQLITE_OK ){
@@ -11207,25 +11241,6 @@ static int vec1QuantizeJobFinish(void *pCtx, int rcin){
   return rc;
 }
 
-static int vec1UpdateBaseRows(
-  Vec1Tab *pTab,
-  i64 iFirst,
-  i64 iLast
-){
-  sqlite3_stmt *pStmt = 0;
-  int rc = vec1GetSql(pTab, VEC1_SQL_ZERO_BASE_RANGE, &pStmt);
-  if( rc==SQLITE_OK ){
-    sqlite3_bind_int64(pStmt, 1, iFirst);
-    sqlite3_bind_int64(pStmt, 2, iLast);
-    sqlite3_step(pStmt);
-    vec1StmtReset(&rc, pStmt);
-  }
-  return rc;
-}
-
-
-#define VEC1_ROWS_PER_BASE_UPDATE 64
-
 /*
 ** Rebuild the entire ANN index from scratch, based on the current contents 
 ** of the %_base table.
@@ -11239,8 +11254,6 @@ static int vec1RebuildIndex(Vec1Tab *pTab, int nThread){
   Vec1Writer *p = 0;              /* Write buffer object */
   Vec1JobQueue *pQueue = 0;       /* Job queue for multi-threaded rebuilds */
   Vec1QuantizeJob *pQJ = 0;
-  int nRow = 0;
-  i64 iFirstInRange = VEC1_SMALLEST_INT64;
 
   assert( pTab->cfg.nElem==(int)pTab->mod.hdr.nElem || pTab->mod.hdr.nElem==0 );
 
@@ -11282,14 +11295,6 @@ static int vec1RebuildIndex(Vec1Tab *pTab, int nThread){
     int nVec = 0;
     const float *aVec = 0;
 
-    nRow++;
-    if( bZeroBase && nRow==VEC1_ROWS_PER_BASE_UPDATE ){
-      rc = vec1UpdateBaseRows(pTab, iFirstInRange, id);
-      if( rc!=SQLITE_OK ) break;
-      iFirstInRange = id+1;
-      nRow = 0;
-    }
-
     nVec = sqlite3_column_bytes(pStmt, 1);
     aVec = (const float*)sqlite3_column_blob(pStmt, 1);
 
@@ -11304,6 +11309,9 @@ static int vec1RebuildIndex(Vec1Tab *pTab, int nThread){
         rc = vec1WriterVector(p, id, aVec, &iBucket);
         if( rc==SQLITE_OK ){
           rc = vec1WriterMetaFromStmt(p, iBucket, pStmt);
+        }
+        if( rc==SQLITE_OK ){
+          rc = vec1UpdateBase(pTab, id, 0);
         }
       }else{
         if( pQJ==0 ){
@@ -11346,10 +11354,6 @@ static int vec1RebuildIndex(Vec1Tab *pTab, int nThread){
         }
       }
     }
-  }
-
-  if( rc==SQLITE_OK && bZeroBase ){
-    rc = vec1UpdateBaseRows(pTab, iFirstInRange, VEC1_LARGEST_INT64);
   }
 
   if( pQJ ){
@@ -11542,15 +11546,18 @@ static int vec1FilterMethod(
        || (idxNum==5 && argc>=1)
   );
   vec1ResetCsr(pCsr);
+  if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
+  pTab->bBusy = 1;
   pTab->bHwTimer = pTab->pTabList->bHwTimer;
 
   if( pCsr->bLoadConfig==0 && (idxNum & 0x01) ){
     rc = vec1LoadConfig(pTab);
-    if( rc!=SQLITE_OK ) return rc;
-    pCsr->bLoadConfig = 1;
+    if( rc==SQLITE_OK ) pCsr->bLoadConfig = 1;
   }
 
-  if( idxNum==0 || idxNum==1 ){
+  if( rc!=SQLITE_OK ){
+    /* no-op */
+  }else if( idxNum==0 || idxNum==1 ){
     /* Full-table scan. */
     rc = vec1PrepareSql(pTab, &pCsr->pStmt,
         "SELECT * FROM %Q.'%q_base'", pTab->zDb, pTab->zName
@@ -11608,6 +11615,8 @@ static int vec1FilterMethod(
     VEC1_QINSTR_STOP(pTab, VEC1_QINSTR_TOTAL);
   }
 
+  /* Clear bBusy before calling vec1NextMethod(), as it sets it itself. */
+  pTab->bBusy = 0;
   if( rc==SQLITE_OK ){
     rc = vec1NextMethod(cur);
   }
@@ -11948,7 +11957,7 @@ static int vec1DeleteByRowid(Vec1Tab *pTab, i64 iRowid){
 }
 
 /*
-** xUpdate
+** Do the work of an xUpdate call that is not a special INSERT command.
 **
 ** argc/argv meanings:
 **   argc==1                 DELETE
@@ -11959,36 +11968,20 @@ static int vec1DeleteByRowid(Vec1Tab *pTab, i64 iRowid){
 ** argv[1]  = new rowid (or NULL to auto-assign)
 ** argv[2+] = column values
 */
-static int vec1UpdateMethod(
-  sqlite3_vtab *pVtab,
+static int vec1UpdateRow(
+  Vec1Tab *pTab,
   int argc,
   sqlite3_value **argv,
   sqlite3_int64 *pRowid
 ){
   int rc = SQLITE_OK;
-  Vec1Tab *pTab = (Vec1Tab*)pVtab;
-  const int iCmd = 2 + VEC1_COLUMN_CMD;
   int bDeleteRow = (argc==1);     /* Delete row at end of this function */
   i64 iLastRowid = sqlite3_last_insert_rowid(pTab->db);
-
-  /* Ensure the configuration has been loaded. */
-  if( (rc = vec1LoadConfigIfRequired(pTab))!=SQLITE_OK ) return rc;
 
   if( argc>1 ){
     int nVec = sqlite3_value_bytes(argv[2+VEC1_COLUMN_VECTOR]);
     const void *aVec = sqlite3_value_blob(argv[2+VEC1_COLUMN_VECTOR]);
     int eType = sqlite3_value_type(argv[2+VEC1_COLUMN_VECTOR]);
-
-    /* Check for a special INSERT. Handle these separately. */
-    if( sqlite3_value_type(argv[iCmd])!=SQLITE_NULL ){
-      const char *zCmd = (char*)sqlite3_value_text(argv[iCmd]);
-      sqlite3_value *pVal = argv[2+VEC1_COLUMN_ARG];
-      if( sqlite3_value_type(pVal)==SQLITE_NULL ){
-        pVal = argv[2+VEC1_COLUMN_VECTOR];
-      }
-      *pRowid = iLastRowid;
-      return vec1SpecialInsert(pTab, zCmd, pVal);
-    }
 
     /* Check that the supplied vector is the right type and size. If this
     ** is the first vector written to this table, fix the vector size
@@ -12092,6 +12085,40 @@ static int vec1UpdateMethod(
   return rc;
 }
 
+/*
+** xUpdate method. Special INSERT commands are passed to vec1SpecialInsert(),
+** all other writes to vec1UpdateRow().
+*/
+static int vec1UpdateMethod(
+  sqlite3_vtab *pVtab,
+  int argc,
+  sqlite3_value **argv,
+  sqlite3_int64 *pRowid
+){
+  const int iCmd = 2 + VEC1_COLUMN_CMD;
+  Vec1Tab *pTab = (Vec1Tab*)pVtab;
+  int rc = SQLITE_OK;
+
+  if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
+  pTab->bBusy = 1;
+  rc = vec1LoadConfigIfRequired(pTab);
+  if( rc!=SQLITE_OK ){
+    /* no-op */
+  }else if( argc>1 && sqlite3_value_type(argv[iCmd])!=SQLITE_NULL ){
+    const char *zCmd = (const char*)sqlite3_value_text(argv[iCmd]);
+    sqlite3_value *pVal = argv[2+VEC1_COLUMN_ARG];
+    if( sqlite3_value_type(pVal)==SQLITE_NULL ){
+      pVal = argv[2+VEC1_COLUMN_VECTOR];
+    }
+    *pRowid = sqlite3_last_insert_rowid(pTab->db);
+    rc = vec1SpecialInsert(pTab, zCmd, pVal);
+  }else{
+    rc = vec1UpdateRow(pTab, argc, argv, pRowid);
+  }
+  pTab->bBusy = 0;
+  return rc;
+}
+
 static int vec1SyncMethod(sqlite3_vtab *pVtab){
   int rc = SQLITE_OK;
   Vec1Tab *pTab = (Vec1Tab*)pVtab;
@@ -12169,6 +12196,7 @@ static int vec1SavepointMethod(sqlite3_vtab *pVtab, int iSavepoint){
   Vec1Tab *pTab = (Vec1Tab*)pVtab;
   int rc = SQLITE_OK;
   UNUSED_PARAMETER(iSavepoint);
+  if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
   if( (rc = vec1LoadConfigIfRequired(pTab))!=SQLITE_OK ) return rc;
   return vec1FinishWriter(pTab, 0);
 }
@@ -12176,12 +12204,14 @@ static int vec1ReleaseMethod(sqlite3_vtab *pVtab, int iSavepoint){
   Vec1Tab *pTab = (Vec1Tab*)pVtab;
   int rc = SQLITE_OK;
   UNUSED_PARAMETER(iSavepoint);
+  if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
   if( (rc = vec1LoadConfigIfRequired(pTab))!=SQLITE_OK ) return rc;
   return vec1FinishWriter(pTab, 0);
 }
 static int vec1RollbackToMethod(sqlite3_vtab *pVtab, int iSavepoint){
   Vec1Tab *pTab = (Vec1Tab*)pVtab;
   UNUSED_PARAMETER(iSavepoint);
+  if( vec1CheckRecursion(pTab) ) return SQLITE_CORRUPT_VTAB;
 
   /* Discard any cached writes */
   vec1FinishWriter(pTab, 1);
@@ -12491,6 +12521,8 @@ static int vec1IntegrityMethod(
 
   UNUSED_PARAMETER2(mFlags, zSchema);
 
+  if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
+  pTab->bBusy = 1;
   rc = vec1LoadConfig(pTab);
   if( rc==SQLITE_OK && (pTab->mod.hdr.flags & VEC1_MODEL_INDEX) ){
     int bFlat = vec1ModelIsFlat(&pTab->mod);
@@ -12729,7 +12761,23 @@ static int vec1IntegrityMethod(
   pTab->base.zErrMsg = 0;
   vec1StmtReset(&rc, pScan);
   vec1StmtReset(&rc, pLookup);
+  pTab->bBusy = 0;
   return rc;
+}
+
+/*
+** xShadowName method. Return true if zName is the suffix (the part following
+** the "_") of the name of a shadow table used by vec1, or false otherwise.
+*/
+static int vec1ShadowNameMethod(const char *zName){
+  static const char *azName[] = {
+    "base", "config", "idx", "meta", "model"
+  };
+  unsigned int i;
+  for(i=0; i<sizeof(azName)/sizeof(azName[0]); i++){
+    if( sqlite3_stricmp(zName, azName[i])==0 ) return 1;
+  }
+  return 0;
 }
 
 /*************************************************************************
@@ -13130,7 +13178,7 @@ static int initExtension(
     vec1SavepointMethod,  /* xSavepoint */
     vec1ReleaseMethod,    /* xRelease */
     vec1RollbackToMethod, /* xRollbackTo */
-    0,                    /* xShadowName */
+    vec1ShadowNameMethod, /* xShadowName */
     vec1IntegrityMethod   /* xIntegrity */
   };
   

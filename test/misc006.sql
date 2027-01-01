@@ -336,3 +336,118 @@ SELECT opcode, p4 FROM bytecode('SELECT * FROM json_each(''[1]'')')
  WHERE opcode='VOpen';
 .check VOpen|vtab:json_each
 .endif
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-25T11:48:14Z https://sqlite.org/bugs/forumpost/2026-12-25T11:48:14Z
+#
+# CREATE TABLE AS uses the affinity that the declared type of each new
+# column gives, so that the stored values are the same as if they had
+# been inserted later.  A column of a compound SELECT whose first arm is
+# a CAST gets the declared type "NUM", and hence NUMERIC affinity.
+#
+.open :memory:
+CREATE TABLE t AS
+  SELECT CAST(0 AS INT) AS a, 0 AS b WHERE 0
+  UNION ALL SELECT 1.0, 0;
+.testcase 800
+SELECT sql FROM sqlite_schema WHERE name='t';
+.check CREATE TABLE t(a NUM,b)
+.testcase 810
+SELECT a, typeof(a) FROM t;
+.check 1|integer
+CREATE INDEX i ON t(a);
+UPDATE t SET b=b;
+.testcase 820
+SELECT count(*) FROM t INDEXED BY i WHERE a/2>0;
+.check 0
+.testcase 830
+SELECT count(*) FROM t NOT INDEXED WHERE a/2>0;
+.check 0
+.testcase 840
+SELECT a, typeof(a) FROM (
+  SELECT CAST(0 AS INT) AS a WHERE 0 UNION ALL SELECT 1.0
+);
+.check 1.0|real
+
+# A FLEXNUM column of a subquery on the right of IN gives FLEXNUM affinity
+# to the IN comparison.  The REAL value 44.0 then has FLEXNUM affinity
+# applied to it, both as the left operand and as an entry of the IN list,
+# and stays REAL.
+#
+.testcase 850
+SELECT 44.0+0 IN (SELECT m FROM (
+  SELECT CAST(44 AS REAL) AS m UNION ALL SELECT 55
+));
+.check 1
+
+# The NEW row of an INSTEAD OF UPDATE trigger on a view gets the column
+# affinities of the view.  FLEXNUM affinity leaves a REAL value as REAL,
+# even when it could be an integer.
+#
+.testcase 860
+CREATE VIEW v1 AS SELECT CAST(44 AS REAL) AS m UNION ALL SELECT 55;
+CREATE TABLE log(a, b);
+CREATE TRIGGER v1u INSTEAD OF UPDATE ON v1 BEGIN
+  INSERT INTO log VALUES(NEW.m, typeof(NEW.m));
+END;
+UPDATE v1 SET m=m+0.0 WHERE m=44.0;
+SELECT * FROM log;
+.check 44.0|real
+
+#-----------------------------------------------------------------------------
+# Bug b870d8dad8ad0fbf https://sqlite.org/bugs/info/b870d8dad8ad0fbf
+#
+# When every term of a compound SELECT casts a column to the same type,
+# the result column gets that type and its affinity.  Values stay REAL.
+#
+.open :memory:
+CREATE TABLE north(amount INT);
+INSERT INTO north VALUES(3);
+CREATE TABLE south(amount INT);
+INSERT INTO south VALUES(7);
+CREATE TABLE r AS
+  SELECT CAST(amount AS REAL) AS amount FROM north
+  UNION ALL
+  SELECT CAST(amount AS REAL) FROM south;
+.testcase 900
+SELECT sql FROM sqlite_schema WHERE name='r';
+.check CREATE TABLE r(amount REAL)
+.testcase 910
+SELECT amount, typeof(amount), amount/2 FROM r ORDER BY amount;
+.check 3.0|real|1.5 7.0|real|3.5
+CREATE TABLE r2 AS VALUES(CAST(3 AS REAL)),(CAST(7 AS REAL));
+.testcase 920
+SELECT sql FROM sqlite_schema WHERE name='r2';
+.check CREATE TABLE r2(column1 REAL)
+.testcase 930
+SELECT column1, typeof(column1) FROM r2 ORDER BY 1;
+.check 3.0|real 7.0|real
+
+#-----------------------------------------------------------------------------
+# Bug 2026-12-27T04:20:09Z https://sqlite.org/bugs/forumpost/2026-12-27T04:20:09Z
+#
+# A subquery in an expression can refer to a column of a FROM-clause
+# subquery.  Give the FROM-clause subquery its types first, so that the
+# column keeps its affinity and collating sequence.
+#
+.open :memory:
+CREATE TABLE t1(a TEXT);
+INSERT INTO t1 VALUES('1');
+CREATE TABLE t2(b TEXT COLLATE NOCASE);
+INSERT INTO t2 VALUES('abc');
+.testcase 1000
+SELECT count(*) FROM (SELECT a AS x FROM t1)
+ WHERE EXISTS(SELECT 1 FROM (SELECT x AS y) WHERE y=1);
+.check 1
+.testcase 1010
+SELECT count(*) FROM (SELECT b AS x FROM t2)
+ WHERE EXISTS(SELECT 1 FROM (SELECT x AS y) WHERE y='ABC');
+.check 1
+.testcase 1020
+SELECT count(*) FROM (SELECT x FROM (SELECT a AS x FROM t1))
+ WHERE EXISTS(SELECT 1 FROM (SELECT x AS y) WHERE y=1);
+.check 1
+.testcase 1030
+SELECT count(*) FROM (SELECT a AS x FROM t1 UNION ALL SELECT a FROM t1)
+ WHERE EXISTS(SELECT 1 FROM (SELECT x AS y) WHERE y=1);
+.check 2

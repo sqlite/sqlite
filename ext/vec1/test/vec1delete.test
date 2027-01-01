@@ -226,13 +226,13 @@ do_execsql_test 5.6 {
 
 do_execsql_test 5.7 {
   SELECT distance FROM v1 WHERE rowid=4
-} {{{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000, code: null}}}
+} {{{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000}}}
 
 do_execsql_test 5.8 {
   SELECT distance, distance FROM v1 WHERE rowid=4
 } {
-  {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000, code: null}}
-  {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000, code: null}}
+  {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000}}
+  {{bucket:0, coarse_error:0.000000, reconstruction_error:0.000000}}
 }
 
 #-------------------------------------------------------------------------

@@ -437,10 +437,10 @@ if {$::tcl_platform(os)=="Linux"} {
     # followed by the total number of rows visited.
     if {$bSparse} {
       do_test 9.$tn.1 {
-        sqlite3 db test.db
         set nBad 0
         set nRow 0
         set rc [catch {
+          sqlite3 db test.db
           db eval { SELECT substr(b,1,1) AS c FROM p } {
             if {$c!="p"} { incr nBad }
             if {[incr nRow]==2} {

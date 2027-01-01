@@ -180,8 +180,11 @@ int sqlite3ExprTextMayBeNumeric(const Expr *pExpr){
   while( pExpr->op==TK_COLLATE || pExpr->op==TK_IF_NULL_ROW ){
     pExpr = pExpr->pLeft;
   }
-  if( pExpr->op==TK_COLUMN ){
+  if( pExpr->op==TK_COLUMN
+   || (pExpr->op==TK_AGG_COLUMN && pExpr->y.pTab!=0)
+  ){
     assert( ExprUseYTab(pExpr) && pExpr->y.pTab!=0 );
+    assert( pExpr->iColumn<pExpr->y.pTab->nCol );
     /* A rowid is numeric, so sqlite3ExprDataType() has already returned. */
     if( ALWAYS(pExpr->iColumn>=0)
      && (pExpr->y.pTab->aCol[pExpr->iColumn].colFlags & COLFLAG_NOTTEXT)!=0
@@ -286,12 +289,18 @@ CollSeq *sqlite3ExprCollSeq(Parse *pParse, const Expr *pExpr){
   while( p ){
     int op = p->op;
     if( op==TK_REGISTER ) op = p->op2;
-    if( (op==TK_AGG_COLUMN && p->y.pTab!=0)
+    if( op==TK_AGG_COLUMN && p->y.pTab==0 ){
+      /* An indexed expression read from an index.  Use the operator of
+      ** the original expression.  See aggregateIdxEprRefToColCallback(). */
+      op = p->op2;
+    }          /* This term --v-- helps the code run faster (gcc-13.3.0 -Os) */
+    if( (op==TK_AGG_COLUMN && ALWAYS(p->y.pTab!=0))
      || op==TK_COLUMN || op==TK_TRIGGER
     ){
       int j;
       assert( ExprUseYTab(p) );
       assert( p->y.pTab!=0 );
+      assert( p->iColumn<p->y.pTab->nCol );
       if( (j = p->iColumn)>=0 ){
         const char *zColl = sqlite3ColumnColl(&p->y.pTab->aCol[j]);
         pColl = sqlite3FindCollSeq(db, ENC(db), zColl, 0);
@@ -321,9 +330,9 @@ CollSeq *sqlite3ExprCollSeq(Parse *pParse, const Expr *pExpr){
         Expr *pNext  = p->pRight;
         /* The Expr.x union is never used at the same time as Expr.pRight */
         assert( !ExprUseXList(p) || p->x.pList==0 || p->pRight==0 );
-        if( ExprUseXList(p) && p->x.pList!=0 && !db->mallocFailed ){
+        if( ALWAYS(ExprUseXList(p)) && p->x.pList!=0 && !db->mallocFailed ){
           int i;
-          for(i=0; i<p->x.pList->nExpr; i++){
+          for(i=0; ALWAYS(i<p->x.pList->nExpr); i++){
             if( ExprHasProperty(p->x.pList->a[i].pExpr, EP_Collate) ){
               pNext = p->x.pList->a[i].pExpr;
               break;
@@ -1265,9 +1274,9 @@ static SQLITE_NOINLINE Expr *exprSandbox(Parse *pParse, Expr *pOrig){
   if( pOrig->x.pList==0 ) goto sandbox_violation;
   a = pOrig->x.pList->a;
   if( pOrig->x.pList->nExpr!=3
-   || sqlite3ExprCompare(pParse, a[0].pExpr, a[2].pExpr, 0)!=0
    || sqlite3ExprIsConstant(pParse, a[0].pExpr)==0
    || sqlite3ExprIsConstantOrFunction(a[0].pExpr, 0)==0
+   || sqlite3ExprCompare(pParse, a[0].pExpr, a[2].pExpr, 0)!=0
    || sqlite3ExprContainsSubquery(pMid = a[1].pExpr)
   ){
     goto sandbox_violation;
@@ -3751,11 +3760,17 @@ int sqlite3FindInIndex(
   ** and the RHS is not constant or has two or fewer terms,
   ** then it is not worth creating an ephemeral table to evaluate
   ** the IN operator so return IN_INDEX_NOOP.
+  **
+  ** Also return IN_INDEX_NOOP if the LHS has TEXT affinity but might be
+  ** a number, as can the USING column of a FULL JOIN.  The ephemeral table
+  ** would compare such a number as text, but the == operator does not.
   */
   if( eType==0
    && (inFlags & IN_INDEX_NOOP_OK)
    && ExprUseXList(pX)
-   && (!sqlite3InRhsIsConstant(pParse,pX) || pX->x.pList->nExpr<=2)
+   && (!sqlite3InRhsIsConstant(pParse,pX) || pX->x.pList->nExpr<=2
+       || (sqlite3ExprAffinity(pX->pLeft)==SQLITE_AFF_TEXT
+           && sqlite3ExprTextMayBeNumeric(pX->pLeft)))
   ){
     pParse->nTab--;  /* Back out the allocation of the unused cursor */
     iTab = -1;       /* Cursor is not allocated */
@@ -4204,6 +4219,7 @@ int sqlite3CodeSubselect(Parse *pParse, Expr *pExpr){
   SelectDest dest;            /* How to deal with SELECT result */
   int nReg;                   /* Registers to allocate */
   Expr *pLimit;               /* New limit expression */
+  Select *pX;                 /* For searching the compound for DISTINCT */
 #ifdef SQLITE_ENABLE_STMT_SCANSTATUS
   int addrExplain;            /* Address of OP_Explain instruction */
 #endif
@@ -4267,7 +4283,12 @@ int sqlite3CodeSubselect(Parse *pParse, Expr *pExpr){
   pParse->nMem += nReg;
   if( pExpr->op==TK_SELECT ){
     dest.eDest = SRT_Mem;
-    if( (pSel->selFlags&SF_Distinct) && pSel->pLimit && pSel->pLimit->pRight ){
+    pX = 0;
+    if( pSel->pLimit && pSel->pLimit->pRight ){
+      /* Look for DISTINCT on any arm of a compound SELECT */
+      for(pX=pSel; pX && (pX->selFlags&SF_Distinct)==0; pX=pX->pPrior){}
+    }
+    if( pX ){
       /* If there is both a DISTINCT and an OFFSET clause, then allocate
       ** a separate dest.iSdst array for sqlite3Select() and other
       ** routines to populate. In this case results will be copied over
@@ -4797,17 +4818,22 @@ void sqlite3ExprCodeGeneratedColumn(
   Vdbe *v = pParse->pVdbe;
   u32 nErr = pParse->nErr;
   u8 bClrSubtype = pParse->bClrSubtype;
+  Expr *pExpr = sqlite3ColumnExpr(pTab,pCol);
+#if SQLITE_MAX_EXPR_DEPTH>0
+  int nDepth = 1 + (ALWAYS(pExpr!=0) ? pExpr->nHeight : 0);
+#endif
   assert( v!=0 );
   assert( pParse->iSelfTab!=0 );
 #if SQLITE_MAX_EXPR_DEPTH>0
   /* Limit the depth of generated columns that depend on other generated
-  ** columns, to avoid a stack overflow. */
-  if( pParse->nNestSel >= pParse->db->aLimit[SQLITE_LIMIT_EXPR_DEPTH] ){
+  ** columns, to avoid a stack overflow.  Each column counts for the
+  ** height of its expression, since coding it recurses that deep. */
+  if( pParse->nNestSel+nDepth > pParse->db->aLimit[SQLITE_LIMIT_EXPR_DEPTH] ){
     sqlite3ErrorMsg(pParse, "generated columns nested too deep");
     pParse->db->errByteOffset = -1;
     return;
   }
-  pParse->nNestSel++;
+  pParse->nNestSel += nDepth;
 #endif
   if( pParse->iSelfTab>0 ){
     iAddr = sqlite3VdbeAddOp3(v, OP_IfNullRow, pParse->iSelfTab-1, 0, regOut);
@@ -4817,7 +4843,7 @@ void sqlite3ExprCodeGeneratedColumn(
   /* If the generated column is a copy of some other column of a new row, it
   ** must not inherit a subtype that will not be there when it is read back. */
   pParse->bClrSubtype = (pParse->iSelfTab<0);
-  sqlite3ExprCodeCopy(pParse, sqlite3ColumnExpr(pTab,pCol), regOut);
+  sqlite3ExprCodeCopy(pParse, pExpr, regOut);
   pParse->bClrSubtype = bClrSubtype;
   if( (pCol->colFlags & COLFLAG_VIRTUAL)!=0
    && (pTab->tabFlags & TF_Strict)!=0
@@ -4831,7 +4857,7 @@ void sqlite3ExprCodeGeneratedColumn(
   if( iAddr ) sqlite3VdbeJumpHere(v, iAddr);
   if( pParse->nErr>nErr ) pParse->db->errByteOffset = -1;
 #if SQLITE_MAX_EXPR_DEPTH>0
-  pParse->nNestSel--;
+  pParse->nNestSel -= nDepth;
   assert( pParse->nNestSel>=0 );
 #endif
 }
@@ -4851,6 +4877,7 @@ void sqlite3ExprCodeGetColumnOfTable(
   assert( v!=0 );
   assert( pTab!=0 );
   assert( iCol!=XN_EXPR );
+  assert( iCol<pTab->nCol );
   if( iCol<0 || iCol==pTab->iPKey ){
     sqlite3VdbeAddOp2(v, OP_Rowid, iTabCur, regOut);
     VdbeComment((v, "%s.rowid", pTab->zName));
@@ -4934,7 +4961,8 @@ void sqlite3ExprToRegister(Expr *pExpr, int iReg){
   if( p->op==TK_REGISTER ){
     assert( p->iTable==iReg );
   }else{
-    p->op2 = p->op;
+    /* An indexed expression keeps the operator it already saved */
+    if( p->op!=TK_AGG_COLUMN || p->y.pTab!=0 ) p->op2 = p->op;
     p->op = TK_REGISTER;
     p->iTable = iReg;
     ExprClearProperty(p, EP_Skip);

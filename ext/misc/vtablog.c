@@ -630,20 +630,20 @@ static void vtablogQuote(sqlite3_str *pOut, sqlite3_value *p){
     }
     case SQLITE_BLOB: {
       int n = sqlite3_value_bytes(p);
-      const unsigned char *z = (const unsigned char*)sqlite3_value_blob(p);
+      const unsigned char *zx = (const unsigned char*)sqlite3_value_blob(p);
       int i;
       sqlite3_str_appendchar(pOut,1,'"');
-      for(i=0; i<n; i++) sqlite3_str_appendf(pOut,"%02x", z[i]);
+      for(i=0; i<n; i++) sqlite3_str_appendf(pOut,"%02x", zx[i]);
       sqlite3_str_appendchar(pOut,1,'"');
       break;
     }
     case SQLITE_TEXT: {
-      const char *z = (const char*)sqlite3_value_text(p);
+      const char *zx = (const char*)sqlite3_value_text(p);
       int i;
       char c;
-      if( z==0 ) z = "";
+      if( zx==0 ) zx = "";
       sqlite3_str_appendchar(pOut,1,'"');
-      for(i=0; (c = z[i])!=0; i++){
+      for(i=0; (c = zx[i])!=0; i++){
         if( c>=' ' && c!='\\' && c!='"' ){
           sqlite3_str_appendchar(pOut, 1, c);
         }else{

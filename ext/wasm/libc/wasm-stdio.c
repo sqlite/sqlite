@@ -11,7 +11,8 @@
 *************************************************************************
 **
 ** This file implements the parts of <stdio.h>, plus exit(), which test
-** programs such as speedtest1 need in the non-Emscripten WASM build.
+** programs such as speedtest1, and the fiddle application, need in the
+** non-Emscripten WASM build.
 ** The library uses them only when built with SQLITE_DEBUG.
 **
 ** Only stdout and stderr exist.  Output goes to the JS function
@@ -20,6 +21,10 @@
 ** emit any partial line.  There is no filesystem, so fopen() always
 ** fails.  Formatting is done by sqlite3_vmprintf(), so only its
 ** conversions are supported.
+**
+** This file must be compiled with -fno-builtin.  Without that, the
+** compiler may turn the fwrite() call in fputc() into a call to
+** fputc(), resulting in an infinite loop.
 */
 #include <stdio.h>
 #include <stdlib.h>
@@ -115,6 +120,42 @@ FILE *fopen(const char *zName, const char *zMode){
 int fclose(FILE *pFile){
   (void)pFile;
   return 0;
+}
+
+/*
+** There is no input, so the functions which read or seek always report
+** EOF or an error.
+*/
+FILE *stdin = 0;
+size_t fread(void *p, size_t sz, size_t n, FILE *pFile){
+  (void)p;
+  (void)sz;
+  (void)n;
+  (void)pFile;
+  return 0;
+}
+char *fgets(char *z, int n, FILE *pFile){
+  (void)z;
+  (void)n;
+  (void)pFile;
+  return 0;
+}
+int fgetc(FILE *pFile){
+  (void)pFile;
+  return EOF;
+}
+int fseek(FILE *pFile, long iOfst, int eWhence){
+  (void)pFile;
+  (void)iOfst;
+  (void)eWhence;
+  return -1;
+}
+long ftell(FILE *pFile){
+  (void)pFile;
+  return -1;
+}
+void rewind(FILE *pFile){
+  (void)pFile;
 }
 int unlink(const char *zName){
   (void)zName;

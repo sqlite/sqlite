@@ -82,5 +82,72 @@ do_test 1.7 {
   nWrite { UPDATE t2 SET c=c+1 }
 } {1}
 
+#-------------------------------------------------------------------------
+# 2026-12-29 https://sqlite.org/bugs/forumpost/2026-12-29T14:18:15Z
+# An UPDATE of a table with a self-referencing foreign key must delete
+# every old index entry.  Otherwise the foreign key check may find an
+# index entry for the row while it is deleted.
+#
+proc idxdelete_p3 {sql} {
+  set res [list]
+  db eval "EXPLAIN $sql" x {
+    if {$x(opcode)=="IdxDelete"} { lappend res [expr {$x(p3)!=0}] }
+  }
+  set res
+}
+foreach {tn schema upd p3} {
+  1 {
+    CREATE TABLE emp(id INTEGER PRIMARY KEY, name, boss REFERENCES emp(id));
+  } {UPDATE emp SET id=1, boss=1 WHERE id=1} {0}
+  2 {
+    CREATE TABLE emp(id INT UNIQUE, name, boss REFERENCES emp(id));
+  } {UPDATE emp SET id=1 WHERE id=1} {0 0}
+  3 {
+    CREATE TABLE emp(id PRIMARY KEY, name, boss REFERENCES emp(id))
+      WITHOUT ROWID;
+  } {UPDATE emp SET id=1 WHERE id=1} {0}
+} {
+  reset_db
+  do_execsql_test 2.$tn.1 "
+    PRAGMA foreign_keys=ON;
+    $schema
+    CREATE INDEX i ON emp(lower(name)) WHERE boss IS NOT NULL;
+    INSERT INTO emp VALUES (1, 'Avery', 1);
+    BEGIN;
+    INSERT INTO emp VALUES (2, 'Bill', 1);
+    $upd;
+    COMMIT;
+    SELECT id, name FROM emp ORDER BY id;
+  " {1 Avery 2 Bill}
+  integrity_check 2.$tn.2
+  do_test 2.$tn.3 { idxdelete_p3 $upd } $p3
+}
+
+# A foreign key from some other table does not disable the optimization.
+#
+reset_db
+do_execsql_test 3.0 {
+  PRAGMA foreign_keys=ON;
+  CREATE TABLE emp(id INTEGER PRIMARY KEY, name, boss);
+  CREATE TABLE sub(x REFERENCES emp(id));
+  CREATE INDEX i ON emp(lower(name)) WHERE boss IS NOT NULL;
+  INSERT INTO emp VALUES (1, 'Avery', 1);
+  INSERT INTO sub VALUES (1);
+}
+do_test 3.1 {
+  idxdelete_p3 {UPDATE emp SET id=1, boss=1 WHERE id=1}
+} {1}
+do_execsql_test 3.2 {
+  UPDATE emp SET id=1, boss=1 WHERE id=1;
+  SELECT * FROM emp;
+} {1 Avery 1}
+do_test 3.3 {
+  execsql { PRAGMA foreign_keys=OFF; DROP TABLE sub; }
+  execsql { CREATE TABLE emp2(id INTEGER PRIMARY KEY, name,
+                              boss REFERENCES emp2(id)) }
+  execsql { CREATE INDEX i2 ON emp2(lower(name)) }
+  idxdelete_p3 {UPDATE emp2 SET id=1 WHERE id=1}
+} {1}
+
 finish_test
 

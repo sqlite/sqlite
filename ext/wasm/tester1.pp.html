@@ -1,5 +1,5 @@
 <!doctype html>
-//#@ policy error
+//#@ on
 <html lang="en-us">
   <head>
     <meta charset="utf-8">
@@ -51,7 +51,7 @@
       document.querySelector('h1').innerHTML =
         document.querySelector('title').innerHTML;
     })();</script>
-//#if target:es6-module
+//#if defined "target:es6-module"
     <script src="@tester1.js@" type="module"></script>
 //#else
     <script src="@sqlite3.js@"></script>

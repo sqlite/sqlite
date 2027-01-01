@@ -1646,6 +1646,51 @@ ifcapable auth {
     catchsql { UPDATE short SET f = 2 WHERE f IS NULL }
   } {1 {FOREIGN KEY constraint failed}}
 
+  # 2026-12-30 https://sqlite.org/bugs/forumpost/2026-12-30T18:50:41Z
+  # SQLITE_IGNORE on any column of a composite parent key, not just the
+  # last one, causes the parent key to be treated as NULL.
+  #
+  db auth {}
+  execsql {
+    CREATE TABLE p3(a, b, c, PRIMARY KEY(a,b,c));
+    INSERT INTO p3 VALUES(1, 2, 3);
+    CREATE TABLE c3(x, y, z, FOREIGN KEY(x,y,z) REFERENCES p3);
+    CREATE TABLE d3(x, y, z,
+      FOREIGN KEY(x,y,z) REFERENCES p3 DEFERRABLE INITIALLY DEFERRED);
+    INSERT INTO c3 VALUES(NULL, NULL, NULL);
+  }
+  rename auth {}
+  proc auth {code arg1 arg2 args} {
+    if {$code=="SQLITE_READ" && $arg1=="p3" && $arg2==$::ignorecol} {
+      return SQLITE_IGNORE
+    }
+    return SQLITE_OK
+  }
+  db auth auth
+  foreach {tn col} {1 a 2 b 3 c} {
+    set ::ignorecol $col
+    db cache flush
+    do_test fkey2-18.12.$tn.1 {
+      catchsql { INSERT INTO c3 VALUES(1, 2, 3) }
+    } {1 {FOREIGN KEY constraint failed}}
+    do_test fkey2-18.12.$tn.2 {
+      catchsql { UPDATE c3 SET x=1, y=2, z=3 }
+    } {1 {FOREIGN KEY constraint failed}}
+    do_test fkey2-18.12.$tn.3 {
+      catchsql { BEGIN; INSERT INTO d3 VALUES(1, 2, 3); COMMIT; }
+    } {1 {FOREIGN KEY constraint failed}}
+    catchsql { ROLLBACK }
+  }
+  set ::ignorecol none
+  db cache flush
+  do_test fkey2-18.12.4 {
+    catchsql {
+      INSERT INTO c3 VALUES(1, 2, 3);
+      INSERT INTO d3 VALUES(1, 2, 3);
+      SELECT * FROM c3 WHERE x IS NOT NULL;
+    }
+  } {0 {1 2 3}}
+
   db auth {}
   unset authargs
 }

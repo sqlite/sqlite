@@ -897,3 +897,540 @@ SELECT typeof(fts3_tokenizer(CAST(?1 AS BLOB)));
 .check null
 .parameter clear
 .endif /* capable('fts3') */
+
+-- 2026-12-26 https://sqlite.org/bugs/forumpost/4cd0b66843
+--
+-- A WHERE term must not be pushed down into the arms of an EXCEPT if it
+-- may evaluate differently in each arm because the arms have different
+-- affinities.  The subquery below is empty, so adding a WHERE clause to
+-- the outer query must not cause it to return a row.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE u(a INTEGER);
+INSERT INTO u VALUES(1);
+.testcase 1900
+SELECT count(*) FROM (SELECT a AS x FROM u EXCEPT SELECT 1);
+.check 0
+.testcase 1910
+SELECT count(*) FROM (SELECT a AS x FROM u EXCEPT SELECT 1) WHERE x='1';
+.check 0
+
+-- 2026-12-26 https://sqlite.org/bugs/forumpost/075ebafbbb
+--
+-- A COLLATE on the ORDER BY of a compound SELECT must not affect which rows
+-- the compound operator considers distinct, even if the compound SELECT is
+-- part of a trigger program.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a TEXT);
+CREATE TABLE t2(b TEXT);
+CREATE TABLE lg(id INTEGER PRIMARY KEY, x TEXT);
+CREATE TABLE s1(z INT);
+INSERT INTO t1 VALUES('a'), ('B'), ('c');
+INSERT INTO t2 VALUES('A'), ('b'), ('D');
+CREATE TRIGGER tr1 AFTER INSERT ON s1 BEGIN
+  INSERT INTO lg(x)
+    SELECT a FROM t1 UNION SELECT b FROM t2 ORDER BY 1 COLLATE nocase;
+END;
+.testcase 2000
+SELECT group_concat(a) FROM (
+  SELECT a FROM t1 UNION SELECT b FROM t2 ORDER BY 1 COLLATE nocase
+);
+.check A,a,B,b,c,D
+.testcase 2010
+INSERT INTO s1 VALUES(1);
+SELECT group_concat(x) FROM (SELECT x FROM lg ORDER BY id);
+.check A,a,B,b,c,D
+
+-- 2026-12-26 https://sqlite.org/bugs/forumpost/bd7e0dfb3d
+--
+-- If an aggregate query with a GROUP BY clause reads the value of an
+-- expression from an index, the collation sequence and affinity of the
+-- original expression must still be used.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a INT, b TEXT);
+INSERT INTO t1 VALUES(1,'open'), (1,'Open'), (1,'paid'), (2,'OPEN');
+CREATE INDEX i1 ON t1(a, (b||'') COLLATE nocase);
+.testcase 2100
+SELECT a, sum((b||'') COLLATE nocase = 'open') FROM t1 GROUP BY a;
+.check <<END
+1|2
+2|1
+END
+.testcase 2110
+SELECT a, count(DISTINCT (b||'') COLLATE nocase) FROM t1 GROUP BY a;
+.check <<END
+1|2
+2|1
+END
+CREATE TABLE t2(a INT, b);
+INSERT INTO t2 VALUES(1,'10'), (1,10);
+CREATE INDEX i2 ON t2(a, CAST(b AS INT));
+.testcase 2120
+SELECT a, sum(CAST(b AS INT) = '10') FROM t2 GROUP BY a;
+.check 1|2
+CREATE TABLE t3(a INT, b TEXT, d);
+INSERT INTO t3 VALUES
+  (1,'open','10'), (1,'Open',10), (1,'paid',10.5), (1,NULL,NULL),
+  (2,'OPEN','010'), (2,'10','x');
+CREATE INDEX i3 ON t3(a, (b||'') COLLATE nocase);
+CREATE INDEX i4 ON t3(a, (b||'') COLLATE rtrim COLLATE nocase);
+CREATE INDEX i5 ON t3(a, CAST(d AS INT));
+CREATE INDEX i6 ON t3(CAST(d AS INT), a);
+CREATE INDEX i7 ON t3(a, CAST(d AS TEXT));
+CREATE INDEX i8 ON t3(a, CAST(b AS TEXT) COLLATE nocase);
+-- Explicit collation sequence
+.testcase 2130
+SELECT a,
+  sum((b||'') COLLATE nocase IN ('open', 'x')),
+  sum((b||'') COLLATE nocase BETWEEN 'open' AND 'open'),
+  sum(CASE (b||'') COLLATE nocase WHEN 'open' THEN 1 ELSE 0 END),
+  sum(((b||'') COLLATE nocase, 1) = ('open', 1)),
+  sum(1) FILTER (WHERE (b||'') COLLATE nocase = 'open')
+FROM t3 INDEXED BY i3 GROUP BY a;
+.check <<END
+1|2|2|2|2|2
+2|1|1|1|1|1
+END
+-- Two COLLATE operators. The outermost is used.
+.testcase 2140
+SELECT a,
+  sum((b||'') COLLATE rtrim COLLATE nocase = 'open')
+FROM t3 INDEXED BY i4 GROUP BY a;
+.check <<END
+1|2
+2|1
+END
+-- Numeric affinity
+.testcase 2150
+SELECT a,
+  sum(CAST(d AS INT) = '10'),
+  sum('10' = CAST(d AS INT)),
+  sum(CAST(d AS INT) IN ('10', 'x')),
+  sum(CAST(d AS INT) BETWEEN '10' AND '11'),
+  sum(CASE CAST(d AS INT) WHEN '10' THEN 1 ELSE 0 END)
+FROM t3 INDEXED BY i5 GROUP BY a;
+.check <<END
+1|3|3|3|3|3
+2|1|1|1|1|1
+END
+-- Numeric affinity, with a sorter used for the GROUP BY
+.testcase 2160
+SELECT a,
+  sum(CAST(d AS INT) = '10'),
+  sum('10' = CAST(d AS INT)),
+  sum(CAST(d AS INT) IN ('10', 'x')),
+  sum(CAST(d AS INT) BETWEEN '10' AND '11'),
+  sum(CASE CAST(d AS INT) WHEN '10' THEN 1 ELSE 0 END)
+FROM t3 INDEXED BY i6 GROUP BY a;
+.check <<END
+1|3|3|3|3|3
+2|1|1|1|1|1
+END
+-- Text affinity
+.testcase 2170
+SELECT a,
+  sum(CAST(d AS TEXT) = 10)
+FROM t3 INDEXED BY i7 GROUP BY a;
+.check <<END
+1|2
+2|0
+END
+-- Both a collation sequence and an affinity
+.testcase 2180
+SELECT a,
+  sum(CAST(b AS TEXT) COLLATE nocase = 'open'),
+  sum(CAST(b AS TEXT) COLLATE nocase = 10)
+FROM t3 INDEXED BY i8 GROUP BY a;
+.check <<END
+1|2|0
+2|1|1
+END
+
+-- 2026-12-28 https://sqlite.org/bugs/forumpost/0dfbe055ba
+--
+-- If a query with a window function has a GROUP BY term that resolves to
+-- an integer constant, that constant must not be mistaken for a column
+-- number when the GROUP BY is moved into a sub-query.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a, b);
+INSERT INTO t1 VALUES(2,0), (1,3);
+-- A text constant.  This works even without a fix.
+.testcase 2300
+SELECT 'x' AS k, count(a) OVER () FROM t1 GROUP BY k;
+.check x|1
+.testcase 2310
+SELECT 1 AS k, count(a) OVER () FROM t1 GROUP BY k;
+.check 1|1
+.testcase 2320
+SELECT 1 AS k, count(a) OVER () FROM t1 GROUP BY 1;
+.check 1|1
+.testcase 2330
+SELECT 5 AS k, count(*) OVER () FROM t1 GROUP BY k;
+.check 5|1
+.testcase 2340
+SELECT 1 AS k, sum(count(*)) OVER () FROM t1 GROUP BY k;
+.check 1|2
+
+-- 2026-12-28 https://sqlite.org/bugs/forumpost/5a8f01c389
+--
+-- An UPDATE that uses a partial index "WHERE a=1" to find the rows to
+-- modify must not assume that column "a" is still 1 when it evaluates the
+-- SET expressions.  A trigger or foreign key action fired for an earlier
+-- row may have changed it.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a INT, b INT, same INT);
+INSERT INTO t1 VALUES (1, 1, NULL), (1, 1, NULL);
+CREATE INDEX i1 ON t1(b) WHERE a = 1;
+CREATE TRIGGER r1 AFTER UPDATE OF same ON t1 BEGIN
+  UPDATE t1 SET a = 2, b = 2;
+END;
+.testcase 2500
+UPDATE t1 SET same = (a = b) WHERE a = 1;
+SELECT * FROM t1;
+.check <<END
+2|2|1
+2|2|1
+END
+
+-- As above, but using ON UPDATE CASCADE instead of a trigger.
+--
+.open :memory:
+PRAGMA foreign_keys = ON;
+CREATE TABLE t2(
+  k INT UNIQUE,
+  a INT REFERENCES t2(k) ON UPDATE CASCADE,
+  b INT REFERENCES t2(k) ON UPDATE CASCADE,
+  same INT
+);
+INSERT INTO t2 VALUES (1, 1, 1, NULL), (5, 1, 1, NULL);
+CREATE INDEX i2 ON t2(b) WHERE a = 1;
+.testcase 2510
+UPDATE t2 SET k = k + 1, same = (a = b) WHERE a = 1;
+SELECT a, b, same FROM t2;
+.check <<END
+2|2|1
+2|2|1
+END
+
+-- Column "a" is not replaced by a constant for this UPDATE, as there is a
+-- trigger.  So the planner must not treat i3 as a covering index.
+--
+.open :memory:
+CREATE TABLE t3(a INT, b INT, c INT);
+INSERT INTO t3 VALUES (1, 1, 0), (1, 5, 0), (2, 5, 0);
+CREATE INDEX i3 ON t3(b) WHERE a = 1;
+CREATE TRIGGER r3 AFTER UPDATE ON t3 BEGIN SELECT 1; END;
+.testcase 2520
+UPDATE t3 SET c = 7 WHERE a = 1 AND a+b > 3;
+SELECT * FROM t3;
+.check <<END
+1|1|0
+1|5|7
+2|5|0
+END
+
+------------------------------------------------------------------------------
+-- https://sqlite.org/bugs/forumpost/c0666aaa54
+--
+-- An FTS4 incremental merge must not read or write past the end of a buffer
+-- if the root node of a segment ends part way through the child pointer
+-- varint.  The %_segdir table is replaced by a view that uses unhex(), as
+-- a blob read directly from a table is always followed by zero bytes.
+--
+.if capable('fts4')
+.open :memory:
+.mode list
+.testcase 2600
+.dbconfig defensive off
+.check defensive off
+PRAGMA page_size = 512;
+CREATE VIRTUAL TABLE t USING fts4(a);
+CREATE TABLE doc(s);
+WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<150)
+INSERT INTO doc SELECT group_concat(format('w%05d',i), ' ') FROM c;
+INSERT INTO t(a) SELECT s FROM doc;
+INSERT INTO t(a) SELECT s FROM doc;
+CREATE TABLE sd AS
+  SELECT level, idx, start_block, leaves_end_block, end_block,
+         hex(root) AS r FROM t_segdir;
+DROP TABLE t_segdir;
+CREATE VIEW t_segdir AS
+  SELECT level, idx, start_block, leaves_end_block, end_block,
+         unhex(r) AS root FROM sd;
+UPDATE sd SET r = '01FFFFFFFFFFFFFF';
+.testcase 2610
+INSERT INTO t(t) VALUES('merge=1,2');
+.check --glob '*rror near line *: database disk image is malformed*'
+
+UPDATE sd SET r = '01';
+.testcase 2620
+INSERT INTO t(t) VALUES('merge=1,2');
+.check --glob '*rror near line *: database disk image is malformed*'
+.endif /* capable('fts4') */
+
+------------------------------------------------------------------------------
+-- 2026-12-27 https://sqlite.org/bugs/forumpost/2026-12-27T18:28:54Z
+--
+-- A unary + or CAST on a column keeps the collating sequence of the
+-- column.  That must still be so when an aggregate query with a GROUP BY
+-- reads the expression from an index.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t1(a INT, b TEXT COLLATE nocase);
+INSERT INTO t1 VALUES(1,'Open'), (1,'open'), (1,'paid');
+CREATE INDEX i1 ON t1(a, CAST(b AS TEXT));
+CREATE INDEX i2 ON t1(a, +b);
+.testcase 2700
+SELECT sum(CAST(b AS TEXT)='open'),
+       sum(CAST(b AS TEXT) BETWEEN 'open' AND 'open')
+  FROM t1 INDEXED BY i1 GROUP BY a;
+.check 2|2
+.testcase 2710
+SELECT sum(+b='open'), sum(+b BETWEEN 'open' AND 'open'),
+       sum(+b IN ('open','x'))
+  FROM t1 INDEXED BY i2 GROUP BY a;
+.check 2|2|2
+.testcase 2720
+SELECT sum(CAST(b AS TEXT) COLLATE binary='open')
+  FROM t1 INDEXED BY i1 GROUP BY a;
+.check 1
+
+-- 2026-12-30
+--
+-- An aggregate query reads "b COLLATE nocase" from an index on a
+-- generated column.  The column number is that of the index, so it must
+-- not be looked up in the table.  This was a heap over-read.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE t2(a INT, b TEXT, g TEXT AS (b COLLATE nocase));
+INSERT INTO t2(a,b) VALUES(1,'X'), (1,'x'), (1,'1'), (1,'y');
+CREATE INDEX i3 ON t2(a, a, a, a, a, g);
+.testcase 2800
+SELECT sum((b COLLATE nocase) IN ('x','1','z')), sum((b COLLATE nocase)='x'),
+       count(DISTINCT b COLLATE nocase)
+  FROM t2 INDEXED BY i3 GROUP BY a;
+.check 3|2|3
+
+-- https://sqlite.org/bugs/forumpost/b4f5c34ce1
+--
+-- For an order=desc FTS4 table, the doclist created by merging the first
+-- two tokens of a phrase must be followed by zeroed padding, as it is an
+-- input to the merge with the third token.  With a corrupt index, the
+-- first merge may output a column number with no positions.  The second
+-- then consumes the 0x00 terminator as if it were a position, and
+-- fts3PoslistCopy() would read past the end of the buffer.  This was a
+-- heap over-read, visible only with ASAN or valgrind.
+--
+.if capable('fts4')
+.mode --reset list
+.open :memory:
+.testcase 2900
+.dbconfig defensive off
+.check defensive off
+CREATE VIRTUAL TABLE f4 USING fts4(c0,c1,c2,c3,c4,order=desc);
+INSERT INTO f4(rowid,c0) VALUES(1,'a ab b');
+UPDATE f4_segdir SET root=x'00016124010110010101100101011001010110010101100101011001018080808080808080800100';
+.testcase 2910
+SELECT quote(offsets(f4)) FROM f4 WHERE f4 MATCH '"a a a"' ORDER BY docid DESC;
+.check --glob '*rror near line *: database disk image is malformed*'
+.endif /* capable('fts4') */
+
+-- https://sqlite.org/bugs/forumpost/b6d70f791d
+--
+.if capable('fts4')
+.mode --reset list
+.open :memory:
+CREATE TABLE s0(id, v);
+CREATE VIEW f5_stat(id, value) AS SELECT id, substr(v,1) FROM s0;
+CREATE TRIGGER f5_stat_ins INSTEAD OF INSERT ON f5_stat BEGIN
+  INSERT INTO s0 VALUES(new.id, new.value);
+END;
+CREATE VIRTUAL TABLE f5 USING fts4(
+  c1,c2,c3,c4,c5,c6,c7,c8,c9,c10,c11,c12,c13,
+  c14,c15,c16,c17,c18,c19,c20,c21,c22,c23,c24,c25,c26,
+  c27,c28,c29,c30,c31,c32,c33,c34,c35,c36,c37,c38,c39,
+  c40,c41,c42,c43,c44,c45,c46,c47,c48,c49,c50,c51,c52,
+  c53,c54,c55,c56,c57,c58,c59,c60,c61,c62,c63,c64,c65,
+  c66,c67,c68,c69,c70,c71,c72,c73,c74,c75,c76,c77,c78,
+  c79,c80,c81,c82,c83,c84,c85,c86,c87,c88,c89,c90,c91,
+  c92,c93,c94,c95,c96,c97,c98,c99,c100,c101,c102,c103,c104,
+  c105,c106,c107,c108,c109,c110,c111,c112,c113,c114,c115,c116,c117,
+  c118,c119,c120,c121
+);
+INSERT INTO f5(c1) VALUES('hello');
+DELETE FROM s0;
+INSERT INTO s0 VALUES(0, unhex('01' || replace(hex(zeroblob(1201)),'00','80')));
+.testcase 3000
+SELECT length(matchinfo(f5,'a')) FROM f5 WHERE f5 MATCH 'hello';
+.check --glob '*rror near line *: database disk image is malformed*'
+.endif /* capable('fts4') */
+
+-- https://sqlite.org/bugs/forumpost/c6ae2229ce
+--
+.if capable('fts4')
+.mode --reset list
+.open :memory:
+.dbconfig defensive off
+CREATE VIRTUAL TABLE t1 USING fts4(a);
+WITH RECURSIVE h(l) AS (SELECT 0 UNION ALL SELECT l+1 FROM h WHERE l<60000)
+INSERT INTO t1_segdir SELECT l,15,0,0,0,x'00016103010200' FROM h;
+.testcase 3100
+INSERT INTO t1 VALUES('hello');
+.check --glob '*rror near line *: database disk image is malformed*'
+
+-- Levels 0 to 1023 only. The merge must not write to level 1024, as that
+-- belongs to the next index or language-id.
+CREATE VIRTUAL TABLE t2 USING fts4(a);
+WITH RECURSIVE h(l) AS (SELECT 0 UNION ALL SELECT l+1 FROM h WHERE l<1023)
+INSERT INTO t2_segdir SELECT l,15,0,0,0,x'00016103010200' FROM h;
+.testcase 3110
+INSERT INTO t2 VALUES('hello');
+.check --glob '*rror near line *: database disk image is malformed*'
+.testcase 3120
+SELECT count(*), max(level) FROM t2_segdir;
+.check 1024|1023
+
+-- An incremental merge of level 1023 must not write to level 1024 either.
+CREATE VIRTUAL TABLE t3 USING fts4(a);
+INSERT INTO t3 VALUES('hello world');
+INSERT INTO t3 VALUES('hello there');
+UPDATE t3_segdir SET level=1023;
+.testcase 3130
+INSERT INTO t3(t3) VALUES('merge=100,2');
+.check --glob '*rror near line *: database disk image is malformed*'
+.testcase 3140
+SELECT count(*) FROM t3 WHERE t3 MATCH 'hello';
+.check 2
+.endif /* capable('fts4') */
+
+-- https://sqlite.org/bugs/forumpost/1cad0afc45
+--
+-- When a parenthesized join contains a FULL or RIGHT JOIN with a USING
+-- clause, an outer USING must use the merged column, even if the left-most
+-- table with that column is not adjacent to the FULL or RIGHT JOIN.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE product(id INT, name TEXT);
+CREATE TABLE stock(id INT);
+CREATE TABLE shop(city TEXT);
+CREATE TABLE price(id INT, price INT);
+INSERT INTO product VALUES(1, 'Lamp'), (2, 'Chair');
+INSERT INTO stock VALUES(1);
+INSERT INTO shop VALUES('Oslo');
+INSERT INTO price VALUES(1, 30), (2, 50);
+.testcase 3200
+SELECT id, name, price
+FROM product JOIN (stock JOIN shop FULL JOIN price USING (id)) USING (id)
+ORDER BY id;
+.check <<END
+1|Lamp|30
+2|Chair|50
+END
+.testcase 3210
+SELECT id, name, price
+FROM product JOIN (stock JOIN shop RIGHT JOIN price USING (id)) USING (id)
+ORDER BY id;
+.check <<END
+1|Lamp|30
+2|Chair|50
+END
+
+-- The expansion of "*" must include the merged column once only, and not
+-- the original column from the left-most table.
+--
+.testcase 3220
+SELECT * FROM (SELECT 1) JOIN (stock JOIN shop FULL JOIN price USING (id))
+ORDER BY price;
+.check <<END
+1|1|Oslo|30
+1|2||50
+END
+
+-- An unqualified reference to the merged column is not ambiguous, even if
+-- there are only inner joins.
+--
+.testcase 3230
+SELECT id, price FROM (SELECT 1) JOIN (stock JOIN shop JOIN price USING (id));
+.check 1|30
+
+-- The left-most table with the USING column is not the first table in
+-- the parentheses.  Its column becomes the merged column.
+--
+.testcase 3240
+SELECT * FROM (SELECT 1) JOIN (shop JOIN stock FULL JOIN price USING (id))
+ORDER BY price;
+.check <<END
+1|Oslo|1|30
+1||2|50
+END
+
+-- A table to the left of stock also has the USING column, so stock does
+-- not provide the merged column.
+--
+CREATE TABLE stock2(id INT, n INT);
+INSERT INTO stock2 VALUES(1, 7), (2, 8);
+.testcase 3250
+SELECT * FROM (SELECT 1)
+  JOIN (stock2 JOIN stock USING (id) FULL JOIN price USING (id))
+ORDER BY price;
+.check <<END
+1|1|7|30
+1|2||50
+END
+
+-- https://sqlite.org/bugs/forumpost/c86d62002e
+--
+-- If a CTE is materialized once and used more than once, and the ORDER BY
+-- was omitted when it was materialized, then min() and max() must not assume
+-- that the stored rows are in ORDER BY order.
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE game(player TEXT, points INT);
+INSERT INTO game VALUES('Bill', 4), ('Avery', 9), ('Cleo', 7);
+.testcase 3300
+WITH v AS (SELECT DISTINCT player, points FROM game ORDER BY points)
+SELECT player, points FROM v
+WHERE points = (SELECT max(points) FROM v)
+ORDER BY player;
+.check Avery|9
+.testcase 3310
+WITH v AS (SELECT DISTINCT player, points FROM game ORDER BY points DESC)
+SELECT player, points FROM v
+WHERE points = (SELECT max(points) FROM v)
+ORDER BY player;
+.check Avery|9
+
+-- The same, but the ORDER BY is omitted because the CTE is part of a join.
+--
+.testcase 3320
+WITH v AS (SELECT DISTINCT player, points FROM game ORDER BY points)
+SELECT player, points FROM v, (SELECT 1)
+WHERE points = (SELECT max(points) FROM v);
+.check Avery|9
+
+-- The ORDER BY of the CTE is omitted, then the ORDER BY of the subquery
+-- is moved into the CTE when the subquery is flattened.
+--
+.testcase 3330
+WITH v AS (
+  SELECT DISTINCT player, points
+  FROM (SELECT player, points FROM game ORDER BY player)
+  ORDER BY points
+)
+SELECT player, points FROM v
+WHERE points = (SELECT max(points) FROM v)
+ORDER BY player;
+.check Avery|9

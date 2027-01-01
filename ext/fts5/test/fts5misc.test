@@ -946,4 +946,44 @@ do_execsql_test 34.9.3 {
 } {1}
 sqlite3_fts5_may_be_corrupt 0
 
+#-------------------------------------------------------------------------
+# Two "=" full-text terms on the same table joined by OR are converted to an
+# IN(...) expression. This used to return rows that matched more than one of
+# the values multiple times. Check that it is now an error.
+#
+# https://sqlite.org/bugs/forumpost/57b470e8f9
+#
+reset_db
+do_execsql_test 35.0 {
+  CREATE VIRTUAL TABLE d USING fts5(a);
+  INSERT INTO d(rowid, a) VALUES(1, 'ab y'), (2, 'ab'), (3, 'y');
+  CREATE TABLE q(x);
+  INSERT INTO q VALUES('ab'), ('y');
+}
+
+set err {fts5: IN(...) and OR-connected "=" are not supported}
+append err { by full-text queries - use MATCH}
+foreach {tn where} {
+  1 { d = 'ab' OR d = 'y' }
+  2 { d IN ('ab', 'y') }
+  3 { d IN (SELECT x FROM q) }
+  4 { (d = 'ab' OR d = 'y') AND rowid>1 }
+  5 { d MATCH 'ab' AND rank IN ('bm25(1.0)', 'bm25(2.0)') }
+} {
+  do_catchsql_test 35.1.$tn "SELECT rowid FROM d WHERE $where" [list 1 $err]
+}
+
+foreach {tn where res} {
+  1 { d MATCH 'ab' OR d MATCH 'y' }      {1 2 3}
+  2 { d MATCH 'ab OR y' }                {1 2 3}
+  3 { d = 'ab' }                         {1 2}
+  4 { d = 'ab' AND rank = 'bm25(2.0)' }  {1 2}
+  5 { a IN ('ab', 'y') }                 {2 3}
+  6 { d = 'ab' AND rowid IN (1, 3) }     {1}
+} {
+  do_execsql_test 35.2.$tn "
+    SELECT rowid FROM d WHERE $where ORDER BY rowid
+  " $res
+}
+
 finish_test

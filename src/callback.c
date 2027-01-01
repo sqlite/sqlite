@@ -512,6 +512,12 @@ void sqlite3SchemaClear(void *p){
   sqlite3HashInit(&pSchema->tblHash);
   for(pElem=sqliteHashFirst(&temp1); pElem; pElem=sqliteHashNext(pElem)){
     Table *pTab = sqliteHashData(pElem);
+    /* The Table object may outlive this call if there are other references
+    ** to it. Disconnect any VTable objects now, as once the table has been
+    ** removed from the schema, sqlite3_close() cannot find them. */
+    if( IsVirtual(pTab) ){
+      sqlite3VtabDisconnectAll(pTab);
+    }
     sqlite3DeleteTable(&xdb, pTab);
   }
   sqlite3HashClear(&temp1);

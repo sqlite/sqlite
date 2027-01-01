@@ -1142,13 +1142,13 @@ void sqlite3FkCheck(
         assert( pIdx==0 || pIdx->aiColumn[i]>=0 );
   #ifndef SQLITE_OMIT_AUTHORIZATION
         /* Request permission to read the parent key columns. If the 
-        ** authorization callback returns SQLITE_IGNORE, behave as if any
-        ** values read from the parent table are NULL. */
+        ** authorization callback returns SQLITE_IGNORE for any of them,
+        ** behave as if any values read from the parent table are NULL. */
         if( db->xAuth ){
           int rcauth;
           char *zCol = pTo->aCol[pIdx ? pIdx->aiColumn[i] : pTo->iPKey].zCnName;
           rcauth = sqlite3AuthReadCol(pParse, pTo->zName, zCol, iDb);
-          bIgnore = (rcauth==SQLITE_IGNORE);
+          if( rcauth==SQLITE_IGNORE ) bIgnore = 1;
         }
   #endif
       }
