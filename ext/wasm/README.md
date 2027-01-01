@@ -5,9 +5,8 @@ parts of the sqlite3 build.
 See also: [](./api/README.md)
 
 It requires a copy of clang which can build WASM files. Both
-[Emscripten][] and the [WASI SDK][wasi-sdk] include one. Emscripten
-itself is needed only for building the fiddle application, which is
-skipped if Emscripten is not found. _Release_ builds also require a
+[Emscripten][] and the [WASI SDK][wasi-sdk] include one. Nothing here
+requires Emscripten itself. _Release_ builds also require a
 tool for stripping WASM files: either `wasm-strip`, from [the wabt
 tools](#wabt) 1.0.36 or higher, or the `llvm-strip` which both SDKs
 include.
@@ -24,8 +23,7 @@ $ ./configure --with-wasm-clang=/opt/wasi-sdk/bin/clang
 That flag affects only this directory. Contrast with
 `--with-wasi-sdk=/opt/wasi-sdk`, which uses that SDK for this
 directory and for the top-level library, and disables the native
-`sqlite3` shell and fiddle. `--with-wasm-clang` may be combined with
-`--with-emsdk`, in which case Emscripten is used only for fiddle.
+`sqlite3` shell.
 
 A mini-HOWTO for setting up Emscripten follows...
 

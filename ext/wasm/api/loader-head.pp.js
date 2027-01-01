@@ -10,11 +10,11 @@
 
   ***********************************************************************
 
-  loader-head.c-pp.js, loader-body.c-pp.js and loader-tail.js replace
+  loader-head.pp.js, loader-body.pp.js and loader-tail.js replace
   the Emscripten-generated module loader in builds which do not use
   Emscripten. They produce the same shape of code as Emscripten's
-  -sMODULARIZE output so that pre-js.c-pp.js, the post-js files, and
-  extern-post-js.c-pp.js work unchanged:
+  -sMODULARIZE output so that pre-js.pp.js, the post-js files, and
+  extern-post-js.pp.js work unchanged:
 
     var sqlite3InitModule = (()=>{
       return async function(moduleArg = {}){
@@ -28,7 +28,7 @@
     ... extern-post-js ...     (replaces sqlite3InitModule)
 
   The resulting function resolves to the Module object, which
-  extern-post-js.c-pp.js then hands to Module.runSQLite3PostLoadInit().
+  extern-post-js.pp.js then hands to Module.runSQLite3PostLoadInit().
 */
 var sqlite3InitModule =
     /* ^^^ FIXME (related to notes below): this currently breaks if
@@ -43,7 +43,7 @@ var sqlite3InitModule =
         which we can work around now that we can name this function.
         Doing so right now breaks the build, though */
      /*sqlite3InitModule*/(){
-//#if not target:es6-module
+//#if not defined "target:es6-module"
   /* document.currentScript is only set while the script is first
      being evaluated, so capture it now. */
   let _scriptName = globalThis.document?.currentScript?.src;

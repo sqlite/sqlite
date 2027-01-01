@@ -57,6 +57,11 @@ do_test 1.5 {
 # Loading a schema with more tables than the limit allows fails.  Open
 # the connection first, since that adds entries to other hash tables.
 #
+# Omit this with the inmemory_journal permutation. In that case,
+# the schema is loaded within the [sqlite3] invocation, before
+# the hash-table limit is set to 3.
+#
+if {[permutation]!="inmemory_journal"} {
 do_test 1.6 {
   db close
   sqlite3 db test.db
@@ -69,6 +74,7 @@ do_test 1.7 {
   sqlite3 db test.db
   execsql { SELECT name FROM sqlite_schema ORDER BY 1 }
 } {t1 t3 t4}
+}
 
 # Indexes, triggers, and foreign keys.
 #
@@ -142,6 +148,8 @@ mxhash 0xffffffff
 # table modules.  Set the limit to the number of entries that each
 # hash table already holds.
 #
+ifcapable vtab {
+
 set nFunc [db one {
   SELECT count(DISTINCT name) FROM pragma_function_list WHERE builtin=0
 }]
@@ -194,6 +202,7 @@ ifcapable vtab {
     SELECT name FROM sqlite_schema ORDER BY 1;
   } {c1 e1 i1 i2 r1 r2 t1}
 }
+} ;# ifcapable vtab 
 
 mxhash 0xffffffff
 finish_test

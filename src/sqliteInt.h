@@ -3866,20 +3866,22 @@ struct Select {
 **                     each index record in this case.
 */
 #define SRT_Exists       1  /* Store 1 if the result is not empty */
-#define SRT_Discard      2  /* Do not save the results anywhere */
-#define SRT_DistFifo     3  /* Like SRT_Fifo, but unique results only */
-#define SRT_DistQueue    4  /* Like SRT_Queue, but unique results only */
+#define SRT_DistFifo     2  /* Like SRT_Fifo, but unique results only */
+#define SRT_DistQueue    3  /* Like SRT_Queue, but unique results only */
 
 /* The DISTINCT clause is ignored for all of the above.  Not that
 ** IgnorableDistinct() implies IgnorableOrderby() */
 #define IgnorableDistinct(X) ((X->eDest)<=SRT_DistQueue)
 
-#define SRT_Queue        5  /* Store result in an queue */
-#define SRT_Fifo         6  /* Store result as data with an automatic rowid */
+#define SRT_Queue        4  /* Store result in an queue */
+#define SRT_Fifo         5  /* Store result as data with an automatic rowid */
 
 /* The ORDER BY clause is ignored for all of the above */
 #define IgnorableOrderby(X) ((X->eDest)<=SRT_Fifo)
 
+/* The DISTINCT and ORDER BY clauses are honored for SRT_Discard, since
+** they determine which rows are computed when there is a LIMIT. */
+#define SRT_Discard      6  /* Do not save the results anywhere */
 #define SRT_Output       7  /* Output each row of result */
 #define SRT_Mem          8  /* Store result in a memory cell */
 #define SRT_Set          9  /* Store results as keys in an index */
@@ -4060,6 +4062,7 @@ struct Parse {
   bft bClrSubtype :1;  /* Clear subtypes of new row values. See iSelfTab */
   bft checkSchema :1;  /* Causes schema cookie check after an error */
   bft usesAinc :1;     /* True if pAinc is valid */
+  bft bCorrelFrom :1;  /* Has a correlated subquery in a FROM clause */
   int nRangeReg;       /* Size of the temporary register block */
   int iRangeReg;       /* First register in temporary register block */
   u32 nErr;            /* Number of errors seen */
@@ -4079,6 +4082,7 @@ struct Parse {
   yDbMask cookieMask;  /* Bitmask of schema verified databases */
   int nMaxArg;         /* Max args to xUpdate and xFilter vtab methods */
   int nSelect;         /* Number of SELECT stmts. Counter for Select.selId */
+  int nAliasSel;       /* SELECTs copied by alias expansion */
 #ifndef SQLITE_OMIT_PROGRESS_CALLBACK
   u32 nProgressSteps;  /* xProgress steps taken during sqlite3_prepare() */
 #endif
@@ -4686,6 +4690,7 @@ struct CteUse {
   int iCur;              /* Ephemeral table holding the materialization */
   LogEst nRowEst;        /* Estimated number of rows in the table */
   u8 eM10d;              /* The MATERIALIZED flag */
+  u8 bNoOrderBy;         /* True if materialized without an ORDER BY */
 };
 
 
@@ -5236,7 +5241,7 @@ int sqlite3TableColumnToIndex(Index*, int);
   i16 sqlite3TableColumnToStorage(Table*, i16);
   i16 sqlite3StorageColumnToTable(Table*, i16);
 #endif
-void sqlite3StartTable(Parse*,Token*,Token*,int,int,int,int);
+void sqlite3StartTable(Parse*,Token*,Token*,int,int,Token*,int);
 #if SQLITE_ENABLE_HIDDEN_COLUMNS
   void sqlite3ColumnPropertiesFromName(Table*, Column*);
 #else
@@ -5862,6 +5867,7 @@ void sqlite3AutoLoadExtensions(sqlite3*);
 
 #ifdef SQLITE_OMIT_VIRTUALTABLE
 #  define sqlite3VtabClear(D,T)
+#  define sqlite3VtabDisconnectAll(T)
 #  define sqlite3VtabSync(X,Y) SQLITE_OK
 #  define sqlite3VtabRollback(X)
 #  define sqlite3VtabCommit(X)
@@ -5875,6 +5881,7 @@ void sqlite3AutoLoadExtensions(sqlite3*);
 #else
    void sqlite3VtabClear(sqlite3 *db, Table*);
    void sqlite3VtabDisconnect(sqlite3 *db, Table *p);
+   void sqlite3VtabDisconnectAll(Table *p);
    int sqlite3VtabSync(sqlite3 *db, Vdbe*);
    int sqlite3VtabRollback(sqlite3 *db);
    int sqlite3VtabCommit(sqlite3 *db);

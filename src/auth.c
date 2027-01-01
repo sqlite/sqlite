@@ -226,6 +226,11 @@ static int SQLITE_NOINLINE realAuthCheck(
   testcase( pParse->zAuthContext==0 );
 
   rc = db->xAuth(db->pAuthArg,code,zArg1,zArg2,zArg3,pParse->zAuthContext);
+  if( rc==SQLITE_IGNORE && code==SQLITE_SELECT ){
+    /* There is no way to leave out just part of a query, so treat
+    ** SQLITE_IGNORE on a SELECT as SQLITE_DENY. */
+    rc = SQLITE_DENY;
+  }
   if( rc==SQLITE_DENY ){
     sqlite3ErrorMsg(pParse, "not authorized");
     pParse->rc = SQLITE_AUTH;

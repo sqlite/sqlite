@@ -150,4 +150,20 @@ do_test shell4-4.1 {
   catchcmd ":memory:" ".read t1.txt"
 } {1 {t1.txt: Input nesting limit (25) reached at line 1. Check recursion.}}
 
+# Bug 2026-12-26T20:59:58Z: ".stats all" works on every platform.  Only
+# ".stats io" is specific to Linux.
+#
+do_test shell4-5.1 {
+  catchcmd ":memory:" ".stats all --once"
+} {/^0 .Memory Used:.*/}
+if {$tcl_platform(os)=="Linux"} {
+  do_test shell4-5.2 {
+    catchcmd ":memory:" ".stats io --once"
+  } {/^0 .Bytes received by read.*/}
+} else {
+  do_test shell4-5.3 {
+    catchcmd ":memory:" ".stats io --once"
+  } {/^1 .*available only on Linux.*/}
+}
+
 finish_test

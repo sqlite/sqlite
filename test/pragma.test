@@ -2091,4 +2091,33 @@ do_execsql_test 25.0 {
   CREATE UNIQUE INDEX t2x ON t2(c,b);
   PRAGMA integrity_check;
 } ok
+
+# Bug 2026-12-26T17:25:59Z: A view or virtual table has a root page of 0.
+# If it came first in the list of root pages, a full integrity_check was
+# treated as a partial check and skipped the freelist.  The last object
+# loaded from the schema comes first, so create the view last.
+#
+database_may_be_corrupt
+reset_db
+do_execsql_test 26.0 {
+  PRAGMA page_size=1024;
+  PRAGMA auto_vacuum=0;
+  CREATE TABLE t1(x);
+  INSERT INTO t1 VALUES('live');
+  CREATE VIEW v1 AS SELECT 1;
+  CREATE TABLE t2(x);
+  INSERT INTO t2 VALUES(zeroblob(5000));
+  DROP TABLE t2;
+  PRAGMA integrity_check;
+} ok
+do_test 26.1 {
+  set r [db one {SELECT rootpage FROM sqlite_schema WHERE name='t1'}]
+  db close
+  set trunk [hexio_get_int [hexio_read test.db 32 4]]
+  hexio_write test.db [expr {($trunk-1)*1024+8}] [format %08x $r]
+  sqlite3 db test.db
+  regexp "2nd reference to page $r" [db one {PRAGMA integrity_check}]
+} 1
+database_never_corrupt
+
 finish_test

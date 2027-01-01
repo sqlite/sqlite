@@ -495,6 +495,10 @@ static int validJulianDay(sqlite3_int64 iJD){
 static void computeYMD(DateTime *p){
   int Z, alpha, A, B, C, D, E, X1;
   if( p->validYMD ) return;
+  if( !p->validJD && p->validHMS ){
+    /* Apply any timezone, or an hour of 24, to a time-only value */
+    computeJD(p);
+  }
   if( !p->validJD ){
     p->Y = 2000;
     p->M = 1;
@@ -963,6 +967,7 @@ static int parseModifier(
        && sqlite3RealSameAsInt(r,(i64)(n=(int)r))
       ){
         sqlite3_int64 Z;
+        const char *zN = &z[8];   /* Text of N */
         computeYMD_HMS(p);
         p->tz = 0;
         p->validJD = 0;
@@ -972,7 +977,8 @@ static int parseModifier(
         if( Z!=n ){
           if( Z>n ) Z -= 7;
           p->iJD += (n - Z)*86400000;
-          if( strchr(z+8,'-')!=0 ) p->iJD -= 7*86400000;
+          while( sqlite3Isspace(zN[0]) ) zN++;
+          if( zN[0]=='-' ) p->iJD -= 7*86400000;
         }
         clearYMD_HMS_TZ(p);
         p->nFloor = 0;

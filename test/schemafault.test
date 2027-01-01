@@ -28,4 +28,29 @@ do_faultsim_test 1 -faults oom-* -prep {
   faultsim_test_result {0 {}}
 }
 
+#-------------------------------------------------------------------------
+# An OOM while the xCreate method of a virtual table creates a WITHOUT
+# ROWID table must not leave a partly built table in the schema.  The
+# xConnect method run by the DROP TABLE reads that table.
+#
+ifcapable vtab {
+  reset_db
+  faultsim_save_and_close
+  do_faultsim_test 2 -faults oom-t* -prep {
+    faultsim_restore_and_reopen
+    load_static_extension db vtablog
+  } -body {
+    execsql {
+      CREATE VIRTUAL TABLE v1 USING vtablog(
+        schema='CREATE TABLE x(a,b)', relay_errors=1,
+        xCreate='CREATE TABLE cfg(k PRIMARY KEY, v) WITHOUT ROWID',
+        xConnect='SELECT k, v FROM cfg'
+      );
+    }
+  } -test {
+    faultsim_test_result {0 {}} {1 {out of memory}}
+    catchsql { DROP TABLE v1 }
+  }
+}
+
 finish_test

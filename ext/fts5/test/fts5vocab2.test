@@ -360,6 +360,66 @@ do_execsql_test 9.2 {
   INSERT INTO ft(ft) VALUES('integrity-check');
 } {5}
 
+#-------------------------------------------------------------------------
+# An fts5vocab table declared on a view that does not read from any fts5
+# table. Opening such a table should always be an error, even if the query
+# that fts5vocab uses to find the fts5 table ("... MATCH '*id'") returns an
+# integer that happens to be the id of a cursor open on some other fts5 table.
+#
+# https://sqlite.org/bugs/forumpost/d590d63704
+#
+ifcapable fts3 {
+  reset_db
+  do_execsql_test 10.0 {
+    CREATE VIRTUAL TABLE u USING fts5(a);
+    INSERT INTO u VALUES('alpha beta');
+    CREATE VIRTUAL TABLE f4 USING fts4(body);
+    CREATE VIEW d(d) AS SELECT body FROM f4;
+    CREATE VIRTUAL TABLE tv USING fts5vocab(d, row);
+  }
+
+  # Populate f4 with the cursor id that the next query on "u" will use.
+  do_execsql_test 10.1 {
+    INSERT INTO f4(body) SELECT (u+1) || ' id' FROM u WHERE u MATCH '*id';
+  }
+  do_catchsql_test 10.2 {
+    SELECT rowid, (SELECT group_concat(term) FROM tv) FROM u
+    WHERE u MATCH 'alpha';
+  } {1 {no such fts5 table: main.d}}
+
+  # At one point the following was a use-after-free (visible with ASAN or 
+  # similar), as "u" was disconnected before the cursor on "tv" was closed.
+  #
+  reset_db
+  do_execsql_test 10.3 {
+    CREATE VIRTUAL TABLE u USING fts5(a);
+    INSERT INTO u VALUES('aaa bbb');
+    CREATE VIRTUAL TABLE f4 USING fts4(body);
+    CREATE VIEW d(d) AS SELECT body FROM f4;
+    CREATE VIRTUAL TABLE tv  USING fts5vocab(d, row);
+    CREATE VIRTUAL TABLE tv2 USING fts5vocab(u, row);
+
+    CREATE VIRTUAL TABLE u2 USING fts5(a);
+    CREATE TRIGGER trg BEFORE INSERT ON u2_content WHEN new.id=1 BEGIN 
+      SELECT RAISE(ROLLBACK, 'x'); 
+    END;
+    INSERT INTO f4(body) SELECT (u+1) || ' id' FROM u WHERE u MATCH '*id';
+  }
+
+  # Ensure no cached statement is holding a reference to table "u".
+  db cache flush
+
+  do_catchsql_test 10.4 {
+    BEGIN;
+      CREATE TABLE junk(x);
+      INSERT OR IGNORE INTO u2(rowid, a)
+        SELECT j.value,
+             (SELECT count(*) FROM tv2 WHERE tv2.term >= j.value)
+          || (SELECT term FROM tv LIMIT 1)
+        FROM json_each('[1,2,3]') AS j;
+  } {1 {no such fts5 table: main.d}}
+}
+
 finish_test
 
 

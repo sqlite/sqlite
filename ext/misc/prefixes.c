@@ -46,6 +46,7 @@ struct prefixes_cursor {
   sqlite3_int64 iRowid;      /* The rowid */
   char *zStr;                /* Original string to be prefixed */
   int nStr;                  /* Length of the string in bytes */
+  int nPrefix;               /* Bytes in the current prefix.  -1 at EOF */
 };
 
 /*
@@ -122,6 +123,17 @@ static int prefixesClose(sqlite3_vtab_cursor *cur){
 static int prefixesNext(sqlite3_vtab_cursor *cur){
   prefixes_cursor *pCur = (prefixes_cursor*)cur;
   pCur->iRowid++;
+  if( pCur->nPrefix==0 ){
+    pCur->nPrefix = -1;
+  }else{
+    /* Remove one whole UTF-8 character from the end of the prefix */
+    pCur->nPrefix--;
+    while( pCur->nPrefix>0
+        && (pCur->zStr[pCur->nPrefix] & 0xc0)==0x80
+    ){
+      pCur->nPrefix--;
+    }
+  }
   return SQLITE_OK;
 }
 
@@ -137,8 +149,7 @@ static int prefixesColumn(
   prefixes_cursor *pCur = (prefixes_cursor*)cur;
   switch( i ){
     case 0:
-      sqlite3_result_text(ctx, pCur->zStr, pCur->nStr - (int)pCur->iRowid,
-                          0); 
+      sqlite3_result_text(ctx, pCur->zStr, pCur->nPrefix, 0);
       break;
     default:
       sqlite3_result_text(ctx, pCur->zStr, pCur->nStr, 0);
@@ -163,7 +174,7 @@ static int prefixesRowid(sqlite3_vtab_cursor *cur, sqlite_int64 *pRowid){
 */
 static int prefixesEof(sqlite3_vtab_cursor *cur){
   prefixes_cursor *pCur = (prefixes_cursor*)cur;
-  return pCur->iRowid>pCur->nStr;
+  return pCur->nPrefix<0;
 }
 
 /*
@@ -187,6 +198,7 @@ static int prefixesFilter(
     pCur->nStr = 0;
   }
   pCur->iRowid = 0;
+  pCur->nPrefix = pCur->nStr;
   return SQLITE_OK;
 }
 

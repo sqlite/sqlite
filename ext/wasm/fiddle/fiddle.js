@@ -366,7 +366,7 @@
       .querySelector(arguments[arguments.length-1]);
   };
 
-  /** Handles status updates from the Emscripten Module object. */
+  /** Handles status updates from the module loading process. */
   SF.addMsgHandler('module', function f(ev){
     ev = ev.data;
     if('status'!==ev.type){

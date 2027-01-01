@@ -3027,10 +3027,14 @@ static int pager_playback(Pager *pPager, int isHot){
     ** working in no-sync mode. This means that the rest of the journal
     ** file consists of pages, there are no more journal headers. Compute
     ** the value of nRec based on this assumption.
+    **
+    ** Such a header is normally the first in the journal, but a corrupt
+    ** hot journal might hold one later, so count only the pages that
+    ** follow this header.
     */
     if( nRec==0xffffffff ){
-      assert( pPager->journalOff==JOURNAL_HDR_SZ(pPager) );
-      nRec = (int)((szJ - JOURNAL_HDR_SZ(pPager))/JOURNAL_PG_SZ(pPager));
+      testcase( pPager->journalOff!=JOURNAL_HDR_SZ(pPager) );
+      nRec = (int)((szJ - pPager->journalOff)/JOURNAL_PG_SZ(pPager));
     }
 
     /* If nRec is 0 and this rollback is of a transaction created by this
@@ -5875,8 +5879,13 @@ static int getPageMMap(
   /* It is acceptable to use a read-only (mmap) page for any page except
   ** page 1 if there is no write-transaction open or the ACQUIRE_READONLY
   ** flag was specified by the caller. And so long as the db is not a
-  ** temporary or in-memory database.  */
-  const int bMmapOk = (pgno>1
+  ** temporary or in-memory database.
+  **
+  ** The last page of the database is never memory mapped either.  Another
+  ** connection might have truncated the file since it was mapped, so the
+  ** bytes past the last page might no longer be readable, and code that
+  ** reads a few bytes past the end of a page would then crash.  */
+  const int bMmapOk = (pgno>1 && pgno<pPager->dbSize
    && (pPager->eState==PAGER_READER || (flags & PAGER_GET_READONLY))
   );
 
@@ -7833,18 +7842,6 @@ int sqlite3PagerCheckpoint(
   int *pnCkpt                     /* OUT: Final number of checkpointed frames */
 ){
   int rc = SQLITE_OK;
-  if( pPager->pWal==0 && pPager->journalMode==PAGER_JOURNALMODE_WAL ){
-    /* This only happens when a database file is zero bytes in size opened and
-    ** then "PRAGMA journal_mode=WAL" is run and then sqlite3_wal_checkpoint()
-    ** is invoked without any intervening transactions.  We need to start
-    ** a transaction to initialize pWal.  The PRAGMA table_list statement is
-    ** used for this since it starts transactions on every database file,
-    ** including all ATTACHed databases.  This seems expensive for a single
-    ** sqlite3_wal_checkpoint() call, but it happens very rarely.
-    ** https://sqlite.org/forum/forumpost/fd0f19d229156939
-    */
-    sqlite3_exec(db, "PRAGMA table_list",0,0,0);
-  }
   if( pPager->pWal ){
     rc = sqlite3WalCheckpoint(pPager->pWal, db, eMode,
         (eMode<=SQLITE_CHECKPOINT_PASSIVE ? 0 : pPager->xBusyHandler),
@@ -7854,6 +7851,15 @@ int sqlite3PagerCheckpoint(
     );
   }
   return rc;
+}
+
+/*
+** Return true if the pager is in WAL mode but has not yet opened the WAL.
+** This happens when "PRAGMA journal_mode=WAL" has run but no transaction
+** has started since.
+*/
+int sqlite3PagerWalNotOpen(Pager *pPager){
+  return pPager->pWal==0 && pPager->journalMode==PAGER_JOURNALMODE_WAL;
 }
 
 int sqlite3PagerWalCallback(Pager *pPager){
@@ -7985,7 +7991,7 @@ int sqlite3PagerOpenWal(
 ** error (SQLITE_BUSY) is returned and the log connection is not closed.
 ** If successful, the EXCLUSIVE lock is not released before returning.
 */
-int sqlite3PagerCloseWal(Pager *pPager, sqlite3 *db){
+int SQLITE_NOINLINE sqlite3PagerCloseWal(Pager *pPager, sqlite3 *db){
   int rc = SQLITE_OK;
 
   assert( pPager->journalMode==PAGER_JOURNALMODE_WAL );
@@ -8017,6 +8023,18 @@ int sqlite3PagerCloseWal(Pager *pPager, sqlite3 *db){
                            pPager->pageSize, (u8*)pPager->pTmpSpace);
       pPager->pWal = 0;
       pagerFixMaplimit(pPager);
+
+      /* Delete a WAL file kept by SQLITE_FCNTL_PERSIST_WAL.  Otherwise the
+      ** next shared lock finds it and goes back into WAL mode. */
+      if( rc==SQLITE_OK ){
+        sqlite3BeginBenignMalloc();
+        sqlite3OsDelete(pPager->pVfs, pPager->zWal, 0);
+        sqlite3EndBenignMalloc();
+      }
+
+      /* The cache might be older than the last WAL commit, which need not
+      ** change the change counter.  Reset it at the next shared lock. */
+      memset(pPager->dbFileVers, 0xff, sizeof(pPager->dbFileVers));
       if( rc && !pPager->exclusiveMode ) pagerUnlockDb(pPager, SHARED_LOCK);
     }
   }

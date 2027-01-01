@@ -1640,7 +1640,7 @@ case OP_Blob: {                /* out2 */
     sqlite3VdbeMemSetZeroBlob(pOut, pOp->p1);
     if( sqlite3VdbeMemExpandBlob(pOut) ) goto no_mem;
   }else{
-    sqlite3VdbeMemSetStr(pOut, pOp->p4.z, pOp->p1, 0, 0);
+    if( sqlite3VdbeMemSetStr(pOut, pOp->p4.z, pOp->p1, 0, 0) ) goto too_big;
   }
   pOut->enc = encoding;
   UPDATE_MAX_BLOBSIZE(pOut);
@@ -8832,6 +8832,7 @@ case OP_VOpen: {             /* ncycle */
 */
 case OP_VCheck: {             /* out2 */
   Table *pTab;
+  VTable *pVTable;
   sqlite3_vtab *pVtab;
   const sqlite3_module *pModule;
   char *zErr = 0;
@@ -8843,20 +8844,23 @@ case OP_VCheck: {             /* out2 */
   assert( pTab!=0 );
   assert( pTab->nTabRef>0 );
   assert( IsVirtual(pTab) );
-  if( pTab->u.vtab.p==0 ) break;
-  pVtab = pTab->u.vtab.p->pVtab;
+  /* Use the VTable that belongs to this connection. In shared-cache mode
+  ** the pTab->u.vtab.p list may also contain those of other connections. */
+  pVTable = sqlite3GetVTable(db, pTab);
+  if( pVTable==0 ) break;
+  pVtab = pVTable->pVtab;
   assert( pVtab!=0 );
   pModule = pVtab->pModule;
   assert( pModule!=0 );
   assert( pModule->iVersion>=4 );
   assert( pModule->xIntegrity!=0 );
-  sqlite3VtabLock(pTab->u.vtab.p);
+  sqlite3VtabLock(pVTable);
   assert( pOp->p1>=0 && pOp->p1<db->nDb );
   pVtab->nRef++;  /* Do not let xIntegrity drop the table */
   rc = pModule->xIntegrity(pVtab, db->aDb[pOp->p1].zDbSName, pTab->zName,
                            pOp->p3, &zErr);
   pVtab->nRef--;
-  sqlite3VtabUnlock(pTab->u.vtab.p);
+  sqlite3VtabUnlock(pVTable);
   if( rc ){
     sqlite3_free(zErr);
     goto abort_due_to_error;
@@ -9128,7 +9132,8 @@ case OP_VRename: {
 **
 ** P1 is a boolean flag. If it is set to true and the xUpdate call
 ** is successful, then the value returned by sqlite3_last_insert_rowid()
-** is set to the value of the rowid for the row just inserted.
+** is set to the value of the rowid for the row just inserted.  If
+** argv[1] was NULL, then the new rowid is also written into register P3+1.
 **
 ** P5 is the error actions (OE_Replace, OE_Fail, OE_Ignore, etc) to
 ** apply in the case of a constraint failure on an insert or update.
@@ -9173,9 +9178,18 @@ case OP_VUpdate: {
     pVtab->nRef--;
     db->vtabOnConflict = vtabOnConflict;
     sqlite3VtabImportErrmsg(p, pVtab);
+    for(i=0; i<nArg; i++){
+      /* xUpdate might have changed the text encoding of an argument, but
+      ** RETURNING reads these registers afterwards */
+      if( sqlite3VdbeChangeEncoding(apArg[i], encoding) ) goto no_mem;
+    }
     if( rc==SQLITE_OK && pOp->p1 ){
       assert( nArg>1 && apArg[0] && (apArg[0]->flags&MEM_Null) );
       db->lastRowid = rowid;
+      if( apArg[1]->flags & MEM_Null ){
+        /* Store the rowid chosen by xUpdate where RETURNING can see it */
+        sqlite3VdbeMemSetInt64(apArg[1], rowid);
+      }
     }
     if( (rc&0xff)==SQLITE_CONSTRAINT && pOp->p4.pVtab->bConstraint ){
       if( pOp->p5==OE_Ignore ){

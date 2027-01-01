@@ -341,7 +341,11 @@ int main(int argc, char **argv){
         }
       }
     }
-    sqlite3changeset_finalize(pIter);
+    rc = sqlite3changeset_finalize(pIter);
+    if( rc!=SQLITE_OK ){
+      fprintf(stderr, "sqlite3changeset_finalize() returns %d\n", rc);
+      exit(1);
+    }
   }else
 
   /* changeset FILENAME invert OUT
@@ -463,10 +467,14 @@ int main(int argc, char **argv){
         }
       }
     }
-    printf("COMMIT;\n");
-    sqlite3changeset_finalize(pIter);
+    rc = sqlite3changeset_finalize(pIter);
     sqlite3_free(zPrevTab);
     sqlite3_free(zSQLTabName);
+    if( rc!=SQLITE_OK ){
+      fprintf(stderr, "sqlite3changeset_finalize() returns %d\n", rc);
+      exit(1);
+    }
+    printf("COMMIT;\n");
   }else
 
   /* If nothing else matches, show the usage comment */

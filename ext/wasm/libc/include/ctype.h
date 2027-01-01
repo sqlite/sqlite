@@ -14,6 +14,10 @@
 */
 #ifndef WASM_LIBC_CTYPE_H
 #define WASM_LIBC_CTYPE_H
+int isalnum(int);
+int isalpha(int);
 int isdigit(int);
+int isprint(int);
 int isspace(int);
+int tolower(int);
 #endif /* WASM_LIBC_CTYPE_H */

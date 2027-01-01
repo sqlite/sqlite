@@ -270,12 +270,26 @@ static int dbpageFilter(
   pCsr->mxPgno = sqlite3BtreeLastPage(pBt);
   if( idxNum & 1 ){
     i64 iPg;
-    if( sqlite3_value_numeric_type(argv[idxNum>>1])==SQLITE_INTEGER ){
-      iPg = sqlite3_value_int64(argv[idxNum>>1]);
-    }else{
-      iPg = 0;
-    }
+    sqlite3_value *pPgno = argv[idxNum>>1];
     assert( argc>(idxNum>>1) );
+    switch( sqlite3_value_numeric_type(pPgno) ){
+      case SQLITE_INTEGER: {
+        iPg = sqlite3_value_int64(pPgno);
+        break;
+      }
+      case SQLITE_FLOAT: {
+        /* A real value such as 2.0 matches page 2, but 1.5 matches
+        ** no page. */
+        double r = sqlite3_value_double(pPgno);
+        iPg = sqlite3RealToI64(r);
+        if( !sqlite3RealSameAsInt(r, iPg) ) iPg = 0;
+        break;
+      }
+      default: {
+        iPg = 0;
+        break;
+      }
+    }
     if( iPg<1 || iPg>pCsr->mxPgno ){
       pCsr->pgno = 1;
       pCsr->mxPgno = 0;

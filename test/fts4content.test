@@ -764,4 +764,49 @@ do_execsql_test 14.7 {
   PRAGMA integrity_check
 } {ok}
 
+#-------------------------------------------------------------------------
+# Item 4 of https://sqlite.org/bugs/forumpost/4627439da5
+#
+# When an fts4 table connects, the statement that reads the column names
+# of its content table must obey the same rules as the schema.
+#
+reset_db
+load_static_extension db vtablog
+proc logit {x} { lappend ::LOG $x ; return 0 }
+db func logit logit
+
+do_execsql_test 15.0 {
+  CREATE VIRTUAL TABLE lg USING vtablog(
+    schema='CREATE TABLE x(a,b)', command='SELECT logit($api)'
+  );
+  CREATE VIRTUAL TABLE f1 USING fts4(content=lg);
+  CREATE VIRTUAL TABLE f2 USING fts4(content=lg);
+  CREATE VIEW v1 AS SELECT * FROM f1;
+  CREATE VIEW v2 AS SELECT * FROM f2;
+  PRAGMA writable_schema = 1;
+  UPDATE sqlite_schema SET sql = replace(sql, 'content=lg', 'content=dbstat')
+   WHERE name='f2';
+}
+
+foreach {tn trusted r1 r2} {
+  1 0 {1 {unsafe use of virtual table "lg"}}
+      {1 {unsafe use of virtual table "dbstat"}}
+  2 1 {0 {}}
+      {1 {unsafe use of virtual table "dbstat"}}
+} {
+  db close
+  sqlite3 db test.db
+  load_static_extension db vtablog
+  db func logit logit
+  sqlite3_db_config db DEFENSIVE 1
+  sqlite3_db_config db TRUSTED_SCHEMA $trusted
+  set ::LOG {}
+  do_catchsql_test 15.$tn.1 { SELECT * FROM v1 WHERE 0 } $r1
+  do_test 15.$tn.2 {
+    expr {[lsearch $::LOG xBestIndex]>=0}
+  } $trusted
+  do_catchsql_test 15.$tn.3 { SELECT * FROM v2 WHERE 0 } $r2
+  do_catchsql_test 15.$tn.4 { PRAGMA table_info(f2) } $r2
+}
+
 finish_test

@@ -259,6 +259,43 @@ do_catchsql_test 7.4 {
   UPDATE v1 SET x='sometextvaluABCD';
 } {1 {vec1: unexpected vector type TEXT, expected BLOB}}
 
+#-------------------------------------------------------------------------
+# Tests for the xShadowName method.
+#
+reset_db
+vec1_load db
+
+do_execsql_test 8.0 {
+  CREATE VIRTUAL TABLE v1 USING vec1(v, a);
+  CREATE TABLE v1_other(x);
+}
+
+do_execsql_test 8.1 {
+  SELECT name, type FROM pragma_table_list WHERE name LIKE 'v1%' ORDER BY name
+} {
+  v1        virtual
+  v1_base   shadow
+  v1_config shadow
+  v1_idx    shadow
+  v1_meta   shadow
+  v1_model  shadow
+  v1_other  table
+}
+
+# Without SQLITE_DBCONFIG_DEFENSIVE, shadow tables may be written directly.
+#
+do_execsql_test 8.2 {
+  BEGIN;
+    DELETE FROM v1_base;
+    DELETE FROM v1_config;
+    DELETE FROM v1_idx;
+    DELETE FROM v1_meta;
+    DELETE FROM v1_model;
+  ROLLBACK;
+}
+
+do_test 8.3 { sqlite3_db_config db DEFENSIVE 1 } {1}
+
 
 finish_test
 

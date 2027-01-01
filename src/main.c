@@ -2224,7 +2224,14 @@ int sqlite3_create_function16(
   sqlite3_mutex_enter(db->mutex);
   assert( !db->mallocFailed );
   zFunc8 = sqlite3Utf16to8(db, zFunctionName, -1, SQLITE_UTF16NATIVE);
-  rc = sqlite3CreateFunc(db, zFunc8, nArg, eTextRep, p, xSFunc,xStep,xFinal,0,0,0);
+  if( zFunc8==0 && !db->mallocFailed ){
+    /* The name is longer than SQLITE_LIMIT_LENGTH */
+    sqlite3Error(db, SQLITE_TOOBIG);
+    rc = SQLITE_TOOBIG;
+  }else{
+    rc = sqlite3CreateFunc(db, zFunc8, nArg, eTextRep, p,
+                           xSFunc, xStep, xFinal, 0, 0, 0);
+  }
   sqlite3DbFree(db, zFunc8);
   rc = sqlite3ApiExit(db, rc);
   sqlite3_mutex_leave(db->mutex);
@@ -3055,6 +3062,9 @@ static const int aHardLimit[] = {
 #if SQLITE_MAX_TRIGGER_STEPS<0 || SQLITE_MAX_TRIGGER_STEPS>65535
 # error SQLITE_MAX_TRIGGER_STEPS must be between 0 and 65535
 #endif
+#if SQLITE_MAX_CTES<0 || SQLITE_DEFAULT_CTES<0
+# error SQLITE_MAX_CTES and SQLITE_DEFAULT_CTES must not be negative
+#endif
 #if SQLITE_MAX_RECURSION<0 \
  || (SQLITE_MAX_RECURSION>0 && SQLITE_MAX_RECURSION<5)
 # error SQLITE_MAX_RECURSION must be either 0 or at least 5
@@ -3506,6 +3516,7 @@ static int openDatabase(
   assert( sizeof(db->aLimit)==sizeof(aHardLimit) );
   memcpy(db->aLimit, aHardLimit, sizeof(db->aLimit));
   db->aLimit[SQLITE_LIMIT_WORKER_THREADS] = SQLITE_DEFAULT_WORKER_THREADS;
+  db->aLimit[SQLITE_LIMIT_CTES] = SQLITE_DEFAULT_CTES;
   db->autoCommit = 1;
   db->nextAutovac = -1;
   db->szMmap = sqlite3GlobalConfig.szMmap;
@@ -3896,6 +3907,10 @@ int sqlite3_create_collation16(
   if( zName8 ){
     rc = createCollation(db, zName8, (u8)enc, pCtx, xCompare, 0);
     sqlite3DbFree(db, zName8);
+  }else if( !db->mallocFailed ){
+    /* The name is longer than SQLITE_LIMIT_LENGTH */
+    sqlite3Error(db, SQLITE_TOOBIG);
+    rc = SQLITE_TOOBIG;
   }
   rc = sqlite3ApiExit(db, rc);
   sqlite3_mutex_leave(db->mutex);

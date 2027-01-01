@@ -234,6 +234,85 @@ foreach {tn sql1 at sql2} {
   }
 }
 
+#-------------------------------------------------------------------------
+# Test that the default values of new columns are correct for all kinds of
+# DEFAULT clauses. Identifiers are strings, even if they match the name of
+# a column. A comment must not hide the default values that follow it.
+#
+reset_db
+do_test 4.0 {
+  execsql { CREATE TABLE t1(a INTEGER PRIMARY KEY, b) }
+  sqlite3session S db main
+  S attach *
+  execsql { INSERT INTO t1 VALUES(3, 'three') }
+  set insert_changeset [S changeset]
+  S delete
+} {}
+foreach {tn def} {
+  1  pending
+  2  {"pend ing"}
+  3  {[pend'ing]}
+  4  {`pend``ing`}
+  5  a
+  6  key
+  7  {"true"}
+  8  true
+  9  FALSE
+  10 NULL
+  11 123
+  12 0x1F
+  13 -1.5
+  14 'abc'
+  15 x'00ff'
+  16 {(CAST('7' AS INTEGER))}
+  17 {(5 -- comment
+     )}
+} {
+  foreach dqs {0 1} {
+    reset_db
+    sqlite3_db_config db DQS_DML $dqs
+    do_execsql_test 4.$tn.$dqs.0 {
+      CREATE TABLE t1(a INTEGER PRIMARY KEY, b);
+      INSERT INTO t1 VALUES(1, 'one'), (2, 'two');
+    }
+
+    # Add the new columns while a session is active.
+    do_test 4.$tn.$dqs.1 {
+      sqlite3session S db main
+      S attach *
+      execsql { UPDATE t1 SET b='three' WHERE a=1 }
+      execsql "
+        ALTER TABLE t1 ADD COLUMN c DEFAULT $def;
+        ALTER TABLE t1 ADD COLUMN d DEFAULT 'last';
+        DELETE FROM t1 WHERE a=1;
+      "
+      set changeset [S changeset]
+      S delete
+      set nConflict 0
+      proc xConflict {args} { incr ::nConflict ; return "OMIT" }
+      sqlite3changeset_apply db [sqlite3changeset_invert $changeset] xConflict
+      set nConflict
+    } {0}
+    do_execsql_test 4.$tn.$dqs.2 {
+      SELECT x.b, x.c IS y.c, typeof(x.c)==typeof(y.c), x.d
+      FROM t1 AS x, t1 AS y WHERE x.a=1 AND y.a=2;
+    } {one 1 1 last}
+
+    # Add a changeset with fewer columns to a changegroup.
+    do_test 4.$tn.$dqs.3 {
+      sqlite3changegroup G
+      G schema db main
+      G add $::insert_changeset
+      set changeset [G output]
+      G delete
+      sqlite3changeset_apply db $changeset xConflict
+      set nConflict
+    } {0}
+    do_execsql_test 4.$tn.$dqs.4 {
+      SELECT x.b, x.c IS y.c, typeof(x.c)==typeof(y.c), x.d
+      FROM t1 AS x, t1 AS y WHERE x.a=3 AND y.a=2;
+    } {three 1 1 last}
+  }
+}
 
 finish_test
-

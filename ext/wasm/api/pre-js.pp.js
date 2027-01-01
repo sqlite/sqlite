@@ -14,16 +14,16 @@
    itself. i.e. try to keep file-local symbol names obnoxiously
    collision-resistant.
 */
-//#@ policy error
+//#@ on
 //#define canonical-sqlite3
 /**
    This file was preprocessed using:
 
-//#@ policy error <<
-   @c-pp::argv@
-//#/@
+//#@ push on
+   @main().argv@
+//#@ pop
 */
-//#if unsupported-build
+//#if defined "unsupported-build"
 /**
    UNSUPPORTED BUILD:
 
@@ -36,10 +36,10 @@
    deliverables.
 */
 //#/if
-//#if not target:es6-bundler-friendly and not target:node
+//#if not defined "target:es6-bundler-friendly" and not defined target:node
 (function(Module){
   const sIMS =
-        globalThis.sqlite3InitModuleState/*from extern-post-js.c-pp.js*/
+        globalThis.sqlite3InitModuleState/*from extern-post-js.pp.js*/
         || Object.assign(Object.create(null),{
           /* In WASMFS builds this file gets loaded once per thread,
              but sqlite3InitModuleState is not getting set for the
@@ -82,11 +82,11 @@
          to get non-Emscripten builds working.
          https://sqlite.org/forum/forumpost/1eec339854c935bd
 
-         See extern-post-js.c-pp.js [tag:locateFile].
+         See extern-post-js.pp.js [tag:locateFile].
       */
       return this.emscriptenLocateFile(path, prefix);
     }
-//#if target:es6-module
+//#if defined "target:es6-module"
     return new URL(path, import.meta.url).href;
 //#else
     'use strict';
@@ -110,7 +110,7 @@
 //#/if target:es6-module
   }.bind(sIMS);
 
-//#if Module.instantiateWasm and not wasmfs and not target:node
+//#if defined Module.instantiateWasm and not defined wasmfs and not defined target:node
   /**
      Override Module.instantiateWasm().
 
@@ -131,7 +131,7 @@
     const sims = this;
     const finalThen = (arg)=>{
       arg.imports = imports;
-      sims.instantiateWasm = arg; /* used by sqlite3-api-prologue.c-pp.js */
+      sims.instantiateWasm = arg; /* used by sqlite3-api-prologue.pp.js */
       onSuccess(arg.instance, arg.module);
     };
     const uri = Module.locateFile(

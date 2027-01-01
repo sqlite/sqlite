@@ -35,6 +35,15 @@ SELECT * FROM t1, t2 WHERE sandbox(0,a=x,0) AND sandbox(0,b=y,0);
 .testcase 170
 SELECT * FROM t1, t2 WHERE sandbox(0,a=x,0) AND sandbox(1,b=y,1);
 .check --glob ''
+.testcase 180
+SELECT sandbox(?,1,1);
+.check --glob 'sandbox violation'
+.testcase 181
+SELECT sandbox(1,1,?);
+.check --glob 'sandbox violation'
+.testcase 190
+SELECT a FROM t1 WHERE a IS NOT NULL AND sandbox(5, b=8, 5);
+.check 9
 
 .testcase 200
 .eqp on

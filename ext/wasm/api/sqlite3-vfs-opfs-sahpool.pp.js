@@ -1,4 +1,4 @@
-//#if not target:node and not omit-opfs-sahpool
+//#if not defined target:node and not defined "omit-opfs-sahpool"
 /*
   2023-07-14
 

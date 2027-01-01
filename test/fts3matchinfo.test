@@ -585,5 +585,95 @@ do_execsql_test 13.2 {
 }
 sqlite3_fts3_may_be_corrupt 1
 
+#-------------------------------------------------------------------------
+# https://sqlite.org/bugs/forumpost/df69c52c48
+#
+# Calling matchinfo() to obtain global statistics for a query that contains
+# both a deferred token and a NOT operator.
+#
+reset_db
+set sqlite_fts3_enable_parentheses 1
+do_execsql_test 14.0 {
+  CREATE VIRTUAL TABLE f4 USING fts4(a, b);
+  INSERT INTO f4(a, b) VALUES(
+    printf('%.*c', 3333, 'd'), printf('%.*c', 10000, 'd')
+  );
+  INSERT INTO f4(a, b) VALUES('ab ab zz', 'x a one b y two z');
+}
+
+# 4 phrases (a, y, x and ab) * 2 columns * 3 integers * 4 bytes == 96
+do_execsql_test 14.1 {
+  SELECT rowid, length(matchinfo(f4, 'x')) FROM f4 
+  WHERE f4 MATCH '(a NOT (ab NEAR/7 a)) AND ((y NEAR/34 x) AND ab)';
+} {2 96}
+
+# Check that global statistics are collected for the phrases of a NEAR 
+# expression, where the root node is not itself a phrase.
+db func mit mit
+do_execsql_test 14.2 {
+  SELECT rowid, mit(matchinfo(f4, 'x')) FROM f4 WHERE f4 MATCH 'y NEAR/34 x';
+} {2 {0 0 0 1 1 1 0 0 0 1 1 1}}
+
+#-------------------------------------------------------------------------
+# Global statistics for the phrases of a NEAR expression that is part of a 
+# larger query. The NEAR matches rows 2, 4 and 5. Rows 2 and 5 match the 
+# entire query.
+#
+# In the 15.1.* tests no tokens are deferred. All instances that match the
+# NEAR should be counted, even if the row does not match the entire query.
+#
+reset_db
+db func mit mit
+do_execsql_test 15.0 {
+  CREATE VIRTUAL TABLE f4 USING fts4(a, b);
+  INSERT INTO f4(docid, a, b) VALUES
+    (2, 'ab ab zz', 'x a one b y two z'),
+    (3, 'ab', 'q'),
+    (4, 'q', 'x y'),
+    (5, 'ab', 'y x x');
+}
+do_execsql_test 15.1.1 {
+  SELECT docid, mit(matchinfo(f4, 'x')) FROM f4 
+  WHERE f4 MATCH '(y NEAR/34 x) AND ab';
+} {
+  2 {0 0 0 1 3 3  0 0 0 1 4 3  2 4 3 0 0 0}
+  5 {0 0 0 1 3 3  0 0 0 2 4 3  1 4 3 0 0 0}
+}
+do_execsql_test 15.1.2 {
+  SELECT docid, mit(matchinfo(f4, 'x')) FROM f4 
+  WHERE f4 MATCH 'ab AND (y NEAR/34 x)';
+} {
+  2 {2 4 3 0 0 0  0 0 0 1 3 3  0 0 0 1 4 3}
+  5 {1 4 3 0 0 0  0 0 0 1 3 3  0 0 0 2 4 3}
+}
+
+# Add some large rows so that tokens "x" and "y" are deferred. In this case
+# instances of "x" and "y" in rows that do not contain "ab" are not counted.
+# But all instances of "ab" are.
+#
+do_test 15.2.0 {
+  foreach {i c} {100 e 101 f 102 g 103 h 104 i 105 j 106 k 107 l 108 m} {
+    set a [string repeat $c 3333]
+    set b [string repeat $c 10000]
+    execsql { INSERT INTO f4(docid, a, b) VALUES($i, $a, $b) }
+  }
+} {}
+ifcapable fts4_deferred {
+  do_execsql_test 15.2.1 {
+    SELECT docid, mit(matchinfo(f4, 'x')) FROM f4 
+    WHERE f4 MATCH '(y NEAR/34 x) AND ab';
+  } {
+    2 {0 0 0 1 2 2  0 0 0 1 3 2  2 4 3 0 0 0}
+    5 {0 0 0 1 2 2  0 0 0 2 3 2  1 4 3 0 0 0}
+  }
+  do_execsql_test 15.2.2 {
+    SELECT docid, mit(matchinfo(f4, 'x')) FROM f4 
+    WHERE f4 MATCH 'ab AND (y NEAR/34 x)';
+  } {
+    2 {2 4 3 0 0 0  0 0 0 1 2 2  0 0 0 1 3 2}
+    5 {1 4 3 0 0 0  0 0 0 1 2 2  0 0 0 2 3 2}
+  }
+}
+
 set sqlite_fts3_enable_parentheses 0
 finish_test

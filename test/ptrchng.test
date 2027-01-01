@@ -122,6 +122,7 @@ ifcapable utf16 {
 # For the long entries that do not fit in the Mem.zBuf[], the pointer
 # should change sometimes.
 #
+ifcapable lookaside {
 do_test ptrchng-3.1 {
   execsql {
     SELECT pointer_change(y, 'text', 'noop', 'blob') FROM t1 WHERE x=2
@@ -219,5 +220,6 @@ ifcapable utf16 {
     }
   } {0 0 0 0}
 }
+} ;# lookaside
 
 finish_test

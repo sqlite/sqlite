@@ -620,6 +620,7 @@ static Expr *removeUnindexableInClauseTerms(
       }
       if( nRhs<pOrigRhs->nExpr ){
         ExprClearProperty(pNew, EP_Subrtn); /* See bug 2026-10-16T22:07:15Z */
+        pSelect->selFlags &= ~SF_Distinct;  /* See bug 2026-12-24T12:23:04Z */
       }
       sqlite3ExprListDelete(db, pOrigRhs);
       if( pOrigLhs ){
@@ -2124,9 +2125,13 @@ Bitmask sqlite3WhereCodeOneLoopStart(
     ** index entries for which the column is null and for those for which
     ** it is not. For an ASC sort, the non-NULL entries are scanned first.
     ** For DESC, NULL entries are scanned first.
+    **
+    ** The planner never uses this together with the IN seek-scan
+    ** optimization.
     */
+    assert( (pLoop->wsFlags & WHERE_IN_SEEKSCAN)==0
+         || (pLoop->wsFlags & WHERE_BIGNULL_SORT)==0 );
     if( (pLoop->wsFlags & (WHERE_TOP_LIMIT|WHERE_BTM_LIMIT))==0
-     && (pLoop->wsFlags & WHERE_IN_SEEKSCAN)==0
      && (pLoop->wsFlags & WHERE_BIGNULL_SORT)!=0
     ){
       assert( bSeekPastNull==0 && nExtraReg==0 && nBtm==0 && nTop==0 );

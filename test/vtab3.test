@@ -137,4 +137,39 @@ do_test vtab3-1.8.2 {
   }
 } {elephant}
 
+#-------------------------------------------------------------------------
+# Item 6 of https://sqlite.org/bugs/forumpost/4627439da5
+#
+# If the authorizer returns SQLITE_IGNORE for SQLITE_CREATE_VTABLE, then
+# CREATE VIRTUAL TABLE is a no-op and the xCreate method is not called.
+#
+proc auth2 {code args} {
+  lappend ::auth_log $code
+  if {$code=="SQLITE_CREATE_VTABLE"} { return SQLITE_IGNORE }
+  return SQLITE_OK
+}
+do_test vtab3-2.1 {
+  db authorizer ::auth2
+  set ::auth_log [list]
+  set ::echo_module [list]
+  catchsql { CREATE VIRTUAL TABLE pachyderm USING echo(elephant) }
+} {0 {}}
+do_test vtab3-2.2 {
+  list $::auth_log $::echo_module
+} {{SQLITE_INSERT SQLITE_CREATE_VTABLE} {}}
+do_test vtab3-2.3 {
+  catchsql { CREATE VIRTUAL TABLE pachyderm USING echo(elephant) }
+} {0 {}}
+do_test vtab3-2.4 {
+  db authorizer {}
+  execsql {
+    SELECT type, name FROM sqlite_master;
+    PRAGMA integrity_check;
+  }
+} {table elephant index sqlite_autoindex_elephant_1 ok}
+do_test vtab3-2.5 {
+  execsql { CREATE VIRTUAL TABLE pachyderm USING echo(elephant) }
+  execsql { SELECT name FROM sqlite_master WHERE type = 'table' }
+} {elephant pachyderm}
+
 finish_test

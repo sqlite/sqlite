@@ -931,6 +931,21 @@ static int fsdirEof(sqlite3_vtab_cursor *cur){
 }
 
 /*
+** Return true if zPath is an absolute pathname.
+*/
+static int fsdirIsAbsolute(const char *zPath){
+#if defined(_WIN32) || defined(WIN32)
+  if( zPath[0]=='\\' ) return 1;
+  if( ((zPath[0]>='a' && zPath[0]<='z') || (zPath[0]>='A' && zPath[0]<='Z'))
+   && zPath[1]==':'
+  ){
+    return 1;
+  }
+#endif
+  return zPath[0]=='/';
+}
+
+/*
 ** xFilter callback.
 **
 ** idxNum bit      Meaning
@@ -999,7 +1014,7 @@ static int fsdirFilter(
       }
     }
   }
-  if( pCur->zBase ){
+  if( pCur->zBase && !fsdirIsAbsolute(zDir) ){
     pCur->nBase = (int)strlen(pCur->zBase)+1;
     pCur->zPath = sqlite3_mprintf("%s/%s", pCur->zBase, zDir);
   }else{
@@ -1012,6 +1027,15 @@ static int fsdirFilter(
   if( fileLinkStat(pCur->zPath, &pCur->sStat) ){
     fsdirSetErrmsg(pCur, "cannot stat file: %s", pCur->zPath);
     return SQLITE_ERROR;
+  }
+
+  /* Remove "/" characters from the end of the path, so that they are not
+  ** doubled in the names of directory entries. Do this after the call to
+  ** fileLinkStat(), as "link/" refers to the target of a symbolic link.
+  ** Do not change "/" or "C:/".  */
+  i = (int)strlen(pCur->zPath);
+  while( i>pCur->nBase+1 && pCur->zPath[i-1]=='/' && pCur->zPath[i-2]!=':' ){
+    pCur->zPath[--i] = '\0';
   }
 
   return SQLITE_OK;

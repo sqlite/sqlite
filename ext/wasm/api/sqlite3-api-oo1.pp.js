@@ -1,4 +1,4 @@
-//#if not omit-oo1
+//#if not defined "omit-oo1"
 /*
   2022-07-22
 
@@ -134,7 +134,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
   */
   const __vfsPostOpenCallback = Object.create(null);
 
-//#if enable-see
+//#if defined "enable-see"
   /**
      Converts ArrayBuffer or Uint8Array ba into a string of hex
      digits.
@@ -320,7 +320,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
     }
     if( !opt['sqlite3*'] ){
       try{
-//#if enable-see
+//#if defined "enable-see"
         dbCtorApplySEEKey(this,opt);
 //#/if
         // Check for per-VFS post-open SQL/callback...
@@ -448,7 +448,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
      - `flags`: open-mode flags
      - `vfs`: the VFS fname
 
-//#if enable-see
+//#if defined "enable-see"
      SEE-capable builds optionally support ONE of the following
      additional options:
 
@@ -922,6 +922,9 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
        callbacks regardless of how the handle is closed simply need to
        bind the onclose handlers to the underlying db pointer using
        sqlite3_js_on_pointer_dispose().
+
+       A bug in versions prior to 3.56.0 kept the after() handler
+       from triggering.
     */
     close: function(){
       const pDb = this.pointer;
@@ -936,7 +939,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
         __oo1NativeDisposerDB(pDb, this);
         if( owns ) capi.sqlite3_close_v2(pDb);
         if(onclose?.after instanceof Function){
-          try{this.onclose.after(this)}
+          try{onclose.after(this)}
           catch(e){/*ignore*/}
         }
         delete this.filename;

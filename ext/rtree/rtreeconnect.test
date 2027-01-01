@@ -53,4 +53,87 @@ do_execsql_test 1.2 {
 db2 close
 db close
 
+#-------------------------------------------------------------------------
+# Item 2 of https://sqlite.org/bugs/forumpost/4627439da5
+#
+# The shadow tables of an rtree must not be virtual tables, and the
+# sqlite_stat1 table that the rtree reads must obey the same rules as
+# a table used by the schema.  Otherwise a corrupt schema could make the
+# rtree run a virtual table that the schema may not use, such as one that
+# is not innocuous when trusted_schema is off.
+#
+reset_db
+sqlite3_db_config db DEFENSIVE 0
+load_static_extension db vtablog
+proc logit {api} { lappend ::LOG $api ; return {} }
+
+# Return the vtablog methods run other than xConnect.  Any statement
+# that names a virtual table runs xConnect, even if it then fails.
+proc methods_run {} { lsearch -all -inline -not $::LOG xConnect }
+
+# Return an SQL string literal holding a CREATE VIRTUAL TABLE statement
+# for a vtablog table named $name with columns $cols.
+proc vtablog_sql {name cols} {
+  set sql "CREATE VIRTUAL TABLE $name USING vtablog("
+  append sql "schema='CREATE TABLE x($cols)', rows=1,"
+  append sql " command='SELECT logit(\$api)')"
+  return "'[string map {' ''} $sql]'"
+}
+
+do_execsql_test 2.0 "
+  CREATE VIRTUAL TABLE r1 USING rtree(id, x0, x1);
+  INSERT INTO r1 VALUES(1, 0, 1);
+  CREATE VIEW v1 AS SELECT id FROM r1;
+  CREATE VIRTUAL TABLE r2 USING rtree(id, x0, x1);
+  INSERT INTO r2 VALUES(2, 0, 1);
+  CREATE VIEW v2 AS SELECT id FROM r2;
+  CREATE TABLE stat(tbl, idx, stat);
+  PRAGMA writable_schema = ON;
+  UPDATE sqlite_schema SET rootpage = 0,
+    sql = [vtablog_sql r1_node nodeno,data]
+  WHERE name = 'r1_node';
+  UPDATE sqlite_schema SET rootpage = 0,
+    name = 'sqlite_stat1', tbl_name = 'sqlite_stat1',
+    sql = [vtablog_sql sqlite_stat1 tbl,idx,stat]
+  WHERE name = 'stat';
+"
+db close
+sqlite3 db test.db
+load_static_extension db vtablog
+db func logit logit
+sqlite3_db_config db DEFENSIVE 1
+sqlite3_db_config db TRUSTED_SCHEMA 0
+
+set ::LOG [list]
+do_catchsql_test 2.1 {
+  SELECT * FROM v1;
+} {1 {no such table: main.r1_node}}
+do_catchsql_test 2.2 {
+  SELECT rtreecheck('r1');
+} {1 {SQL logic error}}
+do_test 2.3 {
+  catchsql { PRAGMA integrity_check }
+  methods_run
+} {}
+
+# An sqlite_stat1 that is a virtual table must obey the same rules as
+# a virtual table used by the schema.  Reopen the database each time so
+# that r2 is connected again.
+foreach {tn trusted res} {
+  1 0 {1 {unsafe use of virtual table "sqlite_stat1"}}
+  2 1 {0 2}
+} {
+  db close
+  sqlite3 db test.db
+  load_static_extension db vtablog
+  db func logit logit
+  sqlite3_db_config db DEFENSIVE 1
+  sqlite3_db_config db TRUSTED_SCHEMA $trusted
+  set ::LOG [list]
+  do_catchsql_test 2.4.$tn { SELECT * FROM v2 } $res
+  do_test 2.5.$tn {
+    expr {[lsearch [methods_run] xFilter]>=0}
+  } $trusted
+}
+
 finish_test

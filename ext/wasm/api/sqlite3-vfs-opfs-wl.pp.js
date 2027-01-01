@@ -1,4 +1,4 @@
-//#if not target:node and not omit-opfs-wl
+//#if not defined target:node and not defined "omit-opfs-wl"
 /*
   2026-02-20
 
@@ -25,7 +25,7 @@
   be noticed except, perhaps, under very high contention.
 
   This file is intended to be appended to the main sqlite3 JS
-  deliverable somewhere after opfs-common-shared.c-pp.js.
+  deliverable somewhere after opfs-common-shared.pp.js.
 */
 'use strict';
 sqlite3ApiBootstrap.initializers.push(function(sqlite3){
@@ -52,7 +52,7 @@ sqlite3ApiBootstrap.initializers.push(function(sqlite3){
 
    Aside from locking differences in the VFSes, this function
    otherwise behaves the same as
-   sqlite3-vfs-opfs.c-pp.js:installOpfsVfs().
+   sqlite3-vfs-opfs.pp.js:installOpfsVfs().
 */
 const installOpfsWlVfs = async function(options){
   options = opfsUtil.initOptions(vfsName,options);

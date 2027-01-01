@@ -264,6 +264,15 @@ static VTable *vtabDisconnectAll(sqlite3 *db, Table *p){
 }
 
 /*
+** Table p is a virtual table that is being removed from its schema. Move
+** all associated VTable objects to the sqlite3.pDisconnect lists of their
+** associated database connections. 
+*/
+void sqlite3VtabDisconnectAll(Table *p){
+  vtabDisconnectAll(0, p);
+}
+
+/*
 ** Table *p is a virtual table. This function removes the VTable object
 ** for table *p associated with database connection db from the linked
 ** list in p->pVTab and moves it to the db->pDisconnect list.  The caller
@@ -399,7 +408,7 @@ void sqlite3VtabBeginParse(
   Table *pTable;        /* The new virtual table */
   sqlite3 *db;          /* Database connection */
 
-  sqlite3StartTable(pParse, pName1, pName2, 0, 0, 1, ifNotExists);
+  sqlite3StartTable(pParse, pName1, pName2, 0, 0, pModuleName, ifNotExists);
   pTable = pParse->pNewTable;
   if( pTable==0 ) return;
   assert( 0==pTable->pIndex );
@@ -417,20 +426,6 @@ void sqlite3VtabBeginParse(
   pParse->sNameToken.n = (int)(
       &pModuleName->z[pModuleName->n] - pParse->sNameToken.z
   );
-
-#ifndef SQLITE_OMIT_AUTHORIZATION
-  /* Creating a virtual table invokes the authorization callback twice.
-  ** The first invocation, to obtain permission to INSERT a row into the
-  ** sqlite_schema table, has already been made by sqlite3StartTable().
-  ** The second call, to obtain permission to create the table, is made now.
-  */
-  if( pTable->u.vtab.azArg ){
-    int iDb = sqlite3SchemaToIndex(db, pTable->pSchema);
-    assert( iDb>=0 ); /* The database the table is being created in */
-    sqlite3AuthCheck(pParse, SQLITE_CREATE_VTABLE, pTable->zName,
-            pTable->u.vtab.azArg[0], pParse->db->aDb[iDb].zDbSName);
-  }
-#endif
 }
 
 /*
@@ -980,15 +975,20 @@ int sqlite3VtabCallDestroy(sqlite3 *db, int iDb, const char *zTab){
     ** xDestroy method frees the sqlite3_vtab, so the reference is only
     ** released if xDestroy fails. */
     p->pVtab->nRef++;
+    sqlite3VtabLock(p);
     rc = xDestroy(p->pVtab);
     if( rc!=SQLITE_OK ) p->pVtab->nRef--;
     /* Remove the sqlite3_vtab* from the aVTrans[] array, if applicable */
     if( rc==SQLITE_OK ){
-      assert( pTab->u.vtab.p==p && p->pNext==0 );
       p->pVtab = 0;
-      pTab->u.vtab.p = 0;
-      sqlite3VtabUnlock(p);
+      assert( pTab->u.vtab.p==p || pTab->u.vtab.p==0 );
+      if( pTab->u.vtab.p==p ){
+        assert( p->pNext==0 );
+        pTab->u.vtab.p = 0;
+        sqlite3VtabUnlock(p);
+      }
     }
+    sqlite3VtabUnlock(p);
     sqlite3DeleteTable(db, pTab);
   }
 
@@ -1240,7 +1240,9 @@ FuncDef *sqlite3VtabOverloadFunction(
     }
   }
 #endif
+  db->nSchemaLock++;
   rc = pMod->xFindFunction(pVtab, nArg, pDef->zName, &xSFunc, &pArg);
+  db->nSchemaLock--;
   if( rc==0 ){
     return pDef;
   }

@@ -111,4 +111,79 @@ do_test 3.2 {
 } {0 {}}
 db2 close
 
+#-------------------------------------------------------------------------
+# 2026-12-28 https://sqlite.org/bugs/forumpost/2026-12-28T20:35:11Z
+# In defensive mode, a trigger created before its virtual table may not
+# write to a shadow table, even when a foreign key cascade fires it from
+# SQL run by the virtual table.
+#
+proc make_fk_db {defensive trigger_body} {
+  catch {db close}
+  forcedelete test.db
+  sqlite3 db test.db
+  sqlite3_db_config db DEFENSIVE $defensive
+  db eval "
+    PRAGMA foreign_keys=ON;
+    CREATE TABLE c(x REFERENCES ft_content ON DELETE CASCADE);
+    CREATE TABLE log(y);
+    CREATE TRIGGER tr AFTER DELETE ON c BEGIN $trigger_body; END;
+    CREATE VIRTUAL TABLE ft USING fts4(a);
+    INSERT INTO ft(docid,a) VALUES(1,'hello');
+    INSERT INTO c VALUES(1);
+  "
+}
+do_test 4.1 {
+  make_fk_db 1 {DELETE FROM ft_segdir}
+  list [catch {db eval {DELETE FROM ft WHERE docid=1}}] \
+       [db eval {SELECT count(*) FROM ft_segdir}] \
+       [db eval {SELECT count(*) FROM ft}] [db eval {SELECT count(*) FROM c}]
+} {1 1 1 1}
+do_test 4.2 {
+  make_fk_db 0 {DELETE FROM ft_segdir}
+  list [catch {db eval {DELETE FROM ft WHERE docid=1}}] \
+       [db eval {SELECT count(*) FROM ft_segdir}] \
+       [db eval {SELECT count(*) FROM ft}] [db eval {SELECT count(*) FROM c}]
+} {0 0 0 0}
+do_test 4.3 {
+  make_fk_db 1 {INSERT INTO log VALUES(old.x)}
+  list [catch {db eval {DELETE FROM ft WHERE docid=1}}] \
+       [db eval {SELECT * FROM log}] \
+       [db eval {SELECT count(*) FROM ft}] [db eval {SELECT count(*) FROM c}]
+} {0 1 0 0}
+
+ifcapable fts5 {
+  reset_db
+  sqlite3_db_config db DEFENSIVE 1
+  do_execsql_test 4.4.1 {
+    PRAGMA foreign_keys=ON;
+    CREATE TABLE c(x REFERENCES ft_content(id) ON DELETE CASCADE);
+    CREATE TRIGGER tr AFTER DELETE ON c BEGIN
+      UPDATE ft_config SET v=31337 WHERE k='version';
+    END;
+    CREATE VIRTUAL TABLE ft USING fts5(a);
+    INSERT INTO ft(rowid,a) VALUES(1,'hello world');
+    INSERT INTO c VALUES(1);
+    SELECT k,v FROM ft_config WHERE k='version';
+  } {version 4}
+  do_test 4.4.2 {
+    catch {db eval {DELETE FROM ft WHERE rowid=1}}
+    db eval {SELECT k,v FROM ft_config WHERE k='version'}
+  } {version 4}
+}
+
+ifcapable rtree {
+  reset_db
+  sqlite3_db_config db DEFENSIVE 1
+  do_execsql_test 4.5.1 {
+    PRAGMA foreign_keys=ON;
+    CREATE TABLE c(x REFERENCES ft_rowid ON DELETE CASCADE);
+    CREATE TRIGGER tr AFTER DELETE ON c BEGIN
+      DELETE FROM ft_node;
+    END;
+  }
+  do_catchsql_test 4.5.2 {
+    CREATE VIRTUAL TABLE ft USING rtree(id,x0,x1);
+  } {1 {table ft_node may not be modified}}
+}
+
 finish_test

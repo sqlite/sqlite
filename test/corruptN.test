@@ -400,6 +400,12 @@ foreach {tn iPage nBlob nLocal bPast} {
 # The test uses a 2TB sparse file, so only run it on Linux.  And skip it if
 # the file-system does not support files that large.
 #
+# Do not run this under the journaltest permutation, which allocates 4 bytes
+# for each page of the db file to use for checksums. With the 2TB file, this
+# is a 16GB allocation, which always fails with sqlite3_malloc().
+#
+if {[permutation]!="journaltest"} {
+
 if {$::tcl_platform(os)=="Linux"} {
   foreach {tn nPg res} {
     1 0xFFFFFFFE {0 {0 10}}
@@ -431,10 +437,10 @@ if {$::tcl_platform(os)=="Linux"} {
     # followed by the total number of rows visited.
     if {$bSparse} {
       do_test 9.$tn.1 {
-        sqlite3 db test.db
         set nBad 0
         set nRow 0
         set rc [catch {
+          sqlite3 db test.db
           db eval { SELECT substr(b,1,1) AS c FROM p } {
             if {$c!="p"} { incr nBad }
             if {[incr nRow]==2} {
@@ -453,5 +459,7 @@ if {$::tcl_platform(os)=="Linux"} {
     forcedelete test.db
   }
 }
+
+} ;# [permutation]!="journaltest"
 
 finish_test

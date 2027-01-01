@@ -56,7 +56,8 @@
 **
 ** The SQLite3 extension creates a function, base85(x), which will
 ** either convert text base85 to a blob or a blob to text base85
-** and return the result (or throw an error for other types.)
+** and return the result. If x is NULL then NULL is returned. An
+** error will be thrown for other input argument types.
 ** Unless built with OMIT_BASE85_CHECKER defined, it also creates a
 ** function, is_base85(t), which returns 1 iff the text t contains
 ** nothing other than base85 numerals and whitespace, or 0 otherwise.
@@ -253,8 +254,9 @@ static u8* fromBase85( char *pIn, int ncIn, u8 *pOut ){
 /* Say whether input char sequence is all (base85 and/or whitespace).*/
 static int allBase85( char *p, int len ){
   char c;
-  while( len-- > 0 && (c = *p++) != 0 ){
-    if( !IS_B85(c) && !isspace(c) ) return 0;
+  while( len-- > 0 ){
+    c = *p++;
+    if( !IS_B85(c) && !isspace((u8)c) ) return 0;
   }
   return 1;
 }
@@ -335,6 +337,9 @@ static void base85(sqlite3_context *context, int na, sqlite3_value *av[]){
     if( !bBuf ) goto memFail;
     nb = (int)(fromBase85(cBuf, nc, bBuf) - bBuf);
     sqlite3_result_blob(context, bBuf, nb, sqlite3_free);
+    break;
+  case SQLITE_NULL:
+    sqlite3_result_null(context);
     break;
   default:
     sqlite3_result_error(context, "base85 accepts only blob or text.", -1);

@@ -15,6 +15,12 @@
 # 
 .mode --reset list
 
+.if NOT capable('vtab')
+.testcase setup
+.check
+.exit
+.endif
+
 # defragmentPage(): "iFree+sz>usableSize" is true.
 # The only freeblock is at offset 504, inside the payload of row 1, and is
 # valid when free space is computed.  The UPDATE overwrites row 1 in place,
@@ -24,6 +30,7 @@
 #
 .open --new cov-20261218.db
 .dbconfig defensive off
+PRAGMA auto_vacuum=0;
 PRAGMA page_size=512;
 CREATE TABLE t(a);
 INSERT INTO t(rowid,a) VALUES(1,zeroblob(200)),(2,zeroblob(272)),
@@ -47,6 +54,7 @@ INSERT INTO t(rowid,a) VALUES(3,zeroblob(16));
 #
 .open --new cov-20261218.db
 .dbconfig defensive off
+PRAGMA auto_vacuum=0;
 PRAGMA page_size=512;
 CREATE TABLE t(a);
 INSERT INTO t(rowid,a) VALUES(1,zeroblob(200)),(2,x'00112233');
@@ -70,6 +78,7 @@ INSERT INTO t(rowid,a) VALUES(5,zeroblob(4));
 #
 .open --new cov-20261218.db
 .dbconfig defensive off
+PRAGMA auto_vacuum=0;
 PRAGMA page_size=1024;
 CREATE TABLE t(a);
 INSERT INTO t(rowid,a) VALUES(1,zeroblob(400)),(2,x'00112233');
@@ -93,6 +102,7 @@ INSERT INTO t(rowid,a) VALUES(5,zeroblob(4));
 #
 .open --new cov-20261218.db
 .dbconfig defensive off
+PRAGMA auto_vacuum=0;
 PRAGMA page_size=1024;
 CREATE TABLE t(a);
 INSERT INTO t(rowid,a) VALUES(1,zeroblob(400)),(2,x'00112233');
@@ -117,6 +127,7 @@ INSERT INTO t(rowid,a) VALUES(5,zeroblob(400));
 #
 .open --new cov-20261218.db
 .dbconfig defensive off
+PRAGMA auto_vacuum=0;
 PRAGMA page_size=512;
 CREATE TABLE t(a);
 INSERT INTO t(rowid,a) VALUES(1,zeroblob(400)),(2,x'00112233');
@@ -139,6 +150,7 @@ INSERT INTO t(rowid,a) VALUES(4,zeroblob(16));
 #
 .open --new cov-20261218.db
 .dbconfig defensive off
+PRAGMA auto_vacuum=0;
 PRAGMA page_size=512;
 CREATE TABLE t(a);
 INSERT INTO t(rowid,a) VALUES(1,x'00112233'),(2,zeroblob(200)),(3,x'00112233');
@@ -162,6 +174,7 @@ DELETE FROM t WHERE rowid=1;
 .open --new cov-20261218.db
 .dbconfig defensive off
 PRAGMA page_size=1024;
+PRAGMA auto_vacuum=0;
 CREATE TABLE t(a);
 INSERT INTO t(rowid,a) VALUES(1,zeroblob(400)),(2,zeroblob(400)),
                             (3,zeroblob(400));
@@ -188,6 +201,7 @@ SELECT count(*) FROM t;
 .open --new cov-20261218.db
 .dbconfig defensive off
 PRAGMA page_size=512;
+PRAGMA auto_vacuum=0;
 CREATE TABLE t(a);
 UPDATE sqlite_dbpage
    SET data=unhex('0D0000000102000000080000'||hex(zeroblob(500)))
@@ -211,6 +225,7 @@ DELETE FROM t WHERE rowid=8;
 .open --new cov-20261218.db
 .dbconfig defensive off
 PRAGMA page_size=4096;
+PRAGMA auto_vacuum=0;
 CREATE TABLE t(a);
 CREATE INDEX i ON t(a);
 WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n<40)
@@ -238,6 +253,7 @@ DELETE FROM t WHERE rowid=9;
 .open --new cov-20261218.db
 .dbconfig defensive off
 PRAGMA page_size=512;
+PRAGMA auto_vacuum=0;
 CREATE TABLE t(a UNIQUE ON CONFLICT REPLACE, b, c);
 CREATE UNIQUE INDEX ib ON t(b) WHERE c;
 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<20)
@@ -261,6 +277,7 @@ SELECT count(*) FROM t;
 .open --new cov-20261218.db
 .dbconfig defensive off
 PRAGMA page_size=512;
+PRAGMA auto_vacuum=0;
 CREATE TABLE t(a);
 INSERT INTO t(rowid,a) VALUES(1,zeroblob(500));
 UPDATE sqlite_dbpage SET data=unhex('0D0000000101D10001D1'
@@ -284,6 +301,7 @@ VACUUM;
 .open --new cov-20261218.db
 .dbconfig defensive off
 PRAGMA page_size=512;
+PRAGMA auto_vacuum=0;
 CREATE TABLE t(a);
 INSERT INTO t VALUES(1);
 INSERT INTO sqlite_dbpage(pgno,data) SELECT 13, data FROM sqlite_dbpage

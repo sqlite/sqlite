@@ -8,7 +8,7 @@
    but which has a 99% identical structure for each.
 */
 //#/if
-//#define vfs.metrics.enable 0 /* a refactoring crutch */
+//#define vfs.metrics.enable 0 ;# a refactoring crutch
 const initS11n = function(){
   /**
      This proxy de/serializes cross-thread function arguments and
@@ -89,7 +89,7 @@ const initS11n = function(){
      is cleared after deserialization.
   */
   state.s11n.deserialize = function(clear=false){
-//#if vfs.metrics.enable
+//#if ${vfs.metrics.enable}
     ++metrics.s11n.deserialize.count;
 //#/if
     const t = performance.now();
@@ -117,7 +117,7 @@ const initS11n = function(){
     }
     if(clear) viewU8[0] = 0;
     //log("deserialize:",argc, rc);
-//#if vfs.metrics.enable
+//#if ${vfs.metrics.enable}
     metrics.s11n.deserialize.time += performance.now() - t;
 //#/if
     return rc;
@@ -137,7 +137,7 @@ const initS11n = function(){
   */
   state.s11n.serialize = function(...args){
     const t = performance.now();
-//#if vfs.metrics.enable
+//#if ${vfs.metrics.enable}
     ++metrics.s11n.serialize.count;
 //#/if
     if(args.length){
@@ -170,12 +170,12 @@ const initS11n = function(){
     }else{
       viewU8[0] = 0;
     }
-//#if vfs.metrics.enable
+//#if ${vfs.metrics.enable}
     metrics.s11n.serialize.time += performance.now() - t;
 //#/if
   };
 
-//#if defined opfs-async-proxy
+//#if defined "opfs-async-proxy"
   state.s11n.storeException = state.asyncS11nExceptions
     ? ((priority,e)=>{
       if(priority<=state.asyncS11nExceptions){
@@ -186,5 +186,5 @@ const initS11n = function(){
 //#/if
 
   return state.s11n;
-//#undef vfs.metrics.enable
+//#define vfs.metrics.enable 0
 }/*initS11n()*/;

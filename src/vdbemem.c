@@ -681,8 +681,12 @@ static SQLITE_NOINLINE int sqlite3MemRealValueRCSlowPath(
   int rc = SQLITE_OK;
   *pValue = 0.0;
   if( pMem->enc==SQLITE_UTF8 ){
-    char *zCopy = sqlite3DbStrNDup(pMem->db, pMem->z, pMem->n);
+    /* Avoid sqlite3DbStrNDup() here because it requires a db pointer, and
+    ** sometimes pMem->db is NULL.  */
+    char *zCopy = sqlite3DbMallocRaw(pMem->db, pMem->n + 1);
     if( zCopy ){
+      memcpy(zCopy, pMem->z, pMem->n);
+      zCopy[pMem->n] = '\0';
       rc = sqlite3AtoF(zCopy, pValue);
       sqlite3DbFree(pMem->db, zCopy);
     }
@@ -725,8 +729,7 @@ static SQLITE_NOINLINE int sqlite3MemRealValueRCSlowPath(
 ** Invoke sqlite3AtoF() on the text value of pMem.  Write the
 ** translation of the text input into *pValue.
 **
-** The caller must ensure that pMem->db!=0 and that pMem is in
-** mode MEM_Str or MEM_Blob.
+** The caller must ensure that pMem is in mode MEM_Str or MEM_Blob.
 **
 ** Result code invariants:
 **
@@ -986,7 +989,10 @@ int sqlite3VdbeMemCast(Mem *pMem, u8 aff, u8 encoding){
       sqlite3ValueApplyAffinity(pMem, SQLITE_AFF_TEXT, encoding);
       assert( pMem->flags & MEM_Str || pMem->db->mallocFailed );
       pMem->flags &= ~(MEM_Int|MEM_Real|MEM_IntReal|MEM_Blob|MEM_Zero);
-      if( encoding!=SQLITE_UTF8 && (pMem->n & 1)!=0 ){
+      if( encoding!=SQLITE_UTF8
+       && (pMem->flags & MEM_Str)!=0
+       && (pMem->n & 1)!=0
+      ){
         /* Drop the final byte of an odd-length UTF16 string. */
         pMem->n--;
         pMem->flags &= ~MEM_Term;
@@ -1915,15 +1921,16 @@ static int valueFromExpr(
       i64 iVal;
       if( op==TK_INTEGER && 0==sqlite3DecOrHexToI64(pExpr->u.zToken, &iVal) ){
         sqlite3VdbeMemSetInt64(pVal, iVal*negInt);
+      }else if( op==TK_FLOAT ){
+        /* Convert the token directly.  Its text might be longer than
+        ** SQLITE_LIMIT_LENGTH allows for a string. */
+        sqlite3AtoF(pExpr->u.zToken, &pVal->u.r);
+        if( negInt<0 ) pVal->u.r = -pVal->u.r;
+        pVal->flags = MEM_Real;
       }else{
         zVal = sqlite3MPrintf(db, "%s%s", zNeg, pExpr->u.zToken);
         if( zVal==0 ) goto no_mem;
         sqlite3ValueSetStr(pVal, -1, zVal, SQLITE_UTF8, SQLITE_DYNAMIC);
-        if( op==TK_FLOAT ){
-          assert( pVal && pVal->z && pVal->flags==(MEM_Str|MEM_Term) );
-          sqlite3AtoF(pVal->z, &pVal->u.r);
-          pVal->flags = MEM_Real;
-        }
       }
     }
     if( affinity==SQLITE_AFF_BLOB ){
