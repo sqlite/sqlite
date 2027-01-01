@@ -4366,7 +4366,12 @@ case OP_Transaction: {
 
       rc = sqlite3VtabSavepoint(db, SAVEPOINT_BEGIN, p->iStatement-1);
       if( rc==SQLITE_OK ){
-        rc = sqlite3BtreeBeginStmt(pBt, p->iStatement);
+        if( sqlite3BtreeTxnState(pBt)!=SQLITE_TXN_WRITE ){
+          /* An xSavepoint method rolled back the transaction */
+          rc = SQLITE_ABORT_ROLLBACK;
+        }else{
+          rc = sqlite3BtreeBeginStmt(pBt, p->iStatement);
+        }
       }
 
       /* Store the current value of the database handles deferred constraint

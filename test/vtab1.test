@@ -1613,5 +1613,34 @@ foreach {tn mod} {1 fts3 2 fts5} {
   } {0 1}
 }
 
+#--------------------------------------------------------------------------
+# A virtual table xSavepoint method that rolls back the transaction
+# causes the statement that invoked it to fail.
+#
+reset_db
+load_static_extension db vtablog
+do_execsql_test 28.1 {
+  CREATE TABLE t2(x INTEGER PRIMARY KEY);
+  CREATE VIRTUAL TABLE t1 USING vtablog(
+    schema='CREATE TABLE x(a,b,c)',
+    xSavepoint='ROLLBACK'
+  );
+  BEGIN;
+  INSERT INTO t1 VALUES(1,2,3);
+}
+do_catchsql_test 28.2 {
+  INSERT INTO t2 VALUES(1),(2);
+} {1 {abort due to ROLLBACK}}
+do_execsql_test 28.3 {
+  SELECT * FROM t2;
+  PRAGMA integrity_check;
+} {ok}
+do_execsql_test 28.4 {
+  BEGIN;
+  INSERT INTO t2 VALUES(3),(4);
+  COMMIT;
+  SELECT * FROM t2;
+} {3 4}
+
 
 finish_test
