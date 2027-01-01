@@ -4104,6 +4104,7 @@ static Expr *substExpr(
           ifNullRow.iTable = pSubst->iNewTable;
           ifNullRow.iColumn = -99;
           ifNullRow.flags = EP_IfNullRow;
+          ifNullRow.flags |= pCopy->flags & (EP_Subquery|EP_HasFunc);
           pCopy = &ifNullRow;
         }
         testcase( ExprHasProperty(pCopy, EP_Subquery) );
@@ -4191,6 +4192,20 @@ static Expr *substExpr(
       substExprList(pSubst, pWin->pOrderBy);
     }
 #endif
+    if( pSubst->pParse->nErr==0 ){
+      /* A substituted column might contain a subquery or a function.
+      ** Record that in this node, as the parser would have. */
+      if( pExpr->pLeft ){
+        pExpr->flags |= pExpr->pLeft->flags & (EP_Subquery|EP_HasFunc);
+      }
+      if( pExpr->pRight ){
+        pExpr->flags |= pExpr->pRight->flags & (EP_Subquery|EP_HasFunc);
+      }
+      if( !ExprUseXSelect(pExpr) && pExpr->x.pList ){
+        pExpr->flags |=
+           sqlite3ExprListFlags(pExpr->x.pList) & (EP_Subquery|EP_HasFunc);
+      }
+    }
   }
   return pExpr;
 }

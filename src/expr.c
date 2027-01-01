@@ -214,7 +214,7 @@ Expr *sqlite3ExprAddCollateToken(
     assert( pExpr!=0 );
     if( pNew ){
       pNew->pLeft = pExpr;
-      pNew->flags |= EP_Collate|EP_Skip;
+      pNew->flags |= EP_Collate|EP_Skip|(pExpr->flags & EP_Propagate);
 #if SQLITE_MAX_EXPR_DEPTH>0
       pNew->nHeight = pExpr->nHeight+1;
       sqlite3ExprCheckHeight(pParse, pNew->nHeight);

@@ -23400,4 +23400,40 @@ do_execsql_test 4.1 {
      AND (false OR EXISTS(SELECT 1 FROM t0 WHERE t1.y));
 } {111}
 
+#-------------------------------------------------------------------------
+# Bug 2027-01-01T14:09:47Z https://sqlite.org/bugs/forumpost/2027-01-01T14:09:47Z
+#
+# The check at tag-20220303a relies on EP_Subquery.  That flag was lost
+# when a COLLATE operator was added above a subquery and when a view or
+# FROM-clause subquery column holding a subquery was flattened.
+#
+reset_db
+do_execsql_test 5.0 {
+  CREATE TABLE t(name TEXT);
+  CREATE TABLE a(k INT, n INT);
+  CREATE TABLE b(k INT, v TEXT);
+  INSERT INTO t VALUES('y');
+  INSERT INTO a VALUES(7, 2);
+  INSERT INTO b VALUES(7, 'Y');
+  CREATE INDEX a1 ON a(n, k);
+  CREATE INDEX a2 ON a(k);
+  CREATE VIEW w AS SELECT k, n, (SELECT v FROM b WHERE b.k=a.k) AS v FROM a;
+}
+do_execsql_test 5.1 {
+  SELECT t.name, a.k FROM t LEFT JOIN a
+    ON (a.n=1 OR a.k=7)
+   AND t.name = (SELECT v FROM b WHERE b.k=a.k) COLLATE NOCASE;
+} {y 7}
+do_execsql_test 5.2 {
+  SELECT k, v FROM w WHERE (n=1 OR k=7) AND (v='Y' OR v='Z');
+} {7 Y}
+do_execsql_test 5.3 {
+  SELECT k, v FROM (SELECT k, n, (SELECT v FROM b WHERE b.k=a.k) AS v FROM a)
+   WHERE (n=1 OR k=7) AND (v='Y' OR v='Z');
+} {7 Y}
+do_execsql_test 5.4 {
+  SELECT t.name, w.k FROM t LEFT JOIN w
+    ON (w.n=1 OR w.k=7) AND (w.v='Y' OR w.v='Z');
+} {y 7}
+
 finish_test
