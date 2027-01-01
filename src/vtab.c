@@ -1068,6 +1068,20 @@ int sqlite3VtabCommit(sqlite3 *db){
 }
 
 /*
+** Return true if the virtual table pVTab is in the sqlite3.aVTrans
+** array, meaning that its xBegin method has been invoked and the
+** transaction has not yet been committed or rolled back.
+*/
+int sqlite3VtabInTrans(sqlite3 *db, VTable *pVTab){
+  int i;
+  if( db->aVTrans==0 ) return 0;
+  for(i=0; i<db->nVTrans; i++){
+    if( db->aVTrans[i]==pVTab ) return 1;
+  }
+  return 0;
+}
+
+/*
 ** If the virtual table pVtab supports the transaction interface
 ** (xBegin/xRollback/xCommit and optionally xSync) and a transaction is
 ** not currently open, invoke the xBegin method now.

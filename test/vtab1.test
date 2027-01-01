@@ -1589,5 +1589,29 @@ do_execsql_test 26.3 {
   SELECT value FROM t1 WHERE value<5
 } {1 2 3 4}
 
+#--------------------------------------------------------------------------
+# A nested statement that rolls back the transaction must not let the
+# outer statement go on writing to a virtual table outside of any
+# transaction.  From c1.sql, where an FTS3 xSavepoint flush hit a
+# corrupt index and rolled back the transaction.
+#
+foreach {tn mod} {1 fts3 2 fts5} {
+  if {!$::sqlite_options($mod)} continue
+  reset_db
+  proc vtab1_rollback {} { catch {db eval ROLLBACK}; return x }
+  db func vtab1_rollback vtab1_rollback
+  do_execsql_test 27.$tn.1 "CREATE VIRTUAL TABLE ft USING $mod\(a)"
+  do_catchsql_test 27.$tn.2 {
+    BEGIN;
+    INSERT INTO ft VALUES('one'), (vtab1_rollback()), ('three');
+  } {1 {abort due to ROLLBACK}}
+  do_execsql_test 27.$tn.3 {
+    SELECT count(*) FROM ft;
+    INSERT INTO ft VALUES('four');
+    SELECT rowid FROM ft WHERE ft MATCH 'four';
+    INSERT INTO ft(ft) VALUES('integrity-check');
+  } {0 1}
+}
+
 
 finish_test

@@ -9118,6 +9118,12 @@ case OP_VUpdate: {
     goto abort_due_to_error;
   }
   pModule = pVtab->pModule;
+  if( pModule->xBegin && !sqlite3VtabInTrans(db, pOp->p4.pVtab) ){
+    /* The transaction was rolled back, perhaps by a nested statement,
+    ** after OP_VBegin ran.  Do not write outside of a transaction. */
+    rc = SQLITE_ABORT_ROLLBACK;
+    goto abort_due_to_error;
+  }
   nArg = pOp->p2;
   assert( pOp->p4type==P4_VTAB );
   if( ALWAYS(pModule->xUpdate) ){
