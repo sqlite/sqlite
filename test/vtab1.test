@@ -1643,4 +1643,79 @@ do_execsql_test 28.4 {
 } {3 4}
 
 
+#--------------------------------------------------------------------------
+# SQL run by an xDisconnect method while the connection is closing
+# cannot reconnect a virtual table.  Otherwise the R-Tree statements
+# would keep sqlite3_close() from succeeding.
+#
+ifcapable rtree {
+  set vtab1_sql {
+    CREATE VIRTUAL TABLE t1 USING rtree(id, x0, x1);
+    CREATE VIRTUAL TABLE v2 USING vtablog(
+      schema='CREATE TABLE x(a)',
+      command='INSERT INTO t1 VALUES(NULL,2,3)'
+    );
+    SELECT count(*) FROM v2;
+  }
+  do_test 29.1 {
+    set DB [sqlite3_open :memory:]
+    load_static_extension $DB vtablog
+    sqlite3_exec $DB $vtab1_sql
+    sqlite3_close $DB
+  } {SQLITE_OK}
+
+  # If sqlite3_close() fails, virtual tables can be reconnected.
+  do_test 29.2 {
+    set DB [sqlite3_open :memory:]
+    load_static_extension $DB vtablog
+    sqlite3_exec $DB $vtab1_sql
+    set STMT [sqlite3_prepare $DB "SELECT 1" -1 dummy]
+    sqlite3_close $DB
+  } {SQLITE_BUSY}
+  do_test 29.3 {
+    sqlite3_finalize $STMT
+    sqlite3_exec $DB {SELECT count(*)>0 AS ok FROM t1}
+  } {0 {ok 1}}
+  do_test 29.4 {
+    sqlite3_close $DB
+  } {SQLITE_OK}
+
+  # The same applies to sqlite3_close_v2().
+  do_test 29.5 {
+    set DB [sqlite3_open :memory:]
+    load_static_extension $DB vtablog
+    sqlite3_exec $DB $vtab1_sql
+    set STMT [sqlite3_prepare $DB "SELECT 1" -1 dummy]
+    sqlite3_close_v2 $DB
+  } {SQLITE_OK}
+  do_test 29.6 {
+    sqlite3_finalize $STMT
+  } {SQLITE_OK}
+
+  # The xDisconnect method of "pa" reconnects "pb", whose xDisconnect
+  # method reconnects the R-Tree.  Both passes over the virtual tables
+  # in sqlite3_close() and the ban on reconnecting during the second
+  # pass are needed for the close to succeed.
+  #
+  do_test 29.7 {
+    set DB [sqlite3_open :memory:]
+    load_static_extension $DB vtablog
+    sqlite3_exec $DB {
+      CREATE VIRTUAL TABLE t1 USING rtree(id, x0, x1);
+      CREATE VIRTUAL TABLE pa USING vtablog(
+        schema='CREATE TABLE x(a)', xDisconnect='SELECT * FROM pb'
+      );
+      CREATE VIRTUAL TABLE pb USING vtablog(
+        schema='CREATE TABLE x(a)',
+        xDisconnect='INSERT INTO t1 VALUES(NULL,2,3)'
+      );
+      SELECT count(*)>0 AS ok FROM pa;
+    }
+  } {0 {ok 1}}
+  do_test 29.8 {
+    sqlite3_close $DB
+  } {SQLITE_OK}
+}
+
+
 finish_test

@@ -1976,6 +1976,7 @@ struct sqlite3 {
 #define DBFLAG_SchemaKnownOk  0x0010  /* Schema is known to be valid */
 #define DBFLAG_InternalFunc   0x0020  /* Allow use of internal functions */
 #define DBFLAG_EncodingFixed  0x0040  /* No longer possible to change enc. */
+#define DBFLAG_Closing        0x0080  /* sqlite3_close() is in progress */
 
 /*
 ** Bits of the sqlite3.dbOptFlags field that are used by the

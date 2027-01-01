@@ -1306,7 +1306,11 @@ static int sqlite3Close(sqlite3 *db, int forceZombie){
     db->trace.xV2(SQLITE_TRACE_CLOSE, db->pTraceArg, db, 0);
   }
 
-  /* Force xDisconnect calls on all virtual tables */
+  /* Force xDisconnect calls on all virtual tables.  SQL run by the
+  ** xDisconnect methods might reconnect some virtual tables, so do it
+  ** a second time, this time with reconnection disabled. */
+  disconnectAllVtab(db);
+  db->mDbFlags |= DBFLAG_Closing;
   disconnectAllVtab(db);
 
   /* If a transaction is open, the disconnectAllVtab() call above
@@ -1322,6 +1326,7 @@ static int sqlite3Close(sqlite3 *db, int forceZombie){
   ** SQLITE_BUSY if the connection can not be closed immediately.
   */
   if( !forceZombie && connectionIsBusy(db) ){
+    db->mDbFlags &= ~DBFLAG_Closing;
     sqlite3ErrorWithMsg(db, SQLITE_BUSY, "unable to close due to unfinalized "
        "statements or unfinished backups");
     sqlite3_mutex_leave(db->mutex);

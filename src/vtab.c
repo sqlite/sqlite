@@ -576,6 +576,13 @@ static int vtabCallConstructor(
   assert( IsVirtual(pTab) );
   azArg = (const char *const*)pTab->u.vtab.azArg;
 
+  /* Do not connect new virtual tables while the connection is closing,
+  ** as they might never be disconnected. */
+  if( db->mDbFlags & DBFLAG_Closing ){
+    *pzErr = sqlite3MPrintf(db, "database connection is closing");
+    return SQLITE_ERROR;
+  }
+
   /* Check that the virtual-table is not already being initialized */
   for(pCtx=db->pVtabCtx; pCtx; pCtx=pCtx->pPrior){
     if( pCtx->pTab==pTab ){
