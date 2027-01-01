@@ -650,7 +650,8 @@ proc print_categories {lMap} {
     if {$codepoint>=(1<<20)} continue
 
     set bNew 0
-    if {$codepoint!=($prev+1)} {
+    if {$codepoint!=($prev+1) || $nRepeat>=2047} {
+      # The length of an entry must fit in 11 bits.
       set bNew 1
     } elseif {
       $cl==$class || ($class=="LC" && $cl==$CASE([expr $nRepeat & 0x01]))

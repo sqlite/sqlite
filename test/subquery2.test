@@ -283,4 +283,34 @@ do_execsql_test 7.4 {
   SELECT (SELECT DISTINCT x FROM t1 ORDER BY +x LIMIT 1 OFFSET 0);
 } {1234}
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-29T14:26:53Z.  DISTINCT on an arm of a compound SELECT
+# other than the last, with an OFFSET that excludes all rows.
+#
+reset_db
+do_execsql_test 8.0 {
+  CREATE TABLE t(name TEXT);
+  CREATE TABLE u(name TEXT);
+  INSERT INTO t VALUES ('Avery'), ('Avery'), ('Bill');
+}
+do_execsql_test 8.1 {
+  DELETE FROM t WHERE name = (
+    SELECT DISTINCT name FROM t UNION ALL SELECT name FROM u LIMIT 1 OFFSET 2
+  );
+  SELECT * FROM t;
+} {Avery Avery Bill}
+do_execsql_test 8.2 {
+  SELECT (SELECT name FROM u UNION ALL SELECT DISTINCT name FROM t
+          UNION ALL SELECT name FROM u LIMIT 1 OFFSET 2);
+} {{}}
+do_execsql_test 8.3 {
+  SELECT (SELECT DISTINCT name, 1 FROM t UNION ALL SELECT name, 2 FROM u
+          LIMIT 1 OFFSET 2)==('Bill', 1);
+} {{}}
+do_execsql_test 8.4 {
+  INSERT INTO u VALUES('Cy'), ('Dee');
+  SELECT (SELECT DISTINCT name FROM t UNION ALL SELECT name FROM u
+          LIMIT 1 OFFSET 3);
+} {Dee}
+
 finish_test

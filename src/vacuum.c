@@ -239,7 +239,12 @@ SQLITE_NOINLINE int sqlite3RunVacuum(
   rc = execSqlF(db, pzErrMsg, "ATTACH %Q AS %s", zOut, zDbVacuum);
   db->openFlags = saved_openFlags;
   if( rc!=SQLITE_OK ) goto end_of_vacuum;
-  assert( (db->nDb-1)==nDb );
+  if( db->nDb!=nDb+1 ){
+    /* The authorizer returned SQLITE_IGNORE for the ATTACH.  Fail as
+    ** for SQLITE_DENY. */
+    rc = SQLITE_AUTH;
+    goto end_of_vacuum;
+  }
   pDb = &db->aDb[nDb];
   assert( strcmp(pDb->zDbSName,zDbVacuum)==0 );
   pTemp = pDb->pBt;

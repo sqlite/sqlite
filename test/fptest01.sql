@@ -59,6 +59,17 @@ SELECT printf('%.2e',33250.0),
        printf('%.3e',12345.0);
 .check 3.33e+04 3.33e+04 4.544492e+08 3.5186e+08 1.235e+04
 
+# Values just below a rounding boundary must not be rounded twice
+# (once to 18 digits and again to the requested precision).
+#
+.testcase 30
+SELECT printf('%.15g',42.56944444444445),
+       printf('%.15g',-169.5510648191825),
+       printf('%.16g',-27.670341527680705),
+       printf('%.17g',-27.670341527680705),
+       printf('%.4f',206568478835.49115);
+.check 42.5694444444444 -169.551064819182 -27.6703415276807 -27.6703415276807 206568478835.4911
+
 # Verify that binary64 -> text -> binary64 conversions round-trip
 # successfully for 98,256 different edge-case binary64 values.  The
 # query result is all cases that do not round-trip without change,

@@ -14,10 +14,10 @@
 ** Emscripten.  It provides only what the library needs.  Functions
 ** which need the host (the time, entropy, and the transcendental math
 ** functions) are imported from the JS module "env", which the JS
-** loader in api/loader-body.c-pp.js provides.
+** loader in api/loader-body.pp.js provides.
 **
 ** The memory allocator is in wasm-alloc.c.  Test programs such as
-** speedtest1 also need wasm-stdio.c.
+** speedtest1, and the fiddle application, also need wasm-stdio.c.
 **
 ** This file must be compiled with the bulk-memory feature enabled, so
 ** that memcpy(), memmove() and memset() become memory.copy and
@@ -158,9 +158,20 @@ char *strstr(const char *z, const char *zFind){
   return n==0 ? (char*)z : 0;
 }
 
+char *strdup(const char *z){
+  size_t n = strlen(z) + 1;
+  char *zNew = malloc(n);
+  if( zNew ) memcpy(zNew, z, n);
+  return zNew;
+}
+
 /* Character classes, for the "C" locale only. */
 int isdigit(int c){ return c>='0' && c<='9'; }
 int isspace(int c){ return c==' ' || (c>='\t' && c<='\r'); }
+int isalpha(int c){ return (c>='a' && c<='z') || (c>='A' && c<='Z'); }
+int isalnum(int c){ return isalpha(c) || isdigit(c); }
+int isprint(int c){ return c>=0x20 && c<0x7f; }
+int tolower(int c){ return c>='A' && c<='Z' ? c + ('a'-'A') : c; }
 
 /*
 ** Convert the leading part of z to a long long, as strtoll() does.
@@ -214,6 +225,52 @@ long long strtoll(const char *z, char **pzEnd, int base){
 int atoi(const char *z){
   return (int)strtoll(z, 0, 10);
 }
+/*
+** Unlike the standard strtol(), this truncates values which do not fit
+** in a long, rather than saturating them.
+*/
+long strtol(const char *z, char **pzEnd, int base){
+  return (long)strtoll(z, pzEnd, base);
+}
+
+/*
+** qsort() is implemented as a heapsort, so it needs neither recursion
+** nor extra memory.  Only FTS3/4 uses it.
+*/
+static void qsortSwap(char *a, char *b, size_t sz){
+  for(; sz>0; sz--, a++, b++){
+    char t = *a;
+    *a = *b;
+    *b = t;
+  }
+}
+void qsort(
+  void *p,                                  /* Array to sort */
+  size_t n,                                 /* Number of elements in p */
+  size_t sz,                                /* Size of each element */
+  int (*xCmp)(const void*, const void*)     /* Comparison function */
+){
+  char *a = (char*)p;
+  size_t iStart = n/2;    /* Elements before this are not yet in the heap */
+  size_t iEnd = n;        /* Elements at or after this are fully sorted */
+  while( iEnd>1 ){
+    size_t i, iChild;
+    if( iStart>0 ){
+      iStart--;
+    }else{
+      iEnd--;
+      qsortSwap(a, &a[iEnd*sz], sz);
+    }
+    /* Move element iStart down to its proper place in the heap. */
+    for(i=iStart; (iChild = i*2 + 1)<iEnd; i=iChild){
+      if( iChild+1<iEnd && xCmp(&a[iChild*sz], &a[(iChild+1)*sz])<0 ){
+        iChild++;
+      }
+      if( xCmp(&a[i*sz], &a[iChild*sz])>=0 ) break;
+      qsortSwap(&a[i*sz], &a[iChild*sz], sz);
+    }
+  }
+}
 
 /* Time. */
 time_t time(time_t *pT){
@@ -237,6 +294,36 @@ struct tm *localtime(const time_t *pT){
 /* Entropy. */
 int getentropy(void *p, size_t n){
   return wasm_entropy(p, n);
+}
+
+/*
+** Return the low 128 bits of a*b.  Clang generates calls to this
+** function, which normally lives in its compiler-rt library, for
+** 128-bit multiplication.  It does so even for code which does not use
+** 128-bit types if the optimizer recognizes that code as the long form
+** of such a multiplication, as in sqlite3Multiply128().
+**
+** The body of this function is also such a long form, so it must not be
+** optimized.  Otherwise the compiler may replace it with a call to
+** itself.
+*/
+__attribute__((optnone))
+__int128 __multi3(__int128 a, __int128 b){
+  typedef unsigned long long u64;
+  u64 aLo = (u64)a;
+  u64 bLo = (u64)b;
+  u64 a0 = aLo & 0xffffffff;
+  u64 a1 = aLo >> 32;
+  u64 b0 = bLo & 0xffffffff;
+  u64 b1 = bLo >> 32;
+  u64 a0b0 = a0 * b0;
+  u64 a0b1 = a0 * b1;
+  u64 a1b0 = a1 * b0;
+  u64 t = (a0b0 >> 32) + (a0b1 & 0xffffffff) + (a1b0 & 0xffffffff);
+  u64 lo = (a0b0 & 0xffffffff) | (t << 32);
+  u64 hi = a1*b1 + (a0b1 >> 32) + (a1b0 >> 32) + (t >> 32);
+  hi += aLo*(u64)(b >> 64) + (u64)(a >> 64)*bLo;
+  return (__int128)(((unsigned __int128)hi << 64) | lo);
 }
 
 /* There is nothing to clean up, so abort() just traps. */

@@ -278,5 +278,48 @@ do_diff_test 4.2 {
   INSERT INTO aux.t1(rowid, x, y) VALUES(413, 'hello', 'world');
 }
 
+#--------------------------------------------------------------------------
+# Bug 2026-12-24T11:23:43Z
+# sqlite3session_diff() matches PRIMARY KEY values only if they are
+# identical, and detects changes to other columns that are equal under
+# the collating sequence of the column, or that differ only in type.
+#
+do_diff_test 5.1 {
+  CREATE TABLE aux.t1(name TEXT PRIMARY KEY COLLATE NOCASE, age);
+  INSERT INTO aux.t1 VALUES('bob', 41);
+  CREATE TABLE t1(name TEXT PRIMARY KEY COLLATE NOCASE, age);
+  INSERT INTO t1 VALUES('Bob', 42);
+}
+do_diff_test 5.2 {
+  CREATE TABLE aux.t1(name TEXT PRIMARY KEY COLLATE NOCASE, age);
+  INSERT INTO aux.t1 VALUES('Bob', 42);
+  CREATE TABLE t1(name TEXT PRIMARY KEY COLLATE NOCASE, age);
+  INSERT INTO t1 VALUES('bob', 41);
+}
+do_diff_test 5.3 {
+  CREATE TABLE aux.t1(name TEXT PRIMARY KEY COLLATE NOCASE, age);
+  INSERT INTO aux.t1 VALUES('bob', 42);
+  CREATE TABLE t1(name TEXT PRIMARY KEY COLLATE NOCASE, age);
+  INSERT INTO t1 VALUES('Bob', 42);
+}
+do_diff_test 5.4 {
+  CREATE TABLE aux.t1(id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE, v);
+  INSERT INTO aux.t1 VALUES(1, 'bob', 2);
+  CREATE TABLE t1(id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE, v);
+  INSERT INTO t1 VALUES(1, 'Bob', 2.0);
+}
+do_diff_test 5.5 {
+  CREATE TABLE aux.t1(k PRIMARY KEY, v);
+  INSERT INTO aux.t1 VALUES(2, 'x');
+  CREATE TABLE t1(k PRIMARY KEY, v);
+  INSERT INTO t1 VALUES(2.0, 'y');
+}
+do_diff_test 5.6 {
+  CREATE TABLE aux.t1(a, b COLLATE NOCASE, c, PRIMARY KEY(a,b)) WITHOUT ROWID;
+  INSERT INTO aux.t1 VALUES(1, 'X', 1), (2, 'y', 2);
+  CREATE TABLE t1(a, b COLLATE NOCASE, c, PRIMARY KEY(a,b)) WITHOUT ROWID;
+  INSERT INTO t1 VALUES(1, 'x', 1), (2, 'y', 3);
+}
+
 finish_test
 

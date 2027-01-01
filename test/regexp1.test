@@ -348,7 +348,7 @@ do_execsql_test regexp1-8.3 {
 } {1}
 do_catchsql_test regexp1-8.4 {
   SELECT rowid FROM t2 WHERE a REGEXP '[x-]';
-} {1 {unclosed '['}}
+} {0 1}
 do_execsql_test regexp1-8.5 {
   SELECT rowid FROM t2 WHERE a REGEXP '-';
 } {1}
@@ -383,5 +383,37 @@ do_execsql_test regexp1-9.4 {
 do_execsql_test regexp1-9.5 {
   SELECT regexpi('^a|b', 'XB'), regexpi('^a|b', 'XA'), regexpi('^a', 'AX');
 } {1 0 1}
+
+# Bug 51c3d62ba5: regexpi() did not fold the case of an escaped character,
+# and folded the end points of a range rather than the range itself.
+#
+do_execsql_test regexp1-10.1 {
+  SELECT regexpi('\u0041','A'), regexpi('\u0041','a'),
+         regexpi('\x41','a'), regexpi('\u0061','A'),
+         regexpi('[\u0041]','a'), regexpi('^(x\u0041+|b)$','XaA'),
+         regexp('\u0041','a');
+} {1 1 1 1 1 1 0}
+do_execsql_test regexp1-10.2 {
+  SELECT regexpi('[A-_]','A'), regexpi('[A-_]','a'), regexpi('[A-_]','_'),
+         regexpi('[A-_]','@'), regexpi('[A-_]','`');
+} {1 1 1 0 0}
+do_execsql_test regexp1-10.3 {
+  SELECT regexpi('[Z-a]','Z'), regexpi('[Z-a]','z'), regexpi('[Z-a]','a'),
+         regexpi('[Z-a]','A'), regexpi('[Z-a]','_'), regexpi('[Z-a]','b');
+} {1 1 1 1 1 0}
+do_execsql_test regexp1-10.4 {
+  SELECT regexpi('[^A-_]','A'), regexpi('[^A-_]','a'), regexpi('[^A-_]','@');
+} {0 0 1}
+do_execsql_test regexp1-10.5 {
+  SELECT regexpi('[\u0041-\u005a]','m'), regexpi('[\x41-\x5A]','M'),
+         regexpi('[B-Y]','b'), regexpi('[B-Y]','a'), regexpi('[b-y]','B'),
+         regexpi('[ -C]','c'), regexpi('[ -C]','d'), regexpi('[0-9]','a');
+} {1 1 1 0 1 1 0 0}
+
+# A backwards range such as [a-Z] matches any letter if case is ignored.
+do_execsql_test regexp1-10.6 {
+  SELECT regexpi('[a-Z]','m'), regexpi('[a-Z]','M'), regexpi('[a-Z]','_'),
+         regexp('[a-Z]','m');
+} {1 1 0 0}
 
 finish_test

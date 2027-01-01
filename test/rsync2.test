@@ -90,6 +90,32 @@ do_test 2.4 {
   expr {$UNIX ? $rc : 0}
 } {0}
 
+# After the first sync, the schema cookie of the replica changes only if
+# that of the origin does.
+#
+do_test 2.5 {
+  rsync_make_origin $ODB 200
+  rsync_delete $RDB
+  set chan [rsync_start $ODB $RDB -c]
+  set res [rsync_wait_same $ODB $RDB]
+  sqlite3 dbr $RDB -readonly 1
+  dbr timeout 5000
+  set c1 [dbr one {PRAGMA schema_version}]
+  add_row $ODB 100000
+  lappend res [rsync_wait_same $ODB $RDB]
+  lappend res [expr {[dbr one {PRAGMA schema_version}]-$c1}]
+  dbdo $ODB {CREATE TABLE t9(x)}
+  lappend res [rsync_wait_same $ODB $RDB]
+  lappend res [expr {[dbr one {PRAGMA schema_version}]-$c1}]
+  lappend res [dbr one {SELECT count(*) FROM t9}]
+  dbr close
+  set res
+} {0 0 0 0 1 0}
+do_test 2.6 {
+  set rc [rsync_stop $chan]
+  expr {$UNIX ? $rc : 0}
+} {0}
+
 #-------------------------------------------------------------------------
 # Two processes write to the origin and a third runs checkpoints of
 # every kind, while --continuous runs.  The replica is read four times

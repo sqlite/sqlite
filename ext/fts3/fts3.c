@@ -1122,7 +1122,7 @@ static int fts3ContentColumns(
   if( !zSql ){
     rc = SQLITE_NOMEM;
   }else{
-    rc = sqlite3_prepare(db, zSql, -1, &pStmt, 0);
+    rc = sqlite3_prepare_v3(db, zSql, -1, SQLITE_PREPARE_FROM_DDL, &pStmt, 0);
     if( rc!=SQLITE_OK ){
       sqlite3Fts3ErrMsg(pzErr, "%s", sqlite3_errmsg(db));
     }
@@ -2479,7 +2479,10 @@ static int fts3PoslistPhraseMerge(
       ** expressions like (iPos1+nToken) below cannot overflow.  */
       fts3GetDeltaVarint(&p1, &iPos1);
       fts3GetDeltaVarint(&p2, &iPos2);
-      if( !FTS3_POSVAL_OK(iPos1) || !FTS3_POSVAL_OK(iPos2) ) break;
+      if( !FTS3_POSVAL_OK(iPos1) || !FTS3_POSVAL_OK(iPos2) ){
+        *pRc = FTS_CORRUPT_VTAB;
+        return 0;
+      }
       iPos1 -= 2;
       iPos2 -= 2;
 
@@ -2500,12 +2503,18 @@ static int fts3PoslistPhraseMerge(
         if( (!isSaveLeft && iPos2<=(iPos1+nToken)) || iPos2<=iPos1 ){
           if( (*p2&0xFE)==0 ) break;
           fts3GetDeltaVarint(&p2, &iPos2);
-          if( !FTS3_POSVAL_OK(iPos2) ) break;
+          if( !FTS3_POSVAL_OK(iPos2) ){
+            *pRc = FTS_CORRUPT_VTAB;
+            return 0;
+          }
           iPos2 -= 2;
         }else{
           if( (*p1&0xFE)==0 ) break;
           fts3GetDeltaVarint(&p1, &iPos1);
-          if( !FTS3_POSVAL_OK(iPos1) ) break;
+          if( !FTS3_POSVAL_OK(iPos1) ){
+            *pRc = FTS_CORRUPT_VTAB;
+            return 0;
+          }
           iPos1 -= 2;
         }
       }
@@ -2875,7 +2884,9 @@ static int fts3DoclistPhraseMerge(
 
   assert( nDist>0 );
   if( bDescDoclist ){
-    aOut = sqlite3_malloc64((sqlite3_int64)*pnRight + FTS3_VARINT_MAX);
+    aOut = sqlite3_malloc64(
+        (sqlite3_int64)*pnRight + FTS3_VARINT_MAX + FTS3_BUFFER_PADDING
+    );
     if( aOut==0 ) return SQLITE_NOMEM;
     pOutEnd = &aOut[*pnRight + FTS3_VARINT_MAX];
   }else{
@@ -2916,6 +2927,7 @@ static int fts3DoclistPhraseMerge(
 
   *pnRight = (int)(p - aOut);
   if( bDescDoclist ){
+    memset(p, 0, FTS3_BUFFER_PADDING);
     sqlite3_free(aRight);
     *paRight = aOut;
   }
@@ -5926,8 +5938,11 @@ static int fts3EvalTestExpr(
 **
 ** Or, if no error occurs and it seems the current row does match the FTS
 ** query, return 0.
+**
+** Expression pExpr may be the root of the cursor expression, or it may be
+** the root of any sub-expression.
 */
-int sqlite3Fts3EvalTestDeferred(Fts3Cursor *pCsr, int *pRc){
+static int fts3EvalTestDeferred(Fts3Cursor *pCsr, Fts3Expr *pExpr, int *pRc){
   int rc = *pRc;
   int bMiss = 0;
   if( rc==SQLITE_OK ){
@@ -5944,13 +5959,20 @@ int sqlite3Fts3EvalTestDeferred(Fts3Cursor *pCsr, int *pRc){
         rc = sqlite3Fts3CacheDeferredDoclists(pCsr);
       }
     }
-    bMiss = (0==fts3EvalTestExpr(pCsr, pCsr->pExpr, &rc));
+    bMiss = (0==fts3EvalTestExpr(pCsr, pExpr, &rc));
 
     /* Free the position-lists accumulated for each deferred token above. */
     sqlite3Fts3FreeDeferredDoclists(pCsr);
     *pRc = rc;
   }
   return (rc==SQLITE_OK && bMiss);
+}
+
+/*
+** Invoke fts3EvalTestDeferred() on the entire cursor expression.
+*/
+int sqlite3Fts3EvalTestDeferred(Fts3Cursor *pCsr, int *pRc){
+  return fts3EvalTestDeferred(pCsr, pCsr->pExpr, pRc);
 }
 
 /*
@@ -6065,7 +6087,11 @@ int sqlite3Fts3MsrCancel(Fts3Cursor *pCsr, Fts3Expr *pExpr){
 static void fts3EvalUpdateCounts(Fts3Expr *pExpr, int nCol){
   if( pExpr ){
     Fts3Phrase *pPhrase = pExpr->pPhrase;
-    if( pPhrase && pPhrase->doclist.pList ){
+
+    /* Fts3Expr.aMI is NULL for phrases on the right-hand side of a NOT, as
+    ** sqlite3Fts3ExprIterate() does not visit them. Such phrases do not
+    ** require statistics.  */
+    if( pExpr->aMI && pPhrase && pPhrase->doclist.pList ){
       int iCol = 0;
       char *p = pPhrase->doclist.pList;
 
@@ -6129,48 +6155,60 @@ static int fts3EvalGatherStats(
   assert( pExpr->eType==FTSQUERY_PHRASE );
   if( pExpr->aMI==0 ){
     Fts3Table *pTab = (Fts3Table *)pCsr->base.pVtab;
-    Fts3Expr *pRoot;                /* Root of NEAR expression */
+    Fts3Expr *pNear;                /* Root of NEAR expression, or pExpr */
+    Fts3Expr *pRoot;                /* Expression to iterate through */
 
     sqlite3_int64 iPrevId = pCsr->iPrevId;
     sqlite3_int64 iDocid;
     u8 bEof;
 
     /* Find the root of the NEAR expression */
-    pRoot = pExpr;
-    while( pRoot->pParent 
-        && (pRoot->pParent->eType==FTSQUERY_NEAR || pRoot->bDeferred) 
-    ){
+    pNear = pExpr;
+    while( pNear->pParent && pNear->pParent->eType==FTSQUERY_NEAR ){
+      pNear = pNear->pParent;
+    }
+
+    /* If the NEAR expression consists entirely of deferred tokens, then it
+    ** has no doclist to iterate through. In this case iterate through the 
+    ** rows visited by the closest ancestor that is not entirely deferred.  */
+    pRoot = pNear;
+    while( pRoot->pParent && pRoot->bDeferred ){
       pRoot = pRoot->pParent;
     }
     iDocid = pRoot->iDocid;
     bEof = pRoot->bEof;
     assert( pRoot->bStart );
 
-    /* Allocate space for the aMSI[] array of each FTSQUERY_PHRASE node */
-    rc = sqlite3Fts3ExprIterate(pRoot, fts3AllocateMSI, (void*)pTab);
+    /* Allocate space for the aMI[] array of each phrase in the NEAR. Phrases
+    ** that are part of pRoot but not pNear are not populated here. */
+    rc = sqlite3Fts3ExprIterate(pNear, fts3AllocateMSI, (void*)pTab);
     if( rc!=SQLITE_OK ) return rc;
     fts3EvalRestart(pCsr, pRoot, &rc);
 
     while( pCsr->isEof==0 && rc==SQLITE_OK ){
+      int bMiss = 0;
 
-      do {
-        /* Ensure the %_content statement is reset. */
-        if( pCsr->isRequireSeek==0 ) sqlite3_reset(pCsr->pStmt);
-        assert( sqlite3_data_count(pCsr->pStmt)==0 );
+      /* Ensure the %_content statement is reset. */
+      if( pCsr->isRequireSeek==0 ) sqlite3_reset(pCsr->pStmt);
+      assert( sqlite3_data_count(pCsr->pStmt)==0 );
 
-        /* Advance to the next document */
-        fts3EvalNextRow(pCsr, pRoot, &rc);
-        pCsr->isEof = pRoot->bEof;
-        pCsr->isRequireSeek = 1;
-        pCsr->isMatchinfoNeeded = 1;
-        pCsr->iPrevId = pRoot->iDocid;
-      }while( pCsr->isEof==0 
-           && pRoot->eType==FTSQUERY_NEAR 
-           && sqlite3Fts3EvalTestDeferred(pCsr, &rc) 
-      );
+      /* Advance to the next document */
+      fts3EvalNextRow(pCsr, pRoot, &rc);
+      pCsr->isEof = pRoot->bEof;
+      pCsr->isRequireSeek = 1;
+      pCsr->isMatchinfoNeeded = 1;
+      pCsr->iPrevId = pRoot->iDocid;
 
-      if( rc==SQLITE_OK && pCsr->isEof==0 ){
-        fts3EvalUpdateCounts(pRoot, pTab->nColumn);
+      /* If this is a NEAR expression, load the position lists for any 
+      ** deferred tokens and check that the NEAR really matches the row. Test
+      ** pNear only, not the entire query, as expression nodes that are not 
+      ** part of pRoot do not currently point to this row.  */
+      if( pCsr->isEof==0 && pNear!=pExpr ){
+        bMiss = fts3EvalTestDeferred(pCsr, pNear, &rc);
+      }
+
+      if( rc==SQLITE_OK && pCsr->isEof==0 && bMiss==0 ){
+        fts3EvalUpdateCounts(pNear, pTab->nColumn);
       }
     }
 
@@ -6226,6 +6264,12 @@ static int fts3EvalGatherStats(
 **
 **   * If the phrase is part of a NEAR expression, then only phrase instances
 **     that meet the NEAR constraint are included in the counts.
+**
+**   * If the phrase is part of a NEAR expression that consists entirely of
+**     deferred tokens, then only those rows visited by the closest ancestor
+**     of the NEAR that is not entirely deferred are considered. For example,
+**     if all tokens in the NEAR of "(a NEAR b) AND c" are deferred, instances
+**     of "a" and "b" in rows that do not contain "c" are not counted.
 */
 int sqlite3Fts3EvalPhraseStats(
   Fts3Cursor *pCsr,               /* FTS cursor handle */

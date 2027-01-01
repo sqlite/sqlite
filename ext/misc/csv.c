@@ -162,7 +162,7 @@ static CSV_NOINLINE int csv_getc_refill(CsvReader *p){
   if( got==0 ) return EOF;
   p->nIn = got;
   p->iIn = 1;
-  return p->zIn[0];
+  return ((unsigned char*)p->zIn)[0];
 }
 
 /* Return the next character of input.  Return EOF at end of input. */
@@ -211,6 +211,10 @@ static int csv_append(CsvReader *p, char c){
 **
 ** Return 0 at EOF or on OOM.  On EOF, the p->cTerm character will have
 ** been set to EOF.
+**
+** If the input is malformed or if an OOM occurs, an error message is left
+** in p->zErr.  The return value might be non-zero in that case, so callers
+** must check p->zErr.
 */
 static char *csv_read_one_field(CsvReader *p){
   int c;
@@ -244,12 +248,13 @@ static char *csv_read_one_field(CsvReader *p){
           break;
         }
         if( pc=='"' && c!='\r' ){
-          csv_errmsg(p, "line %d: unescaped %c character", p->nLine, '"');
+          csv_errmsg(p, "line %lld: unescaped %c character",
+                     p->nLine+1, '"');
           break;
         }
         if( c==EOF ){
-          csv_errmsg(p, "line %d: unterminated %c-quoted field\n",
-                     startLine, '"');
+          csv_errmsg(p, "line %lld: unterminated %c-quoted field",
+                     startLine+1, '"');
           p->cTerm = (char)c;
           break;
         }
@@ -314,6 +319,7 @@ typedef struct CsvTable {
   char *zFilename;                /* Name of the CSV file */
   char *zData;                    /* Raw CSV data in lieu of zFilename */
   long iStart;                    /* Offset to start of data in zFilename */
+  i64 nLineStart;                 /* Number of lines before iStart */
   int nCol;                       /* Number of columns in the CSV file */
   unsigned int tstFlags;          /* Bit values used for testing */
 } CsvTable;
@@ -618,7 +624,14 @@ static int csvtabConnect(
     }while( sRdr.cTerm==',' );
   }else{
     pNew->nCol = nCol;
+    if( bHeader==1 ){
+      /* Skip the header.  The schema and column count are already known. */
+      do{
+        csv_read_one_field(&sRdr);
+      }while( sRdr.cTerm==',' );
+    }
   }
+  if( sRdr.zErr[0] ) goto csvtab_connect_error;
   pNew->zFilename = CSV_FILENAME;  CSV_FILENAME = 0;
   pNew->zData = CSV_DATA;          CSV_DATA = 0;
 #ifdef SQLITE_TEST
@@ -631,6 +644,7 @@ static int csvtabConnect(
   }else{
     pNew->iStart = (int)(ftell(sRdr.in) - sRdr.nIn + sRdr.iIn);
   }
+  pNew->nLineStart = bHeader==1 ? sRdr.nLine : 0;
   csv_reader_reset(&sRdr);
   rc = sqlite3_declare_vtab(db, CSV_SCHEMA);
   if( rc ){
@@ -750,7 +764,6 @@ static int csvtabNext(sqlite3_vtab_cursor *cur){
         char *zNew = sqlite3_realloc64(pCur->azVal[i], pCur->rdr.n+1);
         if( zNew==0 ){
           csv_errmsg(&pCur->rdr, "out of memory");
-          csv_xfer_error(pTab, &pCur->rdr);
           break;
         }
         pCur->azVal[i] = zNew;
@@ -760,13 +773,25 @@ static int csvtabNext(sqlite3_vtab_cursor *cur){
       i++;
     }
   }while( pCur->rdr.cTerm==',' );
+  if( pCur->rdr.zErr[0] ){
+    csv_xfer_error(pTab, &pCur->rdr);
+    return SQLITE_ERROR;
+  }
   if( z==0 && i==0 ){
     pCur->iRowid = -1;
   }else{
     pCur->iRowid++;
-    while( i<pTab->nCol ){
+    if( z==0 && i<pTab->nCol ){
+      /* The input ends with a ",", so the last field is an empty string. */
       sqlite3_free(pCur->azVal[i]);
       pCur->azVal[i] = sqlite3_mprintf("");
+      pCur->aLen[i] = 0;
+      i++;
+    }
+    /* NULL-fill any missing columns. */
+    while( i<pTab->nCol ){
+      sqlite3_free(pCur->azVal[i]);
+      pCur->azVal[i] = 0;
       pCur->aLen[i] = 0;
       i++;
     }
@@ -821,6 +846,8 @@ static int csvtabFilter(
   CsvCursor *pCur = (CsvCursor*)pVtabCursor;
   CsvTable *pTab = (CsvTable*)pVtabCursor->pVtab;
   pCur->iRowid = 0;
+  pCur->rdr.nLine = pTab->nLineStart;
+  pCur->rdr.bNotFirst = pTab->iStart>0;  /* A BOM can only be at offset 0 */
 
   /* Ensure the field buffer is always allocated. Otherwise, if the
   ** first field is zero bytes in size, this may be mistaken for an OOM

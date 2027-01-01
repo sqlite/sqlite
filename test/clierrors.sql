@@ -17,7 +17,7 @@
 #
 #
 .open :memory:
-.mode -reset test
+.mode -reset quote
 .testcase 100
 .import file table extra
 .check --glob <<END

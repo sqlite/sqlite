@@ -3006,7 +3006,8 @@ static int alterFindCol(Parse *pParse, Table *pTab, Token *pCol, int *piCol){
     const char *zDb = db->aDb[sqlite3SchemaToIndex(db, pTab->pSchema)].zDbSName;
     const char *zCol = pTab->aCol[iCol].zCnName;
     if( sqlite3AuthCheck(pParse, SQLITE_ALTER_TABLE, zDb, pTab->zName, zCol) ){
-      pTab = 0;
+      iCol = -1;
+      rc = SQLITE_AUTH;
     }
   }
 #endif
@@ -3327,10 +3328,8 @@ static void checkTypeFunc(
   sqlite3_stmt *pStmt = 0;
   char *zSql;
   int rc;
-
 #ifndef SQLITE_OMIT_AUTHORIZATION
   sqlite3_xauth xAuth = db->xAuth;
-  db->xAuth = 0;
 #endif
 
   (void)NotUsed;
@@ -3342,6 +3341,9 @@ static void checkTypeFunc(
     sqlite3_result_error_nomem(ctx);
     return;
   }
+#ifndef SQLITE_OMIT_AUTHORIZATION
+  db->xAuth = 0;
+#endif
   rc = sqlite3_prepare_v2(db, zSql, -1, &pStmt, 0);
   sqlite3DbFree(db, zSql);
   if( rc==SQLITE_OK ){

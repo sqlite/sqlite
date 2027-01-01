@@ -995,21 +995,21 @@ static int lockTrace(int fd, int op, struct flock *p){
 ** Retry ftruncate() calls that fail due to EINTR
 **
 ** All calls to ftruncate() within this file should be made through
-** this wrapper.  On the Android platform, bypassing the logic below
-** could lead to a corrupt database.
+** this wrapper.  On platforms where off_t is only 32 bits, bypassing
+** the logic below could lead to a corrupt database.
 */
 static int robust_ftruncate(int h, sqlite3_int64 sz){
   int rc;
-#ifdef __ANDROID__
-  /* On Android, ftruncate() always uses 32-bit offsets, even if
-  ** _FILE_OFFSET_BITS=64 is defined. This means it is unsafe to attempt to
-  ** truncate a file to any size larger than 2GiB. Silently ignore any
-  ** such attempts.  */
-  if( sz>(sqlite3_int64)0x7FFFFFFF ){
+  /* If off_t is only 32 bits, as on 32-bit Android builds that use an
+  ** older NDK, then ftruncate() cannot handle sizes of 2GiB or more.
+  ** Silently ignore such attempts rather than truncate to the wrong size.
+  ** The sizeof() test is a constant, so this costs nothing on other
+  ** platforms. */
+  if( sizeof(off_t)<8 && sz>(sqlite3_int64)0x7FFFFFFF ){
     rc = SQLITE_OK;
-  }else
-#endif
-  do{ rc = osFtruncate(h,sz); }while( rc<0 && errno==EINTR );
+  }else{
+    do{ rc = osFtruncate(h,sz); }while( rc<0 && errno==EINTR );
+  }
   return rc;
 }
 

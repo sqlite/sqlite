@@ -214,4 +214,43 @@ do_catchsql_test 2.0 {
   SELECT * FROM t WHERE t MATCH 'a' AND rank MATCH 'f(''';
 } {1 {parse error in rank function: f('}}
 
+#-------------------------------------------------------------------------
+# Item 1 of https://sqlite.org/bugs/forumpost/4627439da5
+#
+# The rank function must be an auxiliary function when the query uses
+# ORDER BY rank, just as it must be when the rank column is read.
+# Otherwise a rank function stored in the schema could run any SQL
+# function, even one marked SQLITE_DIRECTONLY.
+#
+reset_db
+proc dfunc {args} { incr ::ncall ; return 1 }
+db func dfunc -directonly dfunc
+do_execsql_test 4.0 {
+  CREATE VIRTUAL TABLE ft USING fts5(x);
+  INSERT INTO ft VALUES('a b'), ('a c'), ('a d');
+  INSERT INTO ft(ft, rank) VALUES('rank', 'dfunc()');
+}
+set ::ncall 0
+do_catchsql_test 4.1 {
+  SELECT rowid FROM ft WHERE ft MATCH 'a' ORDER BY rank;
+} {1 {no such function: dfunc}}
+do_catchsql_test 4.2 {
+  SELECT rowid, rank FROM ft WHERE ft MATCH 'a';
+} {1 {no such function: dfunc}}
+do_catchsql_test 4.3 {
+  SELECT rowid FROM ft WHERE ft MATCH 'd' AND rank MATCH 'bm25()'
+  ORDER BY rank;
+} {0 3}
+do_execsql_test 4.4 {
+  INSERT INTO ft(ft, rank) VALUES('rank', 'bm25()');
+}
+do_catchsql_test 4.5 {
+  SELECT rowid FROM ft WHERE ft MATCH 'a' AND rank MATCH 'dfunc()'
+  ORDER BY rank DESC;
+} {1 {no such function: dfunc}}
+do_execsql_test 4.6 {
+  SELECT rowid FROM ft WHERE ft MATCH 'c' ORDER BY rank;
+} {2}
+do_test 4.7 { set ::ncall } 0
+
 finish_test

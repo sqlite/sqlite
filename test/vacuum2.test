@@ -330,4 +330,95 @@ do_catchsql_test 9.2 {
 
 }
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-24 https://sqlite.org/bugs/info/58457979e9249776
+#
+# VACUUM must not run the SELECT of a CREATE TABLE AS SELECT found in a
+# corrupt sqlite_schema.  The IF NOT EXISTS clause causes the entry to be
+# skipped when the schema is loaded, and the upper-case name is not
+# excluded by the VACUUM query that skips sqlite_sequence.
+#
+reset_db
+database_may_be_corrupt
+sqlite3_db_config db DEFENSIVE 0
+proc vacuum2_secret {} { set ::vacuum2_called 1; return 1 }
+do_execsql_test 10.0 {
+  CREATE TABLE t1(a INTEGER PRIMARY KEY AUTOINCREMENT, b);
+  DROP TABLE t1;
+  PRAGMA writable_schema=ON;
+  INSERT INTO sqlite_schema
+    SELECT 'table','SQLITE_SEQUENCE','SQLITE_SEQUENCE',rootpage,
+      'CREATE TABLE IF NOT EXISTS sqlite_sequence AS '
+      || 'SELECT c AS name, secret() AS seq FROM temp.t3'
+    FROM sqlite_schema WHERE name='sqlite_sequence';
+}
+db close
+sqlite3 db test.db
+db func secret -directonly vacuum2_secret
+set ::vacuum2_called 0
+
+# Since 2026-12-30, two schema entries with the same name are reported
+# as corruption when the schema is loaded.
+do_catchsql_test 10.1 {
+  CREATE TEMP TABLE t3(c);
+} {1 {malformed database schema (SQLITE_SEQUENCE) - table sqlite_sequence already exists}}
+do_catchsql_test 10.2 {
+  VACUUM;
+} {1 {database disk image is malformed}}
+do_catchsql_test 10.3 {
+  VACUUM INTO 'test2.db';
+} {1 {database disk image is malformed}}
+do_test 10.4 {
+  set ::vacuum2_called
+} {0}
+
+#-------------------------------------------------------------------------
+# Bug 2026-12-30 https://sqlite.org/bugs/forumpost/2026-12-30T18:48:42Z
+#
+# A virtual table entry and an ordinary table entry with the same name,
+# one of them using IF NOT EXISTS, must not let VACUUM copy the content
+# of a DIRECTONLY virtual table into an ordinary table.
+#
+ifcapable vtab {
+  reset_db
+  sqlite3_db_config db DEFENSIVE 0
+  forcedelete vacuum2-secret.csv
+  set fd [open vacuum2-secret.csv w]
+  puts $fd "secret,TOKEN-123"
+  close $fd
+  do_test 11.0 {
+    execsql {
+      CREATE TABLE V(c0, c1);
+      PRAGMA writable_schema=ON;
+    }
+    execsql {
+      INSERT INTO sqlite_schema(rowid,type,name,tbl_name,rootpage,sql)
+      VALUES(0,'table','v','v',0,
+        'CREATE VIRTUAL TABLE IF NOT EXISTS v USING '
+        || 'csv(filename=''vacuum2-secret.csv'')');
+      UPDATE sqlite_schema SET sql='CREATE TABLE IF NOT EXISTS v(c0, c1)'
+       WHERE name='V';
+    }
+  } {}
+  db close
+  sqlite3 db test.db
+  load_static_extension db csv
+  db eval {PRAGMA trusted_schema=OFF}
+  do_catchsql_test 11.1 {
+    SELECT * FROM v;
+  } {1 {malformed database schema (V) - table v already exists}}
+  do_catchsql_test 11.2 {
+    VACUUM;
+  } {1 {database disk image is malformed}}
+  do_catchsql_test 11.3 {
+    VACUUM INTO 'test2.db';
+  } {1 {database disk image is malformed}}
+  do_test 11.4 {
+    file exists test2.db
+  } {0}
+  db close
+  forcedelete vacuum2-secret.csv
+}
+database_never_corrupt
+
 finish_test

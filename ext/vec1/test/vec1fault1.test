@@ -152,7 +152,7 @@ do_faultsim_test 6 -faults oom-* -prep {
     INSERT INTO hello(cmd, arg) VALUES('rebuild', '{index:"flat"}');
   }
 } -test {
-  faultsim_test_result {0 {}}
+  faultsim_test_result {0 {}} {1 {vec1: out of memory}}
 }
 
 #-------------------------------------------------------------------------

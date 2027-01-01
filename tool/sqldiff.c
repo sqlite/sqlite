@@ -407,6 +407,51 @@ static void printQuoted(FILE *out, sqlite3_value *X){
 }
 
 /*
+** Output SQL that gives table zTab the same AUTOINCREMENT counter that it
+** has in the second database.  The counter is the sqlite_sequence entry with
+** the name of the table.  The rowid of that entry does not matter.
+**
+** If bNew is true, then the output so far creates zTab from scratch.
+** Otherwise zTab is an existing table of the first database, and there is
+** no output if the counter is already correct.
+*/
+static void diff_sequence(const char *zTab, int bNew, FILE *out){
+  sqlite3_stmt *pStmt;      /* Query to find the new counter */
+
+  if( sqlite3_table_column_metadata(g.db,"aux","sqlite_sequence",
+                                    0,0,0,0,0,0) ) return;
+  if( bNew ){
+    pStmt = db_prepare(
+      "SELECT name, seq FROM aux.sqlite_sequence"
+      " WHERE name=%Q COLLATE nocase AND seq IS NOT NULL", zTab);
+  }else{
+    if( sqlite3_table_column_metadata(g.db,"main","sqlite_sequence",
+                                      0,0,0,0,0,0) ) return;
+    pStmt = db_prepare(
+      "SELECT T.name, (SELECT seq FROM aux.sqlite_sequence"
+      "                 WHERE name=%Q COLLATE nocase) AS newseq"
+      "  FROM main.sqlite_schema T"
+      " WHERE T.type='table' AND T.name=%Q COLLATE nocase"
+      "   AND newseq IS NOT (SELECT seq FROM main.sqlite_sequence"
+      "                       WHERE name=%Q COLLATE nocase)",
+      zTab, zTab, zTab);
+  }
+  if( SQLITE_ROW==sqlite3_step(pStmt) ){
+    sqlite3_fprintf(out, "DELETE FROM sqlite_sequence WHERE name=");
+    printQuoted(out, sqlite3_column_value(pStmt,0));
+    sqlite3_fprintf(out, ";\n");
+    if( sqlite3_column_type(pStmt,1)!=SQLITE_NULL ){
+      sqlite3_fprintf(out, "INSERT INTO sqlite_sequence(name,seq) VALUES(");
+      printQuoted(out, sqlite3_column_value(pStmt,0));
+      sqlite3_fprintf(out, ",");
+      printQuoted(out, sqlite3_column_value(pStmt,1));
+      sqlite3_fprintf(out, ");\n");
+    }
+  }
+  sqlite3_finalize(pStmt);
+}
+
+/*
 ** Output SQL that will recreate the aux.zTab table.
 */
 static void dump_table(const char *zTab, FILE *out){
@@ -468,6 +513,7 @@ static void dump_table(const char *zTab, FILE *out){
     }
     sqlite3_finalize(pStmt);
     strFree(pIns);
+    diff_sequence(zTab, 1, out);
   } /* endif !g.bSchemaOnly */
   pStmt = db_prepare("SELECT shell_complete_sql(sql) FROM aux.sqlite_schema"
                      " WHERE type='index' AND tbl_name=%Q COLLATE nocase"
@@ -480,6 +526,84 @@ static void dump_table(const char *zTab, FILE *out){
   sqlite3_free(zId);
 }
 
+
+/*
+** Return true if column zCol of table zId has the same declared type in
+** both databases.  Both names must already be escaped using safeId().
+*/
+static int sameDeclType(const char *zId, const char *zCol){
+  sqlite3_stmt *pStmt;
+  const char *z1, *z2;
+  int res;
+  pStmt = db_prepare("SELECT A.%s, B.%s FROM main.%s A, aux.%s B",
+                     zCol, zCol, zId, zId);
+  z1 = sqlite3_column_decltype(pStmt, 0);
+  z2 = sqlite3_column_decltype(pStmt, 1);
+  res = sqlite3_stricmp(z1 ? z1 : "", z2 ? z2 : "")==0;
+  sqlite3_finalize(pStmt);
+  return res;
+}
+
+/*
+** Append to pStr an SQL expression that is true if key column zCol of table
+** zId has the same value in both table A and table B.  Values are the same
+** only if they have the same type and the same content, regardless of the
+** collating sequence of the column.
+**
+** The type is ignored if the declared type of the column is not the same in
+** both databases.  In that case the column affinity of the first database
+** might undo any change of type, so that the difference never goes away.
+**
+** The plain "=" term is redundant, but it allows the key index to be used.
+*/
+static void appendSameKey(sqlite3_str *pStr, const char *zId, const char *zCol){
+  sqlite3_str_appendf(pStr, "A.%s=B.%s AND A.%s=B.%s COLLATE BINARY",
+                      zCol, zCol, zCol, zCol);
+  if( sameDeclType(zId, zCol) ){
+    sqlite3_str_appendf(pStr, " AND typeof(A.%s)=typeof(B.%s)", zCol, zCol);
+  }
+}
+
+/*
+** Append to pStr an SQL expression that is true if the value of column zCol
+** of table zId differs between table A and table B, either in type or in
+** content.  The collating sequence of the column is ignored.  The type is
+** ignored under the same condition as for appendSameKey().
+*/
+static void appendIsChanged(
+  sqlite3_str *pStr,
+  const char *zId,
+  const char *zCol
+){
+  sqlite3_str_appendf(pStr, "(A.%s IS NOT B.%s COLLATE BINARY", zCol, zCol);
+  if( sameDeclType(zId, zCol) ){
+    sqlite3_str_appendf(pStr, " OR typeof(A.%s)<>typeof(B.%s)", zCol, zCol);
+  }
+  sqlite3_str_appendf(pStr, ")");
+}
+
+/*
+** Output a DROP INDEX statement for each index on table zTab of the first
+** database that is missing from the second database, or that has a different
+** definition there.
+*/
+static void drop_indexes(const char *zTab, FILE *out){
+  sqlite3_stmt *pStmt;      /* Query to find the indexes */
+  pStmt = db_prepare(
+    "SELECT name FROM main.sqlite_schema"
+    " WHERE type='index' AND tbl_name=%Q COLLATE nocase"
+    "   AND sql IS NOT NULL"
+    "   AND sql NOT IN (SELECT sql FROM aux.sqlite_schema"
+    "                    WHERE type='index' AND tbl_name=%Q COLLATE nocase"
+    "                      AND sql IS NOT NULL)",
+    zTab, zTab);
+  while( SQLITE_ROW==sqlite3_step(pStmt) ){
+    char *z = safeId((const char*)sqlite3_column_text(pStmt,0));
+    sqlite3_fprintf(out, "DROP INDEX %s;\n", z);
+    sqlite3_free(z);
+  }
+  sqlite3_finalize(pStmt);
+}
 
 /*
 ** Compute all differences for a single table, except if the
@@ -573,10 +697,11 @@ static void diff_one_table(const char *zTab, FILE *out){
       sqlite3_str_appendf(pSql, "%sB.%s", zSep, az[i]);
       zSep = ", ";
     }
-    sqlite3_str_appendf(pSql, ", 1 /* changed row */");
+    sqlite3_str_appendf(pSql, ", 2 /* changed row */");
     while( az[i] ){
-      sqlite3_str_appendf(pSql, ", A.%s IS NOT B.%s, B.%s",
-                az[i], az2[i], az2[i]);
+      sqlite3_str_appendf(pSql, ", ");
+      appendIsChanged(pSql, zId, az[i]);
+      sqlite3_str_appendf(pSql, ", B.%s", az2[i]);
       i++;
     }
     while( az2[i] ){
@@ -587,13 +712,15 @@ static void diff_one_table(const char *zTab, FILE *out){
     sqlite3_str_appendf(pSql, "\n  FROM main.%s A, aux.%s B\n", zId, zId);
     zSep = " WHERE";
     for(i=0; i<nPk; i++){
-      sqlite3_str_appendf(pSql, "%s A.%s=B.%s", zSep, az[i], az[i]);
+      sqlite3_str_appendf(pSql, "%s ", zSep);
+      appendSameKey(pSql, zId, az[i]);
       zSep = " AND";
     }
     zSep = "\n   AND (";
     while( az[i] ){
-      sqlite3_str_appendf(pSql, "%sA.%s IS NOT B.%s%s\n",
-                zSep, az[i], az2[i], az2[i+1]==0 ? ")" : "");
+      sqlite3_str_appendf(pSql, "%s", zSep);
+      appendIsChanged(pSql, zId, az[i]);
+      sqlite3_str_appendf(pSql, "%s\n", az2[i+1]==0 ? ")" : "");
       zSep = "        OR ";
       i++;
     }
@@ -610,7 +737,7 @@ static void diff_one_table(const char *zTab, FILE *out){
     sqlite3_str_appendf(pSql, "%sA.%s", zSep, az[i]);
     zSep = ", ";
   }
-  sqlite3_str_appendf(pSql, ", 2 /* deleted row */");
+  sqlite3_str_appendf(pSql, ", 1 /* deleted row */");
   while( az2[i] ){
     sqlite3_str_appendf(pSql, ", NULL, NULL");
     i++;
@@ -619,7 +746,8 @@ static void diff_one_table(const char *zTab, FILE *out){
   sqlite3_str_appendf(pSql, " WHERE NOT EXISTS(SELECT 1 FROM aux.%s B\n", zId);
   zSep =          "                   WHERE";
   for(i=0; i<nPk; i++){
-    sqlite3_str_appendf(pSql, "%s A.%s=B.%s", zSep, az[i], az[i]);
+    sqlite3_str_appendf(pSql, "%s ", zSep);
+    appendSameKey(pSql, zId, az[i]);
     zSep = " AND";
   }
   sqlite3_str_appendf(pSql, ")\n");
@@ -637,14 +765,16 @@ static void diff_one_table(const char *zTab, FILE *out){
   sqlite3_str_appendf(pSql, " WHERE NOT EXISTS(SELECT 1 FROM main.%s A\n", zId);
   zSep =          "                   WHERE";
   for(i=0; i<nPk; i++){
-    sqlite3_str_appendf(pSql, "%s A.%s=B.%s", zSep, az[i], az[i]);
+    sqlite3_str_appendf(pSql, "%s ", zSep);
+    appendSameKey(pSql, zId, az[i]);
     zSep = " AND";
   }
-  sqlite3_str_appendf(pSql, ")\n ORDER BY");
-  zSep = " ";
+  /* Output all deletes first, then all updates, then all inserts.  Any other
+  ** order might violate a UNIQUE or PRIMARY KEY constraint if a value moves
+  ** from one row to another. */
+  sqlite3_str_appendf(pSql, ")\n ORDER BY %d", nPk+1);
   for(i=1; i<=nPk; i++){
-    sqlite3_str_appendf(pSql, "%s%d", zSep, i);
-    zSep = ", ";
+    sqlite3_str_appendf(pSql, ", %d", i);
   }
   sqlite3_str_appendf(pSql, ";\n");
 
@@ -653,29 +783,13 @@ static void diff_one_table(const char *zTab, FILE *out){
     goto end_diff_one_table;
   }
 
-  /* Drop indexes that are missing in the destination */
-  pStmt = db_prepare(
-    "SELECT name FROM main.sqlite_schema"
-    " WHERE type='index' AND tbl_name=%Q COLLATE nocase"
-    "   AND sql IS NOT NULL"
-    "   AND sql NOT IN (SELECT sql FROM aux.sqlite_schema"
-    "                    WHERE type='index' AND tbl_name=%Q COLLATE nocase"
-    "                      AND sql IS NOT NULL)",
-    zTab, zTab);
-  while( SQLITE_ROW==sqlite3_step(pStmt) ){
-    char *z = safeId((const char*)sqlite3_column_text(pStmt,0));
-    sqlite3_fprintf(out, "DROP INDEX %s;\n", z);
-    sqlite3_free(z);
-  }
-  sqlite3_finalize(pStmt);
-
   /* Run the query and output differences */
   if( !g.bSchemaOnly ){
     pStmt = db_prepare("%s", sqlite3_str_value(pSql));
     while( SQLITE_ROW==sqlite3_step(pStmt) ){
       int iType = sqlite3_column_int(pStmt, nPk);
       if( iType==1 || iType==2 ){
-        if( iType==1 ){       /* Change the content of a row */
+        if( iType==2 ){       /* Change the content of a row */
           sqlite3_fprintf(out, "%sUPDATE %s", zLead, zId);
           zSep = " SET";
           for(i=nPk+1; i<nQ; i+=2){
@@ -712,6 +826,7 @@ static void diff_one_table(const char *zTab, FILE *out){
       }
     }
     sqlite3_finalize(pStmt);
+    diff_sequence(zTab, 0, out);
   } /* endif !g.bSchemaOnly */
 
   /* Create indexes that are missing in the source */
@@ -1148,7 +1263,7 @@ static void strPrintfArray(
   int i;
   for(i=0; az[i] && (i<n || n<0); i++){
     if( i!=0 ) sqlite3_str_appendf(pStr, "%s", zSep);
-    sqlite3_str_appendf(pStr, zFmt, az[i], az[i], az[i]);
+    sqlite3_str_appendf(pStr, zFmt, az[i], az[i], az[i], az[i], az[i], az[i]);
   }
 }
 
@@ -1160,6 +1275,10 @@ static void getRbudiffQuery(
   sqlite3_str *pSql
 ){
   int i;
+  /* True if a key column has the same type and content in both tables */
+  const char *zSameKey =
+      "(n.%s = o.%s AND n.%s = o.%s COLLATE BINARY"
+      " AND typeof(n.%s) = typeof(o.%s))";
 
   /* First the newly inserted rows: **/ 
   sqlite3_str_appendf(pSql, "SELECT ");
@@ -1169,9 +1288,9 @@ static void getRbudiffQuery(
   sqlite3_str_appendf(pSql, " FROM aux.%Q AS n WHERE NOT EXISTS (\n", zTab);
   sqlite3_str_appendf(pSql, "    SELECT 1 FROM ", zTab);
   sqlite3_str_appendf(pSql, " main.%Q AS o WHERE ", zTab);
-  strPrintfArray(pSql, " AND ", "(n.%Q = o.%Q)", azCol, nPK);
+  strPrintfArray(pSql, " AND ", zSameKey, azCol, nPK);
   sqlite3_str_appendf(pSql, "\n) AND ");
-  strPrintfArray(pSql, " AND ", "(n.%Q IS NOT NULL)", azCol, nPK);
+  strPrintfArray(pSql, " AND ", "(n.%s IS NOT NULL)", azCol, nPK);
 
   /* Deleted rows: */
   sqlite3_str_appendf(pSql, "\nUNION ALL\nSELECT ");
@@ -1185,9 +1304,9 @@ static void getRbudiffQuery(
   sqlite3_str_appendf(pSql, " FROM main.%Q AS n WHERE NOT EXISTS (\n", zTab);
   sqlite3_str_appendf(pSql, "    SELECT 1 FROM ", zTab);
   sqlite3_str_appendf(pSql, " aux.%Q AS o WHERE ", zTab);
-  strPrintfArray(pSql, " AND ", "(n.%Q = o.%Q)", azCol, nPK);
+  strPrintfArray(pSql, " AND ", zSameKey, azCol, nPK);
   sqlite3_str_appendf(pSql, "\n) AND ");
-  strPrintfArray(pSql, " AND ", "(n.%Q IS NOT NULL)", azCol, nPK);
+  strPrintfArray(pSql, " AND ", "(n.%s IS NOT NULL)", azCol, nPK);
 
   /* Updated rows. If all table columns are part of the primary key, there 
   ** can be no updates. In this case this part of the compound SELECT can
@@ -1197,7 +1316,9 @@ static void getRbudiffQuery(
     strPrintfArray(pSql, ", ", "n.%s", azCol, nPK);
     sqlite3_str_appendf(pSql, ",\n");
     strPrintfArray(pSql, " ,\n", 
-        "    CASE WHEN n.%s IS o.%s THEN NULL ELSE n.%s END", &azCol[nPK], -1
+        "    CASE WHEN n.%s IS o.%s COLLATE BINARY"
+        " AND typeof(n.%s)=typeof(o.%s) THEN NULL ELSE n.%s END",
+        &azCol[nPK], -1
     );
 
     if( bOtaRowid==0 ){
@@ -1208,24 +1329,32 @@ static void getRbudiffQuery(
       sqlite3_str_appendf(pSql, ",\n");
     }
     strPrintfArray(pSql, " ||\n", 
-        "    CASE WHEN n.%s IS o.%s THEN '.' ELSE 'x' END", &azCol[nPK], -1
+        "    CASE WHEN n.%s IS o.%s COLLATE BINARY"
+        " AND typeof(n.%s)=typeof(o.%s) THEN '.' ELSE 'x' END",
+        &azCol[nPK], -1
     );
     sqlite3_str_appendf(pSql, "\nAS ota_control, ");
     strPrintfArray(pSql, ", ", "NULL", azCol, nPK);
     sqlite3_str_appendf(pSql, ",\n");
     strPrintfArray(pSql, " ,\n", 
-        "    CASE WHEN n.%s IS o.%s THEN NULL ELSE o.%s END", &azCol[nPK], -1
+        "    CASE WHEN n.%s IS o.%s COLLATE BINARY"
+        " AND typeof(n.%s)=typeof(o.%s) THEN NULL ELSE o.%s END",
+        &azCol[nPK], -1
     );
 
     sqlite3_str_appendf(pSql, "\nFROM main.%Q AS o, aux.%Q AS n\nWHERE ",
                         zTab, zTab);
-    strPrintfArray(pSql, " AND ", "(n.%Q = o.%Q)", azCol, nPK);
+    strPrintfArray(pSql, " AND ", zSameKey, azCol, nPK);
     sqlite3_str_appendf(pSql, " AND ota_control LIKE '%%x%%'");
   }
 
-  /* Now add an ORDER BY clause to sort everything by PK. */
+  /* Now add an ORDER BY clause to sort everything by PK.  RBU applies rows
+  ** in the order they are written, so for keys that are equal according to
+  ** the PRIMARY KEY, put the delete (1) before the insert (0). */
   sqlite3_str_appendf(pSql, "\nORDER BY ");
   for(i=1; i<=nPK; i++) sqlite3_str_appendf(pSql, "%s%d", ((i>1)?", ":""), i);
+  for(i=0; azCol[i]; i++){}
+  sqlite3_str_appendf(pSql, ", %d DESC", i+1);
 }
 
 static void rbudiff_one_table(const char *zTab, FILE *out){
@@ -1420,7 +1549,8 @@ static void summarize_one_table(const char *zTab, FILE *out){
   }else{
     zSep = ", sum(";
     for(i=nPk; az[i]; i++){
-      sqlite3_str_appendf(pSql, "%sA.%s IS NOT B.%s", zSep, az[i], az[i]);
+      sqlite3_str_appendf(pSql, "%s", zSep);
+      appendIsChanged(pSql, zId, az[i]);
       zSep = " OR ";
     }
     /* A column that only the second database has is changed if not NULL. */
@@ -1433,7 +1563,8 @@ static void summarize_one_table(const char *zTab, FILE *out){
   sqlite3_str_appendf(pSql, "  FROM main.%s A, aux.%s B\n", zId, zId);
   zSep = " WHERE";
   for(i=0; i<nPk; i++){
-    sqlite3_str_appendf(pSql, "%s A.%s=B.%s", zSep, az[i], az[i]);
+    sqlite3_str_appendf(pSql, "%s ", zSep);
+    appendSameKey(pSql, zId, az[i]);
     zSep = " AND";
   }
   sqlite3_str_appendf(pSql, " UNION ALL\n");
@@ -1442,7 +1573,8 @@ static void summarize_one_table(const char *zTab, FILE *out){
   sqlite3_str_appendf(pSql, " WHERE NOT EXISTS(SELECT 1 FROM aux.%s B ", zId);
   zSep = "WHERE";
   for(i=0; i<nPk; i++){
-    sqlite3_str_appendf(pSql, "%s A.%s=B.%s", zSep, az[i], az[i]);
+    sqlite3_str_appendf(pSql, "%s ", zSep);
+    appendSameKey(pSql, zId, az[i]);
     zSep = " AND";
   }
   sqlite3_str_appendf(pSql, ")\n");
@@ -1452,7 +1584,8 @@ static void summarize_one_table(const char *zTab, FILE *out){
   sqlite3_str_appendf(pSql, " WHERE NOT EXISTS(SELECT 1 FROM main.%s A ", zId);
   zSep = "WHERE";
   for(i=0; i<nPk; i++){
-    sqlite3_str_appendf(pSql, "%s A.%s=B.%s", zSep, az[i], az[i]);
+    sqlite3_str_appendf(pSql, "%s ", zSep);
+    appendSameKey(pSql, zId, az[i]);
     zSep = " AND";
   }
   sqlite3_str_appendf(pSql, ")\n ORDER BY 1;\n");
@@ -1559,6 +1692,9 @@ static void putValue(FILE *out, sqlite3_stmt *pStmt, int k){
 
 /*
 ** Generate a CHANGESET for all differences from main.zTab to aux.zTab.
+**
+** Rows that have a NULL in any PRIMARY KEY column are ignored, as they are
+** by the session extension.
 */
 static void changeset_one_table(const char *zTab, FILE *out){
   sqlite3_stmt *pStmt;          /* SQL statment */
@@ -1602,21 +1738,23 @@ static void changeset_one_table(const char *zTab, FILE *out){
       if( aiFlg[i] ){
         sqlite3_str_appendf(pSql, ",\n       A.%s", azCol[i]);
       }else{
-        sqlite3_str_appendf(pSql, ",\n       A.%s IS NOT B.%s, A.%s, B.%s",
-                  azCol[i], azCol[i], azCol[i], azCol[i]);
+        sqlite3_str_appendf(pSql, ",\n       ");
+        appendIsChanged(pSql, zId, azCol[i]);
+        sqlite3_str_appendf(pSql, ", A.%s, B.%s", azCol[i], azCol[i]);
       }
     }
     sqlite3_str_appendf(pSql,"\n  FROM main.%s A, aux.%s B\n", zId, zId);
     zSep = " WHERE";
     for(i=0; i<nPk; i++){
-      sqlite3_str_appendf(pSql, "%s A.%s=B.%s",
-                          zSep, azCol[aiPk[i]], azCol[aiPk[i]]);
+      sqlite3_str_appendf(pSql, "%s ", zSep);
+      appendSameKey(pSql, zId, azCol[aiPk[i]]);
       zSep = " AND";
     }
     zSep = "\n   AND (";
     for(i=0; i<nCol; i++){
       if( aiFlg[i] ) continue;
-      sqlite3_str_appendf(pSql, "%sA.%s IS NOT B.%s", zSep, azCol[i], azCol[i]);
+      sqlite3_str_appendf(pSql, "%s", zSep);
+      appendIsChanged(pSql, zId, azCol[i]);
       zSep = " OR\n        ";
     }
     sqlite3_str_appendf(pSql,")\n UNION ALL\n");
@@ -1633,11 +1771,15 @@ static void changeset_one_table(const char *zTab, FILE *out){
   sqlite3_str_appendf(pSql, " WHERE NOT EXISTS(SELECT 1 FROM aux.%s B\n", zId);
   zSep =          "                   WHERE";
   for(i=0; i<nPk; i++){
-    sqlite3_str_appendf(pSql, "%s A.%s=B.%s",
-                        zSep, azCol[aiPk[i]], azCol[aiPk[i]]);
+    sqlite3_str_appendf(pSql, "%s ", zSep);
+    appendSameKey(pSql, zId, azCol[aiPk[i]]);
     zSep = " AND";
   }
-  sqlite3_str_appendf(pSql, ")\n UNION ALL\n");
+  sqlite3_str_appendf(pSql, ")");
+  for(i=0; i<nPk; i++){
+    sqlite3_str_appendf(pSql, "\n   AND A.%s IS NOT NULL", azCol[aiPk[i]]);
+  }
+  sqlite3_str_appendf(pSql, "\n UNION ALL\n");
   sqlite3_str_appendf(pSql, "SELECT %d", SQLITE_INSERT);
   for(i=0; i<nCol; i++){
     if( aiFlg[i] ){
@@ -1650,12 +1792,15 @@ static void changeset_one_table(const char *zTab, FILE *out){
   sqlite3_str_appendf(pSql, " WHERE NOT EXISTS(SELECT 1 FROM main.%s A\n", zId);
   zSep =          "                   WHERE";
   for(i=0; i<nPk; i++){
-    sqlite3_str_appendf(pSql, "%s A.%s=B.%s",
-                        zSep, azCol[aiPk[i]], azCol[aiPk[i]]);
+    sqlite3_str_appendf(pSql, "%s ", zSep);
+    appendSameKey(pSql, zId, azCol[aiPk[i]]);
     zSep = " AND";
   }
-  sqlite3_str_appendf(pSql, ")\n");
-  sqlite3_str_appendf(pSql, " ORDER BY");
+  sqlite3_str_appendf(pSql, ")");
+  for(i=0; i<nPk; i++){
+    sqlite3_str_appendf(pSql, "\n   AND B.%s IS NOT NULL", azCol[aiPk[i]]);
+  }
+  sqlite3_str_appendf(pSql, "\n ORDER BY");
   zSep = " ";
   for(i=0; i<nPk; i++){
     sqlite3_str_appendf(pSql, "%s %d", zSep, aiPk[i]+2);
@@ -2019,6 +2164,7 @@ int main(int argc, char **argv){
 #endif
   int useTransaction = 0;
   int neverUseTransaction = 0;
+  int bDropIdx;             /* True to output DROP INDEX statements */
 
   g.zArgv0 = argv[0];
   sqlite3_config(SQLITE_CONFIG_SINGLETHREAD);
@@ -2147,13 +2293,29 @@ int main(int argc, char **argv){
            "WITHOUT ROWID;\n"
     );
   }
+  bDropIdx = xDiff==diff_one_table && g.fDebug==0;
   if( zTab ){
+    if( bDropIdx ) drop_indexes(zTab, out);
     xDiff(zTab, out);
   }else{
-    /* Handle tables one by one */
     pStmt = db_prepare("%s", all_tables_sql() );
+    if( bDropIdx ){
+      /* Drop old indexes from all tables first, because a new index on one
+      ** table might reuse the name of an old index on another table. */
+      while( SQLITE_ROW==sqlite3_step(pStmt) ){
+        drop_indexes((const char*)sqlite3_column_text(pStmt,0), out);
+      }
+      sqlite3_reset(pStmt);
+    }
+    /* Handle tables one by one */
     while( SQLITE_ROW==sqlite3_step(pStmt) ){
-      xDiff((const char*)sqlite3_column_text(pStmt,0), out);
+      const char *zName = (const char*)sqlite3_column_text(pStmt,0);
+      if( xDiff==diff_one_table
+       && sqlite3_stricmp(zName, "sqlite_sequence")==0
+      ){
+        continue;  /* Already done by diff_sequence() */
+      }
+      xDiff(zName, out);
     }
     sqlite3_finalize(pStmt);
   }

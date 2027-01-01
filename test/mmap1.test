@@ -362,4 +362,41 @@ do_execsql_test 7.4 {
 } {0}
 db2 close
 
+#-------------------------------------------------------------------------
+# Bug 2026-12-27T07:16:53Z https://sqlite.org/bugs/forumpost/2026-12-27T07:16:53Z
+#
+# A checkpoint by another connection truncates the database file while
+# db2 keeps its mapping, which is now longer than the file.  The last page
+# holds an index whose only key ends at the last byte of the file.  Looking
+# up that key used to read past the end of the file and raise SIGBUS.
+#
+ifcapable wal {
+  reset_db
+  do_execsql_test 8.0 {
+    PRAGMA page_size = 16384;
+    PRAGMA auto_vacuum = FULL;
+    PRAGMA journal_mode = WAL;
+    PRAGMA wal_autocheckpoint = 0;
+    CREATE TABLE t(n);
+    CREATE INDEX ix ON t(n);
+    INSERT INTO t VALUES(2);
+    CREATE TABLE z(x);
+    INSERT INTO z VALUES(zeroblob(100000));
+    PRAGMA wal_checkpoint(TRUNCATE);
+  } {wal 0 0 0 0}
+  do_test 8.1 {
+    sqlite3 db2 test.db
+    db2 eval { PRAGMA mmap_size = 1000000 }
+    db eval { DROP TABLE z }
+    db2 eval { SELECT count(*) FROM t NOT INDEXED }
+  } {1}
+  do_execsql_test 8.2 {
+    PRAGMA wal_checkpoint(PASSIVE);
+  } {0 2 2}
+  do_test 8.3 {
+    db2 eval { SELECT n FROM t WHERE n=2 }
+  } {2}
+  db2 close
+}
+
 finish_test

@@ -1030,7 +1030,7 @@ static int rbuObjIterFirst(sqlite3rbu *p, RbuObjIter *pIter){
 
   if( rc==SQLITE_OK ){
     rc = prepareAndCollectError(p->dbMain, &pIter->pIdxIter, &p->zErrmsg,
-        "SELECT name, rootpage, sql IS NULL OR substr(8, 6)=='UNIQUE' "
+        "SELECT name, rootpage, sql IS NULL OR substr(sql, 8, 6)=='UNIQUE' "
         "  FROM main.sqlite_schema "
         "  WHERE type='index' AND tbl_name = ?"
     );
@@ -1588,10 +1588,46 @@ static char *rbuObjIterGetCollist(
 }
 
 /*
+** The iterator currently points to a table of type RBU_PK_WITHOUT_ROWID.
+** Return a statement handle for "PRAGMA index_xinfo" on the PRIMARY KEY
+** index of that table. Or, if an error occurs, leave an error code in the
+** RBU handle and return NULL. The caller must eventually pass the returned
+** handle to rbuFinalize().
+*/
+static sqlite3_stmt *rbuWithoutRowidPKInfo(sqlite3rbu *p, RbuObjIter *pIter){
+  sqlite3_stmt *pXList = 0;       /* PRAGMA index_list = (pIter->zTbl) */
+  sqlite3_stmt *pXInfo = 0;       /* PRAGMA index_xinfo = <pk-index> */
+
+  assert( pIter->eType==RBU_PK_WITHOUT_ROWID );
+  if( p->rc==SQLITE_OK ){
+    p->rc = prepareFreeAndCollectError(p->dbMain, &pXList, &p->zErrmsg,
+        sqlite3_mprintf("PRAGMA main.index_list = %Q", pIter->zTbl)
+    );
+    while( p->rc==SQLITE_OK && SQLITE_ROW==sqlite3_step(pXList) ){
+      const char *zOrig = (const char*)sqlite3_column_text(pXList,3);
+      if( zOrig && strcmp(zOrig, "pk")==0 ){
+        const char *zIdx = (const char*)sqlite3_column_text(pXList,1);
+        if( zIdx ){
+          p->rc = prepareFreeAndCollectError(p->dbMain, &pXInfo, &p->zErrmsg,
+              sqlite3_mprintf("PRAGMA main.index_xinfo = %Q", zIdx)
+          );
+        }
+        break;
+      }
+    }
+    rbuFinalize(p, pXList);
+  }
+  return pXInfo;
+}
+
+/*
 ** Return a comma separated list of the quoted PRIMARY KEY column names,
 ** in order, for the current table. Before each column name, add the text
 ** zPre. After each column name, add the zPost text. Use zSeparator as
 ** the separator text (usually ", ").
+**
+** For a WITHOUT ROWID table, each column name is followed by a COLLATE
+** clause that specifies the collation used by the PRIMARY KEY.
 */
 static char *rbuObjIterGetPkList(
   sqlite3rbu *p,                  /* RBU object */
@@ -1603,6 +1639,21 @@ static char *rbuObjIterGetPkList(
   int iPk = 1;
   char *zRet = 0;
   const char *zSep = "";
+  if( pIter->eType==RBU_PK_WITHOUT_ROWID ){
+    sqlite3_stmt *pXInfo = rbuWithoutRowidPKInfo(p, pIter);
+    while( p->rc==SQLITE_OK && SQLITE_ROW==sqlite3_step(pXInfo) ){
+      if( sqlite3_column_int(pXInfo, 5) ){
+        const char *zCol = (const char*)sqlite3_column_text(pXInfo, 2);
+        const char *zCollate = (const char*)sqlite3_column_text(pXInfo, 4);
+        zRet = rbuMPrintf(p, "%z%s%s\"%w\" COLLATE %Q%s",
+            zRet, zSep, zPre, zCol, zCollate, zPost
+        );
+        zSep = zSeparator;
+      }
+    }
+    rbuFinalize(p, pXInfo);
+    return zRet;
+  }
   while( 1 ){
     int i;
     for(i=0; i<pIter->nTblCol; i++){
@@ -1993,6 +2044,30 @@ static char *rbuObjIterGetWhere(
         "_rowid_ = (SELECT id FROM rbu_imposter2 WHERE %z)", zList
     );
 
+  }else if( pIter->eType==RBU_PK_WITHOUT_ROWID ){
+    /* Use the collations of the PRIMARY KEY, as they might be different
+    ** from the default collations of the columns. */
+    const char *zSep = "";
+    sqlite3_stmt *pXInfo = rbuWithoutRowidPKInfo(p, pIter);
+    while( p->rc==SQLITE_OK && SQLITE_ROW==sqlite3_step(pXInfo) ){
+      if( sqlite3_column_int(pXInfo, 5) ){
+        const char *zCol = (const char*)sqlite3_column_text(pXInfo, 2);
+        const char *zCollate = (const char*)sqlite3_column_text(pXInfo, 4);
+        int i;
+        if( zCol==0 || zCollate==0 ){
+          p->rc = SQLITE_NOMEM;
+          break;
+        }
+        for(i=0; i<pIter->nTblCol-1; i++){
+          if( strcmp(zCol, pIter->azTblCol[i])==0 ) break;
+        }
+        zList = rbuMPrintf(p, "%z%s\"%w\" COLLATE %Q=?%d",
+            zList, zSep, zCol, zCollate, i+1
+        );
+        zSep = " AND ";
+      }
+    }
+    rbuFinalize(p, pXInfo);
   }else{
     const char *zSep = "";
     int i;
@@ -2112,43 +2187,29 @@ static char *rbuObjIterGetBindlist(sqlite3rbu *p, int nBind){
 ** declaration for the corresponding imposter table. For example,
 ** if the iterator points to a table created as:
 **
-**   CREATE TABLE t1(a, b, c, PRIMARY KEY(b, a DESC)) WITHOUT ROWID
+**   CREATE TABLE t1(a, b, c, PRIMARY KEY(b COLLATE nocase, a DESC))
+**       WITHOUT ROWID
 **
 ** this function returns:
 **
-**   PRIMARY KEY("b", "a" DESC)
+**   PRIMARY KEY("b" COLLATE 'nocase', "a" COLLATE 'BINARY' DESC)
 */
 static char *rbuWithoutRowidPK(sqlite3rbu *p, RbuObjIter *pIter){
   char *z = 0;
   assert( pIter->zIdx==0 );
   if( p->rc==SQLITE_OK ){
     const char *zSep = "PRIMARY KEY(";
-    sqlite3_stmt *pXList = 0;     /* PRAGMA index_list = (pIter->zTbl) */
-    sqlite3_stmt *pXInfo = 0;     /* PRAGMA index_xinfo = <pk-index> */
-   
-    p->rc = prepareFreeAndCollectError(p->dbMain, &pXList, &p->zErrmsg,
-        sqlite3_mprintf("PRAGMA main.index_list = %Q", pIter->zTbl)
-    );
-    while( p->rc==SQLITE_OK && SQLITE_ROW==sqlite3_step(pXList) ){
-      const char *zOrig = (const char*)sqlite3_column_text(pXList,3);
-      if( zOrig && strcmp(zOrig, "pk")==0 ){
-        const char *zIdx = (const char*)sqlite3_column_text(pXList,1);
-        if( zIdx ){
-          p->rc = prepareFreeAndCollectError(p->dbMain, &pXInfo, &p->zErrmsg,
-              sqlite3_mprintf("PRAGMA main.index_xinfo = %Q", zIdx)
-          );
-        }
-        break;
-      }
-    }
-    rbuFinalize(p, pXList);
+    sqlite3_stmt *pXInfo = rbuWithoutRowidPKInfo(p, pIter);
 
     while( p->rc==SQLITE_OK && SQLITE_ROW==sqlite3_step(pXInfo) ){
       if( sqlite3_column_int(pXInfo, 5) ){
         /* int iCid = sqlite3_column_int(pXInfo, 0); */
         const char *zCol = (const char*)sqlite3_column_text(pXInfo, 2);
         const char *zDesc = sqlite3_column_int(pXInfo, 3) ? " DESC" : "";
-        z = rbuMPrintf(p, "%z%s\"%w\"%s", z, zSep, zCol, zDesc);
+        const char *zCollate = (const char*)sqlite3_column_text(pXInfo, 4);
+        z = rbuMPrintf(p, "%z%s\"%w\" COLLATE %Q%s",
+            z, zSep, zCol, zCollate, zDesc
+        );
         zSep = ", ";
       }
     }
@@ -2232,6 +2293,32 @@ static void rbuCreateImposterTable2(sqlite3rbu *p, RbuObjIter *pIter){
 }
 
 /*
+** Argument zDflt is the text of a column default value, as returned by
+** "PRAGMA table_xinfo". That text does not include the parentheses that
+** surround the default value in the original schema, if any. Return true if
+** the parentheses must be restored to use zDflt in a DEFAULT clause.
+**
+** Parentheses are allowed around any default value except an identifier, 
+** which is interpreted as a string. "DEFAULT abc" is not an error, but
+** "DEFAULT (abc)" is. An identifier is either quoted, or else consists
+** entirely of identifier characters. Keywords and integers that also match 
+** the latter description do not require parentheses either.
+*/
+static int rbuDefaultNeedsParen(const char *zDflt){
+  int i;
+  if( zDflt[0]=='"' || zDflt[0]=='[' || zDflt[0]=='`' ) return 0;
+  for(i=0; zDflt[i]; i++){
+    char c = zDflt[i];
+    if( (c<'a' || c>'z') && (c<'A' || c>'Z') && (c<'0' || c>'9')
+     && c!='_' && c!='$' && (c & 0x80)==0
+    ){
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/*
 ** If an error has already occurred when this function is called, it 
 ** immediately returns zero (without doing any work). Or, if an error
 ** occurs during the execution of this function, it sets the error code
@@ -2263,6 +2350,8 @@ static void rbuCreateImposterTable(sqlite3rbu *p, RbuObjIter *pIter){
       const char *zPk = "";
       const char *zCol = pIter->azTblCol[iCol];
       const char *zColl = 0;
+      const char *zDflt = pIter->azTblDflt[iCol];
+      int bParen = (zDflt && rbuDefaultNeedsParen(zDflt));
 
       p->rc = sqlite3_table_column_metadata(
           p->dbMain, "main", pIter->zTbl, zCol, 0, &zColl, 0, 0, 0
@@ -2273,11 +2362,13 @@ static void rbuCreateImposterTable(sqlite3rbu *p, RbuObjIter *pIter){
         ** "PRIMARY KEY" to the imposter table column declaration. */
         zPk = "PRIMARY KEY ";
       }
-      zSql = rbuMPrintf(p, "%z%s\"%w\" %s %sCOLLATE %Q%s%s%s", 
+
+      /* The newline is required in case zDflt ends with a "--" comment. */
+      zSql = rbuMPrintf(p, "%z%s\"%w\" %s %sCOLLATE %Q%s%s%s%s%s", 
           zSql, zComma, zCol, pIter->azTblType[iCol], zPk, zColl,
           (pIter->abNotNull[iCol] ? " NOT NULL" : ""),
-          (pIter->azTblDflt[iCol] ? " DEFAULT " : ""),
-          (pIter->azTblDflt[iCol] ? pIter->azTblDflt[iCol] : "")
+          (zDflt ? " DEFAULT " : ""), (bParen ? "(" : ""),
+          (zDflt ? zDflt : ""), (bParen ? "\n)" : "")
       );
       zComma = ", ";
     }
@@ -2410,8 +2501,6 @@ static char *rbuObjIterGetIndexWhere(sqlite3rbu *p, RbuObjIter *pIter){
             if( nParen==0 ){
               int nSpan = (int)(&zSql[i] - pIter->aIdxCol[iIdxCol].zSpan);
               pIter->aIdxCol[iIdxCol++].nSpan = nSpan;
-              i++;
-              break;
             }
           }else if( c==',' && nParen==1 ){
             int nSpan = (int)(&zSql[i] - pIter->aIdxCol[iIdxCol].zSpan);
@@ -2435,10 +2524,15 @@ static char *rbuObjIterGetIndexWhere(sqlite3rbu *p, RbuObjIter *pIter){
             for(i=i+2; zSql[i] && (zSql[i]!='*' || zSql[i+1]!='/'); i++);
             if( zSql[i]=='\0' ) break;
             i++;
+          }else if( (c=='w' || c=='W') && nParen==0 && iIdxCol>0 ){
+            /* Only white space and comments can come between the column
+            ** list and the WHERE keyword, so this is the WHERE clause.
+            ** Add a newline in case it ends with a "--" comment.  Add
+            ** parentheses as the caller might append "AND ..." to it. */
+            zRet = sqlite3_mprintf("WHERE (%s\n)", &zSql[i+5]);
+            if( zRet==0 ) rc = SQLITE_NOMEM;
+            break;
           }
-        }
-        if( zSql[i] ){
-          zRet = rbuStrndup(&zSql[i], &rc);
         }
         pIter->nIdxCol = iIdxCol;
       }
@@ -2732,6 +2826,7 @@ static int rbuGetUpdateStmt(
 ){
   RbuUpdateStmt **pp;
   RbuUpdateStmt *pUp = 0;
+  char *zSet;
   int nUp = 0;
 
   /* In case an error occurs */
@@ -2754,6 +2849,11 @@ static int rbuGetUpdateStmt(
   }
   assert( pUp==0 || pUp->pNext==0 );
 
+  /* Return early if there is nothing to update, or if an error occurs. Do
+  ** not add an entry without a statement to the cache.  */
+  zSet = rbuObjIterGetSetlist(p, pIter, zMask);
+  if( zSet==0 ) return p->rc;
+
   if( nUp>=SQLITE_RBU_UPDATE_CACHESIZE ){
     for(pp=&pIter->pRbuUpdate; *pp!=pUp; pp=&((*pp)->pNext));
     *pp = 0;
@@ -2765,17 +2865,15 @@ static int rbuGetUpdateStmt(
 
   if( pUp ){
     char *zWhere = rbuObjIterGetWhere(p, pIter);
-    char *zSet = rbuObjIterGetSetlist(p, pIter, zMask);
     char *zUpdate = 0;
 
     pUp->zMask = (char*)&pUp[1];
+    memcpy(pUp->zMask, zMask, pIter->nTblCol);
     pUp->pNext = pIter->pRbuUpdate;
     pIter->pRbuUpdate = pUp;
 
-    if( zSet ){
+    if( p->rc==SQLITE_OK ){
       const char *zPrefix = "";
-      assert( p->rc==SQLITE_OK );
-      memcpy(pUp->zMask, zMask, pIter->nTblCol);
       if( pIter->eType!=RBU_PK_VTAB ) zPrefix = "rbu_imp_";
       zUpdate = sqlite3_mprintf("UPDATE \"%s%w\" SET %s WHERE %s", 
           zPrefix, pIter->zTbl, zSet, zWhere
@@ -2786,8 +2884,8 @@ static int rbuGetUpdateStmt(
       *ppStmt = pUp->pUpdate;
     }
     sqlite3_free(zWhere);
-    sqlite3_free(zSet);
   }
+  sqlite3_free(zSet);
 
   return p->rc;
 }
@@ -4950,14 +5048,15 @@ static int rbuVfsFileSize(sqlite3_file *pFile, sqlite_int64 *pSize){
   rc = p->pReal->pMethods->xFileSize(p->pReal, pSize);
 
   /* If this is an RBU vacuum operation and this is the target database,
-  ** pretend that it has at least one page. Otherwise, SQLite will not
-  ** check for the existence of a *-wal file. rbuVfsRead() contains 
-  ** similar logic.  */
+  ** pretend that it has exactly one page. Otherwise, SQLite will not
+  ** check for the existence of a *-wal file. The pager rounds a partial
+  ** page up, so the minimum page size works for all page sizes.
+  ** rbuVfsRead() contains similar logic.  */
   if( rc==SQLITE_OK && *pSize==0 
    && p->pRbu && rbuIsVacuum(p->pRbu) 
    && (p->openFlags & SQLITE_OPEN_MAIN_DB)
   ){
-    *pSize = 1024;
+    *pSize = 512;
   }
   return rc;
 }
