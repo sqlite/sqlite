@@ -516,4 +516,46 @@ do_execsql_test 16.3 {
   ) WITHOUT ROWID;
 } {}
 
+# An application-defined function that changes a WITHOUT ROWID table
+# while an UPDATE of that table is running must not corrupt the table.
+#
+reset_db
+proc t1upd {sql} { db eval $sql; return 1 }
+db func t1upd t1upd
+do_execsql_test 17.1 {
+  CREATE TABLE t1(a INT PRIMARY KEY, b TEXT) WITHOUT ROWID;
+  WITH c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c WHERE x<1000)
+  INSERT INTO t1 SELECT x, printf('%.50c','x') FROM c;
+  UPDATE t1 SET b=t1upd('UPDATE t1 SET b=b WHERE a=1') WHERE a+0=2;
+  SELECT count(*), sum(b='1') FROM t1;
+  PRAGMA integrity_check;
+} {1000 1 ok}
+do_execsql_test 17.2 {
+  CREATE TABLE t2(a INT PRIMARY KEY, b TEXT, c TEXT) WITHOUT ROWID;
+  INSERT INTO t2 VALUES(1,'x','c'),(2,'x','c'),(3,'x','c');
+  UPDATE t2 SET b=t1upd('UPDATE t2 SET b=''yy''')||c WHERE a;
+  SELECT count(*) FROM t2;
+  PRAGMA integrity_check;
+} {3 ok}
+
+# The function deletes the row being updated, so the cursor is restored
+# to a neighboring row (CURSOR_SKIPNEXT).  Row 1 must not be lost.
+do_execsql_test 17.3 {
+  CREATE TABLE t3(a INT PRIMARY KEY, b TEXT, c TEXT) WITHOUT ROWID;
+  INSERT INTO t3 VALUES(1,'x','c'),(2,'x','c'),(3,'x','c'),(4,'x','c');
+  UPDATE t3 SET b=t1upd('DELETE FROM t3 WHERE a=2')||c WHERE a+0=2;
+  SELECT a, quote(b), quote(c) FROM t3;
+  PRAGMA integrity_check;
+} {1 'x' 'c' 2 NULL NULL 3 'x' 'c' 4 'x' 'c' ok}
+
+# The function empties the table, so the cursor cannot be restored
+# (CURSOR_INVALID).  The UPDATE must not report corruption.
+do_execsql_test 17.4 {
+  CREATE TABLE t4(a INT PRIMARY KEY, b TEXT, c TEXT) WITHOUT ROWID;
+  INSERT INTO t4 VALUES(1,'x','c'),(2,'x','c'),(3,'x','c');
+  UPDATE t4 SET b=t1upd('DELETE FROM t4')||c WHERE a;
+  SELECT a, quote(b), quote(c) FROM t4;
+  PRAGMA integrity_check;
+} {1 NULL NULL ok}
+
 finish_test

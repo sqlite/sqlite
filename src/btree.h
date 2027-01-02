@@ -275,7 +275,9 @@ int sqlite3BtreeCursorHasMoved(BtCursor*);
 int sqlite3BtreeCursorRestore(BtCursor*, int*);
 int sqlite3BtreeDelete(BtCursor*, u8 flags);
 
-/* Allowed flags for sqlite3BtreeDelete() and sqlite3BtreeInsert() */
+/* Allowed flags for sqlite3BtreeDelete() and sqlite3BtreeInsert()
+** tag-20270102a */
+#define BTREE_MOVED        0x01  /* Internal use only by BtreeInsert() */
 #define BTREE_SAVEPOSITION 0x02  /* Leave cursor pointing at NEXT or PREV */
 #define BTREE_AUXDELETE    0x04  /* not the primary delete operation */
 #define BTREE_APPEND       0x08  /* Insert is likely an append */

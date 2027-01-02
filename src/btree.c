@@ -9555,7 +9555,7 @@ static int btreeOverwriteCell(BtCursor *pCur, const BtreePayload *pX){
 int sqlite3BtreeInsert(
   BtCursor *pCur,                /* Insert data into the table of this cursor */
   const BtreePayload *pX,        /* Content of the row to be inserted */
-  int flags,                     /* True if this is likely an append */
+  int flags,                     /* See tag-20270102a for flag definitions */
   int seekResult                 /* Result of prior IndexMoveto() call */
 ){
   int rc;
@@ -9603,6 +9603,7 @@ int sqlite3BtreeInsert(
     rc = moveToRoot(pCur);
     if( rc && rc!=SQLITE_EMPTY ) return rc;
     loc = 0;  /* Indicate the the cursor is not in a known position */
+    flags |= BTREE_MOVED;
   }
 
   assert( cursorOwnsBtShared(pCur) );
@@ -9675,8 +9676,15 @@ int sqlite3BtreeInsert(
     ** overwritten, or if a new cell is being inserted, if the cursor is
     ** not pointing to an immediately adjacent cell, then move the cursor
     ** so that it does.
+    **
+    ** BTREE_SAVEPOSITION does not help if the cursor has moved off of the
+    ** entry since the caller positioned it.  That can happen if SQL run
+    ** by an application-defined function changed this b-tree.
     */
-    if( loc==0 && (flags & BTREE_SAVEPOSITION)==0 ){
+    if( loc==0
+     && ((flags & (BTREE_SAVEPOSITION|BTREE_MOVED))!=BTREE_SAVEPOSITION
+         || pCur->eState!=CURSOR_VALID)
+    ){
       if( pX->nMem ){
         UnpackedRecord r;
         r.pKeyInfo = pCur->pKeyInfo;
