@@ -353,4 +353,27 @@ do_faultsim_test 14 -faults oom* -prep {
   faultsim_test_result {0 {1 1 2 2}}
 }
 
+#-------------------------------------------------------------------------
+# An OOM while adding the subtype column for an argument of a window
+# query must not lead to a NULL pointer dereference.
+#
+reset_db
+do_execsql_test 15.0 {
+  CREATE TABLE t1(a, b);
+  INSERT INTO t1 VALUES(1, 'x'), (1, 'y'), (2, 'z');
+}
+faultsim_save_and_close
+
+do_faultsim_test 15 -faults oom* -prep {
+  faultsim_restore_and_reopen
+  execsql { SELECT * FROM sqlite_schema }
+} -body {
+  execsql {
+    SELECT a, json_object('k', json_group_array(b)), count(*) OVER ()
+    FROM t1 GROUP BY a ORDER BY a;
+  }
+} -test {
+  faultsim_test_result {0 {1 {{"k":["x","y"]}} 2 2 {{"k":["z"]}} 2}}
+}
+
 finish_test

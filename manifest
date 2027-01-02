@@ -1,5 +1,5 @@
-C If\sSQL\srun\sby\sa\svirtual\stable\sxCreate\sor\sxDestroy\smethod\srolls\sback\sthe\ntransaction,\sthe\sCREATE\sVIRTUAL\sTABLE\sor\sDROP\sTABLE\sstatement\sfails\swith\nSQLITE_ABORT_ROLLBACK.\sdbsqlfuzz\s2f8cc4677a7e82781c\sand\sf0464ea6a7d6e5057.
-D 2027-01-02T14:31:33.256
+C Avoid\sa\sNULL\spointer\sdereference\sfollowing\san\sOOM\nwhile\sadding\sthe\ssubtype\scolumn\sfor\san\sargument\sof\sa\swindow\squery.\ndbsqlfuzz\sd84073730223675293.
+D 2027-01-02T14:47:11.322
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -925,7 +925,7 @@ F src/where.c 6f01749abb5d4d54fbcfcffd128f2710b7fc977061533c67ac1bebfb863e8838
 F src/whereInt.h fc4b79205a5bd2428ddc7b3fe4d6bbeefa3f785a2dde6d1d7532e0dead5bf08d
 F src/wherecode.c 0cf23201973ac1652a0bcfeeda04599ee20e39c1f78160769293b57568f862ff
 F src/whereexpr.c 47199296f71fa05dd0c818379a92b6b09050edc9e4088ff880366c0318fedd0e
-F src/window.c bf543251d5b9fbf588dacb82405ceed9cb15e0b2a8adb57f27f94f2264ee73bd
+F src/window.c 478643687cedb99abf64ab88a478f5bf21fa0885edd0b2880907f63d68e5e556
 F test/8_3_names.test ebbb5cd36741350040fd28b432ceadf495be25b2
 F test/affinity2.test 4d7a34d328e58ca2a2d78fd76c27614a41ca7ddf4312ded9c68c04f430b3b47d
 F test/affinity3.test 9b7d1133e11d5edd7805573c4ab6f3ba73b0b74a1f280d5b130d4bf3506a93ff
@@ -2248,7 +2248,7 @@ F test/windowD.test bbd5407fb3a69ced03c1d1fe928ceb6170d2a3f935a3e470ab1d4e4f44c7
 F test/windowE.test f561bf6a367addaf142176521a8190384b6b14d37c6bdfbc567775f0e449344a
 F test/windowerr.tcl f5acd6fbc210d7b5546c0e879d157888455cd4a17a1d3f28f07c1c8a387019e0
 F test/windowerr.test a8b752402109c15aa1c5efe1b93ccb0ce1ef84fa964ae1cd6684dd0b3cc1819b
-F test/windowfault.test c59d788402f44c43ccbc555cb7c6e3a97f0f178524cb934c0a9a08c1574609be
+F test/windowfault.test be87e72807a17409b189ec97cbd22d4559834f56f097176d3afab8031dd3bc75
 F test/windowpushd.test c420e2265f0e09a0e798d0513a660d71b51602088d81b3dbd038918ee1339dcc
 F test/winrange.test 940fe1e3e16b3495f6f76027d00cf44067e6fe2296942f1753d01b419a48f751
 F test/with1.test e3fe2cbda3e5b0a8a666e596048313ea5895bfafc34dcdcfbd320470879cc68d
@@ -2370,8 +2370,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 95dfcb869ac4a472e0e38cd92a2b3124148c8f0b200d0cc55dd3737f2eccdabf
-R f2ef0104f0af1c86ac3674c0636b0760
+P 7385a60e40bdc9b1e6196cd736697836946cfdafc295ed4379bfbe65b6611539
+R f826c967576823040436fad9a4f72f12
 U drh
-Z 0b0386e5252c30a5e698d09934469841
+Z a18fe223fdf85d5007cfa9ce4b65a87a
 # Remove this line to create a well-formed Fossil manifest.

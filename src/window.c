@@ -847,7 +847,9 @@ static int selectWindowRewriteExprCb(Walker *pWalker, Expr *pExpr){
               && sqlite3ExprCanReturnSubtype(pParse, pExpr);
 
       iCol = windowSubColumn(pParse, p, pExpr, 0);
-      if( bSubtype ) iSubCol = windowSubColumn(pParse, p, pExpr, 1);
+      if( bSubtype && !db->mallocFailed ){
+        iSubCol = windowSubColumn(pParse, p, pExpr, 1);
+      }
       if( db->mallocFailed ) return WRC_Abort;
       /*     v----- ALWAYS() due to the mallocFailed check on previous line */
       if( ALWAYS(p->pSub) ){
