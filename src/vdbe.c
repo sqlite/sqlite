@@ -6017,7 +6017,13 @@ case OP_Insert: {
   sqlite3VdbeIncrWriteCounter(p, pC);
 
   pKey = &aMem[pOp->p3];
-  assert( pKey->flags & MEM_Int );
+  if( (pKey->flags & MEM_Int)==0 ){
+    /* The rowid of a row deleted by SQL run by a function, being
+    ** saved in an ephemeral table by a two-pass UPDATE. */
+    assert( pKey->flags & MEM_Null );
+    assert( pC->isEphemeral );
+    break;
+  }
   assert( memIsValid(pKey) );
   REGISTER_TRACE(pOp->p3, pKey);
   x.nKey = pKey->u.i;
@@ -7166,6 +7172,13 @@ case OP_IdxGE:  {       /* jump, ncycle */
 
     assert( pC->eCurType==CURTYPE_BTREE );
     pCur = pC->uc.pCursor;
+    if( sqlite3BtreeCursorHasMoved(pCur) ){
+      /* SQL run by a function changed the index.  If the entry is gone,
+      ** fall through, as it no longer exists to be compared. */
+      rc = sqlite3VdbeHandleMovedCursor(pC);
+      if( rc ) goto abort_due_to_error;
+      if( pC->nullRow ) break;
+    }
     assert( sqlite3BtreeCursorIsValid(pCur) );
     nCellKey = sqlite3BtreePayloadSize(pCur);
     /* nCellKey will always be between 0 and 0xffffffff because of the way
@@ -7724,12 +7737,17 @@ case OP_IFindKey: {     /* jump, in3 */
 ** Insert the integer value held by register P2 into a RowSet object
 ** held in register P1.
 **
-** An assertion fails if P2 is not an integer.
+** If P2 is NULL, do nothing.  P2 is NULL if the row was deleted by SQL
+** run by a function.  An assertion fails if P2 is any other non-integer.
 */
 case OP_RowSetAdd: {       /* in1, in2 */
   pIn1 = &aMem[pOp->p1];
   pIn2 = &aMem[pOp->p2];
-  assert( (pIn2->flags & MEM_Int)!=0 );
+  if( (pIn2->flags & MEM_Int)==0 ){
+    /* The row was deleted by SQL run by a function */
+    assert( pIn2->flags & MEM_Null );
+    break;
+  }
   if( (pIn1->flags & MEM_Blob)==0 ){
     if( sqlite3VdbeMemSetRowSet(pIn1) ) goto no_mem;
   }
@@ -7773,7 +7791,8 @@ case OP_RowSetRead: {       /* jump, in1, out3 */
 ** contains a RowSet object and that RowSet object contains
 ** the value held in P3, jump to register P2. Otherwise, insert the
 ** integer in P3 into the RowSet and continue on to the
-** next opcode.
+** next opcode.  If P3 is NULL, because the row was deleted by SQL run
+** by a function, jump to P2.
 **
 ** The RowSet object is optimized for the case where sets of integers
 ** are inserted in distinct phases, which each set contains no duplicates.
@@ -7796,7 +7815,11 @@ case OP_RowSetTest: {                     /* jump, in1, in3 */
   pIn1 = &aMem[pOp->p1];
   pIn3 = &aMem[pOp->p3];
   iSet = pOp->p4.i;
-  assert( pIn3->flags&MEM_Int );
+  if( (pIn3->flags & MEM_Int)==0 ){
+    /* The row was deleted by SQL run by a function.  Skip it. */
+    assert( pIn3->flags & MEM_Null );
+    goto jump_to_p2;
+  }
 
   /* If there is anything other than a rowset object in memory cell P1,
   ** delete it now and initialize P1 with an empty rowset

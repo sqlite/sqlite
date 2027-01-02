@@ -1,5 +1,5 @@
-C Prevent\sa\scorrupt\sindex\sfrom\scausing\srtreecheck()\sto\stake\stime\sthat\sis\nexponential\sin\sthe\snumber\sof\sentries.
-D 2027-01-02T17:12:59.875
+C Enhance\sOP_IdxLT/LE/GT/GE\srestore\sits\scursor\sif\sa\sapp-defined\sfunction\shas\ndeleted\sor\schanged\sthe\srow\sthat\sthe\scursor\swas\son.\s\sEnhance\sOP_RowSetAdd,\nOP_RowSetTest,\sand\sOP_Insert\sskip\sthe\sNULL\srowid\sof\sa\ssimilarly\sdeleted\nrow.\s\sdbsqlfuzz\sa74d436ebe\sand\sc0494c39aa.
+D 2027-01-02T18:37:13.982
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -906,7 +906,7 @@ F src/upsert.c fd8bc5649c9b4159d7103f36095da5fd03d39765dd6d0c32dc5cf1b53bbebee9
 F src/utf.c cf892460fa926fb02cc1fa8bd43b6f0821de952daec866676642b2e5d76a8973
 F src/util.c 84ed666666505c51cccdae94818acee938c07d94ac58da4623f16fe129c9f6bd
 F src/vacuum.c 987256b4fac362d5abcbaf735ae5421f145310dbf2d61a57b7dfc68125452854
-F src/vdbe.c 3c0a6be72466a5ac90949e3ce0ea2fe9b5e1857afe2dddd99bcdf2ab6b45e366
+F src/vdbe.c 349631f67dfed80134a8e910f4072e1dc452ea4f294353ee6275db3b610e916c
 F src/vdbe.h b6ffb28da04363fd5d439b8204118fd3f2e751abe4f8e3edb089155fb90d4607
 F src/vdbeInt.h f516e82acc5ba56d7e1fe74bd20c26e7191023f9d096d552329ee4da1885d41d
 F src/vdbeapi.c d780dd42967d5dea2d9e3613709ea8101a4ec7340389f0aeda30c1ef93cc577b
@@ -1168,7 +1168,7 @@ F test/dbstatus.test 4a4221a883025ffd39696b3d1b3910b928fb097d77e671351acb35f3aed
 F test/dbstatus2.test a36518c0f0951d8fd5a3dc36f99948ad1af93fb7fc0d2e03e5bb5a643186cf52
 F test/decimal.test f52cb6d3fb46affe34fd972a35e2f7b27d17ffd516cc847b65939bb7cbb889e5
 F test/default.test a4c9e41318d25e3e6d6adfbb3fbbc198b9c6a3f42b1abd4e24a900dcc6e6b887
-F test/delete.test 2686e1c98d552ef37d79ad55b17b93fe96fad9737786917ce3839767f734c48f
+F test/delete.test bc435750900f10e96cf7d927f234c9339a5a51ae4e9ac3b7258a8bce1b4ccb15
 F test/delete2.test 3a03f2cca1f9a67ec469915cb8babd6485db43fa
 F test/delete3.test 555e84a00a99230b7d049d477a324a631126a6ab
 F test/delete4.test 6bfd303105fc3efb5daed767fa4993a7aef0cc4df281e2baa8ba55380122d4e6
@@ -2086,7 +2086,7 @@ F test/unique.test 93f8b2ef5ea51b9495f8d6493429b1fd0f465264
 F test/unique2.test 3674e9f2a3f1fbbfd4772ac74b7a97090d0f77d2
 F test/unixexcl.test d2366ef2d3d95249314307861d748924d9ab4f24305541159a08be61ccd4a9ee
 F test/unordered.test 0edaf3411d300693bca595897c5201421c6c5ec787990a1dfe2f7f60ae93f1e2
-F test/update.test d0a0ceddc12fdbcb711f19ce0d9a5128c944e30a3f06e3eb7aa7ff49edf16ca6
+F test/update.test f7809fc535b1f7e1fd6077b87c4eb539b2201d44063ffa0dd4527471c781e189
 F test/update2.test 67455bc61fcbcf96923c45b3bc4f87bc72be7d67575ad35f134906148c7b06d3
 F test/upfrom1.tcl 8859d9d437f03b44174c4524a7a734a391fd4526fcff65be08285dafc9dc9041
 F test/upfrom1.test 8cb06689e99cd707d884faa16da0e8eb26ff658bb01c47ddf72fadade666e6e1
@@ -2193,7 +2193,7 @@ F test/walshared.test 42e3808582504878af237ea02c42ca793e8a0efaa19df7df26ac573370
 F test/walslow.test 0c51843836c9dcf40a5ac05aa781bfb977b396ee2c872d92bd48b79d5dd9aa23
 F test/walthread.test d562f51a61191ccfab64940df7aa1cef87c902fa5ab742590ef7f859dfe6a44b
 F test/walvfs.test e1a6ad0f3c78e98b55c3d5f0889cf366cc0d0a1cb2bccb44ac9ec67384adc4a1
-F test/where.test 11c35e0b861d76efd003ca64b567fdd653c45ba95d3ac603b8199ac9c4deddfd
+F test/where.test f39aed204be65b358c79d98695b0295773f8738f47f78be07e0135ee529a66cd
 F test/where2.test 3096dc7dc70dba52d974341f4a024e468c9ea3c1aa202a2e414a5413c0c5655c
 F test/where3.test 4ccb156ae33de86414a52775a6f590a9d60ba2cbc7a93a24fa331b7bcf5b6030
 F test/where4.test 4a371bfcc607f41d233701bdec33ac2972908ba8
@@ -2370,9 +2370,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 90578bd3304dec180524f565945378a83519b51c4ccf2897b966190486434e32 9f2d0f9549097dfaa2416317475a0f98608f6aa2aff17efcc23609e2ea132634
-R de361091bebf8f5f100a4addf7737429
-T +closed 9f2d0f9549097dfaa2416317475a0f98608f6aa2aff17efcc23609e2ea132634
+P 6d52372aa6e6f06bfcfe2ac9ced3d42e27d2fbda2c2994cfe6ed068016cf35c6
+R 8c5e585e944e97fad7810adaf74d9b55
 U drh
-Z 1d45fc48b0bdf2b3dcfb89a072cccedf
+Z 749352e4d4ef940c066b9055ad978a20
 # Remove this line to create a well-formed Fossil manifest.

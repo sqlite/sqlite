@@ -440,4 +440,25 @@ do_execsql_test delete-12.0 {
   SELECT * FROM t0;
 } {8 4 95}
 
+# A function in the WHERE clause of a two-pass DELETE deletes the row
+# that the scan is on, so its rowid is NULL.  The row is skipped.
+# dbsqlfuzz c0494c39aa.
+#
+reset_db
+proc delete_13_del {sql} { db eval $sql; return 1 }
+db func del13 delete_13_del
+do_execsql_test delete-13.0 {
+  CREATE TABLE t1(a INTEGER PRIMARY KEY, b TEXT);
+  INSERT INTO t1 VALUES(1,'x'),(2,'y'),(3,'z');
+  DELETE FROM t1 WHERE del13('DELETE FROM t1 WHERE a=2') RETURNING a;
+} {1 3}
+do_execsql_test delete-13.1 {
+  INSERT INTO t1 VALUES(1,'x'),(2,'y'),(3,'z');
+  DELETE FROM t1 WHERE del13('DELETE FROM t1') RETURNING a;
+} {}
+do_execsql_test delete-13.2 {
+  SELECT count(*) FROM t1;
+  PRAGMA integrity_check;
+} {0 ok}
+
 finish_test

@@ -1737,4 +1737,50 @@ do_eqp_test where-31.4 {
   `--SEARCH t1 USING COVERING INDEX t1x (x=?)
 }
 
+# The expression for the end of an index range calls a function that
+# changes the index.  The index cursor must not be used before it has
+# been restored.  dbsqlfuzz a74d436ebe.
+#
+reset_db
+proc t2upd {sql} { db eval $sql; return 5 }
+db func t2upd t2upd
+do_execsql_test where-32.0 {
+  CREATE TABLE t2(a INTEGER, b INTEGER, c INTEGER, d INTEGER);
+  CREATE INDEX i2 ON t2(a, b, c);
+  INSERT INTO t2 VALUES(1,1,1,1),(1,2,2,2),(1,3,3,3),(2,2,2,2);
+}
+do_execsql_test where-32.1 {
+  SELECT b FROM t2 WHERE a=1 AND b<=t2upd('UPDATE t2 SET b=b+0');
+} {1 2 3}
+do_execsql_test where-32.2 {
+  SELECT b FROM t2 WHERE a=1 AND b>=t2upd('UPDATE t2 SET b=b+0')-3
+   ORDER BY b DESC;
+} {3 2}
+do_execsql_test where-32.3 {
+  SELECT c FROM t2 WHERE a=1 AND (b,c)<(t2upd('UPDATE t2 SET c=c+0')-2,9);
+} {1 2 3}
+do_execsql_test where-32.4 {
+  PRAGMA integrity_check;
+} {ok}
+
+# The function deletes the index entry that the cursor is on, so that
+# entry reads as NULL.  Then it deletes every entry.
+do_execsql_test where-32.5 {
+  SELECT quote(b) FROM t2 WHERE a=1 AND b<=t2upd('DELETE FROM t2 WHERE b=1');
+} {NULL 2 3}
+do_execsql_test where-32.6 {
+  SELECT quote(b) FROM t2 WHERE a=1 AND b<=t2upd('DELETE FROM t2');
+  PRAGMA integrity_check;
+} {NULL ok}
+
+# A function in one term of an OR-optimized query deletes every row,
+# so the rowid of the current row is NULL.
+do_execsql_test where-32.7 {
+  CREATE TABLE t3(x INTEGER PRIMARY KEY, y, z);
+  CREATE INDEX t3y ON t3(y);
+  CREATE INDEX t3z ON t3(z);
+  INSERT INTO t3 VALUES(1,1,0),(2,0,2),(3,1,2),(4,0,0);
+  SELECT x FROM t3 WHERE (y=1 AND t2upd('DELETE FROM t3')) OR z=2;
+} {}
+
 finish_test
