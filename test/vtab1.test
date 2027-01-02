@@ -1717,5 +1717,29 @@ ifcapable rtree {
   } {SQLITE_OK}
 }
 
+# The xRelease method of "v1" writes into an FTS3 table at the same
+# statement depth.  The FTS3 table must not be sent xRelease twice.
+#
+ifcapable fts3 {
+  reset_db
+  load_static_extension db vtablog
+  sqlite3_limit db SQLITE_LIMIT_RECURSION 5
+  do_execsql_test 31.0 {
+    CREATE VIRTUAL TABLE t1 USING fts3(x);
+    CREATE TABLE t2(x);
+    INSERT INTO t2 VALUES('a'), ('b');
+    CREATE VIRTUAL TABLE v1 USING vtablog(
+      schema='CREATE TABLE x(a)', rows=0,
+      xRelease='INSERT INTO t1 SELECT x FROM t2'
+    );
+  }
+  do_execsql_test 31.1 {
+    BEGIN;
+    INSERT INTO v1 VALUES(1);
+    INSERT INTO t1 SELECT x FROM t2;
+    COMMIT;
+    SELECT count(*)>2 FROM t1;
+  } {1}
+}
 
 finish_test

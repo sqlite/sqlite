@@ -1198,6 +1198,12 @@ int sqlite3VtabSavepoint(sqlite3 *db, int op, int iSavepoint){
           pVTab->pVtab->nRef--;
           db->flags |= savedFlags;
         }
+        if( op!=SAVEPOINT_BEGIN ){
+          /* Forget the savepoints that are now gone, so that they are not
+          ** released or rolled back a second time. */
+          int iOpen = iSavepoint + (op==SAVEPOINT_ROLLBACK);
+          if( pVTab->iSavepoint>iOpen ) pVTab->iSavepoint = iOpen;
+        }
         sqlite3VtabUnlock(pVTab);
       }
     }
