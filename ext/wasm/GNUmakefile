@@ -50,6 +50,12 @@
 #
 # - InfoZip for 'dist' zip file
 #
+# TODOs which must wait until 3.57.0, assuming 3.56.0's transition
+# from Emscripten to clang goes smoothly:
+#
+# - Drop the toolchain=emcc option, which will require...
+# - See notes in api/loader-head.pp.js
+#
 default: all
 MAKEFILE = $(lastword $(MAKEFILE_LIST))
 CLEAN_FILES =
@@ -998,11 +1004,6 @@ emcc.jsflags += -sINITIAL_MEMORY=$(wasm.INITIAL_MEMORY.$(wasm.INITIAL_MEMORY))
 
 emcc.jsflags += $(emcc.environment)
 emcc.jsflags += -sSTACK_SIZE=512KB
-# ^^^ ACHTUNG: emsdk 3.1.27 reduced the default stack size from 5MB to
-# a mere 64KB, which leads to silent memory corruption via the kvvfs
-# VFS, which requires twice that for its xRead() and xWrite() methods.
-# 2023-03: those methods have since been adapted to use a malloc()'d
-# buffer.
 
 #
 # $(sqlite3.js.init-func) is the name Emscripten assigns our exported
@@ -1010,8 +1011,8 @@ emcc.jsflags += -sSTACK_SIZE=512KB
 # $(extern-post-js.js) as well as in numerous docs.
 #
 # "sqlite3InitModule" is the symbol we document for client use, so
-# that's the symbol name which must be exported, whether it comes from
-# Emscripten or our own code in extern-post-js.js.
+# that's the symbol name which must be exported and used in our own
+# code, e.g. in extern-post-js.js.
 #
 # That said... we can change $(sqlite3.js.init-func) as long as the
 # name "sqlite3InitModule" is the one which gets exposed via the

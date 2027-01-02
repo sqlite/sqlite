@@ -1,5 +1,5 @@
-C Do\snot\slet\san\sOOM\sin\sSQL\srun\sby\san\sxDisconnect\smethod\sinvoked\sfrom\s\nsqlite3_prepare()\sbe\scharged\sagainst\sthe\sstatement\sbeing\sprepared,\sas\sthat\s\ncould\scause\ssqlite3_prepare()\sto\sreturn\sSQLITE_OK\swith\sa\sstatement\sthat\swas\s\nnever\sfinished.\s\sAlso\sfix\stwo\sOOM-handling\sproblems\sin\sthe\svtablog\s\nextension.\s\sProblems\sfound\sby\sdbsqlfuzz.
-D 2027-01-01T20:46:49.217
+C js:\sinternal\smaintenance-related\sdoc\supdates.
+D 2027-01-02T04:44:53.685
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -654,7 +654,7 @@ F ext/vec1/tool/vec1bench.tcl a117caee3cb99712f0477fe2fa85c94c260866951d3a9d667b
 F ext/vec1/tool/vec1bench_addcols.tcl 8c509253d07b179928f2ee32e3591a2c70d13c914217e1328c01afa148717051
 F ext/vec1/tool/vec1bench_vibe2db.py 84ddb0236bc3d02a0393abce41986a1b7dad7f0d83884576f8318c2883e3aed3
 F ext/vec1/vec1.c 6d14774fa38ee40aad4b7c4ac6f45d753e6983d5883c31530283f685cfa85e03
-F ext/wasm/GNUmakefile cc5beb9d3d1b6add0bccc86d845ec874613daf6a23c51c9e0111a2346ba8dfb9
+F ext/wasm/GNUmakefile 058dc1112d9daf0d17fee87f5263e4ac06605f000b630fa102a94cce864a18c6
 F ext/wasm/README-dist.txt f01081a850ce38a56706af6b481e3a7878e24e42b314cfcd4b129f0f8427066a
 F ext/wasm/README.md df756eb870d0cb9db77aef48e8444eecd64a082fe092621f4753bfe4bc683192
 F ext/wasm/SQLTester/GNUmakefile e0794f676d55819951bbfae45cc5e8d7818dc460492dc317ce7f0d2eca15caff
@@ -667,7 +667,7 @@ F ext/wasm/api/README.md a49ed6451afef376c5b75f42df74de6bff01ce4c3f1687a3b79eee3
 F ext/wasm/api/extern-post-js.pp.js d841a9938a2bf18bf2489e43fe0be5b72e78e7e6314ac81fc7beb8f5171e2a65
 F ext/wasm/api/extern-pre-js.js cc61c09c7a24a07dbecb4c352453c3985170cec12b4e7e7e7a4d11d43c5c8f41
 F ext/wasm/api/loader-body.pp.js 71fe60436347499fb007c8f912d21f21b83a531cbc741452458f5a9a328de05e
-F ext/wasm/api/loader-head.pp.js db3de87794ccc50b43630d555c7ab94d00afbde4e97712cba6b9188ac00f8877
+F ext/wasm/api/loader-head.pp.js 34b600ad553c9bce561342583c258f740caac4c5ed0ee97c7001a4c17932fd41
 F ext/wasm/api/loader-tail.pp.js c692f673cfdb87ce3b53e960ea2a97c4d8a21a4c86f703eb6dd4348b76a9ff98
 F ext/wasm/api/opfs-common-inline.pp.js c4f17c7a2eb50d9a75c80fad04541b065b13a832f148881ad86cbbdc30850b0c
 F ext/wasm/api/opfs-common-shared.pp.js 3c7f1334a345ad0344991d9c1710d4c8037d9c11ae4b6404e8f6c8e5aef601f6
@@ -2370,8 +2370,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 418d26b5ca5cbd498d71d274236fa35da607fa90ff2ac3b52a2d3ffc9cae9806
-R 208d9a19b813388042197bc4a7689088
-U drh
-Z 91c4c3818be3947eb41ab73ce481df18
+P 8104ba4026874fe06230def74a370fcc4c507c04220c927499eb87b20c7f1bed
+R f8499237be676d6ff86a9eedbc2740c9
+U stephan
+Z 2f29b3018f621c27f4e53053bccf854a
 # Remove this line to create a well-formed Fossil manifest.

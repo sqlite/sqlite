@@ -34,14 +34,17 @@ var sqlite3InitModule =
     /* ^^^ FIXME (related to notes below): this currently breaks if
        we use 'let' or 'const'. */
     (function
-     /* TODO: remove the reassignment of sqlite3InitModule done in a
-        later step and give this function a local name. The current
-        structure is a limitation inherited from
+     /* TODO: remove the reassignment of sqlite3InitModule done in
+        extern-post.pp.js and give this function a file-local
+        name. The current structure is a limitation inherited from
 
         https://github.com/emscripten-core/emscripten/issues/18071
 
         which we can work around now that we can name this function.
-        Doing so right now breaks the build, though */
+        Doing so right now breaks the build, though, and will continue
+        to do so for as long as we support both clang and emcc
+        toolchains.
+     */
      /*sqlite3InitModule*/(){
 //#if not defined "target:es6-module"
   /* document.currentScript is only set while the script is first
@@ -49,4 +52,7 @@ var sqlite3InitModule =
   let _scriptName = globalThis.document?.currentScript?.src;
 //#/if
   return async function(moduleArg = Object.create(null)){
+    /* ^^^ TODO/FIXME, post-emcc: define an arguments object to
+       replace the sqlite3ApiConfig kludge. Historically this arg
+       is defined/owned by emcc. */
     const Module = moduleArg;
