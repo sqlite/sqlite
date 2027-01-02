@@ -50,6 +50,7 @@ static void incrAggFunctionDepth(Expr *pExpr, int N){
 static void resolveSetOneExprSubtypeArg(Expr*, int);
 static void resolveSetExprSubtypeArg(ExprList*, int);
 
+#if SQLITE_MAX_EXPR_DEPTH>0
 /*
 ** Walker callback used by resolveAlias() to count SELECT statements.
 */
@@ -58,6 +59,7 @@ static int resolveCountSelect(Walker *pWalker, Select *NotUsed){
   pWalker->u.n++;
   return WRC_Continue;
 }
+#endif
 
 /*
 ** Turn the pExpr expression into an alias for the iCol-th column of the
@@ -96,6 +98,7 @@ static void resolveAlias(
   assert( !ExprHasProperty(pExpr, EP_Reduced|EP_TokenOnly) );
   if( pExpr->pAggInfo ) return;
   db = pParse->db;
+#if SQLITE_MAX_EXPR_DEPTH>0
   if( ExprHasProperty(pOrig, EP_Subquery) ){
     /* Each alias expansion copies the subqueries of pOrig, and nested
     ** aliases can make the number of copies grow exponentially.  Limit
@@ -111,6 +114,7 @@ static void resolveAlias(
       return;
     }
   }
+#endif
   bSubtArg = ExprHasProperty(pExpr, EP_SubtArg);
   pDup = sqlite3ExprDup(db, pOrig, 0);
   if( db->mallocFailed ){

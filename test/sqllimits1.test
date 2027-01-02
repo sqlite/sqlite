@@ -1185,14 +1185,25 @@ proc aliasnest {n} {
   return "SELECT $q"
 }
 sqlite3_limit db SQLITE_LIMIT_LENGTH 1000000
-sqlite3_limit db SQLITE_LIMIT_EXPR_DEPTH 1000
-do_catchsql_test 22.1 [aliasnest 6] {0 1}
-do_catchsql_test 22.2 [aliasnest 7] {1 {too many subqueries copied by aliases}}
-do_catchsql_test 22.3 [aliasnest 30] {1 {too many subqueries copied by aliases}}
-sqlite3_limit db SQLITE_LIMIT_EXPR_DEPTH 100
-do_catchsql_test 22.4 [aliasnest 4] {0 1}
-do_catchsql_test 22.5 [aliasnest 5] {1 {too many subqueries copied by aliases}}
-sqlite3_limit db SQLITE_LIMIT_EXPR_DEPTH $SQLITE_MAX_EXPR_DEPTH
+if {$SQLITE_MAX_EXPR_DEPTH>0} {
+  sqlite3_limit db SQLITE_LIMIT_EXPR_DEPTH 1000
+  do_catchsql_test 22.1 [aliasnest 6] {0 1}
+  do_catchsql_test 22.2 [aliasnest 7] {1 {too many subqueries copied by aliases}}
+  do_catchsql_test 22.3 [aliasnest 30] {1 {too many subqueries copied by aliases}}
+  sqlite3_limit db SQLITE_LIMIT_EXPR_DEPTH 100
+  do_catchsql_test 22.4 [aliasnest 4] {0 1}
+  do_catchsql_test 22.5 [aliasnest 5] {1 {too many subqueries copied by aliases}}
+  sqlite3_limit db SQLITE_LIMIT_EXPR_DEPTH $SQLITE_MAX_EXPR_DEPTH
+} else {
+  # With no expression depth limit, there is no limit on copies either.
+  do_catchsql_test 22.1 [aliasnest 7] {0 1}
+}
+
+# An ORDER BY term that refers to a subquery in the result set must
+# work in every build, including those with SQLITE_MAX_EXPR_DEPTH=0.
+do_catchsql_test 22.6 {
+  SELECT (SELECT 1) AS a ORDER BY 1;
+} {0 1}
 
 #--------------------------------------------------------------------
 # Bug 2026-12-31T08:02:50Z.  A blob literal longer than SQLITE_LIMIT_LENGTH
