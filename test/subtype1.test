@@ -161,4 +161,16 @@ do_execsql_test subtype1.740 {
   SELECT * FROM t0 WHERE (c0=json_quote(1) AND json_array(c0)='[1]');
 }
 
+# Bug 2027-01-02T18:34:50Z https://sqlite.org/bugs/forumpost/2027-01-02T18:34:50Z
+#
+# A function returns text for one row and, for the next row, sets only
+# the subtype 'p' (112).  The NULL result must not be taken for a pointer.
+#
+load_static_extension db remember
+do_execsql_test subtype1.800 {
+  CREATE TABLE t800(x);
+  INSERT INTO t800 VALUES('hello'),(NULL),(5),(NULL);
+  SELECT remember(1, test_nullsubtype(x,112)) FROM t800;
+} {1 1 1 1}
+
 finish_test

@@ -9012,7 +9012,9 @@ case OP_VColumn: {           /* ncycle */
     pDest->flags = MEM_Null|MEM_Zero;
     pDest->u.nZero = 0;
   }else{
+    /* Clear MEM_Term so that a NULL with subtype 'p' is not a pointer */
     MemSetTypeFlag(pDest, MEM_Null);
+    pDest->flags &= ~MEM_Term;
   }
   rc = pModule->xColumn(pCur->uc.pVCur, &sContext, pOp->p2);
   sqlite3VtabImportErrmsg(p, pVtab);
@@ -9323,7 +9325,9 @@ case OP_Function: {            /* group */
     REGISTER_TRACE(pOp->p2+i, pCtx->argv[i]);
   }
 #endif
+  /* Clear MEM_Term so that a NULL with subtype 'p' is not a pointer */
   MemSetTypeFlag(pOut, MEM_Null);
+  pOut->flags &= ~MEM_Term;
   assert( pCtx->isError==0 );
   (*pCtx->pFunc->xSFunc)(pCtx, pCtx->argc, pCtx->argv);/* IMP: R-24505-23230 */
 

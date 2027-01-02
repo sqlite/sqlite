@@ -665,6 +665,23 @@ static void test_setsubtype(
   sqlite3_result_subtype(context, (unsigned int)sqlite3_value_int(argv[1]));
 }
 
+/*         test_nullsubtype(V, T)
+**
+** Return the value V.  Or, if V is NULL, set the subtype of the result
+** to T without setting the result value.
+*/
+static void test_nullsubtype(
+  sqlite3_context *context,
+  int argc,
+  sqlite3_value **argv
+){
+  if( sqlite3_value_type(argv[0])==SQLITE_NULL ){
+    sqlite3_result_subtype(context, (unsigned int)sqlite3_value_int(argv[1]));
+  }else{
+    sqlite3_result_value(context, argv[0]);
+  }
+}
+
 static int registerTestFunctions(
   sqlite3 *db,
   char **pzErrMsg,
@@ -698,6 +715,8 @@ static int registerTestFunctions(
     { "test_getsubtype",       1, SQLITE_UTF8, test_getsubtype},
     { "test_setsubtype",       2, SQLITE_UTF8|SQLITE_RESULT_SUBTYPE,
                                                test_setsubtype},
+    { "test_nullsubtype",      2, SQLITE_UTF8|SQLITE_RESULT_SUBTYPE,
+                                               test_nullsubtype},
     { "test_frombind",        -1, SQLITE_UTF8, test_frombind},
   };
   int i;
