@@ -3948,6 +3948,8 @@ struct RtreeCheck {
   sqlite3_stmt *aCheckMapping[2]; /* Statements to query %_parent/%_rowid */
   int nLeaf;                      /* Number of leaf cells in table */
   int nNonLeaf;                   /* Number of non-leaf cells in table */
+  i64 nNode;                      /* Number of entries in the %_node table */
+  i64 nVisit;                     /* Number of nodes visited so far */
   int rc;                         /* Return code */
   char *zReport;                  /* Message to report */
   int nErr;                       /* Number of lines in zReport */
@@ -4183,6 +4185,12 @@ static void rtreeCheckCellCoord(
 **
 ** If any problems are discovered, an error message is appended to the
 ** report accumulated in the RtreeCheck object.
+**
+** Each node of a well-formed r-tree is visited exactly once.  If there are
+** more visits than there are nodes, then some node has more than one parent
+** or is its own ancestor.  The check does not descend any further in that
+** case, as the number of paths through such a structure can be exponential
+** in its depth.
 */
 static void rtreeCheckNode(
   RtreeCheck *pCheck,
@@ -4198,7 +4206,13 @@ static void rtreeCheckNode(
 
   aNode = rtreeCheckGetNode(pCheck, iNode, &nNode);
   if( aNode ){
-    if( nNode<4 ){
+    pCheck->nVisit++;
+    if( pCheck->nVisit>pCheck->nNode ){
+      /* Report this only once, not for each node that is skipped. */
+      if( pCheck->nVisit==pCheck->nNode+1 ){
+        rtreeCheckAppendMsg(pCheck, "Multiple references to the same node");
+      }
+    }else if( nNode<4 ){
       rtreeCheckAppendMsg(pCheck, 
           "Node %lld is too small (%d bytes)", iNode, nNode
       );
@@ -4241,6 +4255,26 @@ static void rtreeCheckNode(
 }
 
 /*
+** Return the number of entries in the shadow table with suffix zTbl, which
+** must be one of "_node", "_rowid", or "_parent".  Return -1 if an error
+** occurs or has already occurred.
+*/
+static i64 rtreeCheckRowCount(RtreeCheck *pCheck, const char *zTbl){
+  i64 nRow = -1;
+  sqlite3_stmt *pCount;
+  pCount = rtreeCheckPrepare(pCheck, 0, "SELECT count(*) FROM %Q.'%q%s'",
+      pCheck->zDb, pCheck->zTab, zTbl
+  );
+  if( pCount ){
+    if( sqlite3_step(pCount)==SQLITE_ROW ){
+      nRow = sqlite3_column_int64(pCount, 0);
+    }
+    pCheck->rc = sqlite3_finalize(pCount);
+  }
+  return nRow;
+}
+
+/*
 ** The second argument to this function must be either "_rowid" or
 ** "_parent". This function checks that the number of entries in the
 ** %_rowid or %_parent table is exactly nExpect. If not, it adds
@@ -4248,22 +4282,11 @@ static void rtreeCheckNode(
 ** by the first argument.
 */
 static void rtreeCheckCount(RtreeCheck *pCheck, const char *zTbl, i64 nExpect){
-  if( pCheck->rc==SQLITE_OK ){
-    sqlite3_stmt *pCount;
-    pCount = rtreeCheckPrepare(pCheck, 0, "SELECT count(*) FROM %Q.'%q%s'",
-        pCheck->zDb, pCheck->zTab, zTbl
+  i64 nActual = rtreeCheckRowCount(pCheck, zTbl);
+  if( nActual>=0 && nActual!=nExpect ){
+    rtreeCheckAppendMsg(pCheck, "Wrong number of entries in %%%s table"
+        " - expected %lld, actual %lld" , zTbl, nExpect, nActual
     );
-    if( pCount ){
-      if( sqlite3_step(pCount)==SQLITE_ROW ){
-        i64 nActual = sqlite3_column_int64(pCount, 0);
-        if( nActual!=nExpect ){
-          rtreeCheckAppendMsg(pCheck, "Wrong number of entries in %%%s table"
-              " - expected %lld, actual %lld" , zTbl, nExpect, nActual
-          );
-        }
-      }
-      pCheck->rc = sqlite3_finalize(pCount);
-    }
   }
 }
 
@@ -4314,6 +4337,7 @@ static int rtreeCheckTable(
 
   /* Do the actual integrity-check */
   if( check.nDim>=1 ){
+    check.nNode = rtreeCheckRowCount(&check, "_node");
     if( check.rc==SQLITE_OK ){
       rtreeCheckNode(&check, 0, 0, 1);
     }

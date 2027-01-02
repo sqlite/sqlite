@@ -201,4 +201,68 @@ if {[permutation]=="inmemory_journal"} {
   } {0 0}
 }
 
+#-------------------------------------------------------------------------
+# Bug report 2027-01-02T12:49:57Z
+#
+# If a node can be reached by more than one path, the number of paths may
+# be exponential in the depth of the tree.  Check that rtreecheck() does not
+# try to follow all of them.
+#
+# Return a node with header field iDepth and two cells that both refer to
+# node iChild.
+proc two_cell_node {iDepth iChild} {
+  binary format SSWx8Wx8 $iDepth 2 $iChild $iChild
+}
+
+# The root node is its own child.
+reset_db
+db func two_cell_node two_cell_node
+sqlite3_db_config db DEFENSIVE 0
+do_execsql_test 7.0 {
+  CREATE VIRTUAL TABLE r1 USING rtree(id, x1, x2);
+  INSERT INTO r1 VALUES(1, 0, 0);
+  UPDATE r1_node SET data = CAST(two_cell_node(39, 1) AS BLOB);
+  SELECT rtreecheck('r1');
+} {{Mapping (1 -> 1) missing from %_parent table
+Multiple references to the same node
+Mapping (1 -> 1) missing from %_parent table
+Wrong number of entries in %_rowid table - expected 0, actual 1
+Wrong number of entries in %_parent table - expected 2, actual 0}}
+
+# There are no cycles, but both cells of each interior node refer to the same
+# child.  All entries in the %_parent and %_rowid tables are correct.
+reset_db
+db func two_cell_node two_cell_node
+sqlite3_db_config db DEFENSIVE 0
+do_execsql_test 7.1 {
+  CREATE VIRTUAL TABLE r1 USING rtree(id, x1, x2);
+  INSERT INTO r1 VALUES(1, 0, 0);
+  INSERT INTO r1_node(nodeno, data) SELECT 40, data FROM r1_node;
+  WITH RECURSIVE c(k) AS (SELECT 1 UNION ALL SELECT k+1 FROM c WHERE k<39)
+  REPLACE INTO r1_node(nodeno, data)
+    SELECT k, CAST(two_cell_node(iif(k=1,39,0), k+1) AS BLOB) FROM c;
+  INSERT INTO r1_parent SELECT nodeno, nodeno-1 FROM r1_node WHERE nodeno>1;
+  UPDATE r1_rowid SET nodeno = 40;
+  SELECT rtreecheck('r1');
+} {{Multiple references to the same node
+Wrong number of entries in %_parent table - expected 78, actual 39}}
+do_execsql_test 7.2 {
+  PRAGMA integrity_check;
+} {{In RTree main.r1:
+Multiple references to the same node
+Wrong number of entries in %_parent table - expected 78, actual 39}}
+
+# A missing node is not mistaken for one that has multiple references.
+reset_db
+sqlite3_db_config db DEFENSIVE 0
+do_execsql_test 7.3 {
+  CREATE VIRTUAL TABLE r1 USING rtree(id, x1, x2);
+  WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<1000)
+  INSERT INTO r1 SELECT i, i, i FROM c;
+  SELECT rtreecheck('r1');
+  DELETE FROM r1_node WHERE nodeno=2;
+  SELECT rtreecheck('r1') LIKE 'Node 2 missing from database%',
+         rtreecheck('r1') LIKE '%Multiple%';
+} {ok 1 0}
+
 finish_test
