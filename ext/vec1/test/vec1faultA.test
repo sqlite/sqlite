@@ -58,4 +58,46 @@ foreach {tn model} {
   }
 }
 
+#-------------------------------------------------------------------------
+# OOM while loading the config or model while there is a streaming query in 
+# progress. In test 4.1 as part of a rollback, and in 4.2 as part of starting 
+# a second query.
+#
+reset_db
+vec1_load db
+do_execsql_test 4.0 {
+  CREATE VIRTUAL TABLE t1 USING vec1(v);
+  WITH s(i) AS ( SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<200 )
+  INSERT INTO t1(rowid, v) SELECT i, rvec(32, i) FROM s;
+  INSERT INTO t1(cmd, arg) 
+    SELECT 'rebuild', vec1_train(v, '{codesize:4, nbucket:4, quantizer:"bq"}') 
+    FROM t1;
+}
+faultsim_save_and_close
+
+foreach {tn sql} {
+  1 { INSERT INTO t1(cmd) VALUES('nosuchcmd') }
+  2 { SELECT count(*) FROM t1(rvec(32, 2), '{K:5}') }
+} {
+  do_faultsim_test 4.$tn -faults oom* -prep {
+    faultsim_restore_and_reopen
+    vec1_load db
+    execsql { SELECT count(*) FROM t1(rvec(32, 1), '{K:5}') }
+  } -body {
+    set n 0
+    db eval { SELECT rowid FROM t1(rvec(32, 1), '{K:5, nprobe:1, streaming:1}') } {
+      if {[incr n]==1} {
+        catchsql $::sql
+      }
+    }
+    set n
+  } -test {
+    faultsim_test_result {0 200} {1 {out of memory}} {1 {abort due to ROLLBACK}}
+    set ic [db one { PRAGMA integrity_check }]
+    if {$ic!="ok"} {
+      error "integrity-check failed: $ic"
+    }
+  }
+}
+
 finish_test

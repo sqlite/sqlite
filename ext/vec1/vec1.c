@@ -5861,6 +5861,7 @@ struct Vec1Tab {
 #endif
   Vec1Tab *pTabNext;
   Vec1TabList *pTabList;
+  Vec1Csr *pCsrList;              /* List of all open cursors on this table */
 };
 
 typedef struct Vec1FlatIter Vec1FlatIter;
@@ -5949,6 +5950,9 @@ struct Vec1Csr {
 
   int bSqlNNQuery;
   Vec1Query *pQuery;
+
+  int bAbort;                     /* True if scan aborted */
+  Vec1Csr *pCsrNext;              /* Next in Vec1Tab.pCsrList list */
 };
 
 #define VEC1_OP_EQ      'A'
@@ -6153,8 +6157,16 @@ static void vec1UnloadModel(Vec1Tab *pTab){
   memset(&pTab->mod, 0, sizeof(pTab->mod));
 }
 
+/*
+** Discard the in-memory cache of the config. Also ensure that the next 
+** xFilter() call on each open cursor reloads it.
+*/
 static void vec1UnloadConfig(Vec1Tab *pTab){
+  Vec1Csr *pCsr;
   pTab->cfg.nElem = 0;
+  for(pCsr=pTab->pCsrList; pCsr; pCsr=pCsr->pCsrNext){
+    pCsr->bLoadConfig = 0;
+  }
 }
 
 /*
@@ -6468,15 +6480,16 @@ static int vec1Open(
   sqlite3_vtab *pVtab,
   sqlite3_vtab_cursor **ppCursor
 ){
+  Vec1Tab *pTab = (Vec1Tab*)pVtab;
   Vec1Csr *pCur;
-
-  UNUSED_PARAMETER(pVtab);
 
   pCur = sqlite3_malloc(sizeof(*pCur));
   if( pCur==0 ){
     return SQLITE_NOMEM;
   }
   memset(pCur, 0, sizeof(*pCur));
+  pCur->pCsrNext = pTab->pCsrList;
+  pTab->pCsrList = pCur;
 
   *ppCursor = &pCur->base;
   return SQLITE_OK;
@@ -6508,13 +6521,57 @@ static void vec1ResetCsr(Vec1Csr *pCsr){
   sqlite3_free(pCsr->zDistance);
   pCsr->zDistance = 0;
   pCsr->bSqlNNQuery = 0;
+  pCsr->bAbort = 0;
 }
 
 static int vec1Close(sqlite3_vtab_cursor *cur){
   Vec1Csr *pCsr = (Vec1Csr*)cur;
+  Vec1Tab *pTab = (Vec1Tab*)(cur->pVtab);
+  Vec1Csr **pp;
+
+  /* Remove the cursor from the Vec1Tab.pCsrList list */
+  for(pp=&pTab->pCsrList; *pp!=pCsr; pp=&(*pp)->pCsrNext);
+  *pp = pCsr->pCsrNext;
+
   vec1ResetCsr(pCsr);
   sqlite3_free(pCsr);
   return SQLITE_OK;
+}
+
+/*
+** Return true if cursor pCsr is part way through an NN query - streaming or
+** otherwise.
+*/
+static int vec1IsActiveNNQuery(Vec1Csr *pCsr){
+  return (pCsr->pStmt && (pCsr->pQuery || pCsr->bSqlNNQuery));
+}
+
+/*
+** Return true if there are any cursors open on table pTab that are part way
+** through an NN query - streaming or otherwise. Cursors that are at EOF, or 
+** that are doing full-table scans or rowid lookups, do not count. This is 
+** so that statements like the following work:
+**
+**     INSERT INTO t1(cmd, arg) SELECT 'rebuild', vec1_train(v) FROM t1;
+*/
+static int vec1HasActiveNNQuery(Vec1Tab *pTab){
+  Vec1Csr *pCsr;
+  for(pCsr=pTab->pCsrList; pCsr; pCsr=pCsr->pCsrNext){
+    if( vec1IsActiveNNQuery(pCsr) ) return 1;
+  }
+  return 0;
+}
+
+/*
+** The model or config required by any NN queries currently in progress on
+** table pTab is no longer available. Arrange for all such queries to return 
+** SQLITE_ABORT_ROLLBACK the next time they are accessed.
+*/
+static void vec1AbortNNQueries(Vec1Tab *pTab){
+  Vec1Csr *pCsr;
+  for(pCsr=pTab->pCsrList; pCsr; pCsr=pCsr->pCsrNext){
+    if( vec1IsActiveNNQuery(pCsr) ) pCsr->bAbort = 1;
+  }
 }
 
 static void vec1FlatIterNext(Vec1FlatIter *pIter){
@@ -6765,6 +6822,7 @@ static int vec1NextMethod(sqlite3_vtab_cursor *cur){
   Vec1Csr *pCsr = (Vec1Csr *)cur;
   Vec1Tab *pTab = (Vec1Tab*)(cur->pVtab);
 
+  if( pCsr->bAbort ) return SQLITE_ABORT_ROLLBACK;
   if( (rc = vec1CheckRecursion(pTab))!=SQLITE_OK ) return rc;
   pTab->bBusy = 1;
 
@@ -8825,8 +8883,8 @@ static int vec1LoadConfig(Vec1Tab *pTab){
   }
 
   if( rc!=SQLITE_OK ){
-    /* So vec1LoadConfigIfRequired() knows config has not loaded */
-    pTab->cfg.nElem = 0;
+    vec1UnloadConfig(pTab);
+    vec1AbortNNQueries(pTab);
   }
   return rc;
 }
@@ -9705,6 +9763,7 @@ static int vec1ColumnMethod(
 ){
   Vec1Csr *pCsr = (Vec1Csr *)cur;
   int rc = SQLITE_OK;
+  if( pCsr->bAbort ) return SQLITE_ABORT_ROLLBACK;
   if( iCol==VEC1_COLUMN_DISTANCE ){
     if( pCsr->pQuery ){
       Vec1Model *pMod = &((Vec1Tab*)(cur->pVtab))->mod;
@@ -11677,7 +11736,15 @@ static int vec1SpecialInsert(
 
       default: assert( iCmd==VEC1_CMD_REBUILD ); {
 
-        /* TODO: Should this be disallowed if there are active readers? */
+        /* Refuse to rebuild the index if there are active NN queries. Such
+        ** queries contain state that depends on the current model.  */
+        if( vec1HasActiveNNQuery(pTab) ){
+          vec1VtabError(pTab, 
+              "vec1: cannot rebuild \"%s\" - NN query in progress", pTab->zName
+          );
+          rc = SQLITE_LOCKED;
+        }
+
         if( rc==SQLITE_OK && sqlite3_value_type(pArg)!=SQLITE_NULL ){
           u8 aFlat[VEC1_HEADER_SIZE];
           Vec1Model mod;
@@ -12187,10 +12254,43 @@ static int vec1RenameMethod(sqlite3_vtab *pVtab, const char *zNew){
   return rc;
 }
 
-static int vec1RollbackMethod(sqlite3_vtab *pVtab){
-  Vec1Tab *pTab = (Vec1Tab*)pVtab;
+/*
+** This is called as part of both xRollback() and xRollbackTo(), after the
+** database itself has been rolled back. It:
+**
+**   * Discards the contents of the writer.
+**
+**   * Discards the cache of the config and model, reloading them if there
+**     are any active NN cursors. If the model has changed, set the bAbort
+**     flag on all active NN cursors.
+*/
+static void vec1DoRollback(Vec1Tab *pTab){
+  const i64 iModelVersion = pTab->cfg.iModelVersion;
+
+  /* This must be done before calling vec1LoadConfig(), which is a no-op if
+  ** there is an active writer.  */
+  vec1FinishWriter(pTab, 1);
+
+  vec1UnloadConfig(pTab);
   vec1UnloadModel(pTab);
-  return vec1FinishWriter(pTab, 1);
+
+  if( vec1HasActiveNNQuery(pTab) ){
+    int rc = vec1LoadConfig(pTab);
+    if( pTab->cfg.iModelVersion!=iModelVersion ){
+      vec1AbortNNQueries(pTab);
+    }
+    if( rc!=SQLITE_OK ){
+      /* In this case vec1LoadConfig() has already called vec1AbortNNQueries().
+      ** The rollback itself has succeeded, so discard any error message. */
+      sqlite3_free(pTab->base.zErrMsg);
+      pTab->base.zErrMsg = 0;
+    }
+  }
+}
+
+static int vec1RollbackMethod(sqlite3_vtab *pVtab){
+  vec1DoRollback((Vec1Tab*)pVtab);
+  return SQLITE_OK;
 }
 static int vec1SavepointMethod(sqlite3_vtab *pVtab, int iSavepoint){
   Vec1Tab *pTab = (Vec1Tab*)pVtab;
@@ -12213,13 +12313,7 @@ static int vec1RollbackToMethod(sqlite3_vtab *pVtab, int iSavepoint){
   UNUSED_PARAMETER(iSavepoint);
   if( vec1CheckRecursion(pTab) ) return SQLITE_CORRUPT_VTAB;
 
-  /* Discard any cached writes */
-  vec1FinishWriter(pTab, 1);
-
-  /* Drop the in-memory cache of both the config and the model. The 
-  ** database ROLLBACK TO operation may have modified them on disk. */
-  vec1UnloadConfig(pTab);
-  vec1UnloadModel(pTab);
+  vec1DoRollback(pTab);
   return SQLITE_OK;
 }
 

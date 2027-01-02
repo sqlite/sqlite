@@ -137,4 +137,254 @@ do_execsql_test 4.2 {
   SELECT rowid FROM vn(vec1_from_json('[0,0]'), '{K:1, streaming:1}');
 } {1 2}
 
+#-------------------------------------------------------------------------
+# Forum post https://sqlite.org/bugs/forumpost/fedaceee51
+#
+# Check that 'rebuild' fails with SQLITE_LOCKED if there is an NN query on
+# the same table part way through, and that the query is not affected. At one 
+# point the rebuild was allowed, and continuing a streaming query could then
+# return duplicate rows (5.1) or read or write past the end of a heap buffer 
+# (5.2 to 5.4).
+#
+foreach {tn before after} {
+  1 {nbucket:32}                                {nbucket:2}
+  2 {nbucket:8, codesize:8, quantizer:"bq"}     {nbucket:8, codesize:16, quantizer:"bq"}
+  3 {nbucket:8}                                 {nbucket:8, codesize:16, quantizer:"bq"}
+  4 {nbucket:32, codesize:8, residual:1}        {nbucket:2, codesize:8, residual:1}
+} {
+  reset_db
+  vec1_load db
+  set before "{$before}"
+  set after "{$after}"
+
+  do_execsql_test 5.$tn.0 {
+    CREATE VIRTUAL TABLE v1 USING vec1(v);
+    WITH s(i) AS (
+      SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<600
+    )
+    INSERT INTO v1(rowid, v) SELECT i, rvec(128, i) FROM s;
+    CREATE TABLE m AS SELECT 
+      vec1_train(v, $before) AS m1, vec1_train(v, $after) AS m2 FROM v1;
+    INSERT INTO v1(cmd, arg) SELECT 'rebuild', m1 FROM m;
+  }
+
+  # Streaming and non-streaming queries. Both inside and outside of an
+  # explicit transaction. If there is no explicit transaction, the failed
+  # 'rebuild' causes an xRollback() call.
+  foreach {tn2 bTrans q nRow} {
+    1 1 {SELECT rowid FROM v1(rvec(128, 1), '{K:10, nprobe:1, streaming:1}')} 600
+    2 1 {SELECT rowid FROM v1(rvec(128, 1), '{K:10, nprobe:2}')}              10
+    3 0 {SELECT rowid FROM v1(rvec(128, 1), '{K:10, nprobe:1, streaming:1}')} 600
+    4 0 {SELECT rowid FROM v1(rvec(128, 1), '{K:10, nprobe:2}')}              10
+  } {
+    do_test 5.$tn.1.$tn2 {
+      set lRow [list]
+      set res [list]
+      if {$bTrans} { execsql BEGIN }
+      db eval $q {
+        lappend lRow $rowid
+        if {[llength $lRow]==1} {
+          set res [catchsql {
+            INSERT INTO v1(cmd, arg) SELECT 'rebuild', m2 FROM m
+          }]
+          lappend res [db errorcode]
+        }
+      }
+      if {$bTrans} { execsql COMMIT }
+      list $res [llength $lRow] [llength [lsort -unique $lRow]]
+    } [list {1 {vec1: cannot rebuild "v1" - NN query in progress} 6} $nRow $nRow]
+  }
+
+  # The rebuild works once the queries have finished.
+  do_execsql_test 5.$tn.2 { 
+    INSERT INTO v1(cmd, arg) SELECT 'rebuild', m2 FROM m;
+    PRAGMA integrity_check;
+  } {ok}
+  do_execsql_test 5.$tn.3 { 
+    SELECT count(*), count(DISTINCT rowid)
+    FROM v1(rvec(128, 1), '{K:10, nprobe:1, streaming:1}')
+  } {600 600}
+}
+
+# As above, but for a table with no index.
+#
+reset_db
+vec1_load db
+do_execsql_test 6.0 {
+  CREATE VIRTUAL TABLE v1 USING vec1(v);
+  WITH s(i) AS (
+    SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<600
+  )
+  INSERT INTO v1(rowid, v) SELECT i, rvec(16, i) FROM s;
+}
+do_test 6.1 {
+  set n 0
+  db eval { SELECT rowid FROM v1(rvec(16, 1), '{K:10}') } {
+    if {[incr n]==1} {
+      set res [catchsql { 
+        INSERT INTO v1(cmd, arg) VALUES('rebuild', '{index:"flat"}') 
+      }]
+    }
+  }
+  list $res $n
+} {{1 {vec1: cannot rebuild "v1" - NN query in progress}} 10}
+
+# Scans that are not NN queries do not prevent a rebuild. Including those that
+# read the training data from the table being rebuilt - even if the scan does 
+# not visit all rows.
+#
+do_execsql_test 6.2 {
+  INSERT INTO v1(cmd, arg) SELECT 'rebuild', vec1_train(v, '{nbucket:8}') FROM v1;
+  INSERT INTO v1(cmd, arg) VALUES('rebuild', (
+    SELECT vec1_train(v, '{nbucket:4}') FROM (SELECT v FROM v1 LIMIT 300)
+  ));
+  PRAGMA integrity_check;
+} {ok}
+
+#-------------------------------------------------------------------------
+# Test the effect of ROLLBACK and ROLLBACK TO on NN queries that are already
+# underway. If the rollback does not change the model, the query continues.
+# Or, if it does, the query fails with SQLITE_ABORT_ROLLBACK.
+#
+# Model m1 uses distance=l2, model m2 distance=cos.
+#
+reset_db
+vec1_load db
+do_execsql_test 7.0 {
+  CREATE VIRTUAL TABLE v1 USING vec1(v);
+  WITH s(i) AS (
+    SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<600
+  )
+  INSERT INTO v1(rowid, v) SELECT i, rvec(128, i) FROM s;
+  CREATE TABLE m AS SELECT 
+    vec1_train(v, '{nbucket:8, codesize:16, quantizer:"bq"}') AS m1,
+    vec1_train(v, '{nbucket:8, codesize:8, quantizer:"bq", distance:"cos"}') AS m2 
+  FROM v1;
+  CREATE TABLE o(a);
+  INSERT INTO o VALUES(1), (2), (3);
+}
+
+# Run query $sql, evaluating $script after the first row is returned. Return
+# the list of values of column "x", or an error message.
+#
+proc query_with_script {sql script} {
+  set res [list]
+  set rc [catch {
+    db eval $sql {
+      lappend res $x
+      if {[llength $res]==1} { uplevel #0 $script }
+    }
+  } msg]
+  if {$rc} { return "error: $msg ([db errorcode]) after [llength $res]" }
+  set res
+}
+
+set failed_write { catchsql { INSERT INTO v1(cmd) VALUES('nosuchcmd') } }
+set rollback { 
+  execsql { BEGIN; INSERT INTO v1(rowid, v) VALUES(1000, rvec(128, 1000)) }
+  execsql ROLLBACK
+}
+set rollbackto { 
+  execsql { 
+    BEGIN; 
+      SAVEPOINT one;
+        INSERT INTO v1(rowid, v) VALUES(1000, rvec(128, 1000));
+      ROLLBACK TO one;
+    COMMIT;
+  }
+}
+
+foreach {tn model} {
+  1 m1
+  2 m2
+  3 {'{index:"flat"}'}
+  4 {'{index:"none"}'}
+} {
+  do_execsql_test 7.1.$tn.0 "
+    INSERT INTO v1(cmd, arg) SELECT 'rebuild', $model FROM m;
+  "
+
+  foreach {tn2 sql} {
+    1 { SELECT rowid||':'||distance AS x 
+        FROM v1(rvec(128, 1), '{K:10, nprobe:1, streaming:1}') }
+    2 { SELECT rowid||':'||distance AS x FROM v1(rvec(128, 1), '{K:10}') }
+    3 { SELECT v1.distance AS x 
+        FROM v1(rvec(128, 1), '{K:2}') CROSS JOIN o }
+    4 { SELECT (
+          SELECT group_concat(rowid||':'||distance) 
+          FROM v1(rvec(128, o.a), '{K:3, nprobe:8}')
+        ) AS x FROM o }
+    5 { SELECT hex(v) AS x FROM v1(rvec(128, 1), '{K:10}') }
+  } {
+    set expect [query_with_script $sql {}]
+    foreach script {failed_write rollback rollbackto} {
+      do_test 7.1.$tn.$tn2.$script {
+        expr {[query_with_script $sql [set $script]]==$expect}
+      } 1
+    }
+  }
+}
+
+# The rollback changes the model. In 7.2.*.1 and 7.2.*.2, the database is then
+# queried again before the first query is continued.
+#
+foreach {tn rollback} {
+  1 { execsql { ROLLBACK TO one; SELECT count(*) FROM v1(rvec(128, 2), '{K:5}') } }
+  2 { execsql { ROLLBACK;        SELECT count(*) FROM v1(rvec(128, 2), '{K:5}') } }
+  3 { execsql { ROLLBACK TO one } }
+  4 { execsql { ROLLBACK } }
+} {
+  foreach {tn2 sql} {
+    1 { SELECT rowid AS x FROM v1(rvec(128, 1), '{K:10, nprobe:1, streaming:1}') }
+    2 { SELECT rowid AS x FROM v1(rvec(128, 1), '{K:10}') }
+    3 { SELECT v1.distance AS x FROM v1(rvec(128, 1), '{K:2}') CROSS JOIN o }
+  } {
+    foreach {tn3 from to} {1 m1 m2   2 m2 m1} {
+      do_execsql_test 7.2.$tn.$tn2.$tn3.1 "
+        INSERT INTO v1(cmd, arg) SELECT 'rebuild', $from FROM m;
+        BEGIN;
+          SAVEPOINT one;
+            INSERT INTO v1(cmd, arg) SELECT 'rebuild', $to FROM m;
+      "
+      do_test 7.2.$tn.$tn2.$tn3.2 {
+        query_with_script $sql $rollback
+      } {error: abort due to ROLLBACK (4) after 1}
+      catchsql ROLLBACK
+      do_execsql_test 7.2.$tn.$tn2.$tn3.3 {
+        PRAGMA integrity_check;
+        SELECT count(*) FROM v1(rvec(128, 1), '{K:10, nprobe:1, streaming:1}');
+      } {ok 600}
+    }
+  }
+}
+
+#-------------------------------------------------------------------------
+# Test that if loading the config fails for one query, a cursor belonging to
+# another query that is filtered again after the problem is fixed reloads the 
+# config. In test 8.1 the cursor is part way through an NN query when the 
+# error occurs, in 8.2 it is at EOF.
+#
+do_execsql_test 8.0 {
+  INSERT INTO v1(cmd, arg) SELECT 'rebuild', m1 FROM m;
+}
+foreach {tn sql} {
+  1 { SELECT (
+        SELECT rowid FROM v1(rvec(128, o.a), '{K:10, nprobe:8}') LIMIT 1
+      ) AS x FROM o }
+  2 { SELECT (
+        SELECT group_concat(rowid) FROM v1(rvec(128, o.a), '{K:10, nprobe:8}')
+      ) AS x FROM o }
+} {
+  set expect [query_with_script $sql {}]
+  do_test 8.$tn.1 {
+    set res [query_with_script $sql {
+      execsql { INSERT INTO v1_config VALUES(99, 1) }
+      set err [catchsql { SELECT count(*) FROM v1(rvec(128, 1), '{K:5}') }]
+      execsql { DELETE FROM v1_config WHERE id=99 }
+    }]
+    expr {$res==$expect ? "ok" : $res}
+  } {ok}
+  do_test 8.$tn.2 { set err } {1 {unrecognized config entry: 99}}
+}
+
 finish_test
