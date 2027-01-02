@@ -8701,6 +8701,12 @@ case OP_VCreate: {
     rc = sqlite3VtabCallCreate(db, pOp->p1, zTab, &p->zErrMsg);
   }
   sqlite3VdbeMemRelease(&sMem);
+  if( rc==SQLITE_OK
+   && sqlite3BtreeTxnState(db->aDb[pOp->p1].pBt)!=SQLITE_TXN_WRITE
+  ){
+    /* SQL run by the xCreate method rolled back the transaction */
+    rc = SQLITE_ABORT_ROLLBACK;
+  }
   if( rc ) goto abort_due_to_error;
   break;
 }
@@ -8718,6 +8724,12 @@ case OP_VDestroy: {
   rc = sqlite3VtabCallDestroy(db, pOp->p1, pOp->p4.z);
   db->nVDestroy--;
   assert( p->errorAction==OE_Abort && p->usesStmtJournal );
+  if( rc==SQLITE_OK
+   && sqlite3BtreeTxnState(db->aDb[pOp->p1].pBt)!=SQLITE_TXN_WRITE
+  ){
+    /* SQL run by the xDestroy method rolled back the transaction */
+    rc = SQLITE_ABORT_ROLLBACK;
+  }
   if( rc ) goto abort_due_to_error;
   break;
 }
