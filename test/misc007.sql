@@ -1434,3 +1434,25 @@ SELECT player, points FROM v
 WHERE points = (SELECT max(points) FROM v)
 ORDER BY player;
 .check Avery|9
+
+-- https://sqlite.org/bugs/forumpost/a7c81e160f
+--
+-- Window functions with equal PARTITION BY and ORDER BY clauses must all
+-- see tied rows in the same order, even if a window function with a
+-- different ORDER BY appears between them.  Any order of the tied rows is
+-- allowed, so only check that the row with row_number() 1 is the one
+-- returned by first_value().
+--
+.mode --reset list
+.open :memory:
+CREATE TABLE player(name TEXT, points INT, joined INT);
+INSERT INTO player VALUES('Ann', 20, 2021), ('Bob', 20, 2022), ('Cid', 20, 2023);
+.testcase 3400
+SELECT name=leader FROM (
+  SELECT name,
+         row_number() OVER (ORDER BY points DESC) AS place,
+         rank() OVER (ORDER BY joined DESC) AS newest,
+         first_value(name) OVER (ORDER BY points DESC) AS leader
+  FROM player
+) WHERE place=1;
+.check 1

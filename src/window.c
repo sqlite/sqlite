@@ -743,6 +743,7 @@ struct WindowRewrite {
   ExprList *pSub;
   Table *pTab;
   Select *pSubSelect;             /* Current sub-select, if any */
+  Window *pNext;                  /* Main window for new sub-select, if any */
 };
 
 /*
@@ -851,6 +852,17 @@ static int selectWindowRewriteExprCb(Walker *pWalker, Expr *pExpr){
         iSubCol = windowSubColumn(pParse, p, pExpr, 1);
       }
       if( db->mallocFailed ) return WRC_Abort;
+
+      /* If this is the first window function found with the same PARTITION
+      ** BY and ORDER BY as p->pWin, save it in WindowRewrite.pNext. */
+      if( pExpr->op==TK_FUNCTION && p->pNext==0 ){
+        Window *pNew = p->pSub->a[iCol].pExpr->y.pWin;
+        if( sqlite3ExprListCompare(pNew->pPartition,p->pWin->pPartition,-1)==0
+         && sqlite3ExprListCompare(pNew->pOrderBy, p->pWin->pOrderBy, -1)==0
+        ){
+          p->pNext = pNew;
+        }
+      }
       /*     v----- ALWAYS() due to the mallocFailed check on previous line */
       if( ALWAYS(p->pSub) ){
         int f = pExpr->flags & (EP_Collate|EP_OuterON|EP_InnerON);
@@ -922,6 +934,9 @@ static int selectWindowRewriteSelectCb(Walker *pWalker, Select *pSelect){
 ** with a TK_COLUMN that reads the (N-1)th element of table
 ** pWin->iEphCsr, where N is the number of elements in (*ppSub) after
 ** appending the new one.
+**
+** If *ppNext is NULL, set it to the first Window object appended to *ppSub
+** that has the same PARTITION BY and ORDER BY clauses as pWin, if any.
 */
 static void selectWindowRewriteEList(
   Parse *pParse,
@@ -929,7 +944,8 @@ static void selectWindowRewriteEList(
   SrcList *pSrc,
   ExprList *pEList,               /* Rewrite expressions in this list */
   Table *pTab,
-  ExprList **ppSub                /* IN/OUT: Sub-select expression-list */
+  ExprList **ppSub,               /* IN/OUT: Sub-select expression-list */
+  Window **ppNext                 /* IN/OUT: Main window for sub-select */
 ){
   Walker sWalker;
   WindowRewrite sRewrite;
@@ -942,6 +958,7 @@ static void selectWindowRewriteEList(
   sRewrite.pWin = pWin;
   sRewrite.pSrc = pSrc;
   sRewrite.pTab = pTab;
+  sRewrite.pNext = *ppNext;
 
   sWalker.pParse = pParse;
   sWalker.xExprCallback = selectWindowRewriteExprCb;
@@ -951,6 +968,7 @@ static void selectWindowRewriteEList(
   (void)sqlite3WalkExprList(&sWalker, pEList);
 
   *ppSub = sRewrite.pSub;
+  *ppNext = sRewrite.pNext;
 }
 
 /*
@@ -1054,6 +1072,7 @@ int sqlite3WindowRewrite(Parse *pParse, Select *p){
     ExprList *pSublist = 0;       /* Expression list for sub-query */
     Window *pMWin = p->pWin;      /* Main window object */
     Window *pWin;                 /* Window object iterator */
+    Window *pNext = 0;            /* Main window for sub-query, if any */
     Table *pTab;
     Walker w;
 
@@ -1111,8 +1130,12 @@ int sqlite3WindowRewrite(Parse *pParse, Select *p){
     pMWin->iEphCsr = pParse->nTab++;
     pParse->nTab += 3;
 
-    selectWindowRewriteEList(pParse, pMWin, pSrc, p->pEList, pTab, &pSublist);
-    selectWindowRewriteEList(pParse, pMWin, pSrc, p->pOrderBy, pTab, &pSublist);
+    selectWindowRewriteEList(
+        pParse, pMWin, pSrc, p->pEList, pTab, &pSublist, &pNext
+    );
+    selectWindowRewriteEList(
+        pParse, pMWin, pSrc, p->pOrderBy, pTab, &pSublist, &pNext
+    );
     pMWin->nBufferCol = (pSublist ? pSublist->nExpr : 0);
 
     /* Append the PARTITION BY and ORDER BY expressions to the to the
@@ -1131,7 +1154,9 @@ int sqlite3WindowRewrite(Parse *pParse, Select *p){
       assert( pWin->pWFunc!=0 );
       pArgs = pWin->pOwner->x.pList;
       if( pWin->pWFunc->funcFlags & SQLITE_SUBTYPE ){
-        selectWindowRewriteEList(pParse, pMWin, pSrc, pArgs, pTab, &pSublist);
+        selectWindowRewriteEList(
+            pParse, pMWin, pSrc, pArgs, pTab, &pSublist, &pNext
+        );
         pWin->iArgCol = (pSublist ? pSublist->nExpr : 0);
         pWin->bExprArgs = 1;
       }else{
@@ -1174,6 +1199,13 @@ int sqlite3WindowRewrite(Parse *pParse, Select *p){
       p->pSrc->a[0].fg.isCorrelated = 1;
       sqlite3SrcListAssignCursors(pParse, p->pSrc);
       pSub->selFlags |= SF_Expanded|SF_OrderByReqd;
+
+      /* If it is not NULL, then pNext is set to a window function with the
+      ** same PARTITION BY and ORDER BY as pMWin, but a different frame.
+      ** Call sqlite3WindowLink() with it now to ensure that it is used as
+      ** the main window for pSub. This avoids redundant sorts. */
+      if( pNext ) sqlite3WindowLink(pSub, pNext);
+
       pTab2 = sqlite3ResultSetOfSelect(pParse, pSub, SQLITE_AFF_NONE);
       pSub->selFlags |= (selFlags & SF_Aggregate);
       if( pTab2==0 ){
@@ -1444,9 +1476,12 @@ void sqlite3WindowAttach(Parse *pParse, Expr *p, Window *pWin){
 ** to be processed as part of SELECT statement pSel). The window is linked
 ** in if either (a) there are no other windows already linked to this
 ** SELECT, or (b) the windows already linked use a compatible window frame.
+**
+** This is a no-op if pWin is already linked, as it may be if it was selected
+** as the main window of a sub-select by sqlite3WindowRewrite().
 */
 void sqlite3WindowLink(Select *pSel, Window *pWin){
-  if( pSel ){
+  if( pSel && pWin->ppThis==0 ){
     if( 0==pSel->pWin || 0==sqlite3WindowCompare(0, pSel->pWin, pWin, 0) ){
       pWin->pNextWin = pSel->pWin;
       if( pSel->pWin ){
