@@ -123,6 +123,8 @@ do_test 2.1 {
 do_execsql_test 2.2.1 { PRAGMA integrity_check } ok
 do_test 2.2.2 { execsql { PRAGMA wal_checkpoint } ; set {} {} } {}
 do_execsql_test 2.2.3 { PRAGMA integrity_check } ok
+catch {db2 close}
+catch {db close}
 
 #-------------------------------------------------------------------------
 # Checkpoint a WAL file for which the commit frame claims a database so

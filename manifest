@@ -1,5 +1,5 @@
-C Enhance\sOP_IdxLT/LE/GT/GE\srestore\sits\scursor\sif\sa\sapp-defined\sfunction\shas\ndeleted\sor\schanged\sthe\srow\sthat\sthe\scursor\swas\son.\s\sEnhance\sOP_RowSetAdd,\nOP_RowSetTest,\sand\sOP_Insert\sskip\sthe\sNULL\srowid\sof\sa\ssimilarly\sdeleted\nrow.\s\sdbsqlfuzz\sa74d436ebe\sand\sc0494c39aa.
-D 2027-01-02T18:37:13.982
+C Fix\srecent\schanges\sto\stest/waliter.tcl\sso\sthat\sthey\swork\son\sWindows.
+D 2027-01-02T18:40:43.537
 F .fossil-settings/binary-glob 61195414528fb3ea9693577e1980230d78a1f8b0a54c78cf1b9b24d0a409ed6a x
 F .fossil-settings/empty-dirs dbb81e8fc0401ac46a1491ab34a7f2c7c0452f2f06b54ebb845d024ca8283ef1
 F .fossil-settings/ignore-glob 35175cdfcf539b2318cb04a9901442804be81cd677d8b889fcc9149c21f239ea
@@ -2171,7 +2171,7 @@ F test/walcrash4.test 93d8825e9d0b1b183e3a73ee67e5c8fc9d86cdaf1f3a03bcc960c3aeed
 F test/walfault.test 09b8ad7e52d2f54bce50e31aa7ea51412bb9f70ac13c74e669ddcd8b48b0d98d
 F test/walfault2.test e039ac66c78d5561683cacde04097213cdad3b58e2b3f3fe1112862217bfd915
 F test/walhook.test ed00a40ba7255da22d6b66433ab61fab16a63483
-F test/waliter.test 735995e194bcb38e248d5b27eba341bca7b344fb378d305c090251464fcaf52c
+F test/waliter.test 70219e2d144e079a5332b0114a49ab1e1fbd33336d2de4dd161faafd9cef56ab
 F test/walmode.test 5cae9060cfc7f42379980ae231f829aedf6263ece437d64a6d8570ece095b017
 F test/walnoshm.test 844b3eb7d8e8ee76c834ef723babec57b0be51fa52ef7e321c289ed0fe3cddc2
 F test/waloverwrite.test 649e1252906954f3f8b6463a7e08be3f4c7510ef7d66c7262fec746ad9151d51
@@ -2370,8 +2370,8 @@ F tool/warnings-clang.sh bbf6a1e685e534c92ec2bfba5b1745f34fb6f0bc2a362850723a9ee
 F tool/warnings.sh a554d13f6e5cf3760f041b87939e3d616ec6961859c3245e8ef701d1eafc2ca2
 F tool/win/sqlite.vsix deb315d026cc8400325c5863eef847784a219a2f
 F tool/winmain.c 00c8fb88e365c9017db14c73d3c78af62194d9644feaf60e220ab0f411f3604c
-P 6d52372aa6e6f06bfcfe2ac9ced3d42e27d2fbda2c2994cfe6ed068016cf35c6
-R 8c5e585e944e97fad7810adaf74d9b55
+P c3c2a721a758cbeba9734c103f9899b026b988d017b96f046ed4479a4ac20f93
+R 4a72e6221fd012970322b2137c81eb56
 U drh
-Z 749352e4d4ef940c066b9055ad978a20
+Z fb810cf0297dc27e1a5b2f73dc6c7a0d
 # Remove this line to create a well-formed Fossil manifest.
