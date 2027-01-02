@@ -1045,7 +1045,7 @@ int sqlite3_step(sqlite3_stmt *pStmt){
       ** SQLITE_SCHEMA.   tag-20220401a  */
       v->minWriteFileFormat = 254;
     }
-    assert( v->expired==0 );
+    testcase( v->expired!=0 );
   }
   sqlite3_mutex_leave(db->mutex);
   return rc;
