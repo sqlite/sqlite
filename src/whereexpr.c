@@ -1797,6 +1797,15 @@ void SQLITE_NOINLINE sqlite3WhereAddLimit(WhereClause *pWC, Select *p){
 
     /* Check condition (4). Return early if it is not met. */
     for(ii=0; ii<pWC->nTerm; ii++){
+      if( (pWC->a[ii].eOperator & (WO_LT|WO_LE|WO_GT|WO_GE))
+       && sqlite3ExprIsVector(pWC->a[ii].pExpr->pRight)
+      ){
+        /* This term is a row value inequality (e.g. "(a, b) > (?, ?)"). All
+        ** that will be passed to xBestIndex() is a simplified version of
+        ** the leftmost term of the constraint (e.g. "a >= ?"). LIMIT may
+        ** not be passed in this case.  */
+        return;
+      }
       if( pWC->a[ii].wtFlags & TERM_CODED ){
         /* This term is a vector operation that has been decomposed into
         ** other, subsequent terms.  It can be ignored. See tag-20220128a */

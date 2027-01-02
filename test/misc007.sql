@@ -1456,3 +1456,32 @@ SELECT name=leader FROM (
   FROM player
 ) WHERE place=1;
 .check 1
+
+-- https://sqlite.org/bugs/forumpost/068b316d91
+--
+-- A row value inequality is passed to xBestIndex in a weaker form: for
+-- "(value,0)>(2,5)" the virtual table sees only "value>=2".  So a LIMIT or
+-- OFFSET must not be passed to the virtual table along with it.
+--
+.if capable('vtab')
+.mode --reset list
+.open :memory:
+.testcase 3500
+SELECT value FROM generate_series(1,5) WHERE (value, 0) > (2, 5) LIMIT 1;
+.check 3
+.testcase 3510
+SELECT value FROM generate_series(1,5) WHERE (value, 9) < (4, 5)
+ORDER BY value DESC LIMIT 1;
+.check 3
+.testcase 3520
+SELECT value FROM generate_series(1,5) WHERE (value, 0) > (2, 5)
+LIMIT 1 OFFSET 1;
+.check 4
+.testcase 3530
+CREATE TABLE t1(a, b);
+INSERT INTO t1 VALUES(2, 5);
+SELECT (
+  SELECT value FROM generate_series(1,5) WHERE (value, 0) > (t1.a, 5) LIMIT 1
+) FROM t1;
+.check 3
+.endif /* capable('vtab') */
